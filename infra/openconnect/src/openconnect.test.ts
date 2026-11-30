@@ -2792,5 +2792,31 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
     expect(drained.delivered).toBe(2);
     expect(drained.remaining).toBe(0);
     expect(seenMethods).toEqual(["HEAD", "POST"]);
+
+    // Non-16-hex subdomains on the wildcard env domain (e.g. psicologia.mvneves.app) pass through to origin
+    const passthroughFetch = (async (input: RequestInfo | URL) => {
+      const target = input instanceof Request ? input.url : String(input);
+      return Response.json({ passthrough: target });
+    }) as typeof fetch;
+    const passthroughHandler = createOpenConnectFetchHandler({ fetchImpl: passthroughFetch });
+    const passRes = await passthroughHandler(
+      new Request("https://psicologia.env.example.com/hello"),
+      env,
+    );
+    expect(passRes.status).toBe(200);
+    expect(await passRes.json()).toEqual({
+      passthrough: "https://psicologia.env.example.com/hello",
+    });
+
+    const healthRes = await passthroughHandler(new Request("https://relay.example.com/health"), {
+      ...env,
+      OPENCONNECT_RELEASE_VERSION: "0.1.13-pr.16076.38",
+    });
+    expect(healthRes.status).toBe(200);
+    expect(await healthRes.json()).toMatchObject({
+      ok: true,
+      engine: "openconnect-cf",
+      version: "0.1.13-pr.16076.38",
+    });
   });
 });

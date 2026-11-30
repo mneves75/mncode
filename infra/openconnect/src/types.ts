@@ -31,6 +31,7 @@ export interface OpenConnectEnv {
   readonly OPENCONNECT_RP_NAME?: string;
   readonly OPENCONNECT_SIGNUP_MODE?: "owner_bootstrap_token" | "invite_only" | "open";
   readonly OPENCONNECT_TRANSPORT_MODE?: "edge_ws" | "cloudflare_tunnel" | "hybrid";
+  readonly OPENCONNECT_RELEASE_VERSION?: string;
   // Secrets (bound via `wrangler secret put` or `cf secret put`)
   readonly OPENCONNECT_SIGNING_PRIVATE_KEY_PEM: string;
   readonly OPENCONNECT_SIGNING_PUBLIC_KEY_PEM: string;

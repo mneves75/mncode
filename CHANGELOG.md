@@ -2,6 +2,14 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.13-pr.16076.38] - 2026-11-30
+
+### OpenConnect Production Rollout & Wildcard Coexistence
+
+- **Live Cloudflare production topology (`infra/openconnect/wrangler.jsonc`):** configured production two-origin routing on `relay.mvneves.dev/*` (control & identity plane) and `*.mvneves.app/*` (1st-level wildcard environment edge using `$0` Free Universal SSL), backed by dedicated production D1 (`openconnect-index`), SQLite Durable Objects (`UserVaultDO`, `EnvironmentEdgeDO`), `workers_dev: false`, `preview_urls: false`, and `*/15 * * * *` D1 pruning cron, alongside an isolated `env.staging` configuration (`openconnect-relay-staging`, `crons: []`).
+- **Non-environment wildcard subdomain passthrough (`infra/openconnect/src/worker.ts`):** requests matching `*.<OPENCONNECT_ENV_DOMAIN>` whose subdomain is not a 16-hex OpenConnect environment ID now pass transparently to origin (`fetch(request)`), preserving existing subdomains hosted on the same zone (e.g. `psicologia.mvneves.app`).
+- **Release observability (`GET /health`):** added `OPENCONNECT_RELEASE_VERSION` reporting to `/health` responses and regression tests in `infra/openconnect/src/openconnect.test.ts`.
+
 ## [0.1.13-pr.16076.37] - 2026-11-30
 
 ### OpenConnect — 100% Cloudflare-Native Open-Source Relay & Auth (Zero Clerk)

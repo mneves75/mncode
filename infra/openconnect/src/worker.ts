@@ -88,6 +88,18 @@ export function createOpenConnectFetchHandler(options?: {
     // 1. Per-Environment Wildcard Subdomain Origin (`https://<endpointKey>.<envDomain>/*`)
     // Preserves root paths for `/ws`, `/mcp`, `/.well-known/*`, `/guest`, `/api/guest/*`, `/api/assets/*`, `/api/preview/tunnel`.
     const endpointKey = parseEnvSubdomain(url.hostname, env.OPENCONNECT_ENV_DOMAIN);
+    if (endpointKey === null) {
+      const normalizedEnvDomain = env.OPENCONNECT_ENV_DOMAIN.trim()
+        .toLowerCase()
+        .replace(/^\.+|\.+$/gu, "");
+      if (
+        normalizedEnvDomain.length > 0 &&
+        url.hostname.toLowerCase().endsWith(`.${normalizedEnvDomain}`)
+      ) {
+        // Non-16-hex subdomains on the wildcard zone (e.g. standalone apps/tunnels) pass through untouched.
+        return (options?.fetchImpl ?? fetch)(request);
+      }
+    }
     if (endpointKey !== null) {
       if (url.pathname.startsWith("/internal/")) {
         return new Response("Not Found", { status: 404 });
@@ -130,6 +142,7 @@ export function createOpenConnectFetchHandler(options?: {
           ok: true,
           service: "relay",
           engine: "openconnect-cf",
+          version: env.OPENCONNECT_RELEASE_VERSION ?? "0.1.13-pr.16076.38",
           colo: typeof request.cf?.colo === "string" ? request.cf.colo : "local",
         }),
         cors,
