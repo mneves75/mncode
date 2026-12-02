@@ -3,6 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import {
   ChatFileAttachment,
+  EnvironmentId,
   MessageId,
   NodeId,
   ProjectId,
@@ -3334,6 +3335,79 @@ describe("AntigravityAdapterV2 session system prompt", () => {
         assert.notInclude(append, "systemPrompt");
         assert.include(sent, "<pull_request_linking>");
       }).pipe(Effect.provide(layerSession)),
+  );
+
+  it.effect("requests deferred T3 MCP tool exposure over HTTP so large tools are not evicted", () =>
+    Effect.gen(function* () {
+      const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const crypto = yield* SecureRandom.SecureRandom;
+      const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+      const mockAgentPath = yield* path.fromFileUrl(
+        new URL("../../../scripts/acp-mock-agent.ts", import.meta.url),
+      );
+      const instanceId = ProviderInstanceId.make("antigravity-deferred-mcp-test");
+      const threadId = ThreadId.make("thread-antigravity-deferred-mcp");
+      const providerSessionId = ProviderSessionId.make("provider-session-antigravity-deferred-mcp");
+      yield* mcpSessions.set({
+        environmentId: EnvironmentId.make("env-antigravity-deferred-mcp"),
+        threadId,
+        providerSessionId,
+        providerInstanceId: instanceId,
+        endpoint: "http://127.0.0.1:4199/mcp",
+        authorizationHeader: "Bearer test-token",
+        browserToolsAvailable: false,
+      });
+      let httpMcpServers: ReadonlyArray<unknown> = [];
+      const adapter = yield* makeAntigravityAdapterV2({
+        instanceId,
+        selfInvocation: yield* resolveSelfInvocation(),
+        makeRuntime: (input) => {
+          httpMcpServers = input.httpMcpServers ?? [];
+          return makeAntigravityAcpRuntime({
+            ...input,
+            childProcessSpawner,
+            spawn: {
+              command: process.execPath,
+              args: [mockAgentPath],
+              cwd: input.cwd,
+              env: { T3_ACP_ANTIGRAVITY: "1" },
+            },
+          }).pipe(Effect.provideService(SecureRandom.SecureRandom, crypto));
+        },
+        withProcess: (_stop, task) => task,
+        defaultModel: Effect.undefined,
+      });
+      const workspace = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-ag-mcp-" });
+      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        cwd: workspace,
+      });
+      const session = yield* adapter.openSession({
+        threadId,
+        providerSessionId,
+        modelSelection: { instanceId, model: "gemini-test-low" },
+        runtimePolicy,
+      });
+      yield* session.ensureThread({
+        threadId,
+        modelSelection: { instanceId, model: "gemini-test-low" },
+        runtimePolicy,
+      });
+      assert.deepEqual(httpMcpServers, [
+        {
+          type: "http",
+          name: "t3-code",
+          url: "http://127.0.0.1:4199/mcp",
+          headers: [
+            { name: "Authorization", value: "Bearer test-token" },
+            { name: "t3-tool-exposure", value: "deferred" },
+          ],
+        },
+      ]);
+    }).pipe(Effect.provide(layerSession), Effect.scoped),
   );
 });
 
