@@ -4,23 +4,19 @@ import { useNativeFileDrag } from "../../useNativeFileDrag";
 import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import { documentChipKindForFileName } from "~/pierre-icons";
 import { isSvgAttachment } from "@t3tools/shared/image";
-import { useRenderedAppearance } from "../../hooks/useTheme";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
-import { ReadOnlySourcePreview } from "../files/AttachmentFilePreview";
+import { ReadOnlySourcePreview } from "../files/fileSurfaceChrome";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { COMPOSER_CONTEXT_KINDS } from "@t3tools/contracts";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
-import { use, type ReactNode } from "react";
-import { FileDiff } from "@pierre/diffs/react";
-import { DiffWorkerPoolProvider } from "../DiffWorkerPoolProvider";
+import { use, useState, type ComponentProps, type ReactNode } from "react";
 import {
   type ChatFileAttachment,
   type ChatImageAttachment,
   isImageAttachment,
   isVideoAttachment,
 } from "../../types";
-import { getRenderablePatch, useDiffThemeName, resolveFileDiffPath } from "../../lib/diffRendering";
-import { PREFERRED_HIGHLIGHTER } from "../../lib/syntaxHighlighting";
+import { getRenderablePatch } from "../../lib/diffRendering";
 import ChatMarkdown from "../ChatMarkdown";
 import { EnvironmentContextChip } from "../EnvironmentContextChip";
 import { ThreadContextChip } from "../ThreadContextChip";
@@ -493,7 +489,7 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
           );
         }
         return (
-          <UserMessageContextPopover
+          <UserMessageReviewCommentChip
             copyMarkdown={context.copyMarkdown}
             accessibleLabel={
               record.pullRequest
@@ -505,25 +501,22 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
             kind={isPullRequest ? PULL_REQUEST_CHIP_KINDS[pullRequestState] : "review-comment"}
             icon={isPullRequest ? <PullRequestGlyph.pullRequest /> : <MessageCircleIcon />}
             label={label}
-          >
-            <UserMessageReviewCommentCard
-              comment={{
-                id: record.contextId,
-                sectionId: record.sectionId,
-                sectionTitle: record.sectionTitle,
-                filePath: record.filePath,
-                startIndex: record.startIndex,
-                endIndex: record.endIndex,
-                rangeLabel: record.rangeLabel,
-                text: record.text,
-                diff: record.diff,
-                ...(record.fenceLanguage !== undefined
-                  ? { fenceLanguage: record.fenceLanguage }
-                  : {}),
-                ...(record.pullRequest !== undefined ? { pullRequest: record.pullRequest } : {}),
-              }}
-            />
-          </UserMessageContextPopover>
+            comment={{
+              id: record.contextId,
+              sectionId: record.sectionId,
+              sectionTitle: record.sectionTitle,
+              filePath: record.filePath,
+              startIndex: record.startIndex,
+              endIndex: record.endIndex,
+              rangeLabel: record.rangeLabel,
+              text: record.text,
+              diff: record.diff,
+              ...(record.fenceLanguage !== undefined
+                ? { fenceLanguage: record.fenceLanguage }
+                : {}),
+              ...(record.pullRequest !== undefined ? { pullRequest: record.pullRequest } : {}),
+            }}
+          />
         );
       },
     },
@@ -579,10 +572,44 @@ export function UserMessageContextReferenceChip(props: {
   });
 }
 
-function UserMessageReviewCommentCard({ comment }: { comment: ReviewCommentContext }) {
+type ReviewCommentFileDiffsComponent =
+  typeof import("./ReviewCommentFileDiffs").ReviewCommentFileDiffs;
+let reviewCommentFileDiffs: Promise<ReviewCommentFileDiffsComponent> | undefined;
+// The diff viewer is large and only review comments use it.
+function loadReviewCommentFileDiffs() {
+  reviewCommentFileDiffs ??= import("./ReviewCommentFileDiffs").then(
+    (module) => module.ReviewCommentFileDiffs,
+  );
+  return reviewCommentFileDiffs;
+}
+
+function UserMessageReviewCommentChip({
+  comment,
+  ...popover
+}: Omit<ComponentProps<typeof UserMessageContextPopover>, "children" | "beforeOpen"> & {
+  comment: ReviewCommentContext;
+}) {
+  const [FileDiffs, setFileDiffs] = useState<ReviewCommentFileDiffsComponent | null>(null);
+  return (
+    <UserMessageContextPopover
+      {...popover}
+      beforeOpen={() =>
+        loadReviewCommentFileDiffs().then((component) => setFileDiffs(() => component))
+      }
+    >
+      <UserMessageReviewCommentCard comment={comment} FileDiffs={FileDiffs} />
+    </UserMessageContextPopover>
+  );
+}
+
+function UserMessageReviewCommentCard({
+  comment,
+  FileDiffs,
+}: {
+  comment: ReviewCommentContext;
+  FileDiffs: ReviewCommentFileDiffsComponent | null;
+}) {
   const m = useMessages();
-  const renderedAppearance = useRenderedAppearance();
-  const diffThemeName = useDiffThemeName(renderedAppearance);
   const ctx = use(TimelineRowCtx);
   const fenceLanguage = comment.fenceLanguage ?? "diff";
   const renderablePatch = getRenderablePatch(
@@ -624,21 +651,8 @@ function UserMessageReviewCommentCard({ comment }: { comment: ReviewCommentConte
           className="text-foreground"
         />
       )}
-      {renderablePatch?.kind === "files" && (
-        <DiffWorkerPoolProvider>
-          {renderablePatch.files.map((fileDiff) => (
-            <FileDiff
-              key={resolveFileDiffPath(fileDiff)}
-              fileDiff={fileDiff}
-              options={{
-                collapsed: false,
-                diffStyle: "unified",
-                theme: diffThemeName,
-                preferredHighlighter: PREFERRED_HIGHLIGHTER,
-              }}
-            />
-          ))}
-        </DiffWorkerPoolProvider>
+      {renderablePatch?.kind === "files" && FileDiffs && (
+        <FileDiffs files={renderablePatch.files} />
       )}
       {renderablePatch?.kind === "raw" && (
         <pre className="overflow-x-auto rounded-md bg-muted/40 p-2 text-xs">

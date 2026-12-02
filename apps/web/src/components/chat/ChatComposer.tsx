@@ -1,5 +1,7 @@
 import { copySnapshot } from "./copySnapshot";
 import { VoiceInputSetup } from "./VoiceInputSetup";
+import { useInferenceOutageBannerItem } from "./useInferenceOutageBannerItem";
+import { useInferenceStopBannerItem } from "./useInferenceStopBannerItem";
 import { useComposerTypingGuard } from "./useComposerTypingGuard";
 import { insertAttachmentReferencesForDraft } from "./composerAttachmentReferences";
 import type { ComposerAttachmentInsertion } from "../composerAttachmentInsertion";
@@ -57,11 +59,13 @@ import {
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
   PRIMARY_LOCAL_ENVIRONMENT_ID,
 } from "@t3tools/contracts";
+import { chooseRotatedProviderInstance } from "@t3tools/client-runtime/account-rotation";
 import type { EnvironmentConnectionPresentation } from "@t3tools/client-runtime/connection";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { formatComposerModelMention } from "@t3tools/client-runtime/composer-model-mentions";
+import { formatComposerBotMention } from "@t3tools/client-runtime/state/bots";
 import { isPasteAsTextShortcut } from "@t3tools/client-runtime/text-paste";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
@@ -212,7 +216,7 @@ import {
 import { rememberCopiedComposerAttachments } from "~/lib/copiedComposerAttachments";
 import { useThreadContextDrop, threadContextDropTargetProps } from "./threadContextDrag";
 import { droppedThreadContextRecord } from "./threadContextDrop.logic";
-import { readThreadShell } from "~/state/entities";
+import { readThreadShell, useThreadShells } from "~/state/entities";
 import { useLinkedEnvironments } from "~/state/peerLinks";
 import { encodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
 import type {
@@ -467,8 +471,12 @@ export interface ChatComposerProps {
   providerStatuses: ServerProvider[];
   providerCatalogKnown: boolean;
   activeProjectDefaultModelSelection: ModelSelection | null | undefined;
+  /** Non-null when an active usage-limit fallback replaced the draft's starting selection. */
+  draftFallbackSelection?: ModelSelection | null;
   activeThreadModelSelection: ModelSelection | null | undefined;
   reportedModelSelection?: ModelSelection | null;
+  /** This unsent draft starts on the selected provider's least used account. */
+  rotateDraftAccount: boolean;
   activeProjectId: ProjectId | null;
   projectName?: string | undefined;
 
@@ -606,8 +614,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     providerStatuses,
     providerCatalogKnown,
     activeProjectDefaultModelSelection,
+    draftFallbackSelection = null,
     activeThreadModelSelection,
     reportedModelSelection,
+    rotateDraftAccount,
     activeProjectId,
     projectName,
     compactThreadUnavailable,
@@ -958,6 +968,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     (store) => store.syncPersistedAttachments,
   );
   const getComposerDraft = useComposerDraftStore((store) => store.getComposerDraft);
+  const setComposerDraftModelSelection = useComposerDraftStore((store) => store.setModelSelection);
   const setComposerDraftReplyTo = useComposerDraftStore((store) => store.setReplyTo);
   const navigate = useNavigate();
 
@@ -1199,9 +1210,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const mobileComposerExpandInFlightRef = useRef(false);
   const pendingThreadImportsRef = useRef<Map<string, number>>(new Map());
   const isRevertingCheckpointRef = useRef(isRevertingCheckpoint);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the committed checkpoint revert flag to a ref read by async handlers
+  const rotationProviderStatusesRef = useRef(providerStatuses);
+  const draftFallbackSelectionRef = useRef(draftFallbackSelection);
+  const selectedModelOptionsForDispatchRef = useRef(selectedModelOptionsForDispatch);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes latest render-derived refs read by async handlers and effects
   useLayoutEffect(() => {
     isRevertingCheckpointRef.current = isRevertingCheckpoint;
+    rotationProviderStatusesRef.current = providerStatuses;
+    draftFallbackSelectionRef.current = draftFallbackSelection;
+    selectedModelOptionsForDispatchRef.current = selectedModelOptionsForDispatch;
   });
 
   const backgroundThread = use(BackgroundThreadContext);
@@ -1266,6 +1283,93 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       composerEnvironmentContexts.length,
   });
   const composerTriggerKind = composerTrigger?.kind ?? null;
+  // Rotation reads every thread's turn order, and stops once the draft has content.
+  const rotationThreadShells = useThreadShells(
+    rotateDraftAccount && !composerSendState.hasSendableContent,
+  );
+  const draftModelSelectionExplicit = composerDraft.modelSelectionExplicit === true;
+  const rotationMarkedInstanceIds = settings.accountRotationInstances[environmentId];
+  // Keyed on provider data rather than array identity so workspace-catalog rebuilds don't rerun rotation.
+  const rotationProvidersSignature =
+    rotateDraftAccount && !draftModelSelectionExplicit && !composerSendState.hasSendableContent
+      ? providerStatuses
+          .map((provider) => {
+            const hasModel = provider.models.some(
+              (candidate) =>
+                candidate.slug === selectedModel ||
+                candidate.aliases?.includes(selectedModel) === true,
+            );
+            const windows =
+              provider.usageLimits?.windows
+                .map(
+                  (window) =>
+                    `${window.id}:${window.usedPercent}:${window.resetsAt ?? ""}:${window.modelIds?.join("/") ?? ""}:${window.providerIds?.join("/") ?? ""}`,
+                )
+                .join(",") ?? "";
+            return `${provider.instanceId}|${provider.enabled ? 1 : 0}|${provider.installed ? 1 : 0}|${provider.availability ?? ""}|${provider.status}|${provider.auth.status}|${provider.auth.email ?? ""}|${provider.auth.workspaceId ?? ""}|${provider.usageLimits?.credentialFingerprint ?? ""}|${hasModel ? 1 : 0}|${provider.checkedAt}|${provider.usageLimits?.checkedAt ?? ""}|${provider.usageLimits?.unavailable?.reason ?? ""}|${windows}`;
+          })
+          .join(";")
+      : "";
+  const draftFallbackInstanceId = draftFallbackSelection?.instanceId ?? null;
+  const draftFallbackModel = draftFallbackSelection?.model ?? null;
+  // Rotation seeds the draft like any other default, so the picker shows the
+  // account the thread starts on and an explicit pick still replaces it.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- syncs the persisted composer draft with the account chosen from live provider usage while the draft is empty
+  useEffect(() => {
+    // A send in flight has already named its account.
+    if (isSendBusy || multipleModelSelections !== null) return;
+    if (draftModelSelectionExplicit || composerSendState.hasSendableContent) return;
+    if (
+      draftFallbackInstanceId &&
+      draftFallbackModel &&
+      draftFallbackInstanceId !== selectedInstanceId &&
+      draftFallbackSelectionRef.current
+    ) {
+      setComposerDraftModelSelection(composerDraftTarget, draftFallbackSelectionRef.current, {
+        replaceOptions: true,
+      });
+      return;
+    }
+    if (!rotateDraftAccount || rotationProvidersSignature.length === 0) return;
+    if (!rotationMarkedInstanceIds || rotationMarkedInstanceIds.length === 0) return;
+    const rotatedInstanceId = chooseRotatedProviderInstance({
+      selection: { instanceId: selectedInstanceId, model: selectedModel },
+      environmentId,
+      providers: rotationProviderStatusesRef.current,
+      ...(activeProjectId ? { project: { settings, projectId: activeProjectId } } : {}),
+      eligibleInstanceIds: new Set(rotationMarkedInstanceIds),
+      threads: rotationThreadShells,
+      now: Date.now(),
+    });
+    if (rotatedInstanceId === selectedInstanceId) return;
+    setComposerDraftModelSelection(
+      composerDraftTarget,
+      createModelSelection(
+        rotatedInstanceId,
+        selectedModel,
+        selectedModelOptionsForDispatchRef.current,
+      ),
+      { replaceOptions: true },
+    );
+  }, [
+    draftFallbackInstanceId,
+    draftFallbackModel,
+    composerDraftTarget,
+    composerSendState.hasSendableContent,
+    draftModelSelectionExplicit,
+    environmentId,
+    rotationThreadShells,
+    isSendBusy,
+    multipleModelSelections,
+    rotationProvidersSignature,
+    activeProjectId,
+    settings,
+    rotateDraftAccount,
+    rotationMarkedInstanceIds,
+    selectedInstanceId,
+    selectedModel,
+    setComposerDraftModelSelection,
+  ]);
   const compactSlashCommandAvailable =
     composerTrigger?.kind === "slash-command" &&
     prompt.slice(0, composerTrigger.rangeStart).trim() === "" &&
@@ -2293,6 +2397,22 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       }
       return;
     }
+    if (item.type === "bot") {
+      if (trigger.kind !== "path") return;
+      const replacement = `${formatComposerBotMention(item.handle)} `;
+      const replacementRangeEnd = extendReplacementRangeForTrailingSpace(
+        snapshot.value,
+        trigger.rangeEnd,
+        replacement,
+      );
+      const applied = applyPromptReplacement(trigger.rangeStart, replacementRangeEnd, replacement, {
+        expectedText: snapshot.value.slice(trigger.rangeStart, replacementRangeEnd),
+      });
+      if (applied) {
+        setComposerHighlightedItemId(null);
+      }
+      return;
+    }
     if (item.type === "model") {
       if (trigger.kind !== "path") return;
       const replacement = `${formatComposerModelMention(item.instanceId, item.model)} `;
@@ -2916,43 +3036,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         },
       ]
     : [];
-  const bannerItems: readonly ComposerBannerStackItem[] =
-    runtimeModeCeilingDenial === undefined || activePendingProgress
-      ? [...props.bannerItems, ...replyBannerItems]
-      : [
-          ...props.bannerItems,
-          ...replyBannerItems,
-          {
-            id: "managed-runtime-mode",
-            variant: "warning",
-            icon: <BuildingIcon />,
-            title: runtimeModeCeilingDenial,
-            ...(runtimeModeCeilingFallback === undefined
-              ? {}
-              : {
-                  actions: (
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      onClick={() => handleRuntimeModeChange(runtimeModeCeilingFallback)}
-                    >
-                      <T>
-                        Switch to{" "}
-                        <Var>{m(runtimeModeConfig[runtimeModeCeilingFallback].label)}</Var>
-                      </T>
-                    </Button>
-                  ),
-                }),
-          },
-        ];
-  const shelfItems = hasBlockingComposerTopDrawer
-    ? bannerItems.filter(
-        (item) =>
-          item.id === HELD_COMPOSER_SEND_BANNER_ID ||
-          (item.group === "environment" &&
-            (item.variant === "error" || item.variant === "warning")),
-      )
-    : bannerItems;
 
   const canInsertComposerText =
     !activePendingIsResponding &&
@@ -3086,6 +3169,66 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     return inserted;
   };
   const insertComposerTextAtEndStable = useStableCallback(insertComposerTextAtEnd);
+
+  const inferenceOutageItem = useInferenceOutageBannerItem(
+    environmentId,
+    selectedProviderStatus,
+    selectedModel,
+    composerImages.length > 0,
+    () => setIsComposerModelPickerOpen(true),
+  );
+  const inferenceStopItem = useInferenceStopBannerItem(
+    environmentId,
+    activeThread?.id,
+    activeThread?.latestRun,
+    () => {
+      insertComposerTextAtEndStable("Continue");
+      focusComposer();
+    },
+    () => setIsComposerModelPickerOpen(true),
+  );
+  const baseBannerItems = [
+    ...props.bannerItems,
+    ...replyBannerItems,
+    ...(inferenceOutageItem === null ? [] : [inferenceOutageItem]),
+    ...(inferenceStopItem === null ? [] : [inferenceStopItem]),
+  ];
+  const bannerItems: readonly ComposerBannerStackItem[] =
+    runtimeModeCeilingDenial === undefined || activePendingProgress
+      ? baseBannerItems
+      : [
+          ...baseBannerItems,
+          {
+            id: "managed-runtime-mode",
+            variant: "warning",
+            icon: <BuildingIcon />,
+            title: runtimeModeCeilingDenial,
+            ...(runtimeModeCeilingFallback === undefined
+              ? {}
+              : {
+                  actions: (
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      onClick={() => handleRuntimeModeChange(runtimeModeCeilingFallback)}
+                    >
+                      <T>
+                        Switch to{" "}
+                        <Var>{m(runtimeModeConfig[runtimeModeCeilingFallback].label)}</Var>
+                      </T>
+                    </Button>
+                  ),
+                }),
+          },
+        ];
+  const shelfItems = hasBlockingComposerTopDrawer
+    ? bannerItems.filter(
+        (item) =>
+          item.id === HELD_COMPOSER_SEND_BANNER_ID ||
+          (item.group === "environment" &&
+            (item.variant === "error" || item.variant === "warning")),
+      )
+    : bannerItems;
 
   const insertComposerFolders = async (
     folders: readonly { readonly name: string; readonly path: string | null }[],

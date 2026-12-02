@@ -13,6 +13,7 @@ import { WorkspaceEmptyDetail } from "../WorkspaceEmptyDetail";
 import { ScreenContent } from "../../../components/ui/ScreenContent";
 import { useAndroidControlSizing } from "../../../components/ui/useAndroidControlSizing";
 import { HomeRouteScreen } from "../../home/HomeRouteScreen";
+import { BotsListRouteScreen } from "../../bots/BotsListRouteScreen";
 import { PullRequestsScreen } from "../../pull-requests/PullRequestsScreen";
 import { ListSearchToolbar } from "./ListSearchToolbar.android";
 import { IssuesScreen } from "../../issues/IssuesScreen";
@@ -102,13 +103,24 @@ function WorkspaceRoot() {
         <AppBar
           embedded
           title={
-            tab === "issues"
-              ? gt({ context: "screen title, list of issues" })`Issues`
-              : gt`Pull requests`
+            tab === "bots"
+              ? gt`Bots`
+              : tab === "issues"
+                ? gt({ context: "screen title, list of issues" })`Issues`
+                : gt`Pull requests`
           }
         />
         <WorkspaceEmptyDetail tab={tab} />
       </>
+    ) : tab === "bots" ? (
+      <BotsListRouteScreen
+        renderFrame={(list) => (
+          <>
+            <ListSearchToolbar tab="bots" />
+            <ScreenContent>{list}</ScreenContent>
+          </>
+        )}
+      />
     ) : tab === "issues" ? (
       <IssuesScreen
         renderFrame={(filters, list) => (

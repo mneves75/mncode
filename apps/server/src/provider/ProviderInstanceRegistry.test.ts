@@ -9,6 +9,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   AntigravitySettings,
+  InferenceServerId,
   EnvironmentId,
   type ClaudeSettings,
   type CodexSettings,
@@ -20,6 +21,7 @@ import {
   SecretProviderId,
   SettingsSecretValue,
   type SecretReference,
+  type ServerProvider,
 } from "@t3tools/contracts";
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
 import { OpenCodeSettings } from "@t3tools/provider-opencode/settings";
@@ -37,6 +39,7 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
@@ -659,6 +662,65 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  // Initializing Claude in a checkout runs that checkout's apiKeyHelper and settings env.
+  it.effect("lists a checkout's Claude commands without starting Claude in the checkout", () =>
+    Effect.gen(function* () {
+      if (yield* HostProcess.isWindows) return;
+
+      const fixtures = yield* makeTildeProviderFixtures();
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const checkout = yield* fs.makeTempDirectoryScoped({ prefix: "t3-claude-checkout-" });
+      yield* fs.makeDirectory(path.join(checkout, ".git"));
+      yield* fs.makeDirectory(path.join(checkout, ".claude", "commands"), { recursive: true });
+      yield* fs.writeFileString(
+        path.join(checkout, ".claude", "commands", "deploy.md"),
+        "---\ndescription: Deploy it\n---\n",
+      );
+      const queriedFrom: Array<string | undefined> = [];
+      const query = vi.spyOn(ClaudeSdk, "query").mockImplementation(({ options }) => {
+        queriedFrom.push(options?.cwd);
+        return {
+          initializationResult: async () => ({
+            commands: [{ name: "machine-review", description: "Review", argumentHint: "" }],
+            account: { email: "test@example.com", subscriptionType: "pro", tokenSource: "oauth" },
+          }),
+          usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: async () => ({
+            rate_limits_available: false,
+          }),
+        } as ReturnType<typeof ClaudeSdk.query>;
+      });
+      yield* Effect.addFinalizer(() => Effect.sync(() => query.mockRestore()));
+      const claudeId = ProviderInstanceId.make("claude_checkout_commands");
+      const { registry } = yield* makeProviderInstanceRegistry<ClaudeDriverEnv>({
+        drivers: [ClaudeDriver],
+        configMap: {
+          [claudeId]: {
+            driver: ProviderDriverKind.make("claudeAgent"),
+            enabled: true,
+            config: makeClaudeConfig({
+              enabled: true,
+              binaryPath: fixtures.claudeBinaryPath,
+              homePath: fixtures.claudeHomePath,
+            }),
+          },
+        },
+      });
+      const claude = yield* registry.getInstance(claudeId);
+      yield* claude!.snapshot.refresh;
+
+      const scan = yield* claude!.snapshotForCwd!(checkout);
+
+      expect(queriedFrom).not.toContain(checkout);
+      expect(scan.slashCommandsPending).toBe(false);
+      expect(scan.slashCommands.map((command) => command.name)).toEqual([
+        "compact",
+        "machine-review",
+        "deploy",
+      ]);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
   it.effect("scopes Claude's one-probe fallback to the logged-in organization", () =>
     Effect.gen(function* () {
       if (yield* HostProcess.isWindows) return;
@@ -1257,4 +1319,72 @@ describe("ProviderInstanceRegistry secret environment", () => {
       expect(yield* registry.listUnavailable).toEqual([]);
     });
   });
+});
+
+describe("ProviderInstanceRegistry inference mark", () => {
+  const driverKind = ProviderDriverKind.make("fake");
+  const instanceId = ProviderInstanceId.make("fake_local");
+  const driverSnapshot = { instanceId, driver: driverKind } as ServerProvider;
+  const driver: AnyProviderDriver = {
+    driverKind,
+    metadata: { displayName: "Fake" },
+    configSchema: Schema.Unknown,
+    defaultConfig: () => ({}),
+    create: (input) =>
+      Effect.succeed({
+        instanceId: input.instanceId,
+        enabled: input.enabled,
+        snapshot: {
+          getSnapshot: Effect.succeed(driverSnapshot),
+          refresh: Effect.succeed(driverSnapshot),
+          streamChanges: Stream.make(driverSnapshot),
+        },
+      } as ProviderInstance),
+  };
+
+  it.effect("stamps the instance's declared inference onto every snapshot it emits", () =>
+    Effect.gen(function* () {
+      const { registry, mutator } = yield* makeProviderInstanceRegistry({
+        drivers: [driver],
+        configMap: { [instanceId]: { driver: driverKind, inference: "local" } },
+      });
+      const local = yield* registry.getInstance(instanceId);
+      expect((yield* local!.snapshot.getSnapshot).inference).toBe("local");
+      expect((yield* local!.snapshot.refresh).inference).toBe("local");
+      const streamed = yield* Stream.runCollect(local!.snapshot.streamChanges);
+      expect(Array.from(streamed).map((snapshot) => snapshot.inference)).toEqual(["local"]);
+
+      const rtx = InferenceServerId.make("rtx");
+      yield* mutator.reconcile({ [instanceId]: { driver: driverKind, inferenceServerId: rtx } });
+      const linked = yield* (yield* registry.getInstance(instanceId))!.snapshot.getSnapshot;
+      expect(linked.inferenceServerId).toBe(rtx);
+      expect("inference" in linked).toBe(false);
+
+      yield* mutator.reconcile({ [instanceId]: { driver: driverKind } });
+      const unmarked = yield* (yield* registry.getInstance(instanceId))!.snapshot.getSnapshot;
+      expect("inference" in unmarked).toBe(false);
+    }).pipe(Effect.scoped, Effect.provide(Layer.mock(SecretResolver.SecretResolver)({}))),
+  );
+
+  it.effect("tells the driver its inference server only while hydration marks the link local", () =>
+    Effect.gen(function* () {
+      const created: Array<string | undefined> = [];
+      const recording: AnyProviderDriver = {
+        ...driver,
+        create: (input) => {
+          created.push(input.inferenceServerId);
+          return driver.create(input);
+        },
+      };
+      const rtx = InferenceServerId.make("rtx");
+      const { mutator } = yield* makeProviderInstanceRegistry({
+        drivers: [recording],
+        configMap: { [instanceId]: { driver: driverKind, inferenceServerId: rtx } },
+      });
+      yield* mutator.reconcile({
+        [instanceId]: { driver: driverKind, inferenceServerId: rtx, inference: "local" },
+      });
+      expect(created).toEqual([undefined, rtx]);
+    }).pipe(Effect.scoped, Effect.provide(Layer.mock(SecretResolver.SecretResolver)({}))),
+  );
 });

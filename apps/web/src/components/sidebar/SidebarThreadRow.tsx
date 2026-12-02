@@ -173,6 +173,8 @@ export type SidebarProviderEntry = Pick<
   | "acpRegistryIconUrl"
   | "models"
 >;
+const DEFAULT_BRANCH_NAMES = new Set(["main", "master"]);
+
 function compactSidebarTimeLabel(timestamp: string, nowMs: number, resolve: MessageResolver) {
   const parts = formatRelativeTime(timestamp, nowMs, resolve);
   if (parts === null) return "";
@@ -684,6 +686,8 @@ type SidebarThreadRowProps = {
   environmentMachine: EnvironmentMachineKind;
   project: EnvironmentProject | null;
   projectDisplayName: string | null;
+  projectShortName?: string | null;
+  showProviderIcon?: boolean | undefined;
   providerEntryByInstanceId: ReadonlyMap<string, SidebarProviderEntry>;
   timestampFormat: TimestampFormat;
   onThreadClick: (event: ReactMouseEvent, threadRef: ScopedThreadRef) => void;
@@ -1452,12 +1456,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const branchName = checkoutThread.branch ? (
     <MiddleTruncate value={checkoutThread.branch} showTitle={false} />
   ) : null;
-  const providerIcon = (
-    <SidebarProviderStack
-      thread={thread}
-      providerEntryByInstanceId={props.providerEntryByInstanceId}
-    />
-  );
+  const providerIcon =
+    props.showProviderIcon === false ? null : (
+      <SidebarProviderStack
+        thread={thread}
+        providerEntryByInstanceId={props.providerEntryByInstanceId}
+      />
+    );
   const activityTime = <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />;
   const runningSubagents = thread.pendingBackgroundTasks.filter(
     (task) => task.kind === "subagent",
@@ -1539,18 +1544,19 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     )
   ) : null;
   const itemNode = (token: SidebarRowToken): ReactNode => {
+    const projectLabel = props.projectShortName ?? props.projectDisplayName;
     switch (token.id) {
       case "projectIcon":
         return projectFavicon;
       case "projectName":
-        return props.projectDisplayName ? (
+        return projectLabel ? (
           <span
             className={cn(
               "truncate font-normal text-secondary-label text-xs",
               sidebarRowItemFlexClassName(token, titleStretches),
             )}
           >
-            {props.projectDisplayName}
+            {projectLabel}
           </span>
         ) : null;
       case "environment":
@@ -1569,7 +1575,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           </span>
         );
       case "branch":
-        if (!checkoutThread.branch) return null;
+        if (
+          !checkoutThread.branch ||
+          (variant === "card" &&
+            !checkoutThread.worktreePath &&
+            DEFAULT_BRANCH_NAMES.has(checkoutThread.branch))
+        )
+          return null;
         return token.form === "compact" ? (
           compactBranch
         ) : (

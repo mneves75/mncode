@@ -217,6 +217,12 @@ const threadOf = (event: OrchestrationV2DomainEvent): OrchestrationV2AppThread |
   }
 };
 
+const endsShare = (shareId: GuestShareId) => (event: OrchestrationV2DomainEvent) => {
+  if (event.type === "thread.archived" || event.type === "thread.deleted") return true;
+  const updated = threadOf(event);
+  return updated !== null && updated.guestShare?.id !== shareId;
+};
+
 /** A guest sees that a file changed, never the text of the change, whatever its status. */
 const withoutFileText = (item: OrchestrationV2TurnItem): OrchestrationV2TurnItem => {
   if (item.type !== "file_change") return item;
@@ -565,17 +571,17 @@ const make = Effect.gen(function* () {
     if (initialView === null) return yield* inactive;
 
     const ended: GuestStreamEvent = { type: "ended" };
-    const endsShare = endsShareFor(share.id);
+    const shareEnded = endsShare(share.id);
     const live = orchestrator
       .streamStoredEventsFrom({ threadId: thread.id, afterSequence: snapshot.snapshotSequence })
       .pipe(
         Stream.map(threadStreamEventItem),
         // Ending the source here flushes what the coalescer holds, so `ended` is not held back.
-        Stream.takeUntil((item) => endsShare(item.event)),
+        Stream.takeUntil((item) => shareEnded(item.event)),
         coalesceThreadLiveStream,
         Stream.map((item): ReadonlyArray<GuestStreamEvent> => {
           if (item.kind !== "event") return [];
-          if (endsShare(item.event)) return [ended];
+          if (shareEnded(item.event)) return [ended];
           if (item.event.type === "turn-item.updated") rememberSent(share.id, [item.event.payload]);
           const shown =
             item.event.type === "turn-item.updated"
@@ -617,7 +623,7 @@ const make = Effect.gen(function* () {
         }),
       ),
       Stream.takeUntil((event) => event.type === "ended"),
-      // Unlinking T3 Connect closes it quietly, so a tunnel that comes back on the same host
+      // Unlinking OpenConnect closes it quietly, so a tunnel that comes back on the same host
       // keeps the guest in. Turning the beta off closes it the same way. Closing and expiry end
       // it above, with `ended`.
       Stream.interruptWhen(
@@ -714,25 +720,31 @@ const make = Effect.gen(function* () {
     if (item.type !== "command_execution") return yield* unavailable;
     const afterSequence = yield* orchestrator
       .getThreadEventSequence(thread.id)
-      .pipe(Effect.mapError(() => unavailable));
-    // A share that ends before the cursor is read fails this check; one that ends after it ends
-    // `shareEnded`.
-    yield* authorize(session, "session");
-    const endsShare = endsShareFor(share.id);
-    const shareEnded = orchestrator
+      .pipe(Effect.mapError(() => inactive));
+    // Recheck after capturing the cursor so a share close before it cannot be missed.
+    const current = yield* authorize(session, "session");
+    if (current.share.id !== share.id) return yield* inactive;
+    const shareEnded = endsShareFor(share.id);
+    const untilShareEnds = orchestrator
       .streamStoredEventsFrom({ threadId: thread.id, afterSequence })
       .pipe(
-        Stream.filter((stored) => endsShare(stored.event)),
+        Stream.filter((stored) => shareEnded(stored.event)),
         Stream.runHead,
-        Effect.ignore,
+        Effect.asVoid,
+        // Fall back to untilRevoked's periodic check if the event stream drops.
+        Effect.catchCause(() => Effect.never),
       );
     const untilExpiry = Effect.sleep(
       Math.max(0, Date.parse(share.expiresAt) - DateTime.toEpochMillis(yield* DateTime.now)),
     );
+    const revoked = Effect.raceFirst(
+      untilRevoked(session),
+      Effect.raceFirst(untilShareEnds, untilExpiry),
+    );
     return commandOutputs.subscribe({ threadId: item.threadId, itemId: item.id }).pipe(
       // A lost hub stream ends the output; the row reloads it when reopened.
       Stream.catchCause(() => Stream.empty),
-      Stream.interruptWhen(Effect.raceAll([shareEnded, untilExpiry, untilRevoked(session)])),
+      Stream.interruptWhen(revoked),
     );
   });
 

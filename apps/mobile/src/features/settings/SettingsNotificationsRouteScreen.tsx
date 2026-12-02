@@ -11,7 +11,7 @@ import { readEnvironmentScope } from "../../state/session";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { serverEnvironment } from "../../state/server";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
-import { useAuth } from "@clerk/expo";
+import { useCloudAuth } from "../cloud/CloudAuthProvider";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import * as Notifications from "expo-notifications";
 import { useNavigation } from "@react-navigation/native";
@@ -57,7 +57,7 @@ import {
   updateLinkedEnvironmentLiveActivityPreference,
 } from "../cloud/linkEnvironment";
 import { refreshManagedRelayEnvironments } from "../cloud/managedRelayState";
-import { hasCloudPublicConfig, resolveRelayClerkTokenOptions } from "../cloud/publicConfig";
+import { hasCloudPublicConfig } from "../cloud/publicConfig";
 import { makePermissionStatusAtom } from "../../lib/permissionStatusAtom";
 import { runtime } from "../../lib/runtime";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
@@ -106,7 +106,7 @@ const saveLocalPreference = (liveActivitiesEnabled: boolean) =>
 
 const linkEnvironmentWithPreference = Effect.fn("linkEnvironmentWithPreference")(function* (
   environmentId: EnvironmentId,
-  input: { readonly clerkToken: string; readonly liveActivitiesEnabled: boolean },
+  input: { readonly accessToken: string; readonly liveActivitiesEnabled: boolean },
 ) {
   const exit = yield* Effect.exit(
     linkLiveActivityEnvironment.run(appAtomRegistry, { environmentId, input }),
@@ -197,7 +197,7 @@ export function SettingsNotificationsRouteScreen() {
           contentContainerClassName="px-5 pt-4"
         >
           <Text className="text-base text-foreground-muted">
-            {gt`Notifications require ${{ product: "T3 Connect" }} in this app build.`}
+            {gt`Notifications require ${{ product: "OpenConnect" }} in this app build.`}
           </Text>
         </ScrollView>
       </SettingsScreen>
@@ -219,7 +219,7 @@ function ConfiguredSettingsNotificationsRouteScreen() {
       : agentAwarenessPlatform.subtitle;
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
-  const { getToken, isLoaded, isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
+  const { getToken, isLoaded, isSignedIn } = useCloudAuth();
   const { savedConnectionsById } = useSavedRemoteConnections();
   const notificationStatus = useAtomValue(notificationStatusAtom);
   const setNotificationStatus = useAtomSet(notificationStatusAtom);
@@ -279,7 +279,7 @@ function ConfiguredSettingsNotificationsRouteScreen() {
       if (!agentAwarenessNotificationsReady()) {
         Dialog.alert(
           gt`Couldn't finish enabling notifications`,
-          gt`Notification access was granted, but this device could not be registered with ${{ product: "T3 Connect" }}. Notifications will start once registration succeeds.`,
+          gt`Notification access was granted, but this device could not be registered with ${{ product: "OpenConnect" }}. Notifications will start once registration succeeds.`,
         );
       }
       return;
@@ -309,8 +309,8 @@ function ConfiguredSettingsNotificationsRouteScreen() {
 
   const promptSignIn = () => {
     Dialog.alert(
-      gt`Sign in to ${{ product: "T3 Connect" }}`,
-      gt`Live Activity updates require ${{ product: "T3 Connect" }} so relay can deliver updates to this device.`,
+      gt`Sign in to ${{ product: "OpenConnect" }}`,
+      gt`Live Activity updates require ${{ product: "OpenConnect" }} so relay can deliver updates to this device.`,
       [
         { text: gt`Cancel`, style: "cancel" },
         {
@@ -357,7 +357,7 @@ function ConfiguredSettingsNotificationsRouteScreen() {
       }
       setNotificationStatus("enabled");
     }
-    const tokenResult = await settlePromise(() => getToken(resolveRelayClerkTokenOptions()));
+    const tokenResult = await settlePromise(() => getToken());
     if (tokenResult._tag === "Failure") {
       setLiveActivityStatus("disabled");
       const error = squashAtomCommandFailure(tokenResult);
@@ -389,7 +389,7 @@ function ConfiguredSettingsNotificationsRouteScreen() {
           canUpdateEnvironment: (id) => canManageConnect(id, AuthRelayWriteScope),
           enabled: true,
           previousEnabled: liveActivitiesPreferenceEnabled,
-          clerkToken: tokenResult.value,
+          accessToken: tokenResult.value,
           connections,
         }),
       ),
@@ -429,7 +429,7 @@ function ConfiguredSettingsNotificationsRouteScreen() {
     } else {
       Dialog.alert(
         gt`Couldn't finish enabling activity updates`,
-        gt`This device could not be registered with ${{ product: "T3 Connect" }}, so activity updates won't appear yet. They'll start once registration succeeds.`,
+        gt`This device could not be registered with ${{ product: "OpenConnect" }}, so activity updates won't appear yet. They'll start once registration succeeds.`,
       );
     }
   };
@@ -446,7 +446,7 @@ function ConfiguredSettingsNotificationsRouteScreen() {
 
     Dialog.alert(
       gt`Disable notifications`,
-      gt`Open system Settings to disable notifications for ${{ product: "T3 Code" }}.`,
+      gt`Open system Settings to disable notifications for ${{ product: "mncode" }}.`,
       [
         { text: gt`Cancel`, style: "cancel" },
         { text: gt`Open Settings`, onPress: () => void Linking.openSettings() },
@@ -457,7 +457,7 @@ function ConfiguredSettingsNotificationsRouteScreen() {
   async function disableLiveActivities() {
     let token: string | null = null;
     if (isSignedIn) {
-      const tokenResult = await settlePromise(() => getToken(resolveRelayClerkTokenOptions()));
+      const tokenResult = await settlePromise(() => getToken());
       if (tokenResult._tag === "Failure") {
         setLiveActivityStatus("enabled");
         reportAtomCommandResult(tokenResult, {
@@ -480,7 +480,7 @@ function ConfiguredSettingsNotificationsRouteScreen() {
           canUpdateEnvironment: (id) => canManageConnect(id, AuthRelayWriteScope),
           enabled: false,
           previousEnabled: liveActivitiesPreferenceEnabled,
-          clerkToken: token,
+          accessToken: token,
           connections,
         }),
       ),
@@ -601,7 +601,7 @@ function ConfiguredSettingsNotificationsRouteScreen() {
                 void openAndroidLiveUpdateSettings().catch(() => {
                   Dialog.alert(
                     gt`Couldn't open Settings`,
-                    gt`Open Android Settings, select ${{ product: "T3 Code" }}, then enable Live Updates in Notifications.`,
+                    gt`Open Android Settings, select ${{ product: "mncode" }}, then enable Live Updates in Notifications.`,
                   );
                 });
               }}

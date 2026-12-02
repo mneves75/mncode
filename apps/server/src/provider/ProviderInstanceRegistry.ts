@@ -72,6 +72,32 @@ interface RegistryState {
 const entryEqual = (a: ProviderInstanceConfig, b: ProviderInstanceConfig): boolean =>
   Equal.equals(a, b);
 
+// The envelope owns these marks, so they are stamped here once instead of in every driver.
+const withDeclaredInference = (
+  instance: ProviderInstance,
+  { inference, inferenceServerId }: ProviderInstanceConfig,
+): ProviderInstance => {
+  if (inference === undefined && inferenceServerId === undefined) return instance;
+  const stamp = <S extends ServerProvider>(snapshot: S): S => ({
+    ...snapshot,
+    ...(inference === undefined ? {} : { inference }),
+    ...(inferenceServerId === undefined ? {} : { inferenceServerId }),
+  });
+  const { snapshot, snapshotForCwd } = instance;
+  return {
+    ...instance,
+    snapshot: {
+      ...snapshot,
+      getSnapshot: Effect.map(snapshot.getSnapshot, stamp),
+      refresh: Effect.map(snapshot.refresh, stamp),
+      streamChanges: Stream.map(snapshot.streamChanges, stamp),
+    },
+    ...(snapshotForCwd
+      ? { snapshotForCwd: (cwd: string) => snapshotForCwd(cwd).pipe(Effect.map(stamp)) }
+      : {}),
+  };
+};
+
 const withoutPresentation = ({
   displayName: _displayName,
   accentColor: _accentColor,
@@ -309,10 +335,7 @@ const buildEntry = Effect.fn("ProviderInstanceRegistry.buildEntry")(function* <R
         instanceId,
         displayName: entry.displayName ?? PROVIDER_DISPLAY_NAMES[entry.driver],
         accentColor: entry.accentColor,
-        reason:
-          entry.driver === "grok"
-            ? "The legacy Grok Build ACP integration was retired. You can read existing threads and start new work with Grok Build."
-            : `Driver '${entry.driver}' is not registered in this build.`,
+        reason: `Driver '${entry.driver}' is not registered in this build.`,
       }),
     };
   }
@@ -387,6 +410,10 @@ const buildEntry = Effect.fn("ProviderInstanceRegistry.buildEntry")(function* <R
       accentColor: entry.accentColor,
       environment: secrets.environment,
       enabled,
+      // Hydration marks a linked instance local only while its server is enabled.
+      ...(entry.inferenceServerId !== undefined && entry.inference === "local"
+        ? { inferenceServerId: entry.inferenceServerId }
+        : {}),
       usageAccess: Effect.sync(() => usageAccess),
       config:
         secrets.config.length === 0
@@ -419,10 +446,13 @@ const buildEntry = Effect.fn("ProviderInstanceRegistry.buildEntry")(function* <R
   yield* Scope.addFinalizer(childScope, Deferred.done(retired, Exit.void));
   const created = createResult.success;
   const { instance, setPresentation } = withLivePresentation(
-    {
-      ...created,
-      orchestrationAdapter: { ...created.orchestrationAdapter, retired: Deferred.await(retired) },
-    },
+    withDeclaredInference(
+      {
+        ...created,
+        orchestrationAdapter: { ...created.orchestrationAdapter, retired: Deferred.await(retired) },
+      },
+      entry,
+    ),
     entry,
     driver.metadata.snapshotOmitsDisplayName ? undefined : driver.metadata.displayName,
   );

@@ -104,17 +104,17 @@ function categoryLabel(
     case "terminal-root":
       return resolve(msg("Terminal"));
     case "electron-main":
-      return resolve(msg("Electron main"));
+      return resolve(msg("mncode desktop main"));
     case "electron-renderer":
       return resolve(msg("Renderer"));
     case "electron-gpu":
       return "GPU";
     case "electron-utility":
-      return resolve(msg("Electron utility"));
+      return resolve(msg("mncode desktop utility"));
     case "resource-monitor":
       return resolve(msg("Monitor"));
     case "unknown-t3":
-      return resolve(msg("T3 process"));
+      return resolve(msg("mncode process"));
   }
 }
 
@@ -1087,7 +1087,7 @@ function ResourceTelemetryDiagnosticsBody({
           <div className="flex flex-col gap-3 border-b border-border/60 bg-linear-to-r from-muted/45 via-muted/20 to-transparent px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
             <div>
               <div className="text-3xs font-semibold uppercase tracking-widest text-muted-foreground/70">
-                <T>T3 system footprint</T>
+                <T>mncode system footprint</T>
               </div>
               <p className="mt-1 max-w-xl text-xs leading-relaxed text-muted-foreground">
                 <T>
@@ -1316,7 +1316,10 @@ function ResourceTelemetryDiagnosticsBody({
             {snapshot ? (
               <>
                 <HealthSource label={gt`Native process monitor`} health={snapshot.health.native} />
-                <HealthSource label={gt`Electron main process`} health={snapshot.health.desktop} />
+                <HealthSource
+                  label={gt`mncode desktop main process`}
+                  health={snapshot.health.desktop}
+                />
                 <DetailRow
                   label={gt`Collection time`}
                   value={formatDurationMicros(snapshot.health.collectionDurationMicros)}

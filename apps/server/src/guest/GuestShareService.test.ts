@@ -825,6 +825,30 @@ it.effect("ends a running command's output when the link expires, before the nex
   }).pipe(Effect.provide(layerTest)),
 );
 
+it.effect("ends a running command's output when the guest share closes", () =>
+  Effect.gen(function* () {
+    const { guestShares, credential, orchestrator } = yield* shareThread;
+    const { token: session } = yield* guestShares.redeem({ credential, name: "Sam" });
+    const command = yield* writeItem("item:running-close", {
+      type: "command_execution",
+      status: "running",
+      input: "ls /work/src",
+      output: "before-close\n",
+    });
+    const collecting = yield* Stream.runCollect(
+      yield* guestShares.commandOutput(session, command),
+    ).pipe(Effect.forkChild);
+    yield* orchestrator.dispatch({
+      type: "thread.guest-share.close",
+      commandId: CommandId.make("close-during-command"),
+      threadId,
+    });
+    const frames = Array.from(yield* Fiber.join(collecting));
+    assert.isTrue(frames.every((frame) => frame.running));
+    assert.isTrue(Exit.isFailure(yield* Effect.exit(guestShares.commandOutput(session, command))));
+  }).pipe(Effect.provide(layerTest)),
+);
+
 const PNG = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13);
 const MIB = 1024 * 1024;
 

@@ -1,121 +1,120 @@
+<h1 align="center">mncode</h1>
+
 <p align="center">
-  <a href="https://t3.codes">
-    <img src="./assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="T3 Code logo" />
-  </a>
+  <strong>mncode</strong> (<code>v0.1.13-pr.16076.45</code>) is an unofficial fork of the MIT-licensed
+  <a href="https://github.com/pingdotgg/t3code">T3 Code</a> source code that adds the
+  <strong>Agent Control Plane</strong>, <strong>Bots</strong>, <strong>OpenConnect</strong>
+  (100% Cloudflare-native open-source relay &amp; Passkey/OAuth auth with zero Clerk),
+  a local-first inference gateway (including Apple Silicon MLX),
+  in-app MLX fine-tuning, and multi-account rotation.<br />
+  <em>Not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</em>
 </p>
 
-<h1 align="center">T3 Code</h1>
-
-<p align="center">The open-source control plane for coding agents.</p>
-
 <p align="center">
-  <a href="https://t3.codes/download"><strong>Download</strong></a> ·
-  <a href="https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824">iOS</a> ·
-  <a href="https://play.google.com/store/apps/details?id=com.t3tools.t3code">Android</a> ·
-  <a href="https://app.t3.codes">Web</a> ·
+  <a href="#what-mncode-adds">Features</a> ·
+  <a href="#agent-control-plane">Control Plane</a> ·
+  <a href="#bots">Bots</a> ·
+  <a href="#building-and-running-from-source">Build from Source</a> ·
+  <a href="./CHANGELOG.md">Changelog</a> ·
   <a href="./docs/README.md">Docs</a> ·
-  <a href="https://discord.gg/jn4EGJjrvv">Discord</a>
+  <a href="./SECURITY.md">Security</a> ·
+  <a href="./TRADEMARK.md">Trademarks</a>
 </p>
 
-<p align="center">
-  <a href="https://t3.codes">
-    <img src="./.github/readme/hero.webp" width="100%" alt="T3 Code on desktop with a finished Claude thread, next to the phone app asking to approve a command from Codex" />
-  </a>
-</p>
+Everything else builds on the MIT-licensed T3 Code architecture: the same threads, projects, Git worktrees, remote environments, and coding-agent providers (Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, and any [ACP](./docs/user/providers-acp.md) agent) across **web**, **desktop (Electron)**, and **mobile (iOS &amp; Android)**.
 
-T3 Code runs the coding agents on your machine and gives them one fast interface. Start a thread at your desk, then approve the next step from your phone.
+## What mncode adds
 
-It works with Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, and any [ACP](./docs/user/providers-acp.md) agent. If an agent is set up on your computer, T3 Code can control it.
+### Agent Control Plane
 
-## What you get
+Governed, observable agent operations (`Settings → Control plane`) alongside standard threads:
 
-- **Your subscriptions.** T3 Code does not resell tokens. It drives the agents you are already signed in to.
-- **Every agent in one place.** Change models in the middle of a thread. Let Claude hand a task to Codex.
-- **Desktop, web, and phone.** One server, and every client shows the same threads. There are apps for iOS and Android.
-- **Remote ready.** Run agents on any machine. Connect over your local network, Tailscale, or [T3 Connect](./docs/user/remote-access.md).
-- **Git built in.** Each thread can work in its own worktree. Review the diff, then commit, push, and open a pull request with one button.
-- **Fast.** Performance is a feature here. We measure it, and we treat a dropped frame as a bug.
-- **Open.** Source code is MIT licensed. If you don't like something, fork it under your own branding (see [Trademarks and forks](#trademarks-and-forks)).
+- **Thread-tree usage observatory:** live rollup of uncached vs. cached tokens, estimated USD, and 9 derived run outcomes across root threads and delegated subagents.
+- **Provider quota pools &amp; stretch budgets:** ADR-0032 side-effect failover guards, durable cross-thread stretch budgets, stuck-loop detection, and 1-click Continue tokens.
+- **Named agent profiles:** `@explorer`, `@reviewer`, and Persona Pack with explicit provider governance capabilities and fail-closed Claude/Codex sandboxing.
+- **Fail-closed MCP governance &amp; approvals:** deterministic policy engine, SHA-256 single-use approval replay executor, and redacted audit trail (`mcp_audit`, `mcp_approvals`).
+- **Provenance-gated FTS5 memory:** secret-checked agent memory entries with 1-click Undo/Restore.
+- **Take-the-Wheel preview control:** explicit human handoff/release locking for browser preview automation.
 
-## Install
+### Bots
 
-### Desktop app
+Persistent, workspace-aware agents integrated into mncode's server, web, desktop, and mobile surfaces:
 
-[Download T3 Code](https://t3.codes/download) for macOS, Windows, or Linux. You can also use a package manager:
+- **Hatch Bot (`@hatch`):** describe the bot you want in plain language; Hatch asks a few focused questions, drafts the bot design (role, anti-jobs, tools, routines), and creates it only after your explicit approval.
+- **Routines:** schedule bots with interval, fixed-time, one-shot, or signed webhook triggers (with silent no-update runs so quiet checks never spam notifications) plus one-click test runs and per-bot hourly run caps.
+- **Playbooks:** write reusable Markdown playbooks once (`playbooks/<slug>.md`) with optimistic-concurrency editing and attach them to routines or run them on demand.
+- **Memory:** every bot keeps editable, path-confined Markdown files (`IDENTITY.md`, `MEMORY.md`, `topics/recent-activity.md`, archive rollovers) with atomic writes and secret redaction.
+- **Multi-project:** assign multiple projects to a single bot so it can coordinate work and launch threads across repositories.
+- **Nested threads:** threads created by a bot nest cleanly underneath the bot's main thread and project context.
+- **`@mentions` &amp; loop-safe handoffs:** mention `@bot` in any thread to hand off work between bots with bounded delegation depth, cycle prevention, and coalesced completion notifications.
+- **Bot Mode:** toggle the sidebar into a dedicated Bot Mode layout alongside standard Projects Mode across web, desktop, and mobile.
+- **Connected apps:** configure per-bot GitHub, Linear, and Streamable HTTP MCP catalog entries with write-only secret storage and URL validation (runtime MCP injection into provider sessions is planned).
 
-| Platform       | Command                                                              |
-| -------------- | -------------------------------------------------------------------- |
-| macOS          | `brew install --cask t3-code`                                        |
-| Windows        | `winget install T3Tools.T3Code` or `scoop install extras/t3code`     |
-| Arch Linux     | `yay -S t3code-bin`                                                  |
-| Nix            | `nix profile add github:NixOS/nixpkgs/nixos-unstable#t3code`         |
-| Debian, Ubuntu | `.deb` from [Releases](https://github.com/pingdotgg/t3code/releases) |
+### Local-first inference &amp; in-app MLX fine-tuning
 
-### Command line
+- **Inference registry &amp; gateway** (`Settings → Inference`): supports `llama.cpp`, LM Studio, Ollama, TensorFold, and Apple Silicon **MLX (`mlx_lm.server`)** with per-server queues, queue position badges, TTFT &amp; decode tok/s stats, prompt cache health, probe freshness, vision checks, bounded retries (never retrying cancellations), loop/hang watchdog, fallback servers while primary is down, one-step `"Use a local model"` setup, `"Find server"` repair, and cross-machine server sharing.
+- **In-app MLX fine-tuning &amp; closed-loop evals** (`Settings → Training`): durable SQLite thread curation, 9-category secret/PII redaction (always-on key/token/credential passes plus configurable env/path/email/entropy passes and custom literal terms) with pre-export audit preview, SFT &amp; DPO dataset extraction, `mlx_lm.lora` / `mlx_lm.fuse` orchestration with exclusive GPU/Inference drain lock, live loss/tok-sec charts, one-click adapter serving into the Inference Gateway, and offline coding + held-out perplexity evals.
 
-This installs the `t3` command. Run `t3` to start the server and open the web app.
+### Multi-account rotation, clients &amp; security
+
+- **Multi-account rotation &amp; SSH resilience:** client-scoped account rotation for new threads (`Settings → Providers → Account rotation`, model-scoped quota windows, duplicate-login deduplication, and fallback model routing) and SSH server runtime upload (`scripts/mvn-build-remote-runtime.sh`) with fallback to already-installed runtimes.
+- **Web, Desktop &amp; Mobile `mncode` apps:** consistent `mncode` branding across web, Electron desktop, and React Native mobile (accepting `mncode://` alongside `t3code://` pairing links), Two-Tone Dark + OLED themes, and title-first sidebar cards with collapsible `Settled`.
+- **OpenConnect Cloudflare Relay (`infra/openconnect`):** 100% Cloudflare-native open-source replacement for hosted T3 Connect and Clerk across web, desktop, and mobile — using Workers Free, D1, SQLite-backed Durable Objects (`UserVaultDO` + Hibernatable WS `EnvironmentEdgeDO`), Passkeys + OAuth 2.1 PKCE + Device Flow + DPoP, blind-relay `t3-rpc-v2` E2EE (`e2ee_v2:p256-hkdf-aes256gcm`), hibernatable Guest WebSockets (`/api/guest/ws` with SSE fallback), and 1st-level wildcard subdomain origin isolation (`*.<envDomain>`). See [infra/openconnect/README.md](./infra/openconnect/README.md).
+- **Security hardening, performance &amp; formal verification (`v0.1.13-pr.16076.36` – `v0.1.13-pr.16076.43`):** full-project security audit remediations across OpenConnect (`SA-001`, `SA-002`) and MCP governance (`request_secret.value` write+read redaction and inline-value approval block, scheduled/sandboxed policy resolution in live + replay paths, approval-replay scope & atomic expiry enforcement, strict `memory_find` identity scoping), stretch-budget usage reactor & lease cleanup, atomic scheduled-task global capacity locking, generation-bound preview Take-the-Wheel handoff, hardened SSRF/IMDS checks, least-privilege bot factory and delegated-child lineage guards, indexed SQLite bot stats, coalesced `BotEventRouter` cursoring, tightened Electron CSP, mobile WebView/URL confinement, 6 `everystate`-verified TLA+ specs (`specs/tla/`, `vp run verify:tla`), and deterministic property test suites. See [CHANGELOG.md](./CHANGELOG.md) for the full release summary.
+
+## Building and running from source
+
+Prerequisites: **Node.js `26.13.1`** and **pnpm `12.14.0`** (see [development runbook](./docs/operations/00_development.md#first-checkout)).
 
 ```bash
-curl -fsSL https://t3.codes/install.sh | sh
+git clone https://github.com/mneves75/mncode.git
+cd mncode
+git checkout marcus/mncode
+pnpm install
 ```
 
-On Windows, in PowerShell:
+### Run locally
 
-```powershell
-irm https://t3.codes/install.ps1 | iex
+```bash
+# Start server + web UI in development mode
+./node_modules/.bin/vp run dev
+
+# Start Electron desktop app in development mode
+./node_modules/.bin/vp run dev:desktop
+
+# Build desktop artifacts (macOS arm64 DMG example)
+./node_modules/.bin/vp run dist:desktop:dmg:arm64
+
+# Run targeted fast checks for your branch changes
+./node_modules/.bin/vp run check:changed
 ```
 
-To try it once without an install, run `npx t3@latest`.
+### Mobile app (`apps/mobile`)
 
-### Phone
-
-Get the app from the [App Store](https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824) or [Google Play](https://play.google.com/store/apps/details?id=com.t3tools.t3code). Then follow [remote access](./docs/user/remote-access.md) to connect it to your computer.
+The mobile client builds from `apps/mobile` using Expo (`mncode` display name and `mncode://` deep links, while keeping `t3code://` pairing compatibility). Fork builds disable upstream OTA update feeds unless `MNCODE_MOBILE_UPDATES_URL` is explicitly set. Override personal signing via `MNCODE_IOS_BUNDLE_ID` / `MNCODE_APPLE_TEAM_ID` (or `T3CODE_IOS_PERSONAL_TEAM=1`) and run `expo prebuild --clean` before native Xcode/Gradle builds.
 
 ### Sign in to an agent
 
-T3 Code needs one agent that is installed and signed in. For example, install [Claude Code](https://claude.com/product/claude-code) and run `claude auth login`, or install [Codex CLI](https://developers.openai.com/codex/cli) and run `codex login`.
-
-[Provider setup](./docs/user/install.md#providers) has the steps for each agent. [Install T3 Code](./docs/user/install.md) covers nightly builds, AppImage, WSL, and NixOS.
-
-## "Wait, what are you selling me?"
-
-Nothing. We built T3 Code because we wanted the best possible development experience with agents. We were inspired by existing solutions like the Codex desktop app, Conductor, Claude Desktop and Cursor Glass, but none met our bar.
-
-We wanted something performant, remote-ready, and truly open. If we ever go the wrong direction, we want you to have everything you need to fork the source code and build the tool that you want, under your own name and branding.
+mncode drives the coding agents already installed and signed in on your machine (or your local MLX / `llama.cpp` / Ollama / LM Studio server). For example, install Claude Code and run `claude auth login`, or install Codex CLI and run `codex login`. See [provider setup](./docs/user/install.md#providers).
 
 ## Documentation
 
-- [Install and first run](./docs/user/install.md)
-- [Remote access from a phone or another machine](./docs/user/remote-access.md)
+- [Development runbook](./docs/operations/00_development.md)
+- [Architecture overview](./docs/internals/01_architecture.md)
+- [Remote access](./docs/user/remote-access.md)
 - [Permission modes](./docs/user/permission-modes.md)
 - [Source control](./docs/user/source-control.md)
 - [Connect outside agents over MCP](./docs/user/outside-agents.md)
-- [FAQ](./docs/user/faq.md)
+- [Security model](./SECURITY.md)
+- [All docs](./docs/README.md)
 
-[All docs](./docs/README.md) has the full list.
+## Alongside T3 Code
 
-## Contributing
+- **Independent fork &amp; branding:** mncode uses its own display branding (`mncode`), independent fork builds, and its own repository (`mneves75/mncode`), and never pulls upstream Expo OTA update feeds unless `MNCODE_MOBILE_UPDATES_URL` is explicitly configured. Existing mobile bundle IDs, desktop safe-storage names, and upstream-hosted `t3.codes` / `app.t3.codes` link/auth references are kept where needed so existing local installs and pairing flows continue working.
+- **Issues &amp; contributions:** report mncode issues and open pull requests in [`mneves75/mncode`](https://github.com/mneves75/mncode), never upstream at `pingdotgg/t3code`.
 
-We have limited review capacity. Small, focused fixes are the most likely to be merged. Features need an approved discussion first.
-
-- Read [CONTRIBUTING.md](./CONTRIBUTING.md) before you report a bug or open a pull request.
-- Put feature requests in [Ideas](https://github.com/pingdotgg/t3code/discussions/categories/ideas).
-- Build from source with the [development runbook](./docs/operations/00_development.md#first-checkout). The [architecture overview](./docs/internals/01_architecture.md) explains how it works.
-- Get help in [Discord](https://discord.gg/jn4EGJjrvv).
-
-## License
+## License &amp; Trademarks
 
 The source code in this repository is licensed under the [MIT License](./LICENSE).
 
-## Trademarks and forks
-
-The MIT license applies **only to the source code**. It does not grant any rights to T3 Tools, Inc.'s trademarks, branding, or trade dress, including the **T3 Code** name, wordmark, logos, and application icons.
-
-If you fork, redistribute, or build on T3 Code's source code:
-
-- **Use your own branding.** Replace the T3 Code name, wordmark, logos, and application icons in any public fork, redistributed build, website, package, or app store listing.
-- **Be explicitly clear that your project is unofficial.** Do not use the T3 Code name, wordmark, logo, or branding in your own projects without making it unmistakably clear that your project is unofficial and not affiliated with or endorsed by T3 Tools, Inc.
-
-Using our name, wordmark, logo, or branding in a way that suggests official status or affiliation is trademark infringement and unlawful. **Any project indicating or implying that it is an official version of T3 Code when it is not will be pursued to the full extent of the law.**
-
-See [TRADEMARK.md](./TRADEMARK.md) for the full trademark and branding policy.
+The MIT license applies **only to the source code**. It does not grant any rights to T3 Tools, Inc.'s trademarks, wordmarks, logos, or application icons, including the **T3 Code**, **T3 Connect**, and **T3 Tools** names and branding. See [TRADEMARK.md](./TRADEMARK.md) for the full upstream trademark and branding policy.

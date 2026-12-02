@@ -588,7 +588,10 @@ function decodeSettingsFile(
       : undefined;
   const settings: ServerSettings =
     Exit.isSuccess(decoded) && failure === undefined
-      ? decoded.value
+      ? withStoredTextGenerationIntent(
+          decoded.value,
+          Exit.isSuccess(parsed) ? parsed.value : undefined,
+        )
       : // The file may hold choices we can no longer read, so opt-in behaviour stays off.
         {
           ...managed.defaults,
@@ -750,9 +753,22 @@ function fallbackTextGenerationProvider(
       resolveProviderInstanceEnabled(
         settings.providerInstances[instanceId] ?? { driver, config: {} },
       ),
-    { defaultModelSelection: settings.defaultModelSelection },
+    {
+      defaultModelSelection: settings.defaultModelSelection,
+      policy: settings.textGenerationFallback,
+      inferenceServers: settings.inferenceServers,
+    },
   );
   return fallback === null ? settings : { ...settings, textGenerationModelSelection: fallback };
+}
+
+// Files written before the flag existed only stored a selection the user changed from the default.
+function withStoredTextGenerationIntent(settings: ServerSettings, stored: unknown): ServerSettings {
+  const record = Predicate.isObject(stored) ? stored : {};
+  return Object.hasOwn(record, "textGenerationModelSelection") &&
+    !Object.hasOwn(record, "textGenerationModelSelectionExplicit")
+    ? { ...settings, textGenerationModelSelectionExplicit: true }
+    : settings;
 }
 
 const ATOMIC_SETTINGS_KEYS: ReadonlySet<string> = new Set([
@@ -764,6 +780,8 @@ const ATOMIC_SETTINGS_KEYS: ReadonlySet<string> = new Set([
   "textGenerationModelSelection",
   "fallbackModelSelection",
   "pullRequestMergeMethod",
+  "agentSafety",
+  "mcpPolicy",
   // Empty by default, these hold one whole value, which a managed policy can default.
   ...Object.entries(DEFAULT_SERVER_SETTINGS).flatMap(([key, value]) =>
     value === null ? [key] : [],

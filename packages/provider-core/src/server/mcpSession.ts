@@ -1,7 +1,9 @@
 import type {
+  AgentProfileId,
   EnvironmentId,
   ProviderInstanceId,
   ResolvedMcpServer,
+  StretchInitiator,
   ThreadId,
 } from "@t3tools/contracts";
 import type * as Effect from "effect/Effect";
@@ -56,11 +58,23 @@ export interface McpProviderSessionConfig {
   /** Omit preview_* instructions when the user withholds agent browser access. */
   readonly browserToolsAvailable: boolean;
   readonly capabilities?: ReadonlySet<string>;
+  readonly initiator?: StretchInitiator;
+  readonly agentProfileId?: AgentProfileId;
   readonly agentDeviceEnvironment?: Readonly<Record<string, string>>;
+  /** Present when the instance is linked to an enabled inference server: T3's gateway for it. */
+  readonly inferenceGateway?: InferenceGatewayCredential;
   /** True while a delegated task this thread started will wake it with its result. */
   readonly hasPendingWake?: Effect.Effect<boolean>;
   /** The user's servers and skill switches; absent means none. */
   readonly tools?: McpProviderSessionTools;
+}
+
+/** A token for T3's inference gateway only; MCP rejects it, and it never reaches argv or logs. */
+export interface InferenceGatewayCredential {
+  readonly serverId: string;
+  /** `<origin>/inference/<serverId>/v1` */
+  readonly baseUrl: string;
+  readonly token: string;
 }
 
 export function withAgentDeviceEnvironment(

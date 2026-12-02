@@ -10,6 +10,7 @@ import {
   type ThreadPullRequestLink,
 } from "@t3tools/contracts";
 import { resolveSelectableModel, type SelectableModelOption } from "@t3tools/shared/model";
+import { localDefaultCandidates } from "@t3tools/shared/serverSettings";
 import type { AsyncResult } from "effect/reactivity";
 import type { PromptLinkPullRequest, PromptLinkRepository } from "@t3tools/shared/promptLinks";
 import {
@@ -94,9 +95,21 @@ const PROVIDER_ALIASES: Record<string, string> = { claude: "claudeagent" };
  */
 export function resolvePromptLinkModelSelection(
   providers: ReadonlyArray<
-    Pick<ServerProvider, "instanceId" | "driver" | "enabled" | "availability" | "status"> & {
+    Pick<
+      ServerProvider,
+      | "instanceId"
+      | "driver"
+      | "enabled"
+      | "availability"
+      | "status"
+      | "inference"
+      | "inferenceServerId"
+    > & {
       readonly models: ReadonlyArray<
-        SelectableModelOption & { readonly isDefault?: boolean | undefined }
+        SelectableModelOption & {
+          readonly isDefault?: boolean | undefined;
+          readonly isLegacy?: boolean | undefined;
+        }
       >;
     }
   >,
@@ -126,8 +139,8 @@ export function resolvePromptLinkModelSelection(
       }
     }
   }
-  const model = (fallback.models.find((candidate) => candidate.isDefault) ?? fallback.models[0])
-    ?.slug;
+  const defaults = localDefaultCandidates(fallback, fallback.models);
+  const model = (defaults.find((candidate) => candidate.isDefault) ?? defaults[0])?.slug;
   if (model === undefined) return null;
   return {
     selection: { instanceId: fallback.instanceId, model },

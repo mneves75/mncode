@@ -323,10 +323,10 @@ export const makeAcpRegistryAdapterV2 = Effect.fn("makeAcpRegistryAdapterV2")(fu
       isAntigravityCli || isHermes(initializeResult),
     ...(isDevin
       ? {
-          clientCapabilitiesMeta: {
+          clientCapabilitiesMeta: () => ({
             "cognition.ai/subagentSupport": true,
             "cognition.ai/messageGrouping": true,
-          },
+          }),
           normalizeSessionUpdate: normalizeDevinSessionUpdate,
           normalizeToolCall: normalizeDevinToolCall,
           extractSubagentUpdate: extractDevinSubagentUpdate,
@@ -336,7 +336,7 @@ export const makeAcpRegistryAdapterV2 = Effect.fn("makeAcpRegistryAdapterV2")(fu
     ...(copilotRouting === undefined
       ? {}
       : {
-          clientCapabilitiesMeta: copilotClientCapabilitiesMeta,
+          clientCapabilitiesMeta: () => copilotClientCapabilitiesMeta,
           deferMcpTools: true,
           registerExtensions: copilotRouting.registerExtensions,
           normalizeSessionUpdate: copilotRouting.normalizeSessionUpdate,

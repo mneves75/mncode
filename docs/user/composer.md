@@ -80,6 +80,42 @@ Mobile keeps local copies of draft attachments so you can preview them and queue
 }
 ```
 
+## Rotate accounts for new threads
+
+With several accounts for one provider, mark the ones to rotate: on web or desktop, open
+**Settings → Providers**; in **Account rotation**, turn on **Rotate accounts for new threads**
+and mark the accounts. Both are off by default and saved in the
+browser or desktop app where you set them, with marked accounts kept separately for each
+environment. They do not sync to your other devices, and the mobile app does not rotate
+accounts.
+
+A new thread then starts on whichever marked account of that provider has the most applicable
+usage left for the selected model, keeping your model and model options. Accounts with the same
+remaining usage take turns starting threads. Accounts that report available usage rank ahead of
+accounts that report no usage (such as an API key or a failed usage probe), while unexpired 100%
+windows from a newer failed usage probe still apply to matching models under the provider's window
+rules (and propagate across duplicate logins without overriding a newer complete report); accounts
+without reported usage take turns when none report usage or once every reporting account is
+exhausted.
+Multiple provider instances signed into the same underlying login share turn recency and their
+freshest usage report, and **Account rotation** in Settings highlights duplicate logins as well
+as disabled marked accounts so you can switch off stale entries. When no marked account has room,
+the **Fallback model** from Settings starts the thread if its provider account is available and not
+exhausted — rotating across marked accounts of the fallback provider too. The model picker shows
+the account before you send, and it stops changing once you start writing.
+
+Pick an account in the model picker to use it for that thread instead. A project with its
+own configured model keeps that model's account. A marked account must be signed in and offer
+the selected model to take a turn.
+
+An account that is not marked is never chosen by rotation (though a configured **Fallback model**
+still applies when no marked account has room). Picking an unmarked account by hand also makes it
+the account new threads start on, like any other model pick, so rotation pauses until you pick a
+marked account again.
+
+Rotation never moves a thread that has started, including one stopped by a usage limit.
+Scheduled tasks and threads started by an agent keep the account they were given.
+
 ## Quote an assistant response
 
 - **Web and desktop**: Select text in an assistant message or an expanded proposed plan and click **Cite in composer**. Click the pencil on the chip to add or edit a comment; click the chip to jump back to the source.

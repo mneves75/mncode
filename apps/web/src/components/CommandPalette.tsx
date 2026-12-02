@@ -64,11 +64,13 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   ArrowLeftIcon,
+  BotIcon,
   BugIcon,
   ChartNoAxesColumnIcon,
   CheckIcon,
   ChevronRightIcon,
   CornerLeftUpIcon,
+  CpuIcon,
   FileSearchIcon,
   FolderGit2Icon,
   FolderIcon,
@@ -79,10 +81,14 @@ import {
   PaletteIcon,
   RotateCcwIcon,
   SettingsIcon,
+  ShieldCheckIcon,
   MonitorIcon,
   PinIcon,
   PinOffIcon,
   PlugIcon,
+  PlusIcon,
+  SlidersHorizontalIcon,
+  EggIcon,
   SquarePenIcon,
   TextSearchIcon,
   UserPlusIcon,
@@ -126,22 +132,29 @@ import { readLocalApi } from "../localApi";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import { desktopLocalBackendId } from "../connection/desktopLocal";
 import { filesystemEnvironment, useFilesystemReadAccess } from "../state/filesystem";
-import { projectEnvironment } from "../state/projects";
 import { useEnvironmentQuery } from "../state/query";
 import { serverEnvironment } from "../state/server";
+import { projectEnvironment } from "../state/projects";
 import { threadEnvironment } from "../state/threads";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import { sourceControlEnvironment } from "../state/sourceControl";
 import { useAtomCommand } from "../state/use-atom-command";
-import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
 import { useScratchProject } from "../hooks/useScratchProject";
 import { useWorkflowEnvironmentIds } from "./workflows/useWorkflowEnvironmentIds";
+import {
+  botsEnvironment,
+  useBotEditorDialogStore,
+  usePrimaryBotsEnvironmentId,
+} from "../state/bots";
+import { useUiStateStore } from "../uiStateStore";
+import { useHatchBotAction } from "./bots/useHatchBotAction";
 import { useStartTriage } from "../hooks/useStartTriage";
 import { pickTriageEnvironment } from "../lib/triageTarget";
 import { useNewProject } from "../hooks/useNewProject";
 import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
-import { reportProjectFailure, useProjectPin } from "../hooks/useProjectGroupUpdate";
+import { useProjectPin } from "../hooks/useProjectGroupUpdate";
+import { type AddProjectAtPathInput, useAddProjectAtPath } from "../hooks/useAddProjectAtPath";
 import {
   useEnvironmentProviders,
   useEnvironments,
@@ -165,7 +178,6 @@ import {
 } from "../lib/chatThreadActions";
 import {
   appendBrowsePathSegment,
-  findProjectByPath,
   getBrowseDirectoryPath,
   hasTrailingPathSeparator,
   inferProjectTitleFromPath,
@@ -278,9 +290,10 @@ import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
 import { Checkbox } from "./ui/checkbox";
 import { ProjectFilePicker } from "./files/ProjectFilePicker";
 import { openLinkPullRequestDialog } from "./pullRequest/LinkPullRequestDialog";
+import { openAddProjectDialog } from "./AddProjectDialog";
 import { canShareWithGuestAtom } from "./chat/guestShareAvailability";
 import { openGuestShareDialog } from "./chat/guestShareDialogState";
-import { openUseInAnotherApp } from "./mcp/UseInAnotherAppDialog";
+import { openUseInAnotherApp } from "./mcp/useInAnotherAppRequest";
 import { ProjectContentSearchDialog } from "./search/ProjectContentSearchDialog";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { resolveShortcutCommand, threadJumpIndexFromCommand } from "../keybindings";
@@ -511,12 +524,7 @@ function OpenCommandPaletteDialog(props: {
   const [workspaceFolderPending, setWorkspaceFolderPending] = useState(false);
   const [workspaceFolderError, setWorkspaceFolderError] = useState<string | null>(null);
   const workspaceFolderSubmitting = useRef(false);
-  const createProject = useAtomCommand(projectEnvironment.create, {
-    reportFailure: false,
-  });
-  const updateProject = useOrchestrationCommand(projectEnvironment.update, {
-    label: "project unarchive",
-  });
+  const addProjectAtPath = useAddProjectAtPath();
   const { scratchEnvironmentId, scratchWorkspaceRootFor, startScratchThread } = useScratchProject();
   const startTriage = useStartTriage();
   const lookupRepository = useAtomQueryRunner(sourceControlEnvironment.repository, {
@@ -552,6 +560,14 @@ function OpenCommandPaletteDialog(props: {
         : null;
   const openPanelPullRequestUrl = useOpenPanelPullRequestUrl(referenceThreadRef);
   const workflowsReachable = useWorkflowEnvironmentIds().length > 0;
+  const botsEnvironmentId = usePrimaryBotsEnvironmentId();
+  const canCreateBotInPalette = useAtomValue(
+    botsEnvironment.create.permissionAtom(botsEnvironmentId),
+  );
+  const sidebarMode = useUiStateStore((store) => store.sidebarMode);
+  const toggleSidebarMode = useUiStateStore((store) => store.toggleSidebarMode);
+  const openCreateBotDialog = useBotEditorDialogStore((store) => store.openCreate);
+  const { hatchBot } = useHatchBotAction();
   const activeThreadServerConfig = useServerConfigs().get(
     activeThread?.environmentId ?? ("" as EnvironmentId),
   );
@@ -1523,7 +1539,7 @@ function OpenCommandPaletteDialog(props: {
       value: "action:triage",
       searchTerms: ["triage", "bug", "issue", "report", "broken", "debug", "help", "support"],
       title: gt`Triage an issue`,
-      description: gt`An agent investigates a T3 Code problem and helps file an issue`,
+      description: gt`An agent investigates a mncode problem and helps file an issue`,
       icon: <BugIcon className={ITEM_ICON_CLASS} />,
       run: () => startTriage(triageEnvironmentId),
     });
@@ -1756,11 +1772,26 @@ function OpenCommandPaletteDialog(props: {
     value: "action:add-project",
     searchTerms: [
       "add project",
+      "open",
       "folder",
       "directory",
       "browse",
-      "clone",
+      "ssh",
       "remote",
+      "machine",
+    ],
+    title: gt`Add project`,
+    icon: <FolderPlusIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      openAddProjectDialog();
+    },
+  };
+  const cloneProjectAction: CommandPaletteActionItem = {
+    kind: "action",
+    value: "action:clone-project",
+    searchTerms: [
+      "add project",
+      "clone",
       "repository",
       "repo",
       "git",
@@ -1773,14 +1804,14 @@ function OpenCommandPaletteDialog(props: {
       "url",
       "environment",
     ],
-    title: gt`Add project`,
-    icon: <FolderPlusIcon className={ITEM_ICON_CLASS} />,
+    title: gt`Clone repository`,
+    icon: <FolderGit2Icon className={ITEM_ICON_CLASS} />,
     keepOpen: true,
     run: async () => {
       openAddProjectFlow();
     },
   };
-  actionItems.push(addProjectAction);
+  actionItems.push(addProjectAction, cloneProjectAction);
 
   if (wslAddProjectEnvironmentOption) {
     actionItems.push({
@@ -1863,7 +1894,7 @@ function OpenCommandPaletteDialog(props: {
       "openclaw",
       "hermes",
     ],
-    title: gt`Use T3 Code in another app (MCP)`,
+    title: gt`Use mncode in another app (MCP)`,
     icon: <PlugIcon className={ITEM_ICON_CLASS} />,
     run: async () => {
       openUseInAnotherApp(
@@ -1874,6 +1905,55 @@ function OpenCommandPaletteDialog(props: {
       );
     },
   });
+
+  if (botsEnvironmentId !== null) {
+    actionItems.push(
+      {
+        kind: "action",
+        value: "action:bots-toggle-sidebar-mode",
+        searchTerms: ["bots", "bot mode", "projects mode", "sidebar", "switch"],
+        title: sidebarMode === "bots" ? gt`Switch to Projects Mode` : gt`Switch to Bot Mode`,
+        icon: <BotIcon className={ITEM_ICON_CLASS} />,
+        run: async () => {
+          toggleSidebarMode();
+        },
+      },
+      {
+        kind: "action",
+        value: "action:bots-open",
+        searchTerms: ["bots", "agents", "assistants", "routines", "playbooks", "memory"],
+        title: gt`Open Bots`,
+        icon: <BotIcon className={ITEM_ICON_CLASS} />,
+        run: async () => {
+          await navigate({ to: "/bots", search: { env: botsEnvironmentId } });
+        },
+      },
+      ...(canCreateBotInPalette
+        ? [
+            {
+              kind: "action" as const,
+              value: "action:bots-hatch",
+              searchTerms: ["hatch", "create bot", "new bot", "bot builder"],
+              title: gt`Hatch a Bot`,
+              icon: <EggIcon className={ITEM_ICON_CLASS} />,
+              run: async () => {
+                await hatchBot(botsEnvironmentId);
+              },
+            },
+            {
+              kind: "action" as const,
+              value: "action:bots-new",
+              searchTerms: ["new bot", "create bot", "manual bot"],
+              title: gt`New Bot`,
+              icon: <PlusIcon className={ITEM_ICON_CLASS} />,
+              run: async () => {
+                openCreateBotDialog(botsEnvironmentId);
+              },
+            },
+          ]
+        : []),
+    );
+  }
 
   if (workflowsReachable) {
     actionItems.push({
@@ -1915,6 +1995,94 @@ function OpenCommandPaletteDialog(props: {
       },
     });
   }
+
+  actionItems.push({
+    kind: "action",
+    value: "action:use-local-model",
+    searchTerms: [
+      "local",
+      "model",
+      "gpu",
+      "inference",
+      "mlx",
+      "ollama",
+      "lm studio",
+      "llama.cpp",
+      "vllm",
+      "sglang",
+      "tensorfold",
+      "server",
+      "offline",
+    ],
+    title: gt`Use a local model`,
+    icon: <CpuIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      await navigate({ to: "/settings/inference", search: { setup: "local" } });
+    },
+  });
+
+  actionItems.push({
+    kind: "action",
+    value: "action:open-training",
+    searchTerms: [
+      "training",
+      "fine-tune",
+      "finetune",
+      "mlx",
+      "lora",
+      "dora",
+      "dataset",
+      "eval",
+      "adapter",
+    ],
+    title: gt`Open Training settings`,
+    icon: <SlidersHorizontalIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      await navigate({ to: "/settings/training" });
+    },
+  });
+
+  actionItems.push({
+    kind: "action",
+    value: "action:start-training-job",
+    searchTerms: [
+      "fine-tune",
+      "finetune",
+      "train",
+      "mlx",
+      "lora",
+      "dora",
+      "adapter",
+      "local model",
+    ],
+    title: gt`Start local fine-tuning job`,
+    icon: <SlidersHorizontalIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      await navigate({ to: "/settings/training" });
+    },
+  });
+
+  actionItems.push({
+    kind: "action",
+    value: "action:open-control-plane",
+    searchTerms: [
+      "control plane",
+      "attention",
+      "mcp",
+      "approvals",
+      "audit",
+      "profiles",
+      "observatory",
+      "memory",
+      "sandbox",
+      "stretch",
+    ],
+    title: gt`Open Agent Control Plane`,
+    icon: <ShieldCheckIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      await navigate({ to: "/settings/control-plane" });
+    },
+  });
 
   actionItems.push({
     kind: "action",
@@ -2086,159 +2254,21 @@ function OpenCommandPaletteDialog(props: {
   }
 
   const handleAddProjectForEnvironment = async (
-    input: {
-      readonly environmentId: EnvironmentId;
-      readonly rawCwd: string;
-      readonly platform: string;
-      readonly currentProjectCwd: string | null;
-    },
+    input: AddProjectAtPathInput,
     closeProjectView = captureProjectViewClose(),
   ) => {
-    const environment = environments.find(
-      (candidate) => candidate.environmentId === input.environmentId,
-    );
-    if (!canCreateProjectInEnvironment(environment?.connection.phase)) {
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: gt`Environment unavailable`,
-          description: environment
-            ? gt`${{ environment: environment.label }} is not connected.`
-            : gt`The selected environment is not connected.`,
-        }),
-      );
-      return;
-    }
-    const rawCwd = input.rawCwd;
-
-    if (isUnsupportedWindowsProjectPath(rawCwd.trim(), input.platform)) {
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: gt`Failed to add project`,
-          description: gt`Windows-style paths are only supported on Windows.`,
-        }),
-      );
-      return;
-    }
-
-    if (isExplicitRelativeProjectPath(rawCwd.trim()) && !input.currentProjectCwd) {
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: gt`Failed to add project`,
-          description: gt`Relative paths require an active project.`,
-        }),
-      );
-      return;
-    }
-
-    const cwd = resolveProjectPathForDispatch(rawCwd, input.currentProjectCwd, input.platform);
-    if (cwd.length === 0) return;
-
-    const existing = findProjectByPath(
-      projects.filter((project) => project.environmentId === input.environmentId),
-      cwd,
-    );
-    if (existing) {
-      // Adding an archived project's folder again brings the project back.
-      if (existing.archivedAt != null) {
-        void updateProject({
-          environmentId: existing.environmentId,
-          input: { projectId: existing.id, archived: false },
-        }).then((result) => reportProjectFailure(gt`Failed to unarchive project`, result));
-      }
-      if (await moveDraftToAddedProject(existing, router.latestLocation.pathname)) {
-        closeProjectView();
-        return;
-      }
-      const latestThread = getLatestThreadForProject(
-        threads.filter((thread) => thread.environmentId === existing.environmentId),
-        existing.id,
-        clientSettings.sidebarThreadSortOrder,
-      );
-      if (latestThread && latestThread.settledOverride !== "settled") {
-        await navigate({
-          to: "/$environmentId/$threadId",
-          params: buildThreadRouteParams(
-            scopeThreadRef(latestThread.environmentId, latestThread.id),
-          ),
-        });
-      } else {
-        const navigationResult = await settlePromise(() =>
-          handleNewThread(scopeProjectRef(existing.environmentId, existing.id)),
-        );
-        if (navigationResult._tag === "Failure") {
-          const error = squashAtomCommandFailure(navigationResult);
-          toastManager.add(
-            stackedThreadToast({
-              type: "error",
-              title: gt`Failed to open project`,
-              description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
-            }),
-          );
-          return;
-        }
-      }
-      closeProjectView();
-      return;
-    }
-
-    if (!readEnvironmentScope(input.environmentId, AuthOrchestrationOperateScope)) {
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: gt`Cannot add project`,
-          description: gt`This connection cannot add projects.`,
-        }),
-      );
+    if (addProjectDraftId === null) {
+      if (await addProjectAtPath(input)) closeProjectView();
       return;
     }
     using projectOpen = captureProjectOpen();
-    const projectId = newProjectId();
-    const createResult = await createProject({
-      environmentId: input.environmentId,
-      input: {
-        projectId,
-        title: inferProjectTitleFromPath(cwd),
-        workspaceRoot: cwd,
-        createWorkspaceRootIfMissing: true,
-        defaultModelSelection: null,
-      },
+    const opened = await addProjectAtPath(input, ({ kind, project }) => {
+      const projectRef = scopeProjectRef(input.environmentId, project.id);
+      return kind === "existing"
+        ? openSyncedProject(projectRef, project, projectOpen)
+        : openAddedProject(projectRef, project, projectOpen);
     });
-    if (createResult._tag === "Failure") {
-      if (!isAtomCommandInterrupted(createResult)) {
-        const error = squashAtomCommandFailure(createResult);
-        toastManager.add(
-          stackedThreadToast({
-            type: "error",
-            title: gt`Failed to add project`,
-            description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
-          }),
-        );
-      }
-      return;
-    }
-
-    const navigationResult = await settlePromise(() =>
-      openAddedProject(
-        scopeProjectRef(input.environmentId, projectId),
-        createResult.value,
-        projectOpen,
-      ),
-    );
-    if (navigationResult._tag === "Failure") {
-      const error = squashAtomCommandFailure(navigationResult);
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: gt`Failed to add project`,
-          description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
-        }),
-      );
-      return;
-    }
-    closeProjectView();
+    if (opened) closeProjectView();
   };
 
   const submitBrowseFolder = async (rawCwd: string, closeProjectView?: () => void) => {

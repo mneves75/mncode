@@ -1,6 +1,7 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
-import { useAtomValue } from "@effect/atom-react";
+import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
+import { AsyncResult } from "effect/reactivity";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import type {
@@ -61,6 +62,7 @@ import {
   useEnvironmentHttpBaseUrl,
   usePrimaryEnvironmentId,
 } from "~/state/environments";
+import { controlPlaneEnvironment } from "~/state/controlPlane";
 import { previewEnvironment } from "~/state/preview";
 import { usePreviewStreamAccess } from "~/state/previewStream";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -223,6 +225,55 @@ export function PreviewView({
   const serverBrowser = useEnvironmentSupportsServerBrowser(threadRef.environmentId);
   const desktopLoadsLoopback = useDesktopLoadsLoopback(threadRef.environmentId);
   const adjust = useAtomCommand(previewEnvironment.adjust, "preview appearance or zoom");
+  const previewControlAtom = controlPlaneEnvironment.previewControlGet({
+    environmentId: threadRef.environmentId,
+    input: { threadId: threadRef.threadId },
+  });
+  const previewControlResult = useAtomValue(previewControlAtom);
+  const refreshPreviewControl = useAtomRefresh(previewControlAtom);
+  const canTakePreviewControl = useAtomValue(
+    controlPlaneEnvironment.previewControlTake.permissionAtom(threadRef.environmentId),
+  );
+  const canReleasePreviewControl = useAtomValue(
+    controlPlaneEnvironment.previewControlRelease.permissionAtom(threadRef.environmentId),
+  );
+  const takePreviewControl = useAtomCommand(controlPlaneEnvironment.previewControlTake);
+  const releasePreviewControl = useAtomCommand(controlPlaneEnvironment.previewControlRelease);
+  const [humanControlBusy, setHumanControlBusy] = useState(false);
+  const humanControlActive =
+    AsyncResult.isSuccess(previewControlResult) && previewControlResult.value.holder === "human";
+
+  const handleToggleHumanControl = async () => {
+    setHumanControlBusy(true);
+    const result = humanControlActive
+      ? await releasePreviewControl({
+          environmentId: threadRef.environmentId,
+          input: { threadId: threadRef.threadId },
+        })
+      : await takePreviewControl({
+          environmentId: threadRef.environmentId,
+          input: { threadId: threadRef.threadId },
+        });
+    setHumanControlBusy(false);
+    if (result._tag === "Success") {
+      refreshPreviewControl();
+      toastManager.add({
+        type: "info",
+        title: humanControlActive ? gt`Handed browser back to agent` : gt`You have the wheel`,
+        description: humanControlActive
+          ? gt`Agent will capture a fresh snapshot before its next action.`
+          : gt`Agent browser mutations are paused until you hand control back.`,
+      });
+    } else if (!isAtomCommandInterrupted(result)) {
+      const err = squashAtomCommandFailure(result);
+      toastManager.add({
+        type: "error",
+        title: gt`Could not update browser control`,
+        description:
+          err instanceof Error ? (thrownErrorMessage(err, m) ?? err.message) : String(err),
+      });
+    }
+  };
 
   usePreviewSession(threadRef);
 
@@ -1002,6 +1053,13 @@ export function PreviewView({
             ? gt`Page didn't load. Pick is unavailable until the page renders`
             : undefined
         }
+        humanControl={humanControlActive}
+        humanControlBusy={humanControlBusy}
+        onToggleHumanControl={
+          canTakePreviewControl && canReleasePreviewControl
+            ? () => void handleToggleHumanControl()
+            : undefined
+        }
         leadingActions={
           activeProfileId !== browserDefaults.profileId ? (
             <SharedTooltipTrigger
@@ -1106,7 +1164,7 @@ export function PreviewView({
           ) : (
             <div className="flex h-full items-center justify-center p-8 text-center">
               <p className="max-w-sm text-sm text-muted-foreground">
-                <T>This tab is open in the T3 Code desktop app.</T>
+                <T>This tab is open in the mncode desktop app.</T>
               </p>
             </div>
           )

@@ -41,14 +41,19 @@ describe("ElectronProtocol", () => {
       yield* protocol.registerDesktopProtocol({
         scheme: "t3code",
         assetDirectory: directory,
-        clerkFrontendApiHostname: undefined,
+        relayHostname: undefined,
       });
       const request = (pathname: string, init?: RequestInit) =>
         Effect.promise(() => handler!(new Request(`t3code://app${pathname}`, init)));
 
       const page = yield* request("/settings/connections");
       assert.equal(yield* Effect.promise(() => page.text()), "<html>app</html>");
-      assert.include(page.headers.get("content-security-policy") ?? "", "default-src 'self'");
+      const pageCsp = page.headers.get("content-security-policy") ?? "";
+      assert.include(pageCsp, "default-src 'self'");
+      assert.include(pageCsp, "base-uri 'self'");
+      assert.include(pageCsp, "frame-ancestors 'none'");
+      assert.include(pageCsp, "object-src 'self' blob:;");
+      assert.notInclude(pageCsp, "object-src 'self' blob: http:");
       const dottedRoute = yield* request("/environment/thread.with.dots", {
         headers: { accept: "text/html" },
       });
@@ -80,7 +85,7 @@ describe("ElectronProtocol", () => {
           yield* protocol.registerDesktopProtocol({
             scheme: "t3code-dev",
             targetOrigin: new URL("http://127.0.0.1:3773/"),
-            clerkFrontendApiHostname: "clerk.t3.codes",
+            relayHostname: "relay.t3.codes",
           });
           assert.isDefined(handler);
 
@@ -97,13 +102,16 @@ describe("ElectronProtocol", () => {
             ),
           );
           assert.equal(yield* Effect.promise(() => response.text()), "ok");
+          const proxiedCsp = response.headers.get("content-security-policy") ?? "";
+          assert.include(proxiedCsp, "base-uri 'self'");
+          assert.include(proxiedCsp, "frame-ancestors 'none'");
+          assert.include(proxiedCsp, "object-src 'self' blob:;");
+          assert.notInclude(proxiedCsp, "object-src 'self' blob: http:");
+          assert.include(proxiedCsp, "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'");
+          assert.notInclude(proxiedCsp, "challenges.cloudflare.com");
           assert.include(
             response.headers.get("content-security-policy") ?? "",
-            "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://clerk.t3.codes https://challenges.cloudflare.com",
-          );
-          assert.include(
-            response.headers.get("content-security-policy") ?? "",
-            "connect-src 'self' blob: http: https: ws: wss:",
+            "connect-src 'self' blob: http: https: ws: wss: https://relay.t3.codes",
           );
           assert.include(
             response.headers.get("content-security-policy") ?? "",
@@ -144,7 +152,7 @@ describe("ElectronProtocol", () => {
           yield* protocol.registerDesktopProtocol({
             scheme: "t3code-dev",
             targetOrigin: new URL("http://127.0.0.1:5733/"),
-            clerkFrontendApiHostname: undefined,
+            relayHostname: undefined,
           });
           yield* Effect.promise(() =>
             handler!(new Request("t3code-dev://app//example.com/src/main.tsx?t=1")),
@@ -176,7 +184,7 @@ describe("ElectronProtocol", () => {
           yield* protocol.registerDesktopProtocol({
             scheme: "t3code",
             targetOrigin: new URL("http://127.0.0.1:3773/"),
-            clerkFrontendApiHostname: undefined,
+            relayHostname: undefined,
           });
           return yield* Effect.promise(() => handler!(new Request("t3code://other/")));
         }),

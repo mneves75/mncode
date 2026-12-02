@@ -574,9 +574,9 @@ it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
     ),
   );
 
-  it.effect("identifies codex exec as T3 Code", () =>
+  it.effect("identifies codex exec as mncode", () =>
     withFakeCodexEnv(
-      { output: JSON.stringify({ title: "Live title" }), requireOriginator: "T3 Code" },
+      { output: JSON.stringify({ title: "Live title" }), requireOriginator: "mncode" },
       (textGeneration) =>
         Effect.gen(function* () {
           const result = yield* textGeneration.generateThreadTitle({
@@ -834,7 +834,9 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
             getInstance: (id) =>
               Effect.succeed(instances.find((instance) => instance.instanceId === id)),
           }),
+          // Cross-provider fallback is the "Any provider" policy; the default keeps writing local.
           ServerSettings.layerTest({
+            textGenerationFallback: "any",
             providerInstances: {
               [fallback]: {
                 driver: ProviderDriverKind.make("claudeAgent"),
@@ -945,7 +947,8 @@ it.effect(
                 getInstance: (id) =>
                   Effect.succeed(instances.find((candidate) => candidate.instanceId === id)),
               }),
-              ServerSettings.layerTest({}),
+              // Cross-provider fallback is the "Any provider" policy; the default keeps writing local.
+              ServerSettings.layerTest({ textGenerationFallback: "any" }),
               Layer.mock(TextGenerators.TextGenerators)({
                 runner: (id) =>
                   Effect.succeed(

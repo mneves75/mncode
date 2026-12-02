@@ -2464,6 +2464,49 @@ describe("MessagesTimeline agent messages", () => {
   });
 });
 
+describe("MessagesTimeline review comment context", () => {
+  it("opens a review comment chip with its diff region already mounted", async () => {
+    const record = {
+      version: 1 as const,
+      kind: "review-comment" as const,
+      contextId: ComposerContextId.make("review-context"),
+      label: "app.ts L2",
+      sectionId: "diff-1",
+      sectionTitle: "Changes",
+      filePath: "src/app.ts",
+      startIndex: 2,
+      endIndex: 2,
+      rangeLabel: "L2",
+      text: "Why is this here?",
+      diff: "@@ -1,2 +1,2 @@\n const a = 1;\n-const b = 2;\n+const b = 3;",
+      fenceLanguage: "diff",
+    };
+    await using screen = await renderTimeline([
+      message(`${formatComposerContextReference(record)} please check`, {
+        context: { version: 1, records: [record] },
+      }),
+    ]);
+    // Popover size is measured on mount, so the lazy diff viewer (its worker-pool loading state
+    // or the diff itself) must be there in the same commit.
+    let diffMountedWithPopup: boolean | undefined;
+    const observer = new MutationObserver(() => {
+      const popup = document.querySelector("[data-slot=popover-popup]");
+      if (popup && diffMountedWithPopup === undefined) {
+        diffMountedWithPopup = popup.querySelector("diffs-container, [role=status]") !== null;
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    onTestFinished(() => observer.disconnect());
+
+    await click(screen.button(/^Review comment, .+\. Show details$/));
+
+    await expect.element(page.getByText("Why is this here?")).toBeVisible();
+    expect(diffMountedWithPopup).toBe(true);
+    await expect.element(page.getByText("Loading code...")).not.toBeInTheDocument();
+    expect(document.querySelector("[data-slot=popover-popup] diffs-container")).not.toBeNull();
+  });
+});
+
 describe("MessagesTimeline attachments", () => {
   const annotation = {
     version: 1 as const,

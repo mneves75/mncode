@@ -1,13 +1,21 @@
 // No T3 imports inside the string; resolve Pi and typebox from the user's Pi install.
-import { T3_CODE_ORCHESTRATION_INSTRUCTIONS } from "@t3tools/provider-core/server/orchestrationInstructions";
+import { LEAN_MCP_TOOL_NAMES } from "@t3tools/provider-core/server/mcpToolProfile";
+import {
+  T3_CODE_LEAN_ORCHESTRATION_INSTRUCTIONS,
+  T3_CODE_ORCHESTRATION_INSTRUCTIONS,
+} from "@t3tools/provider-core/server/orchestrationInstructions";
 import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@t3tools/provider-core/server/runtimeInstructions";
+import { PI_T3_CACHE_COMPACTION_SNIPPET } from "./cacheCompactionExtensionSource.ts";
+import { PI_T3_GATEWAY_PROVIDER_SNIPPET } from "./gatewayExtensionSource.ts";
 
 export const PI_T3_MCP_EXTENSION_FILENAME = "pi-t3-mcp-extension.ts";
 
 export const T3_MCP_URL_ENV = "T3_MCP_URL";
 export const T3_MCP_BEARER_ENV = "T3_MCP_BEARER_TOKEN";
 export const T3_PI_RUNTIME_MODE_ENV = "T3_PI_RUNTIME_MODE";
+export const T3_PI_EXTRA_ROOTS_ENV = "T3_PI_EXTRA_ROOTS";
 export const T3_PI_MCP_EXTENSION_PATH_ENV = "T3_PI_MCP_EXTENSION_PATH";
+export const T3_PI_TOOL_PROFILE_ENV = "T3_PI_TOOL_PROFILE";
 export const PI_T3_SERVICE_TIER_COMMAND = "t3-service-tier";
 
 // These tools trigger file-change approvals, bypassed by Auto-accept edits.
@@ -16,6 +24,7 @@ export const PI_FILE_CHANGE_TOOLS = ["edit", "write"] as const;
 export const PI_T3_MCP_EXTENSION_SOURCE = `\
 import { stripFrontmatter, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import * as NodeCrypto from "node:crypto";
+import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 import { Type } from "typebox";
@@ -23,8 +32,12 @@ import { Type } from "typebox";
 const URL_ENV = ${JSON.stringify(T3_MCP_URL_ENV)};
 const TOKEN_ENV = ${JSON.stringify(T3_MCP_BEARER_ENV)};
 const RUNTIME_MODE_ENV = ${JSON.stringify(T3_PI_RUNTIME_MODE_ENV)};
+const EXTRA_ROOTS_ENV = ${JSON.stringify(T3_PI_EXTRA_ROOTS_ENV)};
 const EXTENSION_PATH_ENV = ${JSON.stringify(T3_PI_MCP_EXTENSION_PATH_ENV)};
+const TOOL_PROFILE_ENV = ${JSON.stringify(T3_PI_TOOL_PROFILE_ENV)};
+const LEAN_TOOLS = new Set(${JSON.stringify(LEAN_MCP_TOOL_NAMES)});
 const ORCHESTRATION_INSTRUCTIONS = ${JSON.stringify(T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim())};
+const LEAN_ORCHESTRATION_INSTRUCTIONS = ${JSON.stringify(T3_CODE_LEAN_ORCHESTRATION_INSTRUCTIONS.trim())};
 const PULL_REQUEST_LINKING_INSTRUCTIONS = ${JSON.stringify(PULL_REQUEST_LINKING_INSTRUCTIONS)};
 const SERVICE_TIER_COMMAND = ${JSON.stringify(PI_T3_SERVICE_TIER_COMMAND)};
 const PROTOCOL = "2025-06-18";
@@ -61,7 +74,108 @@ function runtimeMode(): RuntimeMode {
     value === "auto" ||
     value === "full-access"
     ? value
-    : "full-access";
+    : "approval-required";
+}
+
+function checkableFilePath(value: unknown): string | undefined {
+  if (typeof value !== "string" || value.trim().length === 0 || value.includes("\\0")) {
+    return undefined;
+  }
+  if (NodePath.isAbsolute(value)) return value;
+  if (value.startsWith("~") || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(value)) return undefined;
+  if (NodePath.sep === "/" && value.includes("\\\\")) return undefined;
+  return value;
+}
+
+function extractFileChangePath(input: unknown): string | undefined {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return undefined;
+  const record = input as Record<string, unknown>;
+  let found: string | undefined;
+  for (const key of ["path", "file_path", "filePath"]) {
+    const value = record[key];
+    if (value === undefined || value === null) continue;
+    const checked = checkableFilePath(value);
+    if (checked === undefined || (found !== undefined && found !== checked)) return undefined;
+    found = checked;
+  }
+  return found;
+}
+
+function resolveContainmentPath(targetPath: string, cwd: string): string {
+  if (NodePath.isAbsolute(targetPath)) return targetPath;
+  return cwd + (cwd.endsWith(NodePath.sep) ? "" : NodePath.sep) + targetPath;
+}
+
+// Canonicalize existing ancestors via realpathSync.native; fail closed on dangling symlinks and I/O errors.
+function canonicalPathForContainment(targetPath: string): string | undefined {
+  let candidate = targetPath;
+  const missingSuffix: string[] = [];
+
+  while (true) {
+    try {
+      return NodePath.resolve(NodeFS.realpathSync.native(candidate), ...missingSuffix);
+    } catch (cause) {
+      if ((cause as NodeJS.ErrnoException | undefined)?.code !== "ENOENT") {
+        return undefined;
+      }
+    }
+
+    try {
+      NodeFS.lstatSync(candidate);
+      return undefined;
+    } catch (cause) {
+      if ((cause as NodeJS.ErrnoException | undefined)?.code !== "ENOENT") {
+        return undefined;
+      }
+    }
+
+    const parent = NodePath.dirname(candidate);
+    if (parent === candidate) return undefined;
+    missingSuffix.unshift(NodePath.basename(candidate));
+    candidate = parent;
+  }
+}
+
+function allowedExtraRoots(): string[] {
+  const raw = env(EXTRA_ROOTS_ENV);
+  if (raw === undefined) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((entry): entry is string => checkableFilePath(entry) !== undefined)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function pathIsWithinAllowedRoot(canonicalPath: string, canonicalRoot: string): boolean {
+  const relative = NodePath.relative(canonicalRoot, canonicalPath);
+  if (
+    relative === "" ||
+    relative === ".." ||
+    relative.startsWith(".." + NodePath.sep) ||
+    NodePath.isAbsolute(relative)
+  ) {
+    return false;
+  }
+  return !relative.split(/[\\\\/]+/).some((segment) => segment.toLowerCase() === ".git");
+}
+
+function canAutoAcceptFileChange(input: unknown, cwd: unknown): boolean {
+  const checkedCwd = checkableFilePath(cwd);
+  const rawTarget = extractFileChangePath(input);
+  if (checkedCwd === undefined || rawTarget === undefined) return false;
+  const canonicalCwd = canonicalPathForContainment(checkedCwd);
+  if (canonicalCwd === undefined) return false;
+  const roots = [canonicalCwd];
+  for (const extraRoot of allowedExtraRoots()) {
+    const canonicalRoot = canonicalPathForContainment(resolveContainmentPath(extraRoot, checkedCwd));
+    if (canonicalRoot !== undefined) roots.push(canonicalRoot);
+  }
+  const canonicalTarget = canonicalPathForContainment(resolveContainmentPath(rawTarget, checkedCwd));
+  if (canonicalTarget === undefined) return false;
+  return roots.some((root) => pathIsWithinAllowedRoot(canonicalTarget, root));
 }
 
 // T3 keys "Always allow this session" on this text, so a cut summary ends with the
@@ -252,7 +366,15 @@ function createMcpClient(endpoint: string, token: string) {
   };
 }
 
+// ---- T3 gateway provider registration (see gatewayExtensionSource.ts) ----
+${PI_T3_GATEWAY_PROVIDER_SNIPPET}
+// ---- end T3 gateway provider registration ----
+
+${PI_T3_CACHE_COMPACTION_SNIPPET}
+
 export default async function t3McpExtension(pi: ExtensionAPI) {
+  registerT3GatewayProvider(pi);
+  registerT3CacheCompaction(pi);
   // RPC has no trust prompt, so Pi skips an untrusted folder's protected resources. Session
   // replacement reruns this factory without project_trust, and T3 drops notices outside a turn,
   // so check each session's first turn. An explicit --no-approve is deliberate and stays quiet.
@@ -401,7 +523,11 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
     if ((event.toolName === "tool_search" ? hasBuiltinToolSearch() : READ_ONLY_TOOLS.has(event.toolName)) || isReadOnlyMcpTool(event.toolName)) {
       return;
     }
-    if (mode === "auto-accept-edits" && FILE_CHANGE_TOOLS.has(event.toolName)) {
+    if (
+      mode === "auto-accept-edits" &&
+      FILE_CHANGE_TOOLS.has(event.toolName) &&
+      canAutoAcceptFileChange(event.input, ctx.cwd)
+    ) {
       return;
     }
     const approved = await ctx.ui.confirm(
@@ -505,7 +631,9 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
     const attempt = (async () => {
       const signal = AbortSignal.timeout(10_000);
       await client.connect(signal);
-      catalog = await client.listTools(signal);
+      const tools = await client.listTools(signal);
+      // Lean leaves the other tools out entirely, so their schemas never reach the model.
+      catalog = env(TOOL_PROFILE_ENV) === "lean" ? tools.filter((tool) => LEAN_TOOLS.has(tool.name)) : tools;
       registerTools();
     })();
     started = attempt;
@@ -589,7 +717,9 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
   // Keep guidance in the system prompt so leading slash commands still expand.
   pi.on("before_agent_start", (event, ctx) => {
     reconcileDiscovery(ctx);
-    const instructions = ORCHESTRATION_INSTRUCTIONS + "\\n\\n" + PULL_REQUEST_LINKING_INSTRUCTIONS;
+    const baseInstructions =
+      env(TOOL_PROFILE_ENV) === "lean" ? LEAN_ORCHESTRATION_INSTRUCTIONS : ORCHESTRATION_INSTRUCTIONS;
+    const instructions = baseInstructions + "\\n\\n" + PULL_REQUEST_LINKING_INSTRUCTIONS;
     const sections = event.systemPromptOptions?.sections;
     if (sections && typeof sections === "object" && event.systemPromptOptions?.forceSystemPrompt === undefined) {
       // A full prompt override bypasses Pi's later section rendering.

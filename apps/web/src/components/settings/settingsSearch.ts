@@ -28,6 +28,9 @@ export type SettingsPath =
   | "/settings/keybindings"
   | "/settings/snap-shot"
   | "/settings/providers"
+  | "/settings/inference"
+  | "/settings/training"
+  | "/settings/control-plane"
   | "/settings/threads"
   | "/settings/browser"
   | "/settings/devices"
@@ -106,6 +109,9 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/keybindings": msg("Keybindings"),
   "/settings/snap-shot": msg("SnapShots"),
   "/settings/providers": msg("Providers"),
+  "/settings/inference": msg("Inference"),
+  "/settings/training": msg("Training"),
+  "/settings/control-plane": msg("Control plane"),
   "/settings/threads": msg("Threads"),
   "/settings/browser": msg("Browser"),
   "/settings/devices": msg("Devices"),
@@ -154,6 +160,9 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     heading: msg("Agents"),
     paths: [
       "/settings/providers",
+      "/settings/inference",
+      "/settings/training",
+      "/settings/control-plane",
       "/settings/threads",
       "/settings/browser",
       "/settings/devices",
@@ -512,6 +521,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Resume after usage limits"),
     to: "/settings/threads",
     searchTerms: [msg("usage quota rate limit reset recover continue")],
+  },
+  {
+    id: "rotate-provider-accounts",
+    title: msg("Rotate accounts for new threads"),
+    to: "/settings/providers",
+    searchTerms: [msg("usage quota rate limit balance multiple subscriptions provider instances")],
+    providerSettingsOnly: true,
   },
   {
     id: "working-shelf",
@@ -980,6 +996,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("generated thread titles source control content default provider")],
   },
   {
+    id: "text-generation-fallback",
+    title: msg("Text generation fallback"),
+    to: "/settings/threads",
+    scope: "environment",
+    searchTerms: [msg("local models only cloud privacy background writing titles commit messages")],
+  },
+  {
     id: "thread-title-instructions",
     title: msg("Thread title instructions"),
     to: "/settings/threads",
@@ -1115,7 +1138,49 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [
       msg("ChatGPT account"),
       msg(
-        "agents cli codex claude cursor grok fx kiro opencode antigravity google sign in sign out install subscription instances authentication api key models configuration binary path config directory codex_home shadow home endpoint arguments environment variables display name accent color custom favorite hidden auto compact native sessions import resume",
+        "agents cli local models self-hosted ollama lm studio llama.cpp mlx vllm sglang pi codex claude cursor grok fx kiro opencode antigravity google sign in sign out install subscription instances authentication api key models configuration binary path config directory codex_home shadow home endpoint arguments environment variables display name accent color custom favorite hidden auto compact native sessions import resume",
+      ),
+    ],
+  },
+  {
+    id: "inference-servers",
+    title: msg("Inference servers"),
+    to: "/settings/inference",
+    searchTerms: [
+      msg(
+        "local models self-hosted model server gpu ollama lm studio llama.cpp mlx vllm sglang tensorfold openai compatible base url api key context window concurrency load queue",
+      ),
+    ],
+    providerSettingsOnly: true,
+  },
+  {
+    id: "training-jobs",
+    title: msg("Fine-tune local model"),
+    to: "/settings/training",
+    searchTerms: [
+      msg(
+        "mlx lora dora fine-tuning training local model adapter fuse gguf apple silicon gpu loss chart eval",
+      ),
+    ],
+  },
+  {
+    id: "training-datasets",
+    title: msg("Training datasets"),
+    to: "/settings/training",
+    targetId: "training-jobs",
+    searchTerms: [
+      msg(
+        "sft dpo curated threads dataset builder secret redaction audit jsonl training storage directory",
+      ),
+    ],
+  },
+  {
+    id: "control-plane-governance",
+    title: msg("Agent Control Plane"),
+    to: "/settings/control-plane",
+    searchTerms: [
+      msg(
+        "control plane attention inbox stretch budget mcp approvals audit agent profiles explorer reviewer sandbox observatory memory provenance undo",
       ),
     ],
   },
@@ -1255,7 +1320,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "pull-request-links-open-in-app",
-    title: msg("Open pull requests in T3 Code"),
+    title: msg("Open pull requests in mncode"),
     to: "/settings/diffs",
     searchTerms: [
       `pr commit links ${SOURCE_CONTROL_HOST_LABELS} browser external click default pull request view panel`,
@@ -1441,12 +1506,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     wslAvailableOnly: true,
   },
   {
-    id: "t3-connect",
+    id: "openconnect",
     localEnvironmentOnly: true,
-    title: msg("T3 Connect"),
+    title: msg("OpenConnect"),
     to: "/settings/access",
     targetId: "connections-environment",
-    searchTerms: [msg("managed tunnel cloud other devices remote tunnels limit t3 chat")],
+    searchTerms: [msg("managed tunnel cloud other devices remote tunnels limit openconnect")],
     desktopOnly: true,
     cloudOnly: true,
   },
@@ -1464,7 +1529,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/access",
     targetId: "connections-environment",
     searchTerms: [
-      msg("t3 connect devices approve deny trust revoke pairing code security account"),
+      msg("openconnect devices approve deny trust revoke pairing code security account"),
     ],
     cloudOnly: true,
     managedTunnelOnly: true,
@@ -1475,7 +1540,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Hold webhooks while offline"),
     to: "/settings/access",
     targetId: "connections-environment",
-    searchTerms: [msg("webhook automations offline queue mailbox t3 connect")],
+    searchTerms: [msg("webhook automations offline queue mailbox openconnect")],
     cloudOnly: true,
     managedTunnelOnly: true,
   },
@@ -1577,6 +1642,9 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/snap-shot": null,
   "/settings/keybindings": null,
   "/settings/providers": null,
+  "/settings/inference": null,
+  "/settings/training": null,
+  "/settings/control-plane": null,
   "/settings/threads": null,
   "/settings/browser": null,
   "/settings/devices": null,

@@ -109,6 +109,7 @@ import {
   hasBoundedCloudProofLifetime,
   hasExactScope,
   isLoopbackEndpointOrigin,
+  isManagedTunnelProviderKind,
   isSupportedLinkProviderKind,
   linkProofScopes,
   managedEndpointRuntimeConfigsMatch,
@@ -168,7 +169,7 @@ export class CloudLinkNotLinkedError extends Schema.TaggedError<CloudLinkNotLink
   {},
 ) {
   override get message(): string {
-    return "Link this environment to T3 Connect first.";
+    return "Link this environment to OpenConnect first.";
   }
 }
 
@@ -240,15 +241,15 @@ const INTERNAL_OPERATION_MESSAGES = {
   "persist-relay-config": "Could not persist environment relay configuration.",
   "register-endpoint-origin": "Could not register the managed endpoint origin.",
   "resolve-server-origin": "Could not resolve the local server origin.",
-  "persist-desired-link": "Could not persist desired T3 Connect link state.",
+  "persist-desired-link": "Could not persist desired OpenConnect link state.",
   "sign-recovery-proof": "Could not sign the managed tunnel recovery request.",
   "unsupported-recovered-tunnel":
-    "T3 Connect returned an unsupported managed tunnel configuration.",
+    "OpenConnect returned an unsupported managed tunnel configuration.",
   "persist-recovered-tunnel": "Could not persist the recovered managed tunnel configuration.",
   "read-relay-config": "Could not read environment relay configuration.",
   "remove-relay-config": "Could not remove environment relay configuration.",
-  "update-live-activity-preference": "Could not update T3 Connect Live Activity preferences.",
-  "update-webhook-settings": "Could not update T3 Connect webhook settings.",
+  "update-live-activity-preference": "Could not update OpenConnect Live Activity preferences.",
+  "update-webhook-settings": "Could not update OpenConnect webhook settings.",
   "read-preferences": "Could not read environment cloud preferences.",
   "persist-preferences": "Could not persist environment cloud preferences.",
   "answer-health": "Could not answer cloud health request.",
@@ -296,7 +297,7 @@ export const shouldRetryCloudLink = (error: unknown): boolean =>
   !(CliTokenManager.isCloudCliCredentialRefreshError(error) && error.requiresLogin);
 
 const rollbackFailed = (cause: unknown) =>
-  Effect.logWarning("Could not roll back a T3 Connect preference", { cause });
+  Effect.logWarning("Could not roll back a OpenConnect preference", { cause });
 
 const requireRelayUrl = relayUrlConfig.pipe(
   Effect.mapError(
@@ -364,6 +365,10 @@ function validateRelayConfigPayload(
 
 function normalizePemForSignedPayload(value: string): string {
   return value.trim();
+}
+
+function loopbackOriginHost(host: string): string {
+  return host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
 }
 
 type ManagedTunnelRecoveryProofInput = {
@@ -657,6 +662,7 @@ const make = Effect.gen(function* () {
       readonly config: RelayManagedEndpointRuntimeConfig;
       readonly configJson: string;
       readonly origin: RelayManagedEndpointOrigin;
+      readonly publicOrigin?: string;
     }) {
       return yield* endpointRuntime.withLinkStateLock(
         Effect.gen(function* () {
@@ -667,7 +673,13 @@ const make = Effect.gen(function* () {
           ) {
             return null;
           }
-          const status = yield* endpointRuntime.applyConfig(input.config);
+          const descriptor = yield* environment.getDescriptor;
+          const localOrigin = `http://${loopbackOriginHost(input.origin.localHttpHost)}:${input.origin.localHttpPort}`;
+          const status = yield* endpointRuntime.applyConfig(input.config, {
+            localOrigin,
+            ...(input.publicOrigin ? { publicOrigin: input.publicOrigin } : {}),
+            descriptor,
+          });
           if (status.status !== "running") {
             return yield* new CloudLinkEndpointUnavailableError({
               reason: "runtime-not-started",
@@ -690,6 +702,7 @@ const make = Effect.gen(function* () {
       readonly config: RelayManagedEndpointRuntimeConfig;
       readonly configJson: string;
       readonly origin: RelayManagedEndpointOrigin;
+      readonly publicOrigin?: string;
     },
     retryRuntimeFailures: boolean,
   ) => {
@@ -729,7 +742,7 @@ const make = Effect.gen(function* () {
         ]);
         if (Option.isNone(runtimeBytes)) return false;
         const config = Option.getOrNull(decodeRuntimeConfig(bytesToString(runtimeBytes.value)));
-        if (config === null || config.providerKind !== "cloudflare_tunnel") return false;
+        if (config === null || !isManagedTunnelProviderKind(config.providerKind)) return false;
         // Require the relay-confirmed port unless falling back after the relay stayed unreachable.
         if (requireConfirmedOrigin) {
           if (Option.isNone(markerBytes)) return false;
@@ -743,7 +756,11 @@ const make = Effect.gen(function* () {
             return false;
           }
         }
-        const status = yield* endpointRuntime.applyConfig(config);
+        const descriptor = yield* environment.getDescriptor;
+        const status = yield* endpointRuntime.applyConfig(config, {
+          localOrigin,
+          descriptor,
+        });
         if (status.status !== "running") {
           return yield* new CloudLinkEndpointUnavailableError({
             reason: "runtime-not-started",
@@ -760,6 +777,7 @@ const make = Effect.gen(function* () {
     options?: {
       readonly lockHeld?: boolean;
       readonly confirmedOrigin?: RelayManagedEndpointOrigin;
+      readonly publicOrigin?: string;
       readonly replaceRevokedLink?: boolean;
     },
   ) {
@@ -769,7 +787,7 @@ const make = Effect.gen(function* () {
       // Reject unsupported runtimes before they can stop a healthy tunnel.
       if (
         payload.endpointRuntime !== null &&
-        payload.endpointRuntime.providerKind !== "cloudflare_tunnel"
+        !isManagedTunnelProviderKind(payload.endpointRuntime.providerKind)
       ) {
         return yield* new CloudLinkEndpointUnavailableError({
           reason: "runtime-not-started",
@@ -829,7 +847,12 @@ const make = Effect.gen(function* () {
           endpointRuntimeStatus: { status: "disabled" },
         } satisfies EnvironmentCloudRelayConfigResult;
       }
-      const endpointRuntimeStatus = yield* endpointRuntime.applyConfig(payload.endpointRuntime);
+      const descriptor = yield* environment.getDescriptor;
+      const endpointRuntimeStatus = yield* endpointRuntime.applyConfig(payload.endpointRuntime, {
+        localOrigin: `http://${loopbackOriginHost(options.confirmedOrigin.localHttpHost)}:${options.confirmedOrigin.localHttpPort}`,
+        ...(options.publicOrigin ? { publicOrigin: options.publicOrigin } : {}),
+        descriptor,
+      });
       if (endpointRuntimeStatus.status !== "running") {
         return yield* new CloudLinkEndpointUnavailableError({
           reason: "runtime-not-started",
@@ -913,6 +936,10 @@ const make = Effect.gen(function* () {
         schema: RelayEnvironmentLinkResponse,
         timeout: MANAGED_ENDPOINT_PROVISION_REQUEST_TIMEOUT,
       });
+      const publicOrigin =
+        link.endpoint.providerKind === "t3_relay"
+          ? URL.parse(link.endpoint.httpBaseUrl)?.origin
+          : undefined;
       yield* setCliDesiredCloudLink(true, mode).pipe(withSecrets);
       yield* applyCloudRelayConfig(
         {
@@ -926,6 +953,7 @@ const make = Effect.gen(function* () {
         {
           lockHeld: true,
           confirmedOrigin: parsedOrigin.origin,
+          ...(publicOrigin ? { publicOrigin } : {}),
         },
       );
       return mode;
@@ -995,7 +1023,7 @@ const make = Effect.gen(function* () {
           return false;
         }
         yield* Effect.logWarning(
-          "T3 Connect no longer accepts this environment's link. Link it again to restore remote access.",
+          "OpenConnect no longer accepts this environment's link. Link it again to restore remote access.",
           { cause },
         );
         yield* secrets.set(CLOUD_LINK_REVOKED, stringToBytes("true"));
@@ -1022,7 +1050,7 @@ const make = Effect.gen(function* () {
     }
 
     const config = Option.getOrNull(decodeRuntimeConfig(bytesToString(runtimeConfig.value)));
-    if (config?.providerKind !== "cloudflare_tunnel") {
+    if (!config || !isManagedTunnelProviderKind(config.providerKind)) {
       return { status: "not_linked" as const };
     }
 
@@ -1030,10 +1058,24 @@ const make = Effect.gen(function* () {
       try: () => parseManagedEndpointLocalOrigin(localOrigin),
       catch: () => new CloudLinkOriginInvalidError({ origin: "local" }),
     });
+    const origin = parsedOrigin.origin;
+    if (config.providerKind === "t3_relay") {
+      yield* secrets.remove(CLOUD_LINK_REVOKED);
+      const endpointRuntimeStatus = yield* activateManagedTunnelWithRetry(
+        {
+          config,
+          configJson: bytesToString(runtimeConfig.value),
+          origin,
+        },
+        options?.retryRuntimeFailures === true,
+      );
+      return endpointRuntimeStatus === null
+        ? { status: "superseded" as const }
+        : { status: "ready" as const, endpointRuntimeStatus };
+    }
     if (config.tunnelId === undefined) {
       return { status: "recovery_required" as const, config };
     }
-    const origin = parsedOrigin.origin;
     const environmentId = yield* environment.getEnvironmentId;
     const relayUrlValue = bytesToString(relayUrl.value);
     const cloudUserIdValue = bytesToString(cloudUserId.value);
@@ -1107,13 +1149,7 @@ const make = Effect.gen(function* () {
     }
     if (expectedConfig !== undefined) {
       const current = Option.getOrNull(decodeRuntimeConfig(bytesToString(runtimeConfig.value)));
-      if (
-        current === null ||
-        current.providerKind !== expectedConfig.providerKind ||
-        current.connectorToken !== expectedConfig.connectorToken ||
-        current.tunnelId !== expectedConfig.tunnelId ||
-        current.tunnelName !== expectedConfig.tunnelName
-      ) {
+      if (current === null || !managedEndpointRuntimeConfigsMatch(current, expectedConfig)) {
         return false;
       }
     }
@@ -1150,7 +1186,7 @@ const make = Effect.gen(function* () {
         error.rejection === "unauthorized" ? markLinkRevoked(credential, error) : Effect.void,
       ),
     );
-    if (recovered.endpointRuntime.providerKind !== "cloudflare_tunnel") {
+    if (!isManagedTunnelProviderKind(recovered.endpointRuntime.providerKind)) {
       return yield* new CloudLinkInternalError({ operation: "unsupported-recovered-tunnel" });
     }
 
@@ -1175,11 +1211,16 @@ const make = Effect.gen(function* () {
       }),
     );
     if (!stored) return false;
+    const publicOrigin =
+      recovered.endpoint.providerKind === "t3_relay"
+        ? URL.parse(recovered.endpoint.httpBaseUrl)?.origin
+        : undefined;
     const status = yield* activateManagedTunnelWithRetry(
       {
         config: recovered.endpointRuntime,
         configJson: encoded,
         origin,
+        ...(publicOrigin ? { publicOrigin } : {}),
       },
       options?.retryRuntimeFailures === true,
     );
@@ -1189,7 +1230,10 @@ const make = Effect.gen(function* () {
   const applyRelayConfig = Effect.fn("environment.cloud.relayConfig")(
     function* (payload: RelayEnvironmentConfigRequest) {
       const result = yield* applyCloudRelayConfig(payload, { replaceRevokedLink: true });
-      if (payload.endpointRuntime?.providerKind === "cloudflare_tunnel") {
+      if (
+        payload.endpointRuntime &&
+        isManagedTunnelProviderKind(payload.endpointRuntime.providerKind)
+      ) {
         const address = httpServer.address;
         if (typeof address === "string" || !("port" in address)) {
           return yield* new CloudLinkInternalError({ operation: "resolve-server-origin" });
@@ -1264,8 +1308,12 @@ const make = Effect.gen(function* () {
     if (Option.isNone(token)) {
       return false;
     }
+    const decodedConfig = Option.getOrNull(decodeRuntimeConfig(bytesToString(runtimeConfig.value)));
     const environmentId = yield* environment.getEnvironmentId;
     yield* endpointRuntime.applyConfig(null);
+    if (decodedConfig?.providerKind === "t3_relay") {
+      return true;
+    }
     const response = yield* HttpClientRequest.delete(
       `${relayUrl.value}/v1/client/environment-links/${encodeURIComponent(environmentId)}/tunnel`,
     ).pipe(
@@ -1690,9 +1738,9 @@ const make = Effect.gen(function* () {
   if (!ManagedLimits.allowsConnect(managedPolicy)) {
     // Reading state and unlinking stay available so clients can show and leave the old link.
     yield* unlink().pipe(
-      Effect.tap(() => Effect.logInfo("T3 Connect is off by managed policy; unlinked.")),
+      Effect.tap(() => Effect.logInfo("OpenConnect is off by managed policy; unlinked.")),
       Effect.catch((cause) =>
-        Effect.logWarning("Failed to unlink T3 Connect turned off by managed policy", { cause }),
+        Effect.logWarning("Failed to unlink OpenConnect turned off by managed policy", { cause }),
       ),
     );
     const refused = Effect.fn("CloudLink.refusedByPolicy")(function* () {

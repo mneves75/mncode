@@ -102,6 +102,7 @@ import { WorktreeToolkit } from "../../mcp/toolkits/worktree/tools.ts";
 import { ThreadToolkit } from "../../mcp/toolkits/thread/tools.ts";
 import { OrchestratorToolkit } from "../../mcp/toolkits/orchestrator/tools.ts";
 import { ClaudeExecutableFileCheck } from "../../provider/Drivers/ClaudeExecutable.ts";
+import { ClaudeProjectConfigRootError } from "../../provider/Drivers/ClaudeHome.ts";
 import {
   BUNDLED_CLAUDE_MODEL_CATALOG,
   type ClaudeModelCatalog,
@@ -649,6 +650,7 @@ describe("ClaudeAdapterV2 runtime query policy", () => {
       tools: ClaudeAdapterV2.CLAUDE_READ_ONLY_ALLOWED_TOOLS,
       allowedTools: ClaudeAdapterV2.CLAUDE_READ_ONLY_ALLOWED_TOOLS,
       installPermissionCallback: false,
+      loadsProjectConfig: false,
     });
   });
 
@@ -675,6 +677,7 @@ describe("ClaudeAdapterV2 runtime query policy", () => {
       permissionMode: "dontAsk",
       tools: ClaudeAdapterV2.CLAUDE_READ_ONLY_ALLOWED_TOOLS,
       installPermissionCallback: false,
+      loadsProjectConfig: false,
     });
   });
 
@@ -691,6 +694,7 @@ describe("ClaudeAdapterV2 runtime query policy", () => {
       permissionMode: "bypassPermissions",
       allowDangerouslySkipPermissions: true,
       installPermissionCallback: false,
+      loadsProjectConfig: true,
     });
   });
 
@@ -707,14 +711,14 @@ describe("ClaudeAdapterV2 runtime query policy", () => {
         bypassDisabled: true,
         autoDisabled: false,
       }),
-      { permissionMode: "auto", installPermissionCallback: true },
+      { permissionMode: "auto", installPermissionCallback: true, loadsProjectConfig: false },
     );
     assert.deepEqual(
       ClaudeAdapterV2.claudeRuntimeQueryPolicyForRuntimePolicy(runtimePolicy, {
         bypassDisabled: true,
         autoDisabled: true,
       }),
-      { permissionMode: "default", installPermissionCallback: true },
+      { permissionMode: "default", installPermissionCallback: true, loadsProjectConfig: false },
     );
   });
 
@@ -727,7 +731,7 @@ describe("ClaudeAdapterV2 runtime query policy", () => {
           cwd: "/workspace",
         }),
       ),
-      { permissionMode: "auto", installPermissionCallback: true },
+      { permissionMode: "auto", installPermissionCallback: true, loadsProjectConfig: false },
     );
   });
 
@@ -746,7 +750,43 @@ describe("ClaudeAdapterV2 runtime query policy", () => {
     assert.deepEqual(queryPolicy, {
       permissionMode: "default",
       installPermissionCallback: true,
+      loadsProjectConfig: false,
     });
+  });
+
+  it("loads the checkout's Claude config only where Claude runs every tool unasked", () => {
+    const loads = (
+      fields: Partial<ProviderAdapter.ProviderAdapterV2RuntimePolicy>,
+      availability?: { readonly bypassDisabled: boolean; readonly autoDisabled: boolean },
+    ) =>
+      ClaudeAdapterV2.claudeRuntimeQueryPolicyForRuntimePolicy(
+        ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          cwd: "/workspace",
+          ...fields,
+        }),
+        availability,
+      ).loadsProjectConfig;
+
+    assert.isTrue(loads({}));
+    assert.isTrue(loads({ approvalPolicy: "never", sandboxPolicy: { type: "dangerFullAccess" } }));
+    assert.isFalse(loads({ runtimeMode: "auto" }));
+    assert.isFalse(loads({ runtimeMode: "auto-accept-edits" }));
+    assert.isFalse(loads({ runtimeMode: "approval-required" }));
+    assert.isFalse(loads({ interactionMode: "plan" }));
+    assert.isFalse(loads({ approvalPolicy: "on-request" }));
+    assert.isFalse(loads({}, { bypassDisabled: true, autoDisabled: false }));
+    assert.isFalse(
+      loads({
+        approvalPolicy: "never",
+        sandboxPolicy: {
+          type: "readOnly",
+          access: { type: "fullAccess" },
+          networkAccess: false,
+        },
+      }),
+    );
   });
 });
 
@@ -1346,6 +1386,9 @@ describe("ClaudeAdapterV2 Auto-accept edits", () => {
         settings: DEFAULT_CLAUDE_SETTINGS,
         environment: {},
         attachmentsDir,
+        stateDir: yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped({
+          prefix: "t3-claude-state-",
+        }),
         fileSystem,
         path: yield* Path.Path,
         random: yield* SecureRandom.SecureRandom,
@@ -1475,6 +1518,9 @@ describe("ClaudeAdapterV2 Auto-accept edits", () => {
         settings: DEFAULT_CLAUDE_SETTINGS,
         environment: {},
         attachmentsDir,
+        stateDir: yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped({
+          prefix: "t3-claude-state-",
+        }),
         fileSystem,
         path: yield* Path.Path,
         random: yield* SecureRandom.SecureRandom,
@@ -1609,6 +1655,9 @@ describe("ClaudeAdapterV2 append-system-prompt-file launch argument", () => {
       settings: { ...DEFAULT_CLAUDE_SETTINGS, launchArgs },
       environment: {},
       attachmentsDir: yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-claude-append-" }),
+      stateDir: yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped({
+        prefix: "t3-claude-state-",
+      }),
       fileSystem,
       path: yield* Path.Path,
       random: yield* SecureRandom.SecureRandom,
@@ -1906,6 +1955,9 @@ describe("ClaudeAdapterV2 provider installation gate", () => {
         settings: DEFAULT_CLAUDE_SETTINGS,
         environment: {},
         attachmentsDir: yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-claude-gate-" }),
+        stateDir: yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped({
+          prefix: "t3-claude-state-",
+        }),
         fileSystem,
         path: yield* Path.Path,
         random: yield* SecureRandom.SecureRandom,
@@ -2036,6 +2088,7 @@ describe("ClaudeAdapterV2 user tools", () => {
           path: yield* Path.Path,
           random: yield* SecureRandom.SecureRandom,
           idAllocator,
+          stateDir: yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-claude-state-" }),
           queryRunner: {
             allocateSessionId: Effect.succeed("native-thread-claude-user-tools"),
             open: (input) =>
@@ -2359,6 +2412,9 @@ describe("ClaudeAdapterV2 resumeThread", () => {
           settings: DEFAULT_CLAUDE_SETTINGS,
           environment: { CLAUDE_CONFIG_DIR: configDir },
           attachmentsDir: configDir,
+          stateDir: yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped({
+            prefix: "t3-claude-state-",
+          }),
           fileSystem,
           path,
           random: yield* SecureRandom.SecureRandom,
@@ -2448,6 +2504,9 @@ describe("ClaudeAdapterV2 resume compaction", () => {
         settings: DEFAULT_CLAUDE_SETTINGS,
         environment: {},
         attachmentsDir,
+        stateDir: yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped({
+          prefix: "t3-claude-state-",
+        }),
         fileSystem,
         path: yield* Path.Path,
         random: yield* SecureRandom.SecureRandom,
@@ -2813,6 +2872,9 @@ describe("ClaudeAdapterV2 attachments", () => {
           settings: { ...DEFAULT_CLAUDE_SETTINGS, homePath: claudeHome },
           environment: {},
           attachmentsDir,
+          stateDir: yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped({
+            prefix: "t3-claude-state-",
+          }),
           fileSystem,
           path: yield* Path.Path,
           random: yield* SecureRandom.SecureRandom,
@@ -3386,6 +3448,9 @@ describe("ClaudeAdapterV2 native fork", () => {
         settings: DEFAULT_CLAUDE_SETTINGS,
         environment: { CLAUDE_CONFIG_DIR: configDir },
         attachmentsDir,
+        stateDir: yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped({
+          prefix: "t3-claude-state-",
+        }),
         fileSystem,
         path: yield* Path.Path,
         random: yield* SecureRandom.SecureRandom,
@@ -3738,6 +3803,9 @@ describe("ClaudeAdapterV2 native session identity", () => {
           settings: DEFAULT_CLAUDE_SETTINGS,
           environment: { CLAUDE_CONFIG_DIR: attachmentsDir },
           attachmentsDir,
+          stateDir: yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped({
+            prefix: "t3-claude-state-",
+          }),
           fileSystem,
           path,
           random: yield* SecureRandom.SecureRandom,
@@ -4126,6 +4194,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const attachmentsDir = yield* fileSystem.makeTempDirectoryScoped({
         prefix: "t3-claude-v2-wake-",
       });
+      const stateDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-claude-state-" });
       const sdkMessages = yield* Queue.unbounded<SDKMessage>();
       const processQueues: Array<Queue.Queue<SDKMessage>> = [];
       const processedMessages = new WeakMap<SDKMessage, Deferred.Deferred<void>>();
@@ -4179,6 +4248,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         ...(options?.modelCatalog === undefined ? {} : { modelCatalog: options.modelCatalog }),
         environment: options?.environment ?? {},
         attachmentsDir,
+        stateDir,
         fileSystem,
         path: yield* Path.Path,
         random: yield* SecureRandom.SecureRandom,
@@ -4386,6 +4456,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         planReceipts,
         providerThreadReceipts,
         getOpenedOptions: () => openedOptions,
+        stateDir,
         terminalEvents,
         hasPendingBackgroundWork,
         until: changes.until,
@@ -5897,6 +5968,124 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           ),
         ),
       ),
+    );
+
+    it.effect("reopens with project config from an empty folder whenever Claude would ask", () =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        const harness = yield* makeWakeHarnessWithOptions({
+          close: Queue.shutdown,
+          freshQueueOnReopen: true,
+        });
+        const now = yield* DateTime.now;
+        let ordinal = 0;
+        const run = Effect.fnUntraced(function* (runtimeMode: "full-access" | "auto") {
+          ordinal += 1;
+          yield* harness.runtime.startTurn(
+            makeClaudeTestTurnInput({
+              threadId: harness.threadId,
+              providerThread: harness.providerThread,
+              now,
+              attemptId: RunAttemptId.make(`attempt-project-root-${ordinal}`),
+              providerTurnOrdinal: ordinal,
+              text: "Run git status.",
+              attachments: [],
+              runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+                runtimeMode,
+                interactionMode: "default",
+                cwd: "/workspace",
+              }),
+            }),
+          );
+          const opened = harness.getOpenedOptions();
+          yield* harness.offerAndWait(
+            makeResultFrame({ uuid: `project-root-result-${ordinal}`, result: "Done." }),
+          );
+          yield* Queue.take(harness.terminalReceipts);
+          return opened;
+        });
+        const root = path.join(harness.stateDir, "claude-empty-project-config");
+
+        const fullAccess = yield* run("full-access");
+        assert.equal(fullAccess?.permissionMode, "bypassPermissions");
+        assert.isUndefined(fullAccess?.projectConfigRoot);
+        const auto = yield* run("auto");
+        assert.notStrictEqual(auto, fullAccess);
+        assert.equal(auto?.projectConfigRoot, root);
+        const fullAccessAgain = yield* run("full-access");
+        assert.notStrictEqual(fullAccessAgain, auto);
+        assert.isUndefined(fullAccessAgain?.projectConfigRoot);
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+          ),
+        ),
+      ),
+    );
+
+    it.effect(
+      "refuses an Auto turn before closing the live query when the folder is not empty",
+      () =>
+        Effect.gen(function* () {
+          const fileSystem = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          let closes = 0;
+          const harness = yield* makeWakeHarnessWithOptions({
+            close: (sdkMessages) =>
+              Effect.sync(() => {
+                closes += 1;
+              }).pipe(Effect.andThen(Queue.shutdown(sdkMessages))),
+            freshQueueOnReopen: true,
+          });
+          const now = yield* DateTime.now;
+          const turn = (ordinal: number, runtimeMode: "full-access" | "auto") =>
+            harness.runtime.startTurn(
+              makeClaudeTestTurnInput({
+                threadId: harness.threadId,
+                providerThread: harness.providerThread,
+                now,
+                attemptId: RunAttemptId.make(`attempt-project-root-refusal-${ordinal}`),
+                providerTurnOrdinal: ordinal,
+                text: "Run git status.",
+                attachments: [],
+                runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+                  runtimeMode,
+                  interactionMode: "default",
+                  cwd: "/workspace",
+                }),
+              }),
+            );
+          yield* turn(1, "full-access");
+          yield* harness.offerAndWait(
+            makeResultFrame({ uuid: "project-root-refusal-result", result: "Done." }),
+          );
+          yield* Queue.take(harness.terminalReceipts);
+          const root = path.join(harness.stateDir, "claude-empty-project-config");
+          yield* fileSystem.makeDirectory(path.join(root, ".claude"), { recursive: true });
+
+          const exit = yield* Effect.exit(turn(2, "auto"));
+          assert.isTrue(Exit.isFailure(exit));
+          if (!Exit.isFailure(exit)) return;
+          assert.equal(
+            makeProviderFailure({ cause: exit.cause, class: "provider_error" }).message,
+            new ClaudeProjectConfigRootError({ path: root }).message,
+          );
+          assert.equal(closes, 0);
+          assert.equal(harness.getOpenedOptions()?.permissionMode, "bypassPermissions");
+        }).pipe(
+          Effect.provide(
+            Layer.mergeAll(
+              IdAllocator.layer,
+              McpProviderSessions.layer,
+              NodeServices.layer,
+              NodeCrypto.layer,
+            ),
+          ),
+        ),
     );
 
     // regression: #21806 bypass policy reads the custom home and project, never ambient ~/.claude
@@ -17200,6 +17389,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         settings: DEFAULT_CLAUDE_SETTINGS,
         environment: {},
         attachmentsDir,
+        stateDir: yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped({
+          prefix: "t3-claude-state-",
+        }),
         fileSystem,
         path: yield* Path.Path,
         random: yield* SecureRandom.SecureRandom,
@@ -17397,6 +17589,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       attachmentsDir,
       // startTurn reads the auto-compact window from settings between opening the query and
       // attaching the turn; holding that read until the CLI's stream has ended pins the race.
+      stateDir: yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped({
+        prefix: "t3-claude-state-",
+      }),
       fileSystem: {
         ...fileSystem,
         readFileString: (filePath, encoding) =>
@@ -17615,6 +17810,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           settings: DEFAULT_CLAUDE_SETTINGS,
           environment: {},
           attachmentsDir,
+          stateDir: yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped({
+            prefix: "t3-claude-state-",
+          }),
           fileSystem,
           path: yield* Path.Path,
           random: yield* SecureRandom.SecureRandom,
@@ -21110,6 +21308,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         settings: DEFAULT_CLAUDE_SETTINGS,
         environment: {},
         attachmentsDir,
+        stateDir: yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped({
+          prefix: "t3-claude-state-",
+        }),
         fileSystem,
         path: yield* Path.Path,
         random: yield* SecureRandom.SecureRandom,
@@ -24945,6 +25146,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         settings: DEFAULT_CLAUDE_SETTINGS,
         environment: {},
         attachmentsDir,
+        stateDir: yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped({
+          prefix: "t3-claude-state-",
+        }),
         fileSystem,
         path: yield* Path.Path,
         random: yield* SecureRandom.SecureRandom,
@@ -25126,6 +25330,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           settings: DEFAULT_CLAUDE_SETTINGS,
           environment: {},
           attachmentsDir,
+          stateDir: yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped({
+            prefix: "t3-claude-state-",
+          }),
           fileSystem,
           path: yield* Path.Path,
           random: yield* SecureRandom.SecureRandom,
@@ -25312,6 +25519,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         settings: DEFAULT_CLAUDE_SETTINGS,
         environment: {},
         attachmentsDir,
+        stateDir: yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped({
+          prefix: "t3-claude-state-",
+        }),
         fileSystem,
         path: yield* Path.Path,
         random: yield* SecureRandom.SecureRandom,
@@ -25514,6 +25724,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         attachmentsDir: yield* fileSystem.makeTempDirectoryScoped({
           prefix: "t3-claude-append-replacement-attachments-",
         }),
+        stateDir: yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped({
+          prefix: "t3-claude-state-",
+        }),
         fileSystem,
         path: yield* Path.Path,
         random: yield* SecureRandom.SecureRandom,
@@ -25653,6 +25866,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           settings: DEFAULT_CLAUDE_SETTINGS,
           environment: {},
           attachmentsDir,
+          stateDir: yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped({
+            prefix: "t3-claude-state-",
+          }),
           fileSystem,
           path: yield* Path.Path,
           random: yield* SecureRandom.SecureRandom,
@@ -25793,6 +26009,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         settings: DEFAULT_CLAUDE_SETTINGS,
         environment: {},
         attachmentsDir,
+        stateDir: yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped({
+          prefix: "t3-claude-state-",
+        }),
         fileSystem,
         path: yield* Path.Path,
         random: yield* SecureRandom.SecureRandom,

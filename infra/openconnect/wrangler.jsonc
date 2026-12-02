@@ -1,0 +1,133 @@
+// Template Wrangler configuration for OpenConnect.
+// Copy to gitignored `wrangler.local.jsonc` for personal Cloudflare deployments
+// (`wrangler deploy -c wrangler.local.jsonc --env=""`).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "openconnect-relay",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-05-22",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  // Stateless edge Worker runs in all 330+ Cloudflare PoPs (NO aws:us-west-2 pin).
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": false,
+      "head_sampling_rate": 0.05,
+    },
+  },
+  "ratelimits": [
+    {
+      "name": "AUTH_RATE_LIMITER",
+      "namespace_id": "11001",
+      "simple": { "limit": 20, "period": 60 },
+    },
+    {
+      "name": "TOKEN_RATE_LIMITER",
+      "namespace_id": "11002",
+      "simple": { "limit": 120, "period": 60 },
+    },
+  ],
+  "vars": {
+    "OPENCONNECT_RELAY_ORIGIN": "https://relay.example.com",
+    "OPENCONNECT_ENV_DOMAIN": "env.example.com",
+    "OPENCONNECT_APP_ORIGINS": "https://example.com,https://relay.example.com,http://localhost:3773,http://127.0.0.1:3773,http://localhost:5733,http://127.0.0.1:5733",
+    "OPENCONNECT_RP_ID": "example.com",
+    "OPENCONNECT_RP_NAME": "mncode OpenConnect",
+    "OPENCONNECT_SIGNUP_MODE": "owner_bootstrap_token",
+    "OPENCONNECT_TRANSPORT_MODE": "edge_ws",
+    "OPENCONNECT_RELEASE_VERSION": "0.1.13-pr.16076.45",
+  },
+  // Two-origin routing:
+  // 1. Control & identity plane on relay.example.com
+  // 2. Per-environment wildcard subdomain origin on *.env.example.com (1st-level wildcard = $0 Free Universal SSL)
+  "routes": [
+    { "pattern": "relay.example.com/*", "zone_name": "example.com" },
+    { "pattern": "*.env.example.com/*", "zone_name": "env.example.com" },
+  ],
+  "d1_databases": [
+    {
+      "binding": "INDEX_DB",
+      "database_name": "openconnect-index",
+      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "migrations_dir": "migrations/d1",
+    },
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "USER_VAULT",
+        "class_name": "UserVaultDO",
+      },
+      {
+        "name": "ENV_EDGE",
+        "class_name": "EnvironmentEdgeDO",
+      },
+    ],
+  },
+  // SQLite-backed Durable Objects are included on Cloudflare Workers Free Plan ($0/mo).
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["UserVaultDO", "EnvironmentEdgeDO"],
+    },
+  ],
+  "triggers": {
+    "crons": ["*/15 * * * *"],
+  },
+  "env": {
+    "staging": {
+      "name": "openconnect-relay-staging",
+      "workers_dev": true,
+      "preview_urls": false,
+      "routes": [],
+      "triggers": {
+        "crons": [],
+      },
+      "ratelimits": [
+        {
+          "name": "AUTH_RATE_LIMITER",
+          "namespace_id": "11003",
+          "simple": { "limit": 20, "period": 60 },
+        },
+        {
+          "name": "TOKEN_RATE_LIMITER",
+          "namespace_id": "11004",
+          "simple": { "limit": 120, "period": 60 },
+        },
+      ],
+      "vars": {
+        "OPENCONNECT_RELAY_ORIGIN": "https://openconnect-relay-staging.example.workers.dev",
+        "OPENCONNECT_ENV_DOMAIN": "staging-env.example.com",
+        "OPENCONNECT_APP_ORIGINS": "https://openconnect-relay-staging.example.workers.dev,http://localhost:5733,http://127.0.0.1:5733",
+        "OPENCONNECT_RP_ID": "openconnect-relay-staging.example.workers.dev",
+        "OPENCONNECT_RP_NAME": "mncode OpenConnect (Staging)",
+        "OPENCONNECT_SIGNUP_MODE": "owner_bootstrap_token",
+        "OPENCONNECT_TRANSPORT_MODE": "edge_ws",
+        "OPENCONNECT_RELEASE_VERSION": "0.1.13-pr.16076.45-beta1",
+      },
+      "d1_databases": [
+        {
+          "binding": "INDEX_DB",
+          "database_name": "openconnect-index-staging",
+          "database_id": "REPLACE_WITH_STAGING_D1_DATABASE_ID",
+          "migrations_dir": "migrations/d1",
+        },
+      ],
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "USER_VAULT",
+            "class_name": "UserVaultDO",
+          },
+          {
+            "name": "ENV_EDGE",
+            "class_name": "EnvironmentEdgeDO",
+          },
+        ],
+      },
+    },
+  },
+}

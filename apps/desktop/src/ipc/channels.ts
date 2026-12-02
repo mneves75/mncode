@@ -34,6 +34,7 @@ export const CLI_COMMAND_GET_STATE_CHANNEL = "desktop:cli-command-get-state";
 export const CLI_COMMAND_INSTALL_CHANNEL = "desktop:cli-command-install";
 export const CLI_COMMAND_UNINSTALL_CHANNEL = "desktop:cli-command-uninstall";
 export const CLI_COMMAND_ADD_TO_PATH_CHANNEL = "desktop:cli-command-add-to-path";
+export const GET_BOOT_CONFIG_CHANNEL = "desktop:get-boot-config";
 export const GET_APP_BRANDING_CHANNEL = "desktop:get-app-branding";
 export const GET_DATABASE_MIGRATION_PROGRESS_CHANNEL = "desktop:get-database-migration-progress";
 export const GET_RELAY_TELEMETRY_ENABLED_CHANNEL = "desktop:get-relay-telemetry-enabled";
@@ -157,3 +158,9 @@ export const COMPLETE_LEGACY_LOCAL_STORAGE_CHANNEL = "desktop:complete-legacy-lo
 export const RESTART_AUDIO_SERVICE_CHANNEL = "desktop:restart-audio-service";
 
 export const START_FILE_DRAG_CHANNEL = "desktop:start-file-drag";
+
+export const OPENCONNECT_AUTH_GET_STATE_CHANNEL = "desktop:openconnect-auth-get-state";
+export const OPENCONNECT_AUTH_SIGN_IN_CHANNEL = "desktop:openconnect-auth-sign-in";
+export const OPENCONNECT_AUTH_GET_TOKEN_CHANNEL = "desktop:openconnect-auth-get-token";
+export const OPENCONNECT_AUTH_SIGN_OUT_CHANNEL = "desktop:openconnect-auth-sign-out";
+export const OPENCONNECT_AUTH_STATE_CHANGE_CHANNEL = "desktop:openconnect-auth-state-change";

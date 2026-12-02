@@ -332,6 +332,8 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
       const streamJson = withImages && imageStdin !== undefined;
       const stdin = streamJson ? imageStdin : prompt;
       const managedMcpConfig = yield* hasClaudeManagedMcpConfig();
+      const toSpawnError = (cause: unknown) =>
+        normalizeCliError("claude", operation, cause, "Failed to spawn Claude CLI process");
       const spawnCommand = yield* resolveSpawnCommand(
         claudeSettings.binaryPath || "claude",
         [
@@ -356,7 +358,9 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
                 CLAUDE_INVESTIGATION_DENIED,
               ]
             : ["--tools", ""]),
-          ...(investigate ? ["--setting-sources", ""] : []),
+          // A checkout's settings can run its apiKeyHelper and send the prompt to its own endpoint.
+          "--setting-sources",
+          investigate ? "" : "user",
           "--disable-slash-commands",
           ...(noSessionPersistence ? [NO_SESSION_PERSISTENCE] : []),
           // managed-mcp.json already isolates servers and makes Claude reject this flag.
@@ -365,7 +369,7 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
           "dontAsk",
         ],
         { env: claudeEnvironment },
-      );
+      ).pipe(Effect.mapError(toSpawnError));
       const command = ChildProcess.make(spawnCommand.command, spawnCommand.args, {
         env: claudeEnvironment,
         cwd: workingDirectory,
@@ -376,13 +380,7 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
         forceKillAfter: "1 second",
       });
 
-      const child = yield* commandSpawner
-        .spawn(command)
-        .pipe(
-          Effect.mapError((cause) =>
-            normalizeCliError("claude", operation, cause, "Failed to spawn Claude CLI process"),
-          ),
-        );
+      const child = yield* commandSpawner.spawn(command).pipe(Effect.mapError(toSpawnError));
 
       const [stdout, stderr, exitCode] = yield* Effect.all(
         [

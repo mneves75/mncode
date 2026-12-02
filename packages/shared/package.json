@@ -7,6 +7,10 @@
       "types": "./src/png.ts",
       "import": "./src/png.ts"
     },
+    "./mentionRules": {
+      "types": "./src/mentions/mentionRules.ts",
+      "import": "./src/mentions/mentionRules.ts"
+    },
     "./pullRequestAnchor": {
       "types": "./src/pullRequestAnchor.ts",
       "import": "./src/pullRequestAnchor.ts"
@@ -231,6 +235,18 @@
       "types": "./src/dpop.ts",
       "import": "./src/dpop.ts"
     },
+    "./dpopWebCrypto": {
+      "types": "./src/dpopWebCrypto.ts",
+      "import": "./src/dpopWebCrypto.ts"
+    },
+    "./edgeMux": {
+      "types": "./src/edgeMux.ts",
+      "import": "./src/edgeMux.ts"
+    },
+    "./originValidation": {
+      "types": "./src/originValidation.ts",
+      "import": "./src/originValidation.ts"
+    },
     "./desktopBootstrapToken": {
       "types": "./src/desktopBootstrapToken.ts",
       "import": "./src/desktopBootstrapToken.ts"
@@ -253,7 +269,8 @@
     },
     "./relayUrl": {
       "types": "./src/relayUrl.ts",
-      "import": "./src/relayUrl.ts"
+      "import": "./src/relayUrl.ts",
+      "require": "./src/relayUrl.ts"
     },
     "./relayJwt": {
       "types": "./src/relayJwt.ts",
@@ -702,6 +719,10 @@
     "./assistantInsights": {
       "types": "./src/assistantInsights.ts",
       "import": "./src/assistantInsights.ts"
+    },
+    "./testing/propertyCheck": {
+      "types": "./src/testing/propertyCheck.ts",
+      "import": "./src/testing/propertyCheck.ts"
     }
   },
   "scripts": {

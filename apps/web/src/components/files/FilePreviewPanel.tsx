@@ -1991,7 +1991,13 @@ function FilePreviewPanelContent({
               className="contents"
               onClick={focusEditorOnTreeRowClickOrEnter}
               onKeyDown={(event) => {
-                if (event.key === "Enter") focusEditorOnTreeRowClickOrEnter(event);
+                if (
+                  event.key === "Enter" &&
+                  !event.nativeEvent.isComposing &&
+                  event.keyCode !== 229
+                ) {
+                  focusEditorOnTreeRowClickOrEnter(event);
+                }
               }}
             >
               <FileBrowserPanel

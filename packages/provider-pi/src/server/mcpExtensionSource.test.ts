@@ -7,6 +7,7 @@ import * as NodeVM from "node:vm";
 import { assert, describe, it } from "@effect/vitest";
 import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@t3tools/provider-core/server/runtimeInstructions";
 
+import { PI_T3_GATEWAY_EXTENSION_SOURCE } from "./gatewayExtensionSource.ts";
 import { PI_T3_MCP_EXTENSION_SOURCE, PI_T3_SERVICE_TIER_COMMAND } from "./mcpExtensionSource.ts";
 import { loadMcpBridge } from "./mcpBridge.testkit.ts";
 
@@ -633,6 +634,105 @@ describe("Pi tool discovery permissions", () => {
     assert.match(first!, /\n\.\.\. \d+ more characters not shown \(sha256 [0-9a-f]{64}\)$/);
     assert.equal(short, JSON.stringify({ command: "ls" }, null, 2));
   });
+
+  it("fails closed to approval-required when T3_PI_RUNTIME_MODE is unset or invalid", async () => {
+    for (const runtimeMode of [undefined, "", "bogus"]) {
+      const bridge = await loadMcpBridge({ runtimeMode });
+      const hook = bridge.handlers.get("tool_call") as unknown as (
+        event: { toolName: string; input: unknown },
+        ctx: { cwd: string; ui: { confirm: (title: string) => Promise<boolean> } },
+      ) => Promise<{ block: true; reason: string } | undefined>;
+      const confirmations: string[] = [];
+      const ctx = {
+        cwd: process.cwd(),
+        ui: {
+          confirm: async (title: string) => {
+            confirmations.push(title);
+            return false;
+          },
+        },
+      };
+      assert.equal(
+        (await hook({ toolName: "write", input: { path: "inside.txt" } }, ctx))?.block,
+        true,
+      );
+      assert.deepEqual(confirmations, ["Allow write?"]);
+    }
+  });
+
+  it("auto-accepts edits strictly within cwd or T3_PI_EXTRA_ROOTS and asks for escapes, symlinks, and .git", async () => {
+    const tempBase = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-pi-contain-"));
+    try {
+      const workspace = NodePath.join(tempBase, "workspace");
+      const extraRoot = NodePath.join(tempBase, "extra-root");
+      const outside = NodePath.join(tempBase, "outside");
+      await NodeFSP.mkdir(NodePath.join(workspace, "src"), { recursive: true });
+      await NodeFSP.mkdir(NodePath.join(workspace, ".git", "hooks"), { recursive: true });
+      await NodeFSP.mkdir(extraRoot, { recursive: true });
+      await NodeFSP.mkdir(outside, { recursive: true });
+      await NodeFSP.writeFile(NodePath.join(outside, "secret.txt"), "x");
+      await NodeFSP.symlink(
+        NodePath.join(outside, "secret.txt"),
+        NodePath.join(workspace, "escape-link.txt"),
+      );
+      await NodeFSP.symlink(
+        NodePath.join(outside, "dangling-target.txt"),
+        NodePath.join(workspace, "dangling-link.txt"),
+      );
+      await NodeFSP.symlink(outside, NodePath.join(workspace, "outside-dir-link"));
+
+      const bridge = await loadMcpBridge({
+        runtimeMode: "auto-accept-edits",
+        extraRoots: [extraRoot],
+      });
+      const hook = bridge.handlers.get("tool_call") as unknown as (
+        event: { toolName: string; input: unknown },
+        ctx: { cwd?: unknown; ui: { confirm: (title: string) => Promise<boolean> } },
+      ) => Promise<{ block: true; reason: string } | undefined>;
+      const confirmations: string[] = [];
+      const ctx = {
+        cwd: workspace,
+        ui: {
+          confirm: async (title: string) => {
+            confirmations.push(title);
+            return false;
+          },
+        },
+      };
+
+      for (const allowed of [
+        { toolName: "edit", input: { path: "src/app.ts" } },
+        { toolName: "write", input: { file_path: NodePath.join(workspace, "src", "new.ts") } },
+        { toolName: "write", input: { filePath: NodePath.join(extraRoot, "shared.ts") } },
+        { toolName: "edit", input: { path: ".gitignore" } },
+      ]) {
+        assert.isUndefined(await hook(allowed, ctx));
+      }
+      assert.equal(confirmations.length, 0);
+
+      for (const mustConfirm of [
+        { toolName: "write", input: { path: "../outside/new.txt" } },
+        { toolName: "write", input: { path: NodePath.join(outside, "secret.txt") } },
+        { toolName: "edit", input: { path: "escape-link.txt" } },
+        { toolName: "write", input: { path: "dangling-link.txt" } },
+        { toolName: "write", input: { path: "outside-dir-link/nested.txt" } },
+        { toolName: "edit", input: { path: ".git/config" } },
+        { toolName: "write", input: { path: ".git/hooks/pre-commit" } },
+        { toolName: "write", input: { path: "sub/.GIT/config" } },
+        { toolName: "write", input: { path: workspace } },
+        { toolName: "write", input: { path: "src/a\0b.ts" } },
+        { toolName: "write", input: { path: "~/outside.txt" } },
+        { toolName: "write", input: { path: 123 } },
+        { toolName: "edit", input: {} },
+        { toolName: "bash", input: { command: "echo hi" } },
+      ]) {
+        assert.equal((await hook(mustConfirm, ctx))?.block, true);
+      }
+      assert.equal(confirmations.length, 14);
+    } finally {
+      await NodeFSP.rm(tempBase, { recursive: true, force: true });
+    }
+  });
 });
 
 async function loadRequestHook() {
@@ -815,5 +915,85 @@ describe("Pi skill references", () => {
     } finally {
       await NodeFSP.rm(directory, { recursive: true });
     }
+  });
+});
+
+describe("Pi MCP tool profiles", () => {
+  it.each([
+    ["lean", ["orchestrator_capabilities", "delegate_task", "task_status"]],
+    ["full", ["orchestrator_capabilities", "delegate_task", "task_status", "preview_snapshot"]],
+    ["unset", ["orchestrator_capabilities", "delegate_task", "task_status", "preview_snapshot"]],
+  ] as const)("the %s tool profile registers only its tools", async (toolProfile, expected) => {
+    const bridge = await loadMcpBridge({
+      modern: true,
+      toolSearchAvailable: true,
+      ...(toolProfile === "unset" ? {} : { toolProfile }),
+    });
+    const gatewayContext = { model: { api: "openai-completions" }, ui: { notify: assert.fail } };
+    await bridge.handlers.get("session_start")!({ systemPrompt: "" }, gatewayContext);
+    const prefixed = expected.map((name) => `mcp__t3-code__${name}`);
+    assert.deepEqual(
+      bridge.tools
+        .filter((tool) => tool.name.startsWith("mcp__t3-code__"))
+        .map((tool) => tool.name),
+      prefixed,
+    );
+    assert.deepEqual(bridge.getActiveTools(), ["read", "tool_search", ...prefixed]);
+    const prompt = await bridge.handlers.get("before_agent_start")!(
+      { systemPrompt: "Pi system prompt" },
+      gatewayContext,
+    );
+    assert.equal((prompt?.systemPrompt ?? "").includes("html_preview"), toolProfile !== "lean");
+  });
+});
+
+describe("Pi T3 gateway provider registration", () => {
+  const registrations = async (source: string, env: Record<string, string>) => {
+    const registered: Array<[string, unknown]> = [];
+    const runnable = NodeModule.stripTypeScriptTypes(
+      source
+        .replace(/^import .*;$/gm, "")
+        .replace(/export default (async )?function (\w+)/, "async function $2"),
+    );
+    const entry = /async function (t3McpExtension|t3GatewayExtension)/.exec(runnable)![1];
+    await NodeVM.runInNewContext(`${runnable}\n${entry}(pi)`, {
+      process: { env, argv: [] },
+      NodeFSP,
+      NodePath,
+      stripFrontmatter: (content: string) => content,
+      pi: {
+        on: () => undefined,
+        getCommands: () => [],
+        registerCommand: () => undefined,
+        registerTool: () => undefined,
+        registerProvider: (name: string, config: unknown) => registered.push([name, config]),
+      },
+    });
+    return registered;
+  };
+  const env = {
+    T3_GATEWAY_URL: "http://127.0.0.1:1/inference/rtx/v1",
+    T3_GATEWAY_TOKEN: "gateway-secret",
+    T3_GATEWAY_PROVIDER: "t3-rtx",
+    T3_GATEWAY_MODELS: JSON.stringify([{ id: "GLM-5.3-Flash" }]),
+  };
+
+  it.each([
+    ["T3's full extension", PI_T3_MCP_EXTENSION_SOURCE],
+    ["the gateway-only extension", PI_T3_GATEWAY_EXTENSION_SOURCE],
+  ])("%s registers the gateway with the token read from the environment", async (_, source) => {
+    assert.deepEqual(await registrations(source, env), [
+      [
+        "t3-rtx",
+        {
+          baseUrl: "http://127.0.0.1:1/inference/rtx/v1",
+          apiKey: "$T3_GATEWAY_TOKEN",
+          api: "openai-completions",
+          models: [{ id: "GLM-5.3-Flash" }],
+        },
+      ],
+    ]);
+    const { T3_GATEWAY_TOKEN: _token, ...withoutToken } = env;
+    assert.deepEqual(await registrations(source, withoutToken), []);
   });
 });

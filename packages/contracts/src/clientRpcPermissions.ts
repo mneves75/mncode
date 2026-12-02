@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 import { GitPreparePullRequestThreadInput, GitRunStackedActionInput } from "./git.ts";
 import {
   AuthAccessWriteScope,
+  AuthDiagnosticsReadScope,
   AuthEnvironmentMaintainScope,
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
@@ -34,6 +35,82 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   // Listing models spends the stored API key, so only those who can choose a model may.
   [WS_METHODS.serverListTextGeneratorModels]: AuthSettingsWriteScope,
   [WS_METHODS.serverRefreshProviders]: AuthOrchestrationReadScope,
+  [WS_METHODS.serverRefreshInferenceServers]: AuthOrchestrationReadScope,
+  // Probing hosts and ports to register inference servers requires provider management scope.
+  [WS_METHODS.serverDiscoverInferenceServers]: AuthProvidersManageScope,
+  [WS_METHODS.serverCheckInferenceModelImages]: AuthSettingsWriteScope,
+  [WS_METHODS.serverGetInferenceUsage]: AuthOrchestrationReadScope,
+  [WS_METHODS.serverGetThreadInferenceRequest]: AuthOrchestrationReadScope,
+  [WS_METHODS.serverGetThreadInferenceStop]: AuthOrchestrationReadScope,
+  [WS_METHODS.trainingListCuratedThreads]: AuthOrchestrationReadScope,
+  [WS_METHODS.trainingSetCuratedThread]: AuthOrchestrationOperateScope,
+  [WS_METHODS.trainingGetCapabilities]: AuthOrchestrationReadScope,
+  [WS_METHODS.trainingListDatasets]: AuthOrchestrationReadScope,
+  [WS_METHODS.trainingGetDataset]: AuthOrchestrationReadScope,
+  [WS_METHODS.trainingPreviewDataset]: AuthOrchestrationOperateScope,
+  [WS_METHODS.trainingCreateDataset]: AuthOrchestrationOperateScope,
+  [WS_METHODS.trainingConvertDpoDatasetToSft]: AuthOrchestrationOperateScope,
+  [WS_METHODS.trainingDeleteDataset]: AuthOrchestrationOperateScope,
+  [WS_METHODS.trainingListJobs]: AuthOrchestrationReadScope,
+  [WS_METHODS.trainingGetJob]: AuthOrchestrationReadScope,
+  [WS_METHODS.trainingGetJobLogs]: AuthDiagnosticsReadScope,
+  [WS_METHODS.trainingSubscribe]: AuthOrchestrationReadScope,
+  // Training, fusing, serving, and evals spawn local MLX processes on the host.
+  [WS_METHODS.trainingStartJob]: AuthTerminalOperateScope,
+  [WS_METHODS.trainingCancelJob]: AuthTerminalOperateScope,
+  [WS_METHODS.trainingFuseArtifact]: AuthTerminalOperateScope,
+  [WS_METHODS.trainingServeArtifact]: AuthTerminalOperateScope,
+  [WS_METHODS.trainingStopServedArtifact]: AuthTerminalOperateScope,
+  [WS_METHODS.trainingRegisterArtifactInInference]: AuthProvidersManageScope,
+  [WS_METHODS.trainingRunEval]: AuthTerminalOperateScope,
+  [WS_METHODS.trainingGetEval]: AuthOrchestrationReadScope,
+  [WS_METHODS.trainingListArtifacts]: AuthOrchestrationReadScope,
+  [WS_METHODS.trainingListEvals]: AuthOrchestrationReadScope,
+  [WS_METHODS.controlPlaneTreeUsage]: AuthOrchestrationReadScope,
+  [WS_METHODS.controlPlaneAttentionList]: AuthOrchestrationReadScope,
+  [WS_METHODS.controlPlaneAgentProfiles]: AuthOrchestrationReadScope,
+  [WS_METHODS.controlPlaneStretchContinue]: AuthOrchestrationOperateScope,
+  [WS_METHODS.controlPlaneMcpApprovalsList]: AuthDiagnosticsReadScope,
+  [WS_METHODS.controlPlaneMcpApprovalDecide]: AuthAccessWriteScope,
+  [WS_METHODS.controlPlaneMcpAuditList]: AuthDiagnosticsReadScope,
+  [WS_METHODS.controlPlaneMemorySearch]: AuthOrchestrationReadScope,
+  [WS_METHODS.controlPlaneMemoryNote]: AuthSettingsWriteScope,
+  [WS_METHODS.controlPlaneMemoryRetract]: AuthSettingsWriteScope,
+  [WS_METHODS.controlPlaneMemoryRestore]: AuthSettingsWriteScope,
+  [WS_METHODS.controlPlanePreviewControlGet]: AuthOrchestrationReadScope,
+  [WS_METHODS.controlPlanePreviewControlTake]: AuthPreviewOperateScope,
+  [WS_METHODS.controlPlanePreviewControlRelease]: AuthPreviewOperateScope,
+  [WS_METHODS.botsSubscribe]: AuthOrchestrationReadScope,
+  [WS_METHODS.botsList]: AuthOrchestrationReadScope,
+  [WS_METHODS.botsGet]: AuthOrchestrationReadScope,
+  [WS_METHODS.botsCreate]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsUpdate]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsDelete]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsEnsureMainThread]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsInboxList]: AuthOrchestrationReadScope,
+  [WS_METHODS.botsInboxRespond]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsInboxDismiss]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsThreadsList]: AuthOrchestrationReadScope,
+  [WS_METHODS.botsThreadsLaunch]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsMemoryList]: AuthOrchestrationReadScope,
+  [WS_METHODS.botsMemoryRead]: AuthOrchestrationReadScope,
+  [WS_METHODS.botsMemoryWrite]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsMemoryDelete]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsPlaybooksList]: AuthOrchestrationReadScope,
+  [WS_METHODS.botsPlaybooksSave]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsPlaybooksDelete]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsRoutinesList]: AuthOrchestrationReadScope,
+  [WS_METHODS.botsRoutinesUpsert]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsRoutinesDelete]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsRoutinesRunTest]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsHandoffsList]: AuthOrchestrationReadScope,
+  [WS_METHODS.botsHandoffsCreate]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsHandoffsCancel]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsConnectedAppsCatalog]: AuthOrchestrationReadScope,
+  [WS_METHODS.botsConnectedAppsSetupRecipe]: AuthOrchestrationReadScope,
+  [WS_METHODS.botsConnectedAppsConfigure]: AuthSettingsWriteScope,
+  [WS_METHODS.botsSettingsGet]: AuthOrchestrationReadScope,
+  [WS_METHODS.botsSettingsUpdate]: AuthSettingsWriteScope,
   [WS_METHODS.pullRequestsRunAction]: AuthSourceControlWriteScope,
   [WS_METHODS.pullRequestsUpdate]: AuthSourceControlWriteScope,
   [WS_METHODS.pullRequestsComment]: AuthSourceControlWriteScope,
@@ -139,12 +216,22 @@ export function clientRpcRequiredScopes(
     const held = mcpClientScopes(decodeLinkPairing(input).access);
     return [AuthAccessWriteScope, ...held];
   }
+  // Checking a secret source resolves a caller-named reference and applies it to providers.
+  if (
+    method === WS_METHODS.serverCheckSecretSource ||
+    method === WS_METHODS.botsConnectedAppsConfigure
+  ) {
+    return [AuthSettingsWriteScope, AuthProvidersManageScope];
+  }
   if (method === WS_METHODS.guestShareCreate) {
     return [AuthAccessWriteScope, AuthOrchestrationReadScope];
   }
-  // Checking a secret source resolves a caller-named reference and applies it to providers.
-  if (method === WS_METHODS.serverCheckSecretSource) {
-    return [AuthSettingsWriteScope, AuthProvidersManageScope];
+  if (
+    method === WS_METHODS.trainingServeArtifact ||
+    method === WS_METHODS.trainingStopServedArtifact ||
+    method === WS_METHODS.trainingRegisterArtifactInInference
+  ) {
+    return [AuthTerminalOperateScope, AuthProvidersManageScope];
   }
   return Object.hasOwn(CLIENT_GUARDED_RPC_SCOPES, method)
     ? [CLIENT_GUARDED_RPC_SCOPES[method as ClientGuardedRpcTag]]

@@ -65,6 +65,8 @@ The most common defect in this repo is a change that works on the path you teste
 - **Languages.** Translate user-facing copy in `apps/{web,mobile}/src/i18n/translations` (`vp run i18n:generate` / `vp run i18n:check`) and `apps/marketing/src/i18n`. See [14_i18n.md](docs/internals/14_i18n.md).
 - **Docs.** Check whether the change makes existing guidance inaccurate. Follow [Documentation](#documentation).
 
+OpenConnect changes that affect authentication bindings or encrypted RPC require checking the [relay upgrade instructions](infra/openconnect/README.md#encrypted-rpc-rollout) for existing installations.
+
 ## Dev servers and test data
 
 See [00_development.md](docs/operations/00_development.md) for setup, ports, seeding (`vp run migrate-dev-db`), and [reusable dev auth](docs/operations/00_development.md#reusable-dev-credential). Agent-specific rules:
@@ -114,11 +116,12 @@ Most code changes do not need an internal documentation change. Agents can read 
 
 ## Where code lives
 
-- `apps/server` - WebSocket, event-sourced orchestration (`Orchestrator` → `EventSink` → `EffectWorker`), providers, checkpointing. Read [02_effect-services.md](docs/internals/02_effect-services.md) and `.repos/effect/LLMS.md`.
+- `apps/server` - WebSocket, event-sourced orchestration (`Orchestrator` → `EventSink` → `EffectWorker`), providers, checkpointing, mncode Agent Control Plane (`apps/server/src/controlPlane/`, `mcpGovernance/`, `memory/`, `stretchBudgets/`, `attention/`, `agentProfiles/`, `mcp/toolkits/controlPlane/`), and mncode Bots (`apps/server/src/bots/` + `apps/server/src/mcp/toolkits/bots/`). Fork-only SQLite migrations MUST live in `mncode_migrations` (`apps/server/src/persistence/MncodeMigrations.ts`, currently IDs `1..4`), never in `effect_sql_migrations` (keeps upstream IDs `122+` collision-free). Read [02_effect-services.md](docs/internals/02_effect-services.md) and `.repos/effect/LLMS.md`.
 - `apps/web` - React/Vite UI. `apps/desktop` wraps it; `apps/mobile` is React Native; `apps/marketing` is the site.
 - `packages/contracts` - Effect/Schema wire contracts plus small derived helpers. No heavy runtime logic.
 - `packages/shared` - shared runtime utils, subpath exports, no barrel.
-- `packages/client-runtime` - client connection and domain state shared by web and mobile.
+- `packages/client-runtime` - client connection and domain state shared by web and mobile (including `@t3tools/client-runtime/state/bots` and OpenConnect `t3-rpc-v2` blind-E2EE client transport in `src/rpc/e2eeSocket.ts`).
+- `infra/openconnect` - 100% Cloudflare-native open-source relay & auth Worker (`AuthCore`, `UserVaultDO`, Hibernatable WS `EnvironmentEdgeDO`, D1 index `migrations/d1/0001_global_index.sql`), replacing Clerk across web, desktop, and mobile.
 - `.repos/` - vendored read-only references. Never edit or import from them (`vpr sync:repos` updates them; if sparse-checked-out, read via `git show origin/main:.repos/<path>`).
 
 ### Internal docs by area

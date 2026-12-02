@@ -3,6 +3,11 @@ import { ChatGptUsageSummary } from "./ChatGptUsageSummary";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { EnvironmentId, USAGE_CONTRACT_VERSION, type UsageProviderKind } from "@t3tools/contracts";
 import { type RouteProp, useIsFocused, useRoute } from "@react-navigation/native";
+import { useAtomValue } from "@effect/atom-react";
+import {
+  type LocalUsageModels,
+  localUsageModelCost,
+} from "@t3tools/client-runtime/state/provider-instance-display";
 import {
   updatingProvidersLabel,
   usageEnvironmentProgress,
@@ -50,6 +55,7 @@ import type { MessageResolver } from "../../i18n/messages";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { useUsage, type EnvironmentUsageStatus } from "../../state/usage";
+import { localUsageModelsAtom } from "../../state/server";
 import { SettingsSection } from "../settings/components/SettingsSection";
 import { usageAxisDayLabel, usageAxisHourLabel } from "./usageAxisLabels";
 import { UsageAccessCard, type UsageAccessPrompt } from "./UsageAccessCard";
@@ -57,6 +63,7 @@ import { UsageDailyChart } from "./UsageDailyChart";
 import { toggleUsageEnvironment } from "./usageEnvironmentSelection";
 import { useRefreshLimits } from "./UsageLimitsSection";
 import { UsageLimitsSection } from "./UsageLimitsPooled";
+import { UsageLocalCompute } from "./UsageLocalCompute";
 import type { UsageChartMetric } from "./usageChartData";
 import { PROVIDER_LABEL, useProviderColors, useUsageMixColors } from "./usageProviders";
 
@@ -71,22 +78,22 @@ const WINDOW_OPTIONS = [
   {
     value: 1,
     label: msg({ context: "short label for the past 24 hours" })`24h`,
-    accessibilityLabel: msg("Past 24 hours"),
+    accessibilityLabel: msg`Past 24 hours`,
   },
   {
     value: 7,
     label: msg({ context: "short label for the past 7 days" })`7d`,
-    accessibilityLabel: msg("Past 7 days"),
+    accessibilityLabel: msg`Past 7 days`,
   },
   {
     value: 30,
     label: msg({ context: "short label for the past 30 days" })`30d`,
-    accessibilityLabel: msg("Past 30 days"),
+    accessibilityLabel: msg`Past 30 days`,
   },
   {
     value: 90,
     label: msg({ context: "short label for the past 90 days" })`90d`,
-    accessibilityLabel: msg("Past 90 days"),
+    accessibilityLabel: msg`Past 90 days`,
   },
 ] as const;
 
@@ -144,6 +151,11 @@ function UsageScreen(props: {
     window,
     selectedEnvironmentIds,
     !headerOnly,
+  );
+  const localModels = useAtomValue(
+    localUsageModelsAtom(
+      JSON.stringify(selectedEnvironments.map((environment) => environment.environmentId)),
+    ),
   );
   const isFocused = useIsFocused();
   const limits = useRefreshLimits(
@@ -410,10 +422,21 @@ function UsageScreen(props: {
                           columns={width >= 900 ? 6 : wide ? 3 : 2}
                         />
                         <CostSection merged={merged} wide={wide} />
-                        <ModelsSection merged={merged} metric={metric} columns={wide ? 2 : 1} />
+                        <ModelsSection
+                          merged={merged}
+                          metric={metric}
+                          columns={wide ? 2 : 1}
+                          localModels={localModels}
+                        />
                       </UsageUpdating>
                     </>
                   )}
+                  {selectedEnvironments.length > 0 ? (
+                    <UsageLocalCompute
+                      environments={selectedEnvironments}
+                      initialWindow={isPast24Hours ? "24h" : "7d"}
+                    />
+                  ) : null}
                 </>
               )}
             </Animated.View>
@@ -859,6 +882,7 @@ function ModelsSection(props: {
   readonly merged: MergedUsage;
   readonly metric: UsageChartMetric;
   readonly columns: 1 | 2;
+  readonly localModels: LocalUsageModels;
 }) {
   const { merged, metric } = props;
   const colors = useProviderColors();
@@ -875,55 +899,57 @@ function ModelsSection(props: {
   return (
     <SettingsSection title={gt`By model`}>
       <View className="flex-row flex-wrap">
-        {ordered.map((model, index) => (
-          <View
-            key={`${model.provider}:${model.model}`}
-            className={cn(
-              "flex-row items-center gap-3 p-4",
-              index >= props.columns && "border-t border-border-subtle",
-              index % props.columns === 1 && "border-l border-border-subtle",
-            )}
-            style={{ width: `${100 / props.columns}%` }}
-          >
-            <View
-              className="size-2.5 shrink-0 rounded-full"
-              style={{ backgroundColor: colors[model.provider] }}
-            />
-            <View className="min-w-0 flex-1 gap-0.5">
-              <Text className="text-base text-foreground" numberOfLines={1}>
-                {model.model}
-              </Text>
-              <Text className="text-sm text-foreground-muted">
-                {metric === "tokens"
-                  ? isModelCostUnknown(model)
-                    ? gt`${{ share: formatPercent(model.tokenShare) }} of tokens · no known rates`
-                    : gt`${{ share: formatPercent(model.tokenShare) }} of tokens · ${{ cost: formatUsd(model.costUsd) }}`
-                  : isModelCostUnknown(model)
-                    ? gt`no known rates · ${{ tokens: formatTokens(model.totalTokens) }} ${plural(
-                        { n: Math.round(model.totalTokens) },
-                        {
-                          one: "token",
-                          other: "tokens",
-                        },
-                      )}`
-                    : gt`${{ share: formatPercent(model.costShare) }} of cost · ${{ tokens: formatTokens(model.totalTokens) }} ${plural(
-                        { n: Math.round(model.totalTokens) },
-                        {
-                          one: "token",
-                          other: "tokens",
-                        },
-                      )}`}
-              </Text>
-            </View>
-            <Text className="text-base tabular-nums text-foreground">
-              {metric === "tokens"
-                ? formatTokens(model.totalTokens)
+        {ordered.map((model, index) => {
+          const localCost = localUsageModelCost(model, props.localModels);
+          const costUnknown = localCost !== null || isModelCostUnknown(model);
+          const cost =
+            localCost === "estimate"
+              ? `~${formatUsd(model.estimatedCostUsd)}`
+              : localCost === "local"
+                ? gt({ context: "locally hosted model usage cost" })`Local`
                 : isModelCostUnknown(model)
                   ? gt({ context: "model with no known price" })`Unpriced`
-                  : formatUsd(model.costUsd)}
-            </Text>
-          </View>
-        ))}
+                  : formatUsd(model.costUsd);
+          const rates =
+            localCost === "estimate"
+              ? gt`estimated API spend`
+              : localCost === "local"
+                ? gt({ context: "locally hosted model pricing detail" })`local`
+                : gt`no known rates`;
+          return (
+            <View
+              key={`${model.provider}:${model.model}`}
+              className={cn(
+                "flex-row items-center gap-3 p-4",
+                index >= props.columns && "border-t border-border-subtle",
+                index % props.columns === 1 && "border-l border-border-subtle",
+              )}
+              style={{ width: `${100 / props.columns}%` }}
+            >
+              <View
+                className="size-2.5 shrink-0 rounded-full"
+                style={{ backgroundColor: colors[model.provider] }}
+              />
+              <View className="min-w-0 flex-1 gap-0.5">
+                <Text className="text-base text-foreground" numberOfLines={1}>
+                  {model.model}
+                </Text>
+                <Text className="text-sm text-foreground-muted">
+                  {metric === "tokens"
+                    ? localCost === "estimate" || !costUnknown
+                      ? gt`${{ share: formatPercent(model.tokenShare) }} of tokens · ${{ cost }}`
+                      : gt`${{ share: formatPercent(model.tokenShare) }} of tokens · ${{ rates }}`
+                    : costUnknown
+                      ? gt`${{ rates }} · ${{ tokens: formatTokens(model.totalTokens) }} tokens`
+                      : gt`${{ share: formatPercent(model.costShare) }} of cost · ${{ tokens: formatTokens(model.totalTokens) }} tokens`}
+                </Text>
+              </View>
+              <Text className="text-base tabular-nums text-foreground">
+                {metric === "tokens" ? formatTokens(model.totalTokens) : cost}
+              </Text>
+            </View>
+          );
+        })}
       </View>
     </SettingsSection>
   );
@@ -955,12 +981,12 @@ function usageEnvironmentStatus(
       : environment.error;
   if (!environment.isConnected)
     return environment.summary
-      ? resolve(msg("Disconnected · showing saved usage"))
-      : resolve(msg("Waiting for connection…"));
+      ? resolve(msg`Disconnected · showing saved usage`)
+      : resolve(msg`Waiting for connection…`);
   const progress = usageEnvironmentProgress(environment, refreshing);
-  if (progress.phase === "loading") return resolve(msg("Loading usage…"));
-  if (progress.phase === "stale") return resolve(msg("Updating usage…"));
+  if (progress.phase === "loading") return resolve(msg`Loading usage…`);
+  if (progress.phase === "stale") return resolve(msg`Updating usage…`);
   if (progress.phase === "partway")
     return updatingProvidersLabel(progress.providers, providerLabel, resolve);
-  return resolve(msg("Usage up to date"));
+  return resolve(msg`Usage up to date`);
 }

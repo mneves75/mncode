@@ -1,3 +1,4 @@
+import * as NodeOS from "node:os";
 import * as NodeURL from "node:url";
 import { toolOutputImages } from "@t3tools/shared/toolOutput";
 import { T3_MCP_TOOL_NAMES } from "@t3tools/shared/t3McpToolPresentation";
@@ -301,7 +302,8 @@ const turnInput = (
 const buildPaths = [
   {
     action: "external_directory",
-    resource: "/home/.local/share/opencode/tool-output/*",
+    // OpenCode's agent paths stay only under the real home directory.
+    resource: NodeOS.homedir() + "/.local/share/opencode/tool-output/*",
     effect: "allow",
   },
 ];
@@ -369,6 +371,7 @@ const resumed = (
     readonly processExit?: Effect.Effect<void>;
     readonly beforeResponse?: (path: string) => Effect.Effect<void>;
     readonly borrowers?: { current: number };
+    readonly fullAccessBorrowers?: { current: number };
     readonly replayGate?: ProviderReplayGate;
     readonly attachmentsDir?: string;
     readonly resolveExtractedTextPath?: (path: string) => Effect.Effect<string | undefined>;
@@ -409,6 +412,10 @@ const resumed = (
       {
         ...(options?.version === undefined ? {} : { version: options.version }),
         ...(options?.borrowers === undefined ? {} : { borrowers: options.borrowers }),
+        ...(options?.fullAccessBorrowers === undefined
+          ? {}
+          : { fullAccessBorrowers: options.fullAccessBorrowers }),
+        runtimeMode: options?.supervised === true ? "approval-required" : "full-access",
         ...(options?.fileSystem === undefined ? {} : { fileSystem: options.fileSystem }),
         ...(options?.onPrompt === undefined ? {} : { onPrompt: options.onPrompt }),
         ...(options?.external === undefined ? {} : { external: options.external }),
@@ -1160,8 +1167,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
                   }),
                 ]).flat()
               : stop === "unicode"
-                ? ["😀" + "a".repeat(65532), ...Array(3).fill("a".repeat(65536)), "aaa"]
-                    .map((output, page) => [
+                ? ["😀" + "a".repeat(65532), ...Array(3).fill("a".repeat(65536)), "aaa"].flatMap(
+                    (output, page) => [
                       out("shell.output", { cursor: String(9 + page * 65536) }),
                       reply("shell.output", {
                         location: { directory: WORK },
@@ -1172,8 +1179,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
                           truncated: false,
                         },
                       }),
-                    ])
-                    .flat()
+                    ],
+                  )
                 : [
                     out("shell.output", "<any>"),
                     reply("shell.output", {
@@ -4064,6 +4071,110 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       yield* Deferred.succeed(resume, undefined);
       yield* Fiber.join(ended);
       assert.deepInclude(collected.at(-1), { type: "turn.terminal", status: "completed" });
+    }),
+  );
+
+  it.effect.each([
+    { mode: "full-access", supervised: false, lent: { restricted: 0, fullAccess: 1 } },
+    { mode: "approval-required", supervised: true, lent: { restricted: 1, fullAccess: 0 } },
+  ] as const)("keeps a $mode session on its own server across a reconnect", (input) =>
+    Effect.gen(function* () {
+      const restricted = { current: 0 };
+      const fullAccess = { current: 0 };
+      const { runtime, thread } = yield* resumed(
+        [
+          out("session.prompt", { sessionID: SESSION, id: PROMPT_ID, text: "<any>" }),
+          promptAccepted,
+          ...reconnected({ [SESSION]: { type: "running" } }),
+          ...openRequests([]),
+          event("session.execution.succeeded", { sessionID: SESSION }),
+        ],
+        { supervised: input.supervised, borrowers: restricted, fullAccessBorrowers: fullAccess },
+      );
+      const terminal = yield* terminalOf(runtime).pipe(Effect.forkScoped);
+      yield* runtime.startTurn(turnInput(thread, bigPickle, input.mode));
+      assert.equal((yield* Fiber.join(terminal))?.status, "completed");
+      assert.deepEqual(
+        { restricted: restricted.current, fullAccess: fullAccess.current },
+        input.lent,
+      );
+    }),
+  );
+
+  it.effect.each([
+    {
+      from: "full-access",
+      to: "approval-required",
+      rules: [
+        out("agent.list", "<any>"),
+        reply("agent.list", agentList),
+        out("session.update", { sessionID: SESSION, permissions: supervisedRules }),
+        reply("session.update", null),
+      ],
+    },
+    { from: "approval-required", to: "full-access", rules: [] },
+  ] as const)("moves a thread to the other server when it changes from $from to $to", (input) =>
+    Effect.gen(function* () {
+      const restricted = { current: 0 };
+      const fullAccess = { current: 0 };
+      const { runtime, thread } = yield* resumed(
+        [
+          ...opening,
+          out("session.get", { sessionID: SESSION }),
+          replyData("session.get", sessionInfo()),
+          ...noOpenRequests,
+          ...input.rules,
+        ],
+        {
+          supervised: input.from === "approval-required",
+          borrowers: restricted,
+          fullAccessBorrowers: fullAccess,
+        },
+      );
+      yield* runtime.resumeThread({
+        providerThread: thread,
+        threadId,
+        modelSelection: bigPickle,
+        runtimePolicy: policy(input.to),
+      });
+      assert.deepEqual(
+        { restricted: restricted.current, fullAccess: fullAccess.current },
+        {
+          restricted: 1,
+          fullAccess: 1,
+        },
+      );
+    }),
+  );
+
+  it.effect("keeps a running thread on its server when its mode changes", () =>
+    Effect.gen(function* () {
+      const restricted = { current: 0 };
+      const fullAccess = { current: 0 };
+      const { runtime, thread } = yield* resumed(
+        [
+          out("session.prompt", { sessionID: SESSION, id: PROMPT_ID, text: "<any>" }),
+          promptAccepted,
+        ],
+        { borrowers: restricted, fullAccessBorrowers: fullAccess },
+      );
+      yield* runtime.startTurn(turnInput(thread));
+      const exit = yield* Effect.exit(
+        runtime.resumeThread({
+          providerThread: thread,
+          threadId,
+          modelSelection: bigPickle,
+          runtimePolicy: policy("approval-required"),
+        }),
+      );
+      assert.isTrue(Exit.isFailure(exit));
+      assert.deepEqual(
+        { restricted: restricted.current, fullAccess: fullAccess.current },
+        {
+          restricted: 0,
+          fullAccess: 1,
+        },
+      );
     }),
   );
 

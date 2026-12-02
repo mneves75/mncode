@@ -48,7 +48,7 @@ it.effect("rejects a stale form save after deletion while preserving creation so
         title: "Review",
         prompt: "Review the open pull requests.",
         enabled: true,
-        schedule: { type: "interval", everyMs: 60_000 },
+        schedule: { type: "interval", everyMs: 15 * 60_000 },
         projectId: "project-stale-schedule",
         workspaceStrategy: { type: "root" },
         modelSelection: { instanceId: "codex", model: "gpt-5.4" },

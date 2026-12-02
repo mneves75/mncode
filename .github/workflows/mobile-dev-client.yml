@@ -22,6 +22,7 @@ on:
       - packages/shared/**
       - assets/**
       - patches/**
+      - scripts/mobile-ios-project.ts
       - scripts/mobile-native-client.ts
       - package.json
       - pnpm-lock.yaml
@@ -30,6 +31,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/mobile-dev-client.yml
+      - scripts/mobile-ios-project.ts
       - scripts/mobile-native-client.ts
   workflow_dispatch:
     inputs:
@@ -56,6 +58,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: mobile-dev-client-${{ github.event.pull_request.number || inputs.fingerprint || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   android:

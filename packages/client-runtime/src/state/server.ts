@@ -1485,6 +1485,11 @@ export function createServerEnvironmentAtoms<R, E>(
       Atom.withLabel(`environment-data:server:providers:${environmentId}`),
     ),
   );
+  const inferenceServersValueAtom = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make((get) => get(configValueAtom(environmentId))?.inferenceServers ?? null).pipe(
+      Atom.withLabel(`environment-data:server:inference-servers:${environmentId}`),
+    ),
+  );
   // Changes whenever what the tool list reads does: settings or the providers' skill scans.
   const toolsListInputs = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get) => [
@@ -1617,6 +1622,7 @@ export function createServerEnvironmentAtoms<R, E>(
     hiddenThreadTagsAtom,
     usageModelFilterAtom,
     providersValueAtom,
+    inferenceServersValueAtom,
     /** A thread's MCP servers and skills; `enabled` reads its overrides as of the last fetch. */
     toolsList: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:tools-list",
@@ -1932,6 +1938,56 @@ export function createServerEnvironmentAtoms<R, E>(
             input.modelCatalogOnly ?? false,
             input.limitsOnly ?? false,
           ]),
+      },
+    }),
+    refreshInferenceServers: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:refresh-inference-servers",
+      tag: WS_METHODS.serverRefreshInferenceServers,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.id ?? null]),
+      },
+    }),
+    discoverInferenceServers: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:discover-inference-servers",
+      tag: WS_METHODS.serverDiscoverInferenceServers,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) =>
+          JSON.stringify([environmentId, input.host ?? null, input.baseUrl ?? null]),
+      },
+    }),
+    getInferenceUsage: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:inference-usage",
+      tag: WS_METHODS.serverGetInferenceUsage,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.window]),
+      },
+    }),
+    checkInferenceModelImages: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:check-inference-model-images",
+      tag: WS_METHODS.serverCheckInferenceModelImages,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) =>
+          JSON.stringify([environmentId, input.serverId, input.model]),
+      },
+    }),
+    getThreadInferenceStop: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:thread-inference-stop",
+      tag: WS_METHODS.serverGetThreadInferenceStop,
+      concurrency: {
+        mode: "latest",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.threadId]),
+      },
+    }),
+    getThreadInferenceRequest: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:thread-inference-request",
+      tag: WS_METHODS.serverGetThreadInferenceRequest,
+      concurrency: {
+        mode: "latest",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.threadId]),
       },
     }),
     updateProvider: createEnvironmentRpcCommand(runtime, {

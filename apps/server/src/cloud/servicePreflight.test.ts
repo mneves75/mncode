@@ -98,6 +98,42 @@ it.layer(NodeServices.layer)("service preflight database", (it) => {
           .status,
       ).toBe("ready");
 
+      const legacy = path.join(path.dirname(databasePath), "legacy-fork.sqlite");
+      const legacyDb = new NodeSqlite.DatabaseSync(legacy);
+      legacyDb.exec(
+        "CREATE TABLE effect_sql_migrations (migration_id INTEGER PRIMARY KEY, name TEXT)",
+      );
+      const insertLegacy = legacyDb.prepare("INSERT INTO effect_sql_migrations VALUES (?, ?)");
+      for (const [id, name] of migrationManifest.filter(([id]) => id <= 119)) {
+        insertLegacy.run(id, name);
+      }
+      insertLegacy.run(120, "InferenceRequests");
+      insertLegacy.run(121, "Training");
+      insertLegacy.run(122, "AgentControlPlane");
+      legacyDb.close();
+      expect(
+        runServicePreflight({ databasePath: legacy, launcherProtocol: SERVICE_LAUNCHER_PROTOCOL })
+          .status,
+      ).toBe("ready");
+
+      const forkLedger = new NodeSqlite.DatabaseSync(legacy);
+      forkLedger.exec(
+        "CREATE TABLE mncode_migrations (migration_id INTEGER PRIMARY KEY, name TEXT)",
+      );
+      forkLedger.prepare("INSERT INTO mncode_migrations VALUES (?, ?)").run(7, "InferenceRequests");
+      const legacyPreflight = () =>
+        runServicePreflight({ databasePath: legacy, launcherProtocol: SERVICE_LAUNCHER_PROTOCOL });
+      expect(legacyPreflight().status).toBe("ready");
+      forkLedger
+        .prepare("UPDATE mncode_migrations SET name = ? WHERE migration_id = ?")
+        .run("UnexpectedMigration", 7);
+      forkLedger.close();
+      const forkConflict = legacyPreflight();
+      expect(forkConflict).toMatchObject({ status: "blocked" });
+      expect(forkConflict.status === "blocked" ? forkConflict.reason : "").toContain(
+        'Fork migration 7 is recorded as "UnexpectedMigration"',
+      );
+
       const newerId = Math.max(...migrationManifest.map(([id]) => id)) + 1;
       insert.run(newerId, "FromNightly");
       db.close();

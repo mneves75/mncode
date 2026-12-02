@@ -1,4 +1,3 @@
-import { useAuth } from "@clerk/react";
 import { useAtomValue } from "@effect/atom-react";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import {
@@ -12,13 +11,12 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
+import { useAuth } from "~/cloud/openConnectAuth";
 import {
   CONNECT_ONBOARDING_OPT_OUT_STORAGE_KEY,
   ConnectOnboardingOptOutSchema,
   EMPTY_CONNECT_ONBOARDING_OPT_OUT_STATE,
 } from "~/cloud/connectOnboarding";
-import { useManagedTunnelUsage } from "~/cloud/managedRelayState";
-import { hasCloudPublicConfig } from "~/cloud/publicConfig";
 import { useCloudLinkController } from "~/cloud/useCloudLinkController";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { useUpdatePrimarySettings } from "~/hooks/useSettings";
@@ -39,7 +37,7 @@ import {
 import {
   type T3ConnectAccountPageUrl,
   useT3ConnectAccountPage,
-} from "../clerk/T3ConnectAccountPages";
+} from "../auth/T3ConnectAccountPages";
 import { CloudEnvironmentConnectRows } from "./CloudEnvironmentConnectList";
 import { TunnelLimitAlert } from "./TunnelUsage";
 import { Button } from "../ui/button";
@@ -48,12 +46,6 @@ import { Dialog } from "../ui/dialog";
 import { Switch } from "../ui/switch";
 import { toastManager } from "../ui/toast";
 import { WizardSteps, WizardPopup, WizardHeader, WizardPanel, WizardFooter } from "../ui/wizard";
-
-export function ConnectOnboardingDialog() {
-  if (!hasCloudPublicConfig()) return null;
-
-  return <ConfiguredConnectOnboardingDialog />;
-}
 
 type OnboardingStep = "publish" | "devices";
 
@@ -68,8 +60,7 @@ function canPublishOnEnvironment(id: EnvironmentId | null): boolean {
   );
 }
 
-function ConfiguredConnectOnboardingDialog() {
-  // Pending Clerk sessions must not look signed out or activation would look like a new sign-in.
+export default function ConnectOnboardingDialog() {
   const { isLoaded, isSignedIn, userId } = useAuth({ treatPendingAsSignedOut: false });
   const gt = useGT();
   const m = useMessages();
@@ -225,16 +216,15 @@ function ConfiguredConnectOnboardingDialog() {
     if (!ok) return;
     toastManager.add({
       type: "success",
-      title: gt`T3 Connect enabled`,
+      title: gt`OpenConnect enabled`,
       description: exposeEnvironment
-        ? gt`This environment is available to your other devices through T3 Connect.`
+        ? gt`This environment is available to your other devices through OpenConnect.`
         : gt`This environment publishes agent activity to your mobile clients.`,
     });
     setStep("devices");
   };
 
   const openAccountPage = accountPage.open;
-  // The account page is a Clerk modal, so close this dialog before it opens.
   const leaveForAccountPage = openAccountPage
     ? (page: T3ConnectAccountPageUrl) => {
         complete();
@@ -251,7 +241,7 @@ function ConfiguredConnectOnboardingDialog() {
     >
       <WizardPopup>
         <WizardHeader
-          title={gt`Set up T3 Connect`}
+          title={gt`Set up OpenConnect`}
           description={
             <T>
               Mesh your devices together. Publish this environment and connect the rest, all in one
@@ -370,7 +360,7 @@ function PublishStep({
       <div className="rounded-lg border">
         <OnboardingToggleRow
           title={gt`Publish this environment`}
-          description={gt`Make this environment available to your other devices through T3 Connect.`}
+          description={gt`Make this environment available to your other devices through OpenConnect.`}
           checked={exposeEnvironment}
           disabled={disabled}
           onCheckedChange={onExposeEnvironmentChange}
@@ -385,7 +375,7 @@ function PublishStep({
         {requireDeviceApproval !== null ? (
           <OnboardingToggleRow
             title={gt`Require approval for new devices`}
-            description={gt`Devices that sign in to your T3 Connect account wait until someone already connected here approves them.`}
+            description={gt`Devices that sign in to your OpenConnect account wait until someone already connected here approves them.`}
             checked={requireDeviceApproval}
             disabled={disabled || requireDeviceApprovalLocked}
             onCheckedChange={onRequireDeviceApprovalChange}
@@ -405,12 +395,9 @@ function OnboardingTunnelLimitAlert({
 }: {
   readonly onOpenAccountPage: ((page: T3ConnectAccountPageUrl) => void) | null;
 }) {
-  const { upgrade } = useManagedTunnelUsage();
   return (
     <TunnelLimitAlert
-      upgrade={upgrade}
-      onLinkT3Chat={onOpenAccountPage ? () => onOpenAccountPage("t3-chat") : null}
-      onManageTunnels={onOpenAccountPage ? () => onOpenAccountPage("t3-connect") : null}
+      onManageTunnels={onOpenAccountPage ? () => onOpenAccountPage("openconnect") : null}
     />
   );
 }

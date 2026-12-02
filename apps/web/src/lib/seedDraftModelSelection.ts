@@ -1,10 +1,12 @@
-import type { ScopedProjectRef } from "@t3tools/contracts";
+import { resolveRotatedNewThreadSelection } from "@t3tools/client-runtime/account-rotation";
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import type { EnvironmentId, ScopedProjectRef, ServerSettings } from "@t3tools/contracts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
-import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 
-import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
+import { DraftId, useComposerDraftStore } from "../composerDraftStore";
+import { getClientSettings } from "../hooks/useSettings";
 import { resolveProjectDefaultProviderModelSelection } from "../providerInstances";
-import { readProject } from "../state/entities";
+import { readProject, readThreadShells } from "../state/entities";
 import { readEnvironment, readEnvironmentProviders } from "../state/environments";
 import { hasExplicitComposerModelSelection } from "./chatThreadActions";
 
@@ -16,22 +18,59 @@ export function seedDraftModelSelection(draftId: DraftId, projectRef: ScopedProj
   const project = readProject(projectRef);
   const settings = readEnvironment(projectRef.environmentId)?.serverConfig?.settings;
   const providers = readEnvironmentProviders(projectRef.environmentId) ?? [];
-  const defaultSelection = settings
-    ? resolveProjectSettings(settings, projectRef.projectId, project ?? undefined).settings
-        .defaultModelSelection
+  const resolvedProjectSettings = settings
+    ? resolveProjectSettings(settings, projectRef.projectId, project ?? undefined)
+    : null;
+  const defaultSelection = resolvedProjectSettings
+    ? resolvedProjectSettings.settings.defaultModelSelection
     : (project?.defaultModelSelection ?? null);
-  const resolution = resolveNewThreadModelSelection({
-    defaultSelection:
-      defaultSelection ??
-      (useComposerDraftStore.getState().stickyActiveProvider !== null || !settings
-        ? null
-        : resolveProjectDefaultProviderModelSelection(providers, settings, projectRef.projectId)),
-    fallbackSelection: settings?.fallbackModelSelection ?? null,
+  const draftState = useComposerDraftStore.getState();
+  const stickySelection =
+    draftState.stickyActiveProvider !== null
+      ? (draftState.stickyModelSelectionByProvider?.[draftState.stickyActiveProvider] ?? null)
+      : null;
+  const { selection } = resolveRotatedNewThreadSelection({
+    configuredDefaultSelection: defaultSelection,
+    fallbackDefaultSelection: defaultSelection
+      ? null
+      : (stickySelection ??
+        (draftState.stickyActiveProvider !== null || !settings
+          ? null
+          : resolveProjectDefaultProviderModelSelection(
+              providers,
+              settings,
+              projectRef.projectId,
+            ))),
+    fallbackModelSelection: settings?.fallbackModelSelection ?? null,
+    rotation: getClientSettings(),
+    // Without environment settings the default is the project's own.
+    projectDefaultSource: resolvedProjectSettings?.sources.defaultModelSelection ?? "project",
+    environmentId: projectRef.environmentId,
     providers,
+    threads: readThreadShells(),
     ...(settings ? { settings } : {}),
     projectId: projectRef.projectId,
     now: Date.now(),
   });
-  const selection = resolution.fallback ? resolution.selection : defaultSelection;
   if (selection) store.setModelSelection(draftId, selection, { replaceOptions: true });
+}
+
+/**
+ * An open draft holds the model it was seeded with, so a new default would otherwise reach only
+ * drafts opened later. Drafts whose model the user picked keep it.
+ */
+export function followDefaultModelInOpenDrafts(
+  environmentId: EnvironmentId,
+  settings: ServerSettings,
+): void {
+  const store = useComposerDraftStore.getState();
+  for (const [rawDraftId, draftThread] of Object.entries(store.draftThreadsByThreadKey)) {
+    if (draftThread.environmentId !== environmentId || draftThread.promotedTo != null) continue;
+    const draftId = DraftId.make(rawDraftId);
+    if (hasExplicitComposerModelSelection(store.getComposerDraft(draftId))) continue;
+    const project = readProject(scopeProjectRef(environmentId, draftThread.projectId));
+    const selection = resolveProjectSettings(settings, draftThread.projectId, project).settings
+      .defaultModelSelection;
+    if (selection) store.setModelSelection(draftId, selection, { replaceOptions: true });
+  }
 }

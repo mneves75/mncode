@@ -8,7 +8,7 @@ import {
 } from "./chat/runtimeModeConfig";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
-import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
+import { resolveRotatedNewThreadSelection } from "@t3tools/client-runtime/account-rotation";
 import { queuedRunEditBlockedReason } from "@t3tools/client-runtime/queued-run-edit";
 import { ScrollToEndButton, WorkspaceFileDropOverlay } from "./chat/TimelineOverlays";
 import { usePasteToFocusComposer } from "./chat/usePasteToFocusComposer";
@@ -316,6 +316,7 @@ import {
   useThreadHistory,
   useQuietThreadShell,
   useThreadCheckpointSummaries,
+  useThreadShells,
 } from "../state/entities";
 import { useEnvironmentShellHasSnapshot } from "../state/shell";
 import { ChatComposer, type ChatComposerHandle } from "./chat/ChatComposer";
@@ -466,6 +467,7 @@ type ChatViewProps =
       threadId: ThreadId;
       onDiffPanelOpen?: () => void;
       reserveTitleBarControlInset?: boolean;
+      showWorkspaceTitlebarControls?: boolean;
       forceExpandedMobileComposer?: boolean;
       /** A side chat in its parent's right panel; the parent keeps the keyboard and workspace UI. */
       embedded?: SideChatParentPanel;
@@ -477,6 +479,7 @@ type ChatViewProps =
       threadId: ThreadId;
       onDiffPanelOpen?: () => void;
       reserveTitleBarControlInset?: boolean;
+      showWorkspaceTitlebarControls?: boolean;
       forceExpandedMobileComposer?: boolean;
       embedded?: never;
       routeKind: "draft";
@@ -496,6 +499,7 @@ export default function ChatView(props: ChatViewProps) {
     routeKind,
     onDiffPanelOpen,
     reserveTitleBarControlInset = true,
+    showWorkspaceTitlebarControls = true,
     forceExpandedMobileComposer = false,
     embedded: parentPanel,
   } = props;
@@ -866,36 +870,54 @@ export default function ChatView(props: ChatViewProps) {
     }
   }
   const nowMinute = useNowMinute();
-  const draftDefaultModelSelection = draftThread
+  const draftProjectSettings = draftThread
     ? resolveProjectSettings(
         settings,
         fallbackDraftProject?.id ?? null,
         fallbackDraftProject ?? undefined,
-      ).settings.defaultModelSelection
+      )
     : null;
-  const draftModelResolution = draftThread
-    ? resolveNewThreadModelSelection({
-        defaultSelection:
-          draftDefaultModelSelection ??
-          resolveProjectDefaultProviderModelSelection(
-            providersByEnvironment.get(draftThread.environmentId) ?? [],
-            settings,
-            draftThread.projectId,
-          ),
-        fallbackSelection: settings.fallbackModelSelection,
-        providers: providersByEnvironment.get(draftThread.environmentId) ?? [],
-        settings,
-        projectId: draftThread.projectId,
-        now: Date.parse(`${nowMinute}:00Z`),
-      })
+  const draftDefaultModelSelection = draftProjectSettings
+    ? draftProjectSettings.settings.defaultModelSelection
     : null;
+  const draftRotationThreads = useThreadShells(
+    draftThread !== null && settings.accountRotationEnabled,
+  );
+  const stickyModelSelection = useComposerDraftStore((store) =>
+    store.stickyActiveProvider !== null
+      ? (store.stickyModelSelectionByProvider[store.stickyActiveProvider] ?? null)
+      : null,
+  );
+  const draftModelResolution =
+    draftThread && draftProjectSettings
+      ? resolveRotatedNewThreadSelection({
+          configuredDefaultSelection: draftDefaultModelSelection,
+          fallbackDefaultSelection: draftDefaultModelSelection
+            ? null
+            : (stickyModelSelection ??
+              resolveProjectDefaultProviderModelSelection(
+                providersByEnvironment.get(draftThread.environmentId) ?? [],
+                settings,
+                draftThread.projectId,
+              )),
+          fallbackModelSelection: settings.fallbackModelSelection,
+          rotation: settings,
+          projectDefaultSource: draftProjectSettings.sources.defaultModelSelection,
+          environmentId: draftThread.environmentId,
+          providers: providersByEnvironment.get(draftThread.environmentId) ?? [],
+          threads: draftRotationThreads,
+          settings,
+          projectId: draftThread.projectId,
+          now: Date.parse(`${nowMinute}:00Z`),
+        })
+      : null;
   const draftFallback = draftModelResolution?.fallback ? draftModelResolution : null;
+  const draftStartModelSelection = draftModelResolution?.selection ?? draftDefaultModelSelection;
   const localDraftThread = draftThread
     ? buildLocalDraftThread(
         threadId,
         draftThread,
-        (draftFallback ? draftFallback.selection : draftDefaultModelSelection) ??
-          NO_PROVIDER_MODEL_SELECTION,
+        draftStartModelSelection ?? NO_PROVIDER_MODEL_SELECTION,
         messages,
       )
     : undefined;
@@ -1292,10 +1314,19 @@ export default function ChatView(props: ChatViewProps) {
   const activeProjectScripts = activeProject ? resolveProjectScripts(settings, activeProject) : [];
   const { projectCloneBannerItem, projectCloneSendBlockReason } =
     useProjectCloneBanner(activeProjectRef);
+  // With no fallback and no rotation the draft start is the configured default itself.
   const activeProjectDefaultModelSelection =
-    !isServerThread && draftFallback
-      ? draftFallback.selection
+    !isServerThread &&
+    draftStartModelSelection &&
+    draftStartModelSelection !== draftDefaultModelSelection
+      ? draftStartModelSelection
       : activeProjectSettings.settings.defaultModelSelection;
+  // A sent draft stays local until its thread arrives, and by then it has an account.
+  const rotateDraftAccount =
+    isLocalDraftThread &&
+    !draftThread?.promotedTo &&
+    settings.accountRotationEnabled &&
+    (activeProjectSettings.sources.defaultModelSelection !== "project" || draftFallback !== null);
   const handleNewThreadInActiveProject = () => {
     startNewThreadForProject(activeProjectRef, handleNewThread);
   };
@@ -3134,7 +3165,7 @@ export default function ChatView(props: ChatViewProps) {
         : serverConfig === null
           ? gt`Side chats are not ready yet. Try again in a moment.`
           : serverConfig.environment.capabilities.sideChats !== true
-            ? gt`Update this environment's T3 Code server to use side chats.`
+            ? gt`Update this environment's mncode server to use side chats.`
             : sideChatsOffered && !isServerThread
               ? gt`Side chats start after the first message.`
               : sideChat.available &&
@@ -3621,8 +3652,10 @@ export default function ChatView(props: ChatViewProps) {
       showThreadPanelControl={!inlineRightPanelOwnsTitleBar}
     />
   );
-  const threadPanelHeaderControl = <ThreadPanelHeaderControl {...panelToggleControlProps} />;
-  const panelLayoutControls = (
+  const threadPanelHeaderControl = showWorkspaceTitlebarControls ? (
+    <ThreadPanelHeaderControl {...panelToggleControlProps} />
+  ) : null;
+  const panelLayoutControls = showWorkspaceTitlebarControls ? (
     <WorkspaceTitlebarControls
       showMaximizeControl={!shouldUsePlanSidebarSheet}
       rightPanelOpen={rightPanelOpen}
@@ -3633,7 +3666,7 @@ export default function ChatView(props: ChatViewProps) {
     >
       {panelToggleControls}
     </WorkspaceTitlebarControls>
-  );
+  ) : null;
   const workspaceFileDropHandlers = makeWorkspaceFileDropHandlers({
     setDragActive: setIsWorkspaceFileDragActive,
     addFiles: addDroppedFilesToComposer,
@@ -4061,6 +4094,8 @@ export default function ChatView(props: ChatViewProps) {
                                 activeProjectDefaultModelSelection={
                                   activeProjectDefaultModelSelection
                                 }
+                                draftFallbackSelection={draftFallback?.selection ?? null}
+                                rotateDraftAccount={rotateDraftAccount}
                                 activeThreadModelSelection={activeThread?.modelSelection}
                                 activeProjectId={activeProject?.id ?? null}
                                 projectName={activeProject?.title}

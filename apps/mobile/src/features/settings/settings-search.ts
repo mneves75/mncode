@@ -11,7 +11,7 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`sign in`,
     msg({ context: "settings search keyword" })`sign out`,
     msg({ context: "settings search keyword" })`login`,
-    "clerk",
+    "openconnect",
     msg({ context: "settings search keyword" })`connect`,
   ],
   SettingsEnvironments: [
@@ -145,6 +145,19 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`sign in`,
     msg({ context: "settings search keyword" })`login`,
     msg({ context: "settings search keyword" })`auth`,
+  ],
+  SettingsInference: [
+    msg({ context: "settings search keyword" })`inference servers`,
+    msg({ context: "settings search keyword" })`local models`,
+    "ollama",
+    "llama.cpp",
+    "lm studio",
+    "mlx",
+    "tensorfold",
+    "vllm",
+    msg({ context: "settings search keyword" })`prompt cache`,
+    msg({ context: "settings search keyword" })`context`,
+    msg({ context: "settings search keyword" })`fallback`,
   ],
   SettingsEnvironmentSourceControl: [
     "git",

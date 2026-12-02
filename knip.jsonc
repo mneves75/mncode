@@ -13,13 +13,15 @@
         ".coderabbit.config.ts",
         ".github/scripts/thread-transfer-report.cjs",
         ".github/scripts/pr-limits.cjs",
+        ".github/scripts/prepare-relay-production.cjs",
       ],
       "vite": { "entry": [".github/**/*.test.cjs"] },
       "vitest": { "entry": [".github/**/*.test.cjs"] },
     },
     "evals": {
-      // The grader loads these answers by path, as the server loads a definitions file.
-      "entry": ["workflow-authoring/fixtures/*.ts"],
+      // The grader loads these answers by path, as the server loads a definitions file;
+      // capture-local spawns mcp-stub.ts by path.
+      "entry": ["workflow-authoring/fixtures/*.ts", "mcp-tool-use/mcp-stub.ts"],
     },
     "scripts": {
       // Knip loads its preprocessor through a CLI option; native verification and
@@ -153,9 +155,10 @@
         "src/preload.mjs",
       ],
     },
-    "infra/relay": {
-      // Alchemy loads src/worker.ts as the Worker entry and reads its default export.
-      "entry": ["alchemy.run.ts!", "src/persistence/schema.ts!", "src/worker.ts!"],
+    "infra/openconnect": {
+      // Wrangler / Cloudflare Workers loads src/worker.ts as the Worker entry and reads its default export.
+      "entry": ["src/worker.ts!"],
+      "ignoreDependencies": ["@cloudflare/workers-types"],
     },
     "packages/*": {
       // These workspace packages are private to this monorepo.

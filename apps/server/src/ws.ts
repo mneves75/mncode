@@ -3,6 +3,7 @@ import {
   GitCommandError,
   OrchestrationDispatchCommandError,
 } from "@t3tools/contracts";
+import { OpenConnectWsFirstFrameAuth } from "@t3tools/contracts/openconnect";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- A synchronous digest inside the pure provider mapping.
 import * as NodeCrypto from "node:crypto";
 import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
@@ -30,6 +31,7 @@ import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as Socket from "effect/socket/Socket";
 import * as Stream from "effect/Stream";
 import { rpcInitialItems } from "./rpcInitialItems.ts";
 import { subscribeChatGptHandoff } from "./provider/CodexChatGptHandoff.ts";
@@ -55,6 +57,7 @@ import {
   type DiscoveredLocalServerList,
   type EditorId,
   type FileManagerRevealKind,
+  type InferenceServerSnapshot,
   type OrchestrationV2Command,
   type GitActionProgressEvent,
   type GitManagerServiceError,
@@ -111,6 +114,7 @@ import {
   PersistChatAttachmentsError,
   RpcClientId,
   EnvironmentAuthorizationError,
+  ControlPlaneOperationError,
   ThreadId,
   type TerminalMetadataStreamEvent,
   type PullRequestRef,
@@ -216,7 +220,11 @@ import * as StorageCleanup from "./storageCleanup.ts";
 import * as TerminalManager from "./terminal/Manager.ts";
 import { makePrepareTerminalLaunch } from "./workspace/restoreMissingWorktree.ts";
 import { terminalOutputStream, withOutputWindow } from "./terminal/OutputProtocol.ts";
-import { withSocketHeartbeat } from "./socketHeartbeat.ts";
+import {
+  SOCKET_HEARTBEAT_INTERVAL,
+  SOCKET_HEARTBEAT_V2_INTERVAL,
+  withSocketHeartbeat,
+} from "./socketHeartbeat.ts";
 import * as ServerBrowser from "./preview/ServerBrowser.ts";
 import * as DeviceService from "./device/DeviceService.ts";
 import { remoteSshDeviceHosts } from "./device/localSshDeviceHost.ts";
@@ -308,9 +316,32 @@ import {
   sameUsageLimitCommandCoverage,
   withUsageLimitsCommands,
 } from "@t3tools/shared/usageLimits";
+import { collectLocalUsageModels } from "@t3tools/shared/usageMerge";
 import * as AgentSessionScanner from "./project/AgentSessionScanner.ts";
 import * as AgentSessionImporter from "./project/AgentSessionImporter.ts";
 import * as UsageLimitSources from "./usage/UsageLimitSources.ts";
+import * as InferenceDiscovery from "./inference/InferenceDiscovery.ts";
+import * as InferenceImageChecks from "./inference/InferenceImageChecks.ts";
+import * as InferenceStops from "./inference/InferenceStops.ts";
+import * as InferenceServerRegistry from "./inference/InferenceServerRegistry.ts";
+import * as InferenceRequests from "./persistence/InferenceRequests.ts";
+import * as TrainingService from "./training/TrainingService.ts";
+import * as AgentProfileService from "./agentProfiles/AgentProfileService.ts";
+import * as AttentionProjectionService from "./attention/AttentionProjectionService.ts";
+import * as McpApprovalExecutor from "./mcpGovernance/McpApprovalExecutor.ts";
+import * as McpApprovalService from "./mcpGovernance/McpApprovalService.ts";
+import * as McpAuditStore from "./mcpGovernance/McpAuditStore.ts";
+import * as AgentMemoryService from "./memory/AgentMemoryService.ts";
+import * as PreviewAutomationBroker from "./mcp/PreviewAutomationBroker.ts";
+import * as StretchBudgetService from "./stretchBudgets/StretchBudgetService.ts";
+import * as TreeObservatoryService from "./usage/TreeObservatoryService.ts";
+import * as BotConnectedAppsService from "./bots/BotConnectedAppsService.ts";
+import * as BotEventRouter from "./bots/BotEventRouter.ts";
+import * as BotHandoffService from "./bots/BotHandoffService.ts";
+import * as BotMemoryService from "./bots/BotMemoryService.ts";
+import * as BotService from "./bots/BotService.ts";
+import * as BotStore from "./bots/BotStore.ts";
+import { makeBotsWsHandlers } from "./ws/botsRpcHandlers.ts";
 import { requestUrl } from "./requestUrl.ts";
 
 const CONFIG_DISCOVERY_TIMEOUT = Duration.seconds(5);
@@ -426,7 +457,16 @@ export const withLateConfigDiscovery = <E, R>(
           case "keybindingsUpdated":
             return [{ ...current, ...event.payload }, [event]];
           case "providerStatuses":
-            return [{ ...current, providers: event.payload.providers }, [event]];
+            return [
+              {
+                ...current,
+                providers: event.payload.providers,
+                ...(event.payload.inferenceServers === undefined
+                  ? {}
+                  : { inferenceServers: event.payload.inferenceServers }),
+              },
+              [event],
+            ];
           case "settingsUpdated":
             return [{ ...current, settings: event.payload.settings }, [event]];
           // Themes and usage-limit sources survive snapshots because snapshots never include them.
@@ -538,23 +578,47 @@ function withoutWorkspaceSnapshots(
 }
 
 // Deltas are taken from the list this client last received, which a late snapshot replaces.
-const withProviderStatusDeltas = (sent: ReadonlyArray<ServerProvider>) =>
+const withProviderStatusDeltas = (
+  sent: ReadonlyArray<ServerProvider>,
+  sentInferenceServers: ReadonlyArray<InferenceServerSnapshot> = [],
+) =>
   Stream.mapAccum(
-    () => sent,
+    () => ({
+      providers: sent,
+      inferenceServersJson: JSON.stringify(sentInferenceServers),
+    }),
     (
       previous,
       event: ServerConfigStreamEvent,
-    ): readonly [ReadonlyArray<ServerProvider>, ReadonlyArray<ServerConfigStreamEvent>] => {
-      if (event.type === "snapshot") return [event.config.providers, [event]];
+    ): readonly [
+      { readonly providers: ReadonlyArray<ServerProvider>; readonly inferenceServersJson: string },
+      ReadonlyArray<ServerConfigStreamEvent>,
+    ] => {
+      if (event.type === "snapshot") {
+        return [
+          {
+            providers: event.config.providers,
+            inferenceServersJson: JSON.stringify(event.config.inferenceServers ?? []),
+          },
+          [event],
+        ];
+      }
       if (event.type !== "providerStatuses") return [previous, [event]];
-      const { providers } = event.payload;
+      const { providers, inferenceServers } = event.payload;
+      const nextInferenceServersJson =
+        inferenceServers === undefined
+          ? previous.inferenceServersJson
+          : JSON.stringify(inferenceServers);
+      if (nextInferenceServersJson !== previous.inferenceServersJson) {
+        return [{ providers, inferenceServersJson: nextInferenceServersJson }, [event]];
+      }
       return [
-        providers,
+        { providers, inferenceServersJson: previous.inferenceServersJson },
         [
           {
             version: 1,
             type: "providerStatusDeltas",
-            payload: { providers: serverProviderDeltas(previous, providers) },
+            payload: { providers: serverProviderDeltas(previous.providers, providers) },
           },
         ],
       ];
@@ -760,7 +824,7 @@ const ServerWsRpcGroup = WsRpcGroup.middleware(RpcInstrumentation);
 // RpcGroup.toLayer derives each handler's requirements by scanning every RPC in
 // the group, so its type cost grows with handlers × RPCs. Near 200 methods that
 // crosses TypeScript's instantiation limit and the layer's requirements degrade to
-// `any`, so the handlers are registered as two disjoint, smaller groups.
+// `any`, so the handlers are registered as disjoint, smaller groups.
 type ServerWsRpc = RpcGroup.Rpcs<typeof ServerWsRpcGroup>;
 const SPLIT_WS_RPC_PREFIXES = [
   "server",
@@ -774,12 +838,24 @@ type SplitWsRpc = Extract<
   ServerWsRpc,
   { readonly _tag: `${(typeof SPLIT_WS_RPC_PREFIXES)[number]}.${string}` }
 >;
+type TrainingWsRpc = Extract<ServerWsRpc, { readonly _tag: `training.${string}` }>;
+type ControlPlaneWsRpc = Extract<ServerWsRpc, { readonly _tag: `controlPlane.${string}` }>;
+type BotsWsRpc = Extract<ServerWsRpc, { readonly _tag: `bots.${string}` }>;
+type OtherWsRpc = Exclude<ServerWsRpc, SplitWsRpc | TrainingWsRpc | ControlPlaneWsRpc | BotsWsRpc>;
 const isSplitWsRpc = (rpc: ServerWsRpc): rpc is SplitWsRpc =>
   SPLIT_WS_RPC_PREFIXES.some((prefix) => rpc._tag.startsWith(`${prefix}.`));
-const isOtherWsRpc = (rpc: ServerWsRpc): rpc is Exclude<ServerWsRpc, SplitWsRpc> =>
-  !isSplitWsRpc(rpc);
+const isTrainingWsRpc = (rpc: ServerWsRpc): rpc is TrainingWsRpc =>
+  rpc._tag.startsWith("training.");
+const isControlPlaneWsRpc = (rpc: ServerWsRpc): rpc is ControlPlaneWsRpc =>
+  rpc._tag.startsWith("controlPlane.");
+const isBotsWsRpc = (rpc: ServerWsRpc): rpc is BotsWsRpc => rpc._tag.startsWith("bots.");
+const isOtherWsRpc = (rpc: ServerWsRpc): rpc is OtherWsRpc =>
+  !isSplitWsRpc(rpc) && !isTrainingWsRpc(rpc) && !isControlPlaneWsRpc(rpc) && !isBotsWsRpc(rpc);
 const serverWsRpcs = Array.from(ServerWsRpcGroup.requests.values());
 const SplitWsRpcGroup = RpcGroup.make(...serverWsRpcs.filter(isSplitWsRpc));
+const TrainingWsRpcGroup = RpcGroup.make(...serverWsRpcs.filter(isTrainingWsRpc));
+const ControlPlaneWsRpcGroup = RpcGroup.make(...serverWsRpcs.filter(isControlPlaneWsRpc));
+const BotsWsRpcGroup = RpcGroup.make(...serverWsRpcs.filter(isBotsWsRpc));
 const OtherWsRpcGroup = RpcGroup.make(...serverWsRpcs.filter(isOtherWsRpc));
 function toAuthAccessStreamEvent(
   change: Exclude<
@@ -902,7 +978,7 @@ function readClientAnalyticsProps(request: HttpServerRequest.HttpServerRequest) 
 }
 
 /**
- * Owners a connecting client reports: its hashed T3 Connect account and its
+ * Owners a connecting client reports: its hashed OpenConnect account and its
  * hashed device id. Only hashes are accepted, so a raw id never reaches analytics.
  */
 function readClientOwners(
@@ -1506,6 +1582,18 @@ export const layerWsRpc = (
       const applicationEvents = yield* OrchestrationEventStore.OrchestrationEventStore;
       const projectStore = yield* ProjectStore.ProjectStoreV2;
       const projectService = yield* ProjectService.ProjectService;
+      const knownWorkspaces = yield* KnownWorkspaces.KnownWorkspaces;
+      // Provider probes run in the scanned folder and load its config, so clients name only known workspaces.
+      const knownWorkspaceScanDirectory = (cwd: string) =>
+        knownWorkspaces
+          .containsPath(cwd)
+          .pipe(
+            Effect.flatMap((known) =>
+              known
+                ? Effect.asSome(projectService.workspaceScanDirectory(cwd))
+                : Effect.succeedNone,
+            ),
+          );
       const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
       const threadWorkspace = yield* ThreadWorkspaceService.ThreadWorkspaceService;
       const eventLoopMonitor = yield* EventLoopMonitor.EventLoopMonitor;
@@ -1577,6 +1665,46 @@ export const layerWsRpc = (
             );
       const usage = yield* UsageService.UsageService;
       const usageLimitSources = yield* UsageLimitSources.UsageLimitSources;
+      const inferenceServers = yield* InferenceServerRegistry.InferenceServerRegistry;
+      const inferenceDiscovery = yield* InferenceDiscovery.InferenceDiscovery;
+      const inferenceStops = yield* InferenceStops.InferenceStops;
+      const inferenceImageChecks = yield* InferenceImageChecks.InferenceImageChecks;
+      const inferenceRequests = yield* InferenceRequests.InferenceRequestLog;
+      const trainingService = yield* TrainingService.TrainingService;
+      const treeObservatory = yield* TreeObservatoryService.TreeObservatoryService;
+      const attentionProjection = yield* AttentionProjectionService.AttentionProjectionService;
+      const agentProfiles = yield* AgentProfileService.AgentProfileService;
+      const stretchBudgets = yield* StretchBudgetService.StretchBudgetService;
+      const mcpApprovals = yield* McpApprovalService.McpApprovalService;
+      const mcpApprovalExecutor = yield* Effect.serviceOption(
+        McpApprovalExecutor.McpApprovalExecutor,
+      );
+      const mcpAuditStore = yield* McpAuditStore.McpAuditStore;
+      const agentMemory = yield* AgentMemoryService.AgentMemoryService;
+      const previewAutomationBroker = yield* Effect.serviceOption(
+        PreviewAutomationBroker.PreviewAutomationBroker,
+      );
+      const toControlPlaneError = (error: { readonly _tag?: string; readonly message?: string }) =>
+        new ControlPlaneOperationError({
+          code:
+            error._tag === "McpApprovalNotFoundError" || error._tag === "AgentMemoryNotFoundError"
+              ? "not_found"
+              : error._tag === "AgentMemoryUntrustedWriteError" ||
+                  error._tag === "AgentMemorySecretRejectedError"
+                ? "policy_denied"
+                : error._tag === "McpApprovalValidationError" ||
+                    error._tag === "McpApprovalStateError" ||
+                    error._tag === "AgentMemoryInvalidInputError"
+                  ? "invalid_request"
+                  : "internal_error",
+          message: error.message ?? "Control plane operation failed.",
+        });
+      const botService = yield* BotService.BotService;
+      const botStore = yield* BotStore.BotStore;
+      const botMemory = yield* BotMemoryService.BotMemoryService;
+      const botHandoffs = yield* BotHandoffService.BotHandoffService;
+      const botConnectedApps = yield* BotConnectedAppsService.BotConnectedAppsService;
+      const botEventRouter = yield* BotEventRouter.BotEventRouter;
       const worktreeSetupTracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
       const projectCloneTracker = yield* ProjectCloneTracker.ProjectCloneTracker;
       const repositoryIdentityResolver =
@@ -1785,7 +1913,8 @@ export const layerWsRpc = (
             if (importedThread !== null) {
               return yield* new AcpRegistryOperationError({
                 reason: "session_delete_failed",
-                message: "Delete the imported T3 thread before deleting its native ACP session.",
+                message:
+                  "Delete the imported mncode thread before deleting its native ACP session.",
               });
             }
             yield* manager.deleteSession({
@@ -1969,6 +2098,7 @@ export const layerWsRpc = (
           keybindings: keybindingsConfig.keybindings,
           issues: keybindingsConfig.issues,
           providers,
+          inferenceServers: yield* inferenceServers.current,
           ...discovery,
           observability: {
             logsDirectoryPath: config.logsDir,
@@ -2014,6 +2144,7 @@ export const layerWsRpc = (
           threadSnapshotPagination: true,
           threadFind: true,
           threadFindProgressive: true,
+          bots: true,
           secretProviderSettings: true,
           secretReferences: true,
           secretRequestReferences: true,
@@ -2648,6 +2779,17 @@ export const layerWsRpc = (
               }),
             ),
           ),
+        [WS_METHODS.serverGetInferenceUsage]: (input) => inferenceRequests.summarize(input.window),
+        [WS_METHODS.serverGetThreadInferenceRequest]: (input) =>
+          inferenceRequests.latestForThread(input.threadId).pipe(Effect.map((last) => ({ last }))),
+        [WS_METHODS.serverRefreshInferenceServers]: (input) =>
+          inferenceServers
+            .refresh(input.id)
+            .pipe(Effect.map((snapshots) => ({ inferenceServers: snapshots }))),
+        [WS_METHODS.serverDiscoverInferenceServers]: (input) => inferenceDiscovery.discover(input),
+        [WS_METHODS.serverGetThreadInferenceStop]: (input) =>
+          inferenceStops.latest(input.threadId).pipe(Effect.map((stop) => ({ stop }))),
+        [WS_METHODS.serverCheckInferenceModelImages]: (input) => inferenceImageChecks.check(input),
         [WS_METHODS.serverRefreshProviders]:
           /* Request instrumentation already owns the span; keep this helper in that context. */
           Effect.fnUntraced(function* (input) {
@@ -2679,13 +2821,29 @@ export const layerWsRpc = (
             if (input.instanceId === undefined) {
               yield* usageLimitSources.refresh;
             }
-            let providers = yield* input.cwd !== undefined && input.instanceId !== undefined
-              ? providerRegistry.refreshWorkspaceSnapshot({
-                  instanceId: input.instanceId,
-                  cwd: input.cwd,
-                  scanCwd: yield* projectService.workspaceScanDirectory(input.cwd),
-                  fresh: input.fresh === true,
-                })
+            const { cwd, instanceId } = input;
+            let providers = yield* cwd !== undefined && instanceId !== undefined
+              ? knownWorkspaceScanDirectory(cwd).pipe(
+                  Effect.flatMap(
+                    Option.match({
+                      onNone: () =>
+                        Effect.fail(
+                          new ProviderSetupError({
+                            instanceId,
+                            operation: "workspace-scan",
+                            detail: "Only a project, worktree or tracked folder can be scanned.",
+                          }),
+                        ),
+                      onSome: (scanCwd) =>
+                        providerRegistry.refreshWorkspaceSnapshot({
+                          instanceId,
+                          cwd,
+                          scanCwd,
+                          fresh: input.fresh === true,
+                        }),
+                    }),
+                  ),
+                )
               : input.reloadSecrets === true
                 ? providerRegistry.reloadSecretsAndRefresh(input.instanceId)
                 : input.instanceId !== undefined
@@ -2718,7 +2876,6 @@ export const layerWsRpc = (
                 providers = yield* providerRegistry.refreshInstance(instance.instanceId);
               }
             }
-            const { instanceId, cwd } = input;
             if (input.omitProviders === true && (instanceId === undefined || cwd === undefined)) {
               return { providers: [] };
             }
@@ -2756,11 +2913,15 @@ export const layerWsRpc = (
             };
           }),
         [WS_METHODS.serverGetProviderRuntimeModeLimits]: Effect.fnUntraced(function* (input) {
+          const scanCwd = yield* knownWorkspaceScanDirectory(input.cwd);
+          // No limits is the reply's "no known reason", so an unknown folder reads like one.
           return {
-            limits: yield* providerRegistry.runtimeModeLimits({
-              instanceId: input.instanceId,
-              scanCwd: yield* projectService.workspaceScanDirectory(input.cwd),
-            }),
+            limits: Option.isNone(scanCwd)
+              ? []
+              : yield* providerRegistry.runtimeModeLimits({
+                  instanceId: input.instanceId,
+                  scanCwd: scanCwd.value,
+                }),
           };
         }),
         [WS_METHODS.mcpAppsCallTool]: (input) => mcpAppRequests.callTool(input),
@@ -3012,7 +3173,12 @@ export const layerWsRpc = (
           processResourceMonitor.readHistory(input),
         [WS_METHODS.serverGetResourceTelemetryHistory]: (input) =>
           resourceTelemetry.readHistory(input),
-        [WS_METHODS.serverGetUsageSummary]: (input) => usage.readSummary(input),
+        [WS_METHODS.serverGetUsageSummary]: (input) =>
+          Effect.all([providerRegistry.getProviders, inferenceServers.current]).pipe(
+            Effect.flatMap(([providers, servers]) =>
+              usage.readSummary(input, collectLocalUsageModels(providers, servers)),
+            ),
+          ),
         [WS_METHODS.serverRefreshUsageRates]: (_input) => usage.refreshRates,
         [WS_METHODS.serverRetryResourceTelemetry]: (_input) => resourceTelemetry.retry,
         [WS_METHODS.serverCheckOtlpEndpoint]: (input) => otlpEndpointCheck.check(input),
@@ -3772,16 +3938,31 @@ export const layerWsRpc = (
                       )
                     : Effect.succeed(commandProviders),
                 ),
+                (providerUpdates) =>
+                  Stream.zipLatestWith(
+                    providerUpdates,
+                    inferenceServers.streamChanges,
+                    (providers, servers) => ({ providers, inferenceServers: servers }),
+                  ),
                 // Compare initial paired values with the snapshot; blindly dropping them loses changes between snapshot and subscription.
-                (updates) => Stream.concat(rpcInitialItems([config.providers]), updates),
+                (updates) =>
+                  Stream.concat(
+                    rpcInitialItems([
+                      {
+                        providers: config.providers,
+                        inferenceServers: config.inferenceServers ?? [],
+                      },
+                    ]),
+                    updates,
+                  ),
                 Stream.changesWith(
                   (previous, next) => JSON.stringify(previous) === JSON.stringify(next),
                 ),
                 Stream.drop(1),
-                Stream.map((providers) => ({
+                Stream.map((payload) => ({
                   version: 1 as const,
                   type: "providerStatuses" as const,
-                  payload: { providers },
+                  payload,
                 })),
                 Stream.debounce(Duration.millis(PROVIDER_STATUS_DEBOUNCE_MS)),
               );
@@ -3871,7 +4052,12 @@ export const layerWsRpc = (
                   { version: 1 as const, type: "snapshot" as const, config: initialConfig },
                 ]),
                 input.providerStatusDeltas === true
-                  ? updates.pipe(withProviderStatusDeltas(initialConfig.providers))
+                  ? updates.pipe(
+                      withProviderStatusDeltas(
+                        initialConfig.providers,
+                        initialConfig.inferenceServers ?? [],
+                      ),
+                    )
                   : updates,
               );
             }),
@@ -3960,12 +4146,258 @@ export const layerWsRpc = (
               Stream.concat(Stream.make(latest), changes),
             ),
           ),
+        [WS_METHODS.trainingListCuratedThreads]: (input) =>
+          trainingService.listCuratedThreads(input),
+        [WS_METHODS.trainingSetCuratedThread]: (input) => trainingService.setCuratedThread(input),
+        [WS_METHODS.trainingGetCapabilities]: (_input) => trainingService.getCapabilities,
+        [WS_METHODS.trainingListDatasets]: (_input) => trainingService.listDatasets,
+        [WS_METHODS.trainingGetDataset]: (input) => trainingService.getDataset(input),
+        [WS_METHODS.trainingPreviewDataset]: (input) => trainingService.previewDataset(input),
+        [WS_METHODS.trainingCreateDataset]: (input) => trainingService.createDataset(input),
+        [WS_METHODS.trainingConvertDpoDatasetToSft]: (input) =>
+          trainingService.convertDpoDatasetToSft(input),
+        [WS_METHODS.trainingDeleteDataset]: (input) => trainingService.deleteDataset(input),
+        [WS_METHODS.trainingListJobs]: (_input) => trainingService.listJobs,
+        [WS_METHODS.trainingGetJob]: (input) => trainingService.getJob(input),
+        [WS_METHODS.trainingGetJobLogs]: (input) => trainingService.getJobLogs(input),
+        [WS_METHODS.trainingSubscribe]: (_input) => trainingService.subscribe,
+        [WS_METHODS.trainingStartJob]: (input) => trainingService.startJob(input),
+        [WS_METHODS.trainingCancelJob]: (input) => trainingService.cancelJob(input),
+        [WS_METHODS.trainingFuseArtifact]: (input) => trainingService.fuseArtifact(input),
+        [WS_METHODS.trainingServeArtifact]: (input) => trainingService.serveArtifact(input),
+        [WS_METHODS.trainingStopServedArtifact]: (input) =>
+          trainingService.stopServedArtifact(input),
+        [WS_METHODS.trainingRegisterArtifactInInference]: (input) =>
+          trainingService.registerArtifactInInference(input),
+        [WS_METHODS.trainingRunEval]: (input) => trainingService.runEval(input),
+        [WS_METHODS.trainingGetEval]: (input) => trainingService.getEval(input),
+        [WS_METHODS.trainingListArtifacts]: (_input) => trainingService.listArtifacts,
+        [WS_METHODS.trainingListEvals]: (input) => trainingService.listEvals(input),
+        [WS_METHODS.controlPlaneTreeUsage]: (input) =>
+          treeObservatory
+            .getTreeSummary(input.rootThreadId)
+            .pipe(Effect.mapError(toControlPlaneError)),
+        [WS_METHODS.controlPlaneAttentionList]: (input) =>
+          attentionProjection
+            .listAttentionItems(input.limit === undefined ? undefined : { limit: input.limit })
+            .pipe(
+              Effect.map((items) => {
+                const canOperate = currentSession.scopes.includes(AuthOrchestrationOperateScope);
+                return {
+                  items: items.map((item) =>
+                    canOperate ? item : { ...item, actionPayloadJson: null },
+                  ),
+                };
+              }),
+              Effect.mapError(toControlPlaneError),
+            ),
+        [WS_METHODS.controlPlaneAgentProfiles]: (_input) =>
+          agentProfiles.listProfiles().pipe(
+            Effect.map((profiles) => ({
+              profiles: [...profiles],
+              providerGovernance: AgentProfileService.PROVIDER_GOVERNANCE_CAPABILITIES,
+            })),
+            Effect.mapError(toControlPlaneError),
+          ),
+        [WS_METHODS.controlPlaneStretchContinue]: Effect.fn("ws.controlPlane.stretchContinue")(
+          function* (input) {
+            const newStretchId = input.newStretchId ?? `stretch:${yield* random.uuidV4()}`;
+            return yield* stretchBudgets.continuePausedStretch({
+              stretchId: input.stretchId,
+              pauseToken: input.pauseToken,
+              newStretchId,
+            });
+          },
+          Effect.mapError(toControlPlaneError),
+        ),
+        [WS_METHODS.controlPlaneMcpApprovalsList]: (input) =>
+          mcpApprovals.listPendingApprovals(input.limit).pipe(
+            Effect.map((approvals) => ({ approvals: [...approvals] })),
+            Effect.mapError(toControlPlaneError),
+          ),
+        [WS_METHODS.controlPlaneMcpApprovalDecide]: Effect.fn("ws.controlPlane.mcpApprovalDecide")(
+          function* (input) {
+            if (
+              input.decision === "approve" &&
+              !currentSession.scopes.includes(AuthOrchestrationOperateScope)
+            ) {
+              return yield* new ControlPlaneOperationError({
+                code: "policy_denied",
+                message:
+                  "Approving and executing MCP approval requests requires orchestration:operate scope.",
+              });
+            }
+            const decided = yield* mcpApprovals.decideApproval({
+              approvalId: input.approvalId,
+              decision: input.decision,
+              ...(input.note === undefined ? {} : { note: input.note }),
+            });
+            if (input.decision !== "approve" || Option.isNone(mcpApprovalExecutor)) {
+              return decided;
+            }
+            const canReplay = yield* mcpApprovalExecutor.value.hasTool(decided.toolName);
+            if (!canReplay) {
+              return decided;
+            }
+            const replayResult = yield* Effect.uninterruptible(
+              mcpApprovalExecutor.value.executeApproved(decided.approvalId),
+            ).pipe(Effect.result);
+            if (replayResult._tag === "Success") {
+              return replayResult.success.approval;
+            }
+            const latest = yield* mcpApprovals
+              .getApproval(decided.approvalId)
+              .pipe(Effect.orElseSucceed(() => null));
+            if (latest !== null && latest.status === "refused_at_execution") {
+              return latest;
+            }
+            return yield* replayResult.failure;
+          },
+          Effect.mapError(toControlPlaneError),
+        ),
+        [WS_METHODS.controlPlaneMcpAuditList]: (input) =>
+          mcpAuditStore
+            .queryAudit({
+              ...(input.threadId === undefined ? {} : { threadId: input.threadId }),
+              ...(input.toolName === undefined ? {} : { toolName: input.toolName }),
+              ...(input.limit === undefined ? {} : { limit: input.limit }),
+            })
+            .pipe(
+              Effect.map((records) => ({ records: [...records] })),
+              Effect.mapError(toControlPlaneError),
+            ),
+        [WS_METHODS.controlPlaneMemorySearch]: (input) =>
+          agentMemory
+            .searchEntries({
+              query: input.query,
+              ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
+              ...(input.agentProfileId === undefined
+                ? {}
+                : { agentProfileId: input.agentProfileId }),
+              ...(input.includeRetracted === undefined
+                ? {}
+                : { includeRetracted: input.includeRetracted }),
+              ...(input.limit === undefined ? {} : { limit: input.limit }),
+            })
+            .pipe(
+              Effect.map((entries) => ({ entries: [...entries] })),
+              Effect.mapError(toControlPlaneError),
+            ),
+        [WS_METHODS.controlPlaneMemoryNote]: (input) =>
+          agentMemory
+            .writeEntry({
+              title: input.title,
+              body: input.body,
+              kind: input.kind ?? "fact",
+              trust: input.trust ?? "owner",
+              ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
+              ...(input.agentProfileId === undefined
+                ? {}
+                : { agentProfileId: input.agentProfileId }),
+              ...(input.sourceThreadId === undefined
+                ? {}
+                : { sourceThreadId: input.sourceThreadId }),
+              ...(input.sourceRunId === undefined ? {} : { sourceRunId: input.sourceRunId }),
+              ...(input.shared === undefined ? {} : { sharedScope: input.shared }),
+            })
+            .pipe(Effect.mapError(toControlPlaneError)),
+        [WS_METHODS.controlPlaneMemoryRetract]: (input) =>
+          agentMemory.retractEntry(input.entryId).pipe(Effect.mapError(toControlPlaneError)),
+        [WS_METHODS.controlPlaneMemoryRestore]: (input) =>
+          agentMemory.restoreEntry(input.entryId).pipe(Effect.mapError(toControlPlaneError)),
+        [WS_METHODS.controlPlanePreviewControlGet]: Effect.fn("ws.controlPlane.previewControlGet")(
+          function* (input) {
+            if (Option.isNone(previewAutomationBroker)) {
+              return {
+                holder: "agent" as const,
+                takenAt: null,
+                releasedAt: null,
+                humanNote: null,
+                requiresFreshSnapshot: false,
+              };
+            }
+            const environment = yield* serverEnvironment.getDescriptor;
+            return yield* previewAutomationBroker.value.getControlState({
+              environmentId: environment.environmentId,
+              threadId: input.threadId,
+            });
+          },
+        ),
+        [WS_METHODS.controlPlanePreviewControlTake]: Effect.fn(
+          "ws.controlPlane.previewControlTake",
+        )(function* (input) {
+          if (Option.isNone(previewAutomationBroker)) {
+            return yield* new ControlPlaneOperationError({
+              code: "internal_error",
+              message: "Preview automation broker is unavailable.",
+            });
+          }
+          const shell = yield* threadManagement
+            .getThreadShell(input.threadId)
+            .pipe(Effect.orElseSucceed(() => null));
+          if (shell === null || shell.deletedAt !== null) {
+            return yield* new ControlPlaneOperationError({
+              code: "not_found",
+              message: "Thread not found.",
+            });
+          }
+          const environment = yield* serverEnvironment.getDescriptor;
+          return yield* previewAutomationBroker.value.takeControl({
+            environmentId: environment.environmentId,
+            threadId: input.threadId,
+          });
+        }),
+        [WS_METHODS.controlPlanePreviewControlRelease]: Effect.fn(
+          "ws.controlPlane.previewControlRelease",
+        )(function* (input) {
+          if (Option.isNone(previewAutomationBroker)) {
+            return yield* new ControlPlaneOperationError({
+              code: "internal_error",
+              message: "Preview automation broker is unavailable.",
+            });
+          }
+          const shell = yield* threadManagement
+            .getThreadShell(input.threadId)
+            .pipe(Effect.orElseSucceed(() => null));
+          if (shell === null || shell.deletedAt !== null) {
+            return yield* new ControlPlaneOperationError({
+              code: "not_found",
+              message: "Thread not found.",
+            });
+          }
+          const environment = yield* serverEnvironment.getDescriptor;
+          return yield* previewAutomationBroker.value.releaseControl({
+            environmentId: environment.environmentId,
+            threadId: input.threadId,
+            ...(input.note === undefined ? {} : { humanNote: input.note }),
+          });
+        }),
+        ...makeBotsWsHandlers({
+          botService,
+          botStore,
+          botMemory,
+          botHandoffs,
+          botConnectedApps,
+          botEventRouter,
+          canViewRoutineWebhooks: currentSession.scopes.includes(AuthOrchestrationOperateScope),
+        }),
       });
       const splitHandlers: Pick<typeof handlers, SplitWsRpc["_tag"]> = handlers;
-      const otherHandlers: Pick<typeof handlers, Exclude<ServerWsRpc, SplitWsRpc>["_tag"]> =
-        handlers;
+      const trainingHandlers: Pick<typeof handlers, TrainingWsRpc["_tag"]> = handlers;
+      const controlPlaneHandlers: Pick<typeof handlers, ControlPlaneWsRpc["_tag"]> = handlers;
+      const botsHandlers: Pick<typeof handlers, BotsWsRpc["_tag"]> = handlers;
+      const otherHandlers: Pick<typeof handlers, OtherWsRpc["_tag"]> = handlers;
       return Context.merge(
-        yield* SplitWsRpcGroup.toHandlers(splitHandlers),
+        Context.merge(
+          Context.merge(
+            Context.merge(
+              yield* SplitWsRpcGroup.toHandlers(splitHandlers),
+              yield* TrainingWsRpcGroup.toHandlers(trainingHandlers),
+            ),
+            yield* ControlPlaneWsRpcGroup.toHandlers(controlPlaneHandlers),
+          ),
+          yield* BotsWsRpcGroup.toHandlers(botsHandlers),
+        ),
         yield* OtherWsRpcGroup.toHandlers(otherHandlers),
       );
     }),
@@ -3976,6 +4408,25 @@ export const WS_RPC_SERVER_OPTIONS = {
   disableTracing: true,
   disableFatalDefects: true,
 } as const;
+
+const OPENCONNECT_WS_SUBPROTOCOL = "t3-rpc-v2";
+const WS_V2_FIRST_FRAME_AUTH_TIMEOUT = Duration.seconds(5);
+const decodeWsFirstFrameAuth = Schema.decodeUnknownOption(
+  Schema.fromJsonString(OpenConnectWsFirstFrameAuth),
+);
+
+function hasV2RpcSubprotocol(request: HttpServerRequest.HttpServerRequest): boolean {
+  const header = request.headers["sec-websocket-protocol"];
+  if (typeof header !== "string") return false;
+  return header
+    .split(",")
+    .map((entry) => entry.trim())
+    .includes(OPENCONNECT_WS_SUBPROTOCOL);
+}
+
+function firstFrameToString(frame: Uint8Array | string): string {
+  return typeof frame === "string" ? frame : new TextDecoder().decode(frame);
+}
 
 export const layer = Layer.unwrap(
   Effect.gen(function* () {
@@ -4013,22 +4464,93 @@ export const layer = Layer.unwrap(
         const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
         const sessions = yield* SessionStore.SessionStore;
         const analytics = yield* AnalyticsService.AnalyticsService;
-        const session = yield* serverAuth.authenticateWebSocketUpgrade(request, "rpc").pipe(
-          Effect.catchIf(EnvironmentAuth.isServerAuthCredentialError, (error) =>
-            failEnvironmentAuthInvalid(
-              EnvironmentAuth.serverAuthCredentialReason(error),
-              EnvironmentAuth.serverAuthDpopFailureReason(error),
+        const isV2Protocol = hasV2RpcSubprotocol(request);
+        const hasUpgradeAuth =
+          url.value.searchParams.has("wsTicket") ||
+          typeof request.headers.authorization === "string";
+
+        let session: EnvironmentAuth.AuthenticatedSession;
+        let upgradeSocketEffect: typeof request.upgrade = request.upgrade;
+
+        if (isV2Protocol && !hasUpgradeAuth) {
+          const rawSocket = yield* Effect.orDie(request.upgrade);
+          const rawReader = yield* Effect.orDie(rawSocket.reader);
+          const rawWriter = yield* rawSocket.writer;
+          const firstBatch = yield* rawReader.pull.pipe(
+            Effect.timeoutOption(WS_V2_FIRST_FRAME_AUTH_TIMEOUT),
+            Effect.orElseSucceed(() => Option.none()),
+          );
+          if (Option.isNone(firstBatch)) {
+            yield* rawWriter
+              .write(new Socket.CloseEvent(4401, "WebSocket authentication timeout"))
+              .pipe(Effect.ignore);
+            return HttpServerResponse.empty();
+          }
+          const [firstFrame, ...trailingFrames] = firstBatch.value;
+          const parsedAuth = decodeWsFirstFrameAuth(firstFrameToString(firstFrame));
+          if (Option.isNone(parsedAuth)) {
+            yield* rawWriter
+              .write(new Socket.CloseEvent(4401, "Invalid t3-rpc-v2 authentication frame"))
+              .pipe(Effect.ignore);
+            return HttpServerResponse.empty();
+          }
+          const authUrl = new URL(url.value.toString());
+          authUrl.searchParams.set("wsTicket", parsedAuth.value.wsTicket);
+          if (parsedAuth.value.dpop) {
+            authUrl.searchParams.set("dpop", parsedAuth.value.dpop);
+          }
+          const syntheticUrl = `${authUrl.pathname}${authUrl.search}`;
+          const authRequest = request.modify({ url: syntheticUrl });
+          const verified = yield* serverAuth
+            .authenticateWebSocketUpgrade(authRequest, "rpc")
+            .pipe(Effect.result);
+          if (verified._tag === "Failure") {
+            if (EnvironmentAuth.isServerAuthInternalError(verified.failure)) {
+              yield* rawWriter
+                .write(new Socket.CloseEvent(1011, "Authentication error"))
+                .pipe(Effect.ignore);
+              return yield* failEnvironmentInternal("internal_error", verified.failure);
+            }
+            yield* rawWriter.write(new Socket.CloseEvent(4401, "Unauthorized")).pipe(Effect.ignore);
+            return HttpServerResponse.empty();
+          }
+          session = verified.success;
+          let remainder: ReadonlyArray<Uint8Array | string> = trailingFrames;
+          const replayReader: Socket.Reader = {
+            pull: Effect.suspend(() => {
+              const [head, ...tail] = remainder;
+              if (head !== undefined) {
+                remainder = [];
+                return Effect.succeed([head, ...tail] as const);
+              }
+              return rawReader.pull;
+            }),
+            upgrade: rawReader.upgrade,
+          };
+          upgradeSocketEffect = Effect.succeed(
+            Socket.make({
+              reader: Effect.succeed(replayReader),
+              writer: Effect.succeed(rawWriter),
+            }),
+          );
+        } else {
+          session = yield* serverAuth.authenticateWebSocketUpgrade(request, "rpc").pipe(
+            Effect.catchIf(EnvironmentAuth.isServerAuthCredentialError, (error) =>
+              failEnvironmentAuthInvalid(
+                EnvironmentAuth.serverAuthCredentialReason(error),
+                EnvironmentAuth.serverAuthDpopFailureReason(error),
+              ),
             ),
-          ),
-          Effect.catchIf(EnvironmentAuth.isServerAuthInternalError, (error) =>
-            failEnvironmentInternal("internal_error", error),
-          ),
-        );
-        // Desktop bootstrap sessions connect to their own backend, including same-machine WSL.
-        if (session.subject === "desktop-bootstrap") {
-          delete NodeHttpServerRequest.toIncomingMessage(request).headers[
-            "sec-websocket-extensions"
-          ];
+            Effect.catchIf(EnvironmentAuth.isServerAuthInternalError, (error) =>
+              failEnvironmentInternal("internal_error", error),
+            ),
+          );
+          // Desktop bootstrap sessions connect to their own backend, including same-machine WSL.
+          if (session.subject === "desktop-bootstrap") {
+            delete NodeHttpServerRequest.toIncomingMessage(request).headers[
+              "sec-websocket-extensions"
+            ];
+          }
         }
         const clientAnalyticsProps = readClientAnalyticsProps(request);
         yield* analytics.recordOwners(readClientOwners(request), "client");
@@ -4119,6 +4641,9 @@ export const layer = Layer.unwrap(
           ),
         );
         const splitFrames = url.value.searchParams.has(SOCKET_FRAME_PARTS_QUERY_PARAM);
+        const heartbeatInterval = isV2Protocol
+          ? SOCKET_HEARTBEAT_V2_INTERVAL
+          : SOCKET_HEARTBEAT_INTERVAL;
         const framedRpcWebSocketHttpEffect = rpcWebSocketHttpEffect.pipe(
           Effect.provideService(
             HttpServerRequest.HttpServerRequest,
@@ -4126,8 +4651,10 @@ export const layer = Layer.unwrap(
             // wrapped through the request it reads.
             Object.create(request, {
               upgrade: {
-                value: Effect.map(request.upgrade, (socket) =>
-                  withSocketHeartbeat(splitFrames ? splitLargeSocketFrames(socket) : socket),
+                value: Effect.map(upgradeSocketEffect, (socket) =>
+                  withSocketHeartbeat(splitFrames ? splitLargeSocketFrames(socket) : socket, {
+                    interval: heartbeatInterval,
+                  }),
                 ),
               },
             }),

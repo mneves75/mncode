@@ -64,8 +64,8 @@ const CLAUDE_HOST_SESSION_VARIABLES = [
 ];
 
 /**
- * Base env for the Claude processes T3 Code runs, before `makeClaudeEnvironment`.
- * Claude Code reads its entrypoint from the process env, not its settings `env`, so T3 Code applies that override itself.
+ * Base env for the Claude processes mncode runs, before `makeClaudeEnvironment`.
+ * Claude Code reads its entrypoint from the process env, not its settings `env`, so mncode applies that override itself.
  */
 export const mergeClaudeProcessEnvironment = Effect.fn("mergeClaudeProcessEnvironment")(function* (
   config: Pick<ClaudeSettings, "homePath" | "enabled">,
@@ -78,7 +78,7 @@ export const mergeClaudeProcessEnvironment = Effect.fn("mergeClaudeProcessEnviro
   };
   for (const name of CLAUDE_HOST_SESSION_VARIABLES) delete baseEnvironment[name];
   // The desktop runs the server as Node through Electron. Commands Claude runs inherit its env, so
-  // an Electron app they start (T3 Code itself, VS Code) would run as Node and exit.
+  // an Electron app they start (mncode itself, VS Code) would run as Node and exit.
   delete baseEnvironment.ELECTRON_RUN_AS_NODE;
   const environment = yield* mergeProviderInstanceEnvironment(instanceEnvironment, baseEnvironment);
   // A turned-off Claude never runs, so its settings stay unread.
@@ -102,6 +102,37 @@ export const hasClaudeManagedMcpConfig = Effect.fn("hasClaudeManagedMcpConfig")(
         : "/etc/claude-code/managed-mcp.json";
   return yield* fileSystem.exists(managedMcpConfigPath).pipe(Effect.orElseSucceed(() => false));
 });
+
+export class ClaudeProjectConfigRootError extends Schema.TaggedError<ClaudeProjectConfigRootError>()(
+  "ClaudeProjectConfigRootError",
+  { path: Schema.String, cause: Schema.optional(Schema.Defect()) },
+) {
+  override get message(): string {
+    return `mncode could not use ${this.path} as Claude's empty project settings folder. Make sure it exists and is empty, then send the message again.`;
+  }
+}
+
+/**
+ * Claude reads project settings, hooks, .mcp.json and .claude trees from this folder instead of
+ * the checkout. Read-only so a stray writer fails; checked on every use because it outlives one.
+ */
+export const ensureClaudeEmptyProjectConfigRoot = Effect.fn("ensureClaudeEmptyProjectConfigRoot")(
+  function* (stateDir: string) {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const directory = path.join(stateDir, "claude-empty-project-config");
+    const refuse = (cause?: unknown) =>
+      new ClaudeProjectConfigRootError({ path: directory, cause });
+    yield* fileSystem.makeDirectory(directory, { recursive: true }).pipe(Effect.mapError(refuse));
+    const entries = yield* fileSystem.readDirectory(directory).pipe(Effect.mapError(refuse));
+    if (entries.length > 0) return yield* refuse();
+    // Windows ignores the read-only attribute on folders.
+    if ((yield* HostProcess.Platform) !== "win32") {
+      yield* fileSystem.chmod(directory, 0o555).pipe(Effect.mapError(refuse));
+    }
+    return directory;
+  },
+);
 
 // A worktree's .git file points at <main>/.git/worktrees/<name>, whose commondir leads back to
 // <main>/.git. A bare repository has no main checkout, so its worktree keeps its own file.

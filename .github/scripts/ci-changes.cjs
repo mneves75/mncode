@@ -8,6 +8,7 @@ const root = path.resolve(__dirname, "../..");
 const INERT = [
   /^docs\//,
   /^\.(agents|cursor|vscode|devcontainer|macroscope|repos)\//,
+  /^\.github\/workflows\/(issue-|pr-|stale-|publish-aur|mobile-showcase-screenshots|agent-context-budget|thread-transfer-report)/,
   /^[^/]+\.md$/,
   /^LICENSE$/,
 ];
@@ -66,7 +67,7 @@ const DESKTOP_LAUNCH = [
   /^scripts\/(smoke-desktop-app\.ts|fixtures\/desktop-launch\/)/,
 ];
 
-const OWN_TEST_JOB = new Set(["t3", "@t3tools/web", "@t3tools/monorepo"]);
+const OWN_TEST_JOB = new Set(["t3", "@t3tools/web", "@t3tools/mobile", "@t3tools/monorepo"]);
 
 function readWorkspace() {
   const patterns = [];
@@ -111,8 +112,22 @@ function readWorkspace() {
 function ownersOf(file, packages) {
   const extra = EXTRA_OWNERS.flatMap(([pattern, names]) => (pattern.test(file) ? names : []));
   if (INERT.some((pattern) => pattern.test(file))) return extra;
-  // A manifest can change dependencies or versions other packages read.
-  if (path.posix.basename(file) === "package.json") return null;
+  // Leaf manifests with no workspace/test/build dependents cannot affect other packages
+  // when pnpm-lock.yaml did not change; other manifests still trigger everything.
+  if (path.posix.basename(file) === "package.json") {
+    const owner = packages
+      .filter((pkg) => file.startsWith(`${pkg.dir}/`))
+      .sort((a, b) => b.dir.length - a.dir.length)[0];
+    if (
+      owner &&
+      !packages.some((pkg) => pkg.deps.includes(owner.name)) &&
+      !Object.values(TEST_ONLY_DEPS).some((deps) => deps.includes(owner.name)) &&
+      !Object.values(BUILD_ONLY_DEPS).some((deps) => deps.includes(owner.name))
+    ) {
+      return [owner.name, ...extra];
+    }
+    return null;
+  }
   if (RUNS_EVERYTHING.some((pattern) => pattern.test(file))) return null;
   // scripts/build-desktop-artifact.test.ts reads the crates' sources.
   if (RUST.test(file)) return ["@t3tools/scripts", ...extra];
@@ -182,6 +197,7 @@ function decide(files, packages, full) {
       // Empty means every package the Test job covers.
       test_packages: everything ? "" : tested.map((pkg) => pkg.name).join(" "),
       test_web: has("@t3tools/web"),
+      test_mobile: has("@t3tools/mobile"),
       test_server: has("t3"),
       rust: everything || rust,
       release_smoke: scriptsChanged,

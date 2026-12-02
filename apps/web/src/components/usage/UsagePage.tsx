@@ -2,6 +2,10 @@ import { ChatGptUsageButton } from "../settings/ChatGptUsageButton";
 import { usesChatGptSharing } from "@t3tools/shared/usageLimits";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { useAtomValue } from "@effect/atom-react";
+import {
+  localUsageModelCost,
+  type LocalUsageModels,
+} from "@t3tools/client-runtime/state/provider-instance-display";
 import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { Atom } from "effect/reactivity";
 import {
@@ -35,6 +39,7 @@ import { cn } from "../../lib/utils";
 import { usePrimarySettings } from "../../hooks/useSettings";
 import { resolveHour12 } from "../../timestampFormat";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { hasEnabledInferenceServerAtom, localUsageModelsAtom } from "../../state/inference";
 import { environmentPresentations } from "../../state/presentation";
 import { primaryServerKeybindingsAtom, serverEnvironment } from "../../state/server";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
@@ -68,6 +73,7 @@ import { ScrollArea } from "../ui/scroll-area";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { AppRouteModal, AppRouteModalClose } from "../AppRouteModal";
 import { Skeleton } from "../ui/skeleton";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import {
@@ -79,6 +85,7 @@ import {
 import { WorkspacePageContainer } from "../WorkspacePageContainer";
 import { UsageAccessQuestion, type UsageAccessPrompt } from "./UsageAccessDialog";
 import { UsageLimitsSection } from "./UsageLimits";
+import { UsageLocalCompute } from "./UsageLocalCompute";
 import { UsagePriceOverrides } from "./UsagePriceOverrides";
 import { UsageProviderChart } from "./UsageProviderChart";
 import { SpeedPremium, UsageModelDialog } from "./UsageModelDialog";
@@ -105,6 +112,7 @@ import {
 } from "./usageProviders";
 import {
   readUsagePagePreferences,
+  resolveUsagePagePreferences,
   saveUsagePagePreferences,
   type UsagePagePreferences,
 } from "./usagePagePreferences";
@@ -177,7 +185,7 @@ function UsageModelDialogHost({
 }
 
 export function UsagePage() {
-  const [preferences, setPreferences] = useState(readUsagePagePreferences);
+  const [savedPreferences, setSavedPreferences] = useState(readUsagePagePreferences);
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const hour12 = usePrimarySettings((settings) => resolveHour12(settings.timestampFormat));
   const gt = useGT();
@@ -191,16 +199,10 @@ export function UsagePage() {
     });
     return shortcut ? gt`${{ label: m(option.label) }} (${{ shortcut }})` : m(option.label);
   };
-  const [windowSelection, setWindowSelection] = useState(() => ({
-    days: preferences.windowDays,
-    window: makeWindow(
-      preferences.windowDays,
-      undefined,
-      preferences.windowDays === 1 ? "hour" : "day",
-    ),
-  }));
-  const metric = preferences.metric;
-  const showingLimits = metric === "limits";
+  const [windowSelection, setWindowSelection] = useState(() => {
+    const days = resolveUsagePagePreferences(savedPreferences, false).windowDays;
+    return { days, window: makeWindow(days, undefined, days === 1 ? "hour" : "day") };
+  });
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [limitsNow, setLimitsNow] = useState(() => Date.now());
   const refreshingRef = useRef(false);
@@ -208,7 +210,7 @@ export function UsagePage() {
   const [priceDialog, setPriceDialog] = useState<{ readonly model?: string } | null>(null);
   const [selectedEnvironmentIds, setSelectedEnvironmentIds] =
     useState<ReadonlySet<EnvironmentId> | null>(null);
-  const hiddenProviders = new Set(preferences.hiddenProviders);
+  const hiddenProviders = new Set(savedPreferences?.hiddenProviders);
   const { days: windowDays, window } = windowSelection;
   const isPast24Hours = windowDays === 1;
   const {
@@ -219,6 +221,14 @@ export function UsagePage() {
     isPartial,
     refresh,
   } = useUsage(window, selectedEnvironmentIds, hiddenProviders);
+  const selectedIdsJson = JSON.stringify(
+    selectedEnvironments.map((environment) => environment.environmentId),
+  );
+  const hasEnabledInferenceServer = useAtomValue(hasEnabledInferenceServerAtom(selectedIdsJson));
+  const localModels = useAtomValue(localUsageModelsAtom(selectedIdsJson));
+  const preferences = resolveUsagePagePreferences(savedPreferences, hasEnabledInferenceServer);
+  const metric = preferences.metric;
+  const showingLimits = metric === "limits";
   const merged = shown?.merged ?? answeredUsage;
   const shownWindow = shown?.window ?? window;
   const shownHourly = shownWindow.resolution === "hour";
@@ -247,7 +257,7 @@ export function UsagePage() {
 
   const updatePreferences = (patch: Partial<UsagePagePreferences>) => {
     const nextPreferences = { ...preferences, ...patch };
-    setPreferences(nextPreferences);
+    setSavedPreferences(nextPreferences);
     saveUsagePagePreferences(nextPreferences);
   };
   const selectWindow = (days: number) => {
@@ -575,8 +585,17 @@ export function UsagePage() {
                 refreshingUsage={refreshingUsage}
                 showChatGptSharing={showChatGptSharing}
                 onSelectModel={selectUsageModel}
+                localModels={localModels}
               />
             )}
+            {!showingLimits && selectedEnvironments.length > 0 ? (
+              <div className="mt-8">
+                <UsageLocalCompute
+                  environments={selectedEnvironments}
+                  initialWindow={isPast24Hours ? "24h" : "7d"}
+                />
+              </div>
+            ) : null}
           </WorkspacePageContainer>
         </ScrollArea>
       </div>
@@ -594,6 +613,7 @@ export function UsagePage() {
             hour12,
           }}
           onSetPrice={(model) => setPriceDialog({ model })}
+          localModels={localModels}
         />
       )}
       {priceDialog ? (
@@ -623,6 +643,7 @@ function UsageOverview({
   refreshingUsage,
   showChatGptSharing,
   onSelectModel,
+  localModels,
 }: {
   readonly merged: MergedUsage;
   readonly shownWindow: UsageSummaryInput;
@@ -636,6 +657,7 @@ function UsageOverview({
   readonly refreshingUsage: boolean;
   readonly showChatGptSharing: boolean;
   readonly onSelectModel: (key: string) => void;
+  readonly localModels: LocalUsageModels;
 }) {
   const gt = useGT();
   const locale = useLocale();
@@ -960,7 +982,11 @@ function UsageOverview({
                   const key = `${model.provider}:${model.model}`;
                   const value = metric === "tokens" ? model.totalTokens : model.costUsd;
                   const hasBar = value > 0 && breakdownPeak > 0;
-                  const share = modelShare(model, metric === "tokens" ? "tokens" : "cost");
+                  const localCost = localUsageModelCost(model, localModels);
+                  const share =
+                    metric !== "tokens" && localCost !== null
+                      ? null
+                      : modelShare(model, metric === "tokens" ? "tokens" : "cost");
                   const rowFigures = figureClass(loadingProviders.has(model.provider));
                   return (
                     <tr
@@ -993,7 +1019,21 @@ function UsageOverview({
                         ) : null}
                       </td>
                       <td className={cn("py-2.5 pl-6 text-foreground", rowFigures)}>
-                        {isModelCostUnknown(model) ? (
+                        {localCost === "estimate" ? (
+                          <Tooltip>
+                            {/* Above the row button's full-row hit area, so it can be hovered. */}
+                            <TooltipTrigger render={<span className="relative" />}>
+                              ~{formatUsd(model.estimatedCostUsd, locale)}
+                            </TooltipTrigger>
+                            <TooltipPopup>
+                              <T>Estimated equivalent API spend</T>
+                            </TooltipPopup>
+                          </Tooltip>
+                        ) : localCost === "local" ? (
+                          <span className="text-muted-foreground">
+                            <T>Local</T>
+                          </span>
+                        ) : isModelCostUnknown(model) ? (
                           <span className="text-muted-foreground">
                             <T>Unpriced</T>
                           </span>

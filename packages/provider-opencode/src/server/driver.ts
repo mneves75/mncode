@@ -67,6 +67,7 @@ import {
   type ProbedOpenCode,
 } from "./versionProbe.ts";
 import * as OpenCodeServerOwner from "./OpenCodeServerOwner.ts";
+import { makeOpenCodeGatewaySource, openCodeGatewayStatusNote } from "./gateway.ts";
 import * as OpenCode2Client from "./v2/OpenCode2Client.ts";
 import * as OpenCode2Server from "./v2/OpenCode2Server.ts";
 import { replaceOutdatedService } from "./v2/OpenCode2Service.ts";
@@ -388,24 +389,36 @@ export const OpenCodeDriver: ProviderDriver<
           }),
       ),
     );
-    const openCode2Server = yield* OpenCode2Server.make({
-      binaryPath: effectiveConfig.binaryPath,
-      serverUrl: effectiveConfig.serverUrl,
-      serverPassword: effectiveConfig.serverPassword,
-      directory: host.paths.cwd,
-      environment: processEnv,
-    }).pipe(
-      Effect.provideService(OpenCodeRuntime.OpenCodeRuntime, openCodeRuntime),
-      Effect.provideService(
-        OpenCode2Client.OpenCode2Client,
-        yield* OpenCode2Client.make.pipe(Effect.provideService(HttpClient.HttpClient, httpClient)),
-      ),
+    const gateway = yield* makeOpenCodeGatewaySource(instanceId);
+    const openCode2Client = yield* OpenCode2Client.make.pipe(
+      Effect.provideService(HttpClient.HttpClient, httpClient),
     );
+    const makeOpenCode2Server = (loadsProjectConfig: boolean) =>
+      OpenCode2Server.make({
+        binaryPath: effectiveConfig.binaryPath,
+        serverUrl: effectiveConfig.serverUrl,
+        serverPassword: effectiveConfig.serverPassword,
+        directory: host.paths.cwd,
+        environment: processEnv,
+        prepareEnvironment: gateway.forProcess,
+        environmentKey: gateway.processKey,
+        loadsProjectConfig,
+      }).pipe(
+        Effect.provideService(OpenCodeRuntime.OpenCodeRuntime, openCodeRuntime),
+        Effect.provideService(OpenCode2Client.OpenCode2Client, openCode2Client),
+      );
+    // Catalogs, text generation and restricted sessions never load the checkout's own config.
+    const openCode2Server = yield* makeOpenCode2Server(false);
+    // An external server's environment is its own, so every session shares it.
+    const fullAccessOpenCode2Server =
+      effectiveConfig.serverUrl.trim().length > 0
+        ? openCode2Server
+        : yield* makeOpenCode2Server(true);
     const orchestrationAdapter = selectOpenCodeRuntimeAdapter({
       probe: runtimeProbe,
       resolve: resolveRuntime,
       v1: openCodeV1Adapter,
-      v2: yield* OpenCode2AdapterV2.make(instanceId).pipe(
+      v2: yield* OpenCode2AdapterV2.make(instanceId, fullAccessOpenCode2Server).pipe(
         Effect.provideService(OpenCode2Server.OpenCode2Server, openCode2Server),
       ),
     });
@@ -552,6 +565,8 @@ export const OpenCodeDriver: ProviderDriver<
       directory: host.paths.cwd,
       ...(effectiveConfig.serverPassword ? { serverPassword: effectiveConfig.serverPassword } : {}),
       environment: processEnv,
+      prepareEnvironment: gateway.forProcess,
+      environmentKey: gateway.processKey,
     });
     const textGeneration = selectOpenCodeRuntimeTextGeneration(
       resolveRuntime,
@@ -631,14 +646,24 @@ export const OpenCodeDriver: ProviderDriver<
           Effect.annotateSpans({ providerInstanceId: instanceId }),
         ),
         usageLimits: checkUsageLimits,
+        gateway: gateway.resolution,
       },
       { concurrency: "unbounded" },
     ).pipe(
-      Effect.map(({ provider, usageLimits, installedVersion }) => ({
-        ...provider,
-        usageLimits,
-        ...(installedVersion === undefined ? {} : { installedVersion }),
-      })),
+      Effect.map(({ provider, usageLimits, gateway, installedVersion }) => {
+        const note = openCodeGatewayStatusNote(
+          gateway,
+          effectiveConfig.serverUrl.trim().length > 0,
+        );
+        return {
+          ...provider,
+          usageLimits,
+          ...(installedVersion === undefined ? {} : { installedVersion }),
+          ...(note === undefined || !provider.enabled
+            ? {}
+            : { message: provider.message ? `${provider.message} ${note}` : note }),
+        };
+      }),
       Effect.map(stampIdentity),
       Effect.provideService(OpenCodeServerOwner.OpenCodeServerOwner, serverOwner),
       Effect.provideService(OpenCodeRuntime.OpenCodeRuntime, openCodeRuntime),
@@ -665,7 +690,7 @@ export const OpenCodeDriver: ProviderDriver<
               slashCommandsPending: undefined,
             })),
           ),
-          // A project's opencode.jsonc can define its own providers.
+          // Only an external server still adds the checkout's opencode.jsonc providers.
           models: OpenCodeRuntime.loadOpenCodeProviderCatalog(client).pipe(
             Effect.timeoutOption("10 seconds"),
             Effect.map(
@@ -859,7 +884,7 @@ export const OpenCodeDriver: ProviderDriver<
                   v2: Effect.all(
                     [
                       snapshot.getSnapshot,
-                      // A project's opencode.jsonc can define its own providers.
+                      // Only an external server still adds the checkout's opencode.jsonc providers.
                       openCode2Server
                         .withConnection(({ client, events, url }) => {
                           const read = loadOpenCode2DirectoryCatalog(client, cwd);

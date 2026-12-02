@@ -4,7 +4,8 @@ import * as Schema from "effect/Schema";
 
 import packageJson from "../../package.json" with { type: "json" };
 import { BUILD_MIGRATION_HEAD, recordedMigrations } from "../persistence/databaseMigrationHead.ts";
-import { skippedV2Migrations } from "../persistence/Migrations.ts";
+import { reconciledLegacyForkHistory, skippedV2Migrations } from "../persistence/Migrations.ts";
+import { mncodeMigrationManifest } from "../persistence/MncodeMigrations.ts";
 import { reconciledV2PreviewHistory } from "../persistence/reconcileV2PreviewMigration.ts";
 import type * as ProcessRunner from "../processRunner.ts";
 import {
@@ -77,16 +78,38 @@ export function runServicePreflight(input: {
     };
   }
 
-  // Startup reconciles V2 preview ids before it checks the history, so check what it will see.
+  // Match the history startup sees after reconciling V2 preview and legacy fork receipts.
   const reconciled = reconciledV2PreviewHistory(recorded);
   const incompatible =
-    reconciled === null ? ["an unexpected V2 preview history"] : skippedV2Migrations(reconciled);
+    reconciled === null
+      ? ["an unexpected V2 preview history"]
+      : skippedV2Migrations(reconciledLegacyForkHistory(reconciled));
   if (incompatible.length > 0) {
     return {
       status: "blocked",
       version,
       reason: `This database has incompatible migration history: ${incompatible.join(", ")}. Start the build that wrote it, or report this migration history so an upgrade path can be added.`,
     };
+  }
+
+  const forkRecorded = recordedMigrations(input.databasePath, "mncode_migrations");
+  if (forkRecorded === null) {
+    return {
+      status: "blocked",
+      version,
+      reason: `Could not read the fork migration history to confirm t3@${version} supports it.`,
+    };
+  }
+  const forkNames = new Map<number, string>(mncodeMigrationManifest);
+  for (const { id, name } of forkRecorded) {
+    const expected = forkNames.get(id);
+    if (expected !== undefined && name !== expected) {
+      return {
+        status: "blocked",
+        version,
+        reason: `Fork migration ${id} is recorded as "${name}" but t3@${version} expects "${expected}". Start the build that wrote it, or report this migration history so an upgrade path can be added.`,
+      };
+    }
   }
 
   return { status: "ready", version, launcherProtocol };

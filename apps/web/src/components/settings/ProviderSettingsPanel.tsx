@@ -99,6 +99,7 @@ import { AddProviderInstanceDialog } from "./AddProviderInstanceDialog";
 import { useManagedPolicy } from "~/state/managedPolicy";
 import { ExpandableText } from "./ExpandableText";
 import { IntervalSecondsField } from "./IntervalSecondsField";
+import { AccountRotationSettings } from "./AccountRotationSettings";
 import { ProviderInstanceCard } from "./ProviderInstanceCard";
 import { useSecretSources } from "./SecretSourceInput";
 import { TextGeneratorsSettings } from "./TextGeneratorsSettings";
@@ -223,7 +224,7 @@ function ProviderLastChecked({ environmentId }: { environmentId: EnvironmentId }
   );
 }
 
-const T3_CONNECT_NAME = "T3 Connect";
+const T3_CONNECT_NAME = "OpenConnect";
 
 function providerEnvironmentDetail(
   environment: EnvironmentPresentation,
@@ -1136,6 +1137,22 @@ export function EnvironmentProviderSettings({
         </SettingsGroup>
       </SettingsSection>
 
+      <AccountRotationSettings
+        environmentId={environmentId}
+        instances={rows.map((row) => {
+          const instance = row.explicitInstance ?? { driver: row.driver };
+          const status = serverProviders.find((provider) => provider.instanceId === row.instanceId);
+          return {
+            instanceId: row.instanceId,
+            driver: row.driver,
+            displayName: providerInstanceName(instance),
+            enabled: resolveProviderInstanceEnabled(instance),
+            ...(status?.auth.email ? { email: status.auth.email } : {}),
+            ...(status?.auth.workspaceId ? { workspaceId: status.auth.workspaceId } : {}),
+          };
+        })}
+      />
+
       <UsageProviderSettings
         key={environmentId}
         environmentId={environmentId}
@@ -1320,6 +1337,10 @@ function ProviderInstanceRow({
   const gt = useGT();
   const allProjects = useProjects();
   const secretSources = useSecretSources(environmentId);
+  const inferenceServers = useEnvironmentSettings(
+    environmentId,
+    (settings) => settings.inferenceServers,
+  );
   const acpProjects =
     mode === "editor" && liveProvider?.driver === "acpRegistry"
       ? allProjects.filter((project) => project.environmentId === environmentId)
@@ -1361,6 +1382,7 @@ function ProviderInstanceRow({
     <ProviderInstanceCard
       environmentId={environmentId}
       secretSources={secretSources}
+      inferenceServers={inferenceServers}
       acpProjects={acpProjects}
       projectOverride={projectOverride}
       onAcceptUrlAuth={

@@ -114,6 +114,7 @@ function ModelDialogOnUsage({ input }: { readonly input: UsageSummaryInput }) {
   return (
     <UsageModelDialog
       model={model}
+      localModels={new Set()}
       environments={shown.environments}
       metric="cost"
       chartWindow={{
@@ -138,6 +139,7 @@ describe("UsageModelDialog", () => {
           model: "claude-sonnet-4-5",
           provider: "claude",
           costUsd: 2,
+          estimatedCostUsd: 0,
           totalTokens: 1_000_000,
           tokens: {
             uncachedInputTokens: 100_000,
@@ -153,6 +155,7 @@ describe("UsageModelDialog", () => {
           tokenShare: 1,
         }}
         environments={[]}
+        localModels={new Set()}
         metric="cost"
         chartWindow={{
           days: [],

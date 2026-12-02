@@ -77,6 +77,8 @@ import {
   normalizeThreadPullRequestKey,
   visibleThreadPullRequests,
 } from "../sourceControl/threadPullRequests.ts";
+import * as ProviderQuotaPoolService from "../quotaPool/ProviderQuotaPoolService.ts";
+import * as StretchBudgetService from "../stretchBudgets/StretchBudgetService.ts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -1265,7 +1267,7 @@ function turnItemText(item: OrchestrationV2TurnItem): string | null {
     case "secret_request":
       return `Asked the user for ${item.label}: ${item.secretStatus}.`;
     case "feedback_request":
-      return `Asked the user to approve a ${item.preview.kind} report about ${item.preview.subject} for the T3 team: ${item.feedbackStatus}.`;
+      return `Asked the user to approve a ${item.preview.kind} report about ${item.preview.subject} for the mncode team: ${item.feedbackStatus}.`;
     case "handoff_request":
       return `Asked the user to move this thread${item.label === undefined ? "" : ` to ${item.label}`}: ${item.handoffStatus}.`;
     case "link_request":
@@ -1425,6 +1427,8 @@ const make = Effect.gen(function* () {
   const gitDriver = yield* GitVcsDriver.GitVcsDriver;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const remoteDelegation = yield* RemoteDelegation.RemoteDelegation;
+  const quotaPool = yield* Effect.serviceOption(ProviderQuotaPoolService.ProviderQuotaPoolService);
+  const stretchBudgets = yield* Effect.serviceOption(StretchBudgetService.StretchBudgetService);
 
   const requireProject = (projectId: ProjectId) =>
     projects.getById(projectId).pipe(
@@ -1532,7 +1536,7 @@ const make = Effect.gen(function* () {
   const resolveProjectTarget = (
     parent: Pick<OrchestrationV2ThreadProjection, "thread"> | undefined,
     projectId: ProjectId | undefined,
-    missingMessage = "Pass projectId: this MCP client is not running inside a T3 thread.",
+    missingMessage = "Pass projectId: this MCP client is not running inside a mncode thread.",
   ) =>
     projectId !== undefined
       ? Effect.succeed(projectId)
@@ -2527,7 +2531,7 @@ const make = Effect.gen(function* () {
         return yield* failure(
           "invalid_request",
           parent === undefined
-            ? "bindToCurrentThread needs an agent running inside a T3 thread."
+            ? "bindToCurrentThread needs an agent running inside a mncode thread."
             : "bindToCurrentThread binds to this thread, which belongs to a different project.",
         );
       }
@@ -2623,7 +2627,7 @@ const make = Effect.gen(function* () {
           return yield* failure(
             "invalid_request",
             parent === undefined
-              ? "bindToCurrentThread needs an agent running inside a T3 thread."
+              ? "bindToCurrentThread needs an agent running inside a mncode thread."
               : "bindToCurrentThread binds to this thread, which belongs to a different project.",
           );
         }
@@ -2986,6 +2990,132 @@ const make = Effect.gen(function* () {
     }),
     delegateTask: Effect.fn("OrchestratorMcpService.delegateTask")(function* (callerScope, input) {
       const title = firstLineTitle(input.title);
+      const isTerminalTaskStatus = (status: OrchestratorMcpDelegateTaskResult["status"]) =>
+        status === "completed" ||
+        status === "failed" ||
+        status === "cancelled" ||
+        status === "interrupted";
+      const acquireStretchLease = Effect.fnUntraced(function* (
+        parentThread: {
+          readonly id: ThreadId;
+          readonly lineage?: {
+            readonly rootThreadId?: ThreadId | null;
+            readonly parentThreadId?: ThreadId | null;
+          } | null;
+        },
+        threadCaller: {
+          readonly initiator?:
+            | "user"
+            | "scheduled"
+            | "workflow"
+            | "delegated"
+            | "peer"
+            | "outside_client"
+            | undefined;
+        },
+      ) {
+        if (Option.isNone(stretchBudgets)) return null;
+        const currentSettings = yield* serverSettings.getSettings.pipe(
+          Effect.mapError(() => failure("orchestration_error", "Unable to read server settings.")),
+        );
+        const rootThreadId = parentThread.lineage?.rootThreadId ?? parentThread.id;
+        // Walk real ancestor chain up to maxDepth + 2 so depth >= maxDepth is refused accurately.
+        let depth = 1;
+        let cursorParentId = parentThread.lineage?.parentThreadId ?? null;
+        const maxWalk = currentSettings.agentSafety.maxDepth + 2;
+        while (cursorParentId !== null && depth <= maxWalk) {
+          depth += 1;
+          const ancestor = yield* threadManagement
+            .getThreadShell(cursorParentId)
+            .pipe(Effect.orElseSucceed(() => null));
+          cursorParentId = ancestor?.lineage?.parentThreadId ?? null;
+        }
+        const activeStretchId = yield* stretchBudgets.value
+          .resolveActiveStretchId(rootThreadId)
+          .pipe(
+            Effect.mapError((error) =>
+              failure(
+                "orchestration_error",
+                `Unable to resolve active stretch budget: ${error.message}`,
+              ),
+            ),
+          );
+        const stretch = StretchBudgetService.resolveStretchRoot({
+          createdBy: "agent",
+          creationSource: "mcp",
+          isCompletionWake: false,
+          hasRestartContinuation: false,
+          hasUsageLimitContinuation: false,
+          hasNotification: false,
+          existingStretchId: activeStretchId,
+          generateId: () => activeStretchId,
+        });
+        const lease = yield* stretchBudgets.value
+          .acquireDelegateLease({
+            stretchId: stretch.stretchId,
+            rootThreadId,
+            initiator: threadCaller.initiator ?? stretch.initiator,
+            depth,
+            limits: currentSettings.agentSafety,
+          })
+          .pipe(
+            Effect.mapError((error) =>
+              failure(
+                "orchestration_error",
+                `Unable to acquire stretch budget lease: ${error.message}`,
+              ),
+            ),
+          );
+        if (lease.status === "refused") {
+          return yield* failure(
+            "invalid_request",
+            lease.reason === "max_depth"
+              ? `Delegation depth ${lease.depth} exceeds agent safety maxDepth (${lease.maxDepth}).`
+              : `Delegation refused: live delegate cap (${currentSettings.agentSafety.maxLiveDelegatesPerStretch}) reached for stretch ${stretch.stretchId}.`,
+          );
+        }
+        if (lease.status === "paused") {
+          return yield* failure(
+            "invalid_request",
+            `Stretch ${stretch.stretchId} is paused (${lease.snapshot.pauseReason ?? "budget reached"}). Ask the owner to click Continue before delegating more work.`,
+          );
+        }
+        return stretch.stretchId;
+      });
+      const makeReleaseLeaseOnce = Effect.fnUntraced(function* (stretchId: string | null) {
+        if (stretchId === null || Option.isNone(stretchBudgets)) {
+          return Effect.void;
+        }
+        // idle -> releasing -> released. A competing caller never re-enters while a release is in
+        // flight, and a failed decrement returns to idle so the next caller retries it.
+        type ReleaseState = "idle" | "releasing" | "released";
+        const stateRef = yield* Ref.make<ReleaseState>("idle");
+        const budgets = stretchBudgets.value;
+        return Effect.gen(function* () {
+          const claimed = yield* Ref.modify(stateRef, (current) =>
+            current === "idle" ? [true, "releasing" as const] : [false, current],
+          );
+          if (!claimed) return;
+          let released = false;
+          for (let attempt = 0; attempt < 3 && !released; attempt += 1) {
+            const result = yield* budgets.releaseDelegateLease(stretchId).pipe(Effect.result);
+            if (result._tag === "Success") {
+              released = true;
+            } else {
+              yield* Effect.sleep("250 millis");
+            }
+          }
+          if (released) {
+            yield* Ref.set(stateRef, "released");
+            return;
+          }
+          yield* Ref.set(stateRef, "idle");
+          yield* Effect.logWarning(
+            "Failed to release the delegate lease after three attempts; leaving it retryable.",
+            { stretchId },
+          );
+        });
+      });
       const environmentId =
         input.target === undefined
           ? undefined
@@ -2993,15 +3123,42 @@ const make = Effect.gen(function* () {
       if (input.target !== undefined && environmentId !== undefined) {
         yield* requireCapability(callerScope);
         const scope = yield* requireThreadScope(callerScope, "delegate_task");
+        const parentShell = yield* threadManagement
+          .getThreadShell(scope.thread.threadId)
+          .pipe(Effect.orElseSucceed(() => null));
+        const acquiredRemoteStretchId = yield* acquireStretchLease(
+          parentShell ?? { id: scope.thread.threadId },
+          scope.thread,
+        );
+        const releaseRemoteLease = yield* makeReleaseLeaseOnce(acquiredRemoteStretchId);
         // The task's child runs as an ordinary thread there; this thread keeps the task.
-        const { taskId } = yield* remoteDelegation.delegate(scope, {
-          ...input,
-          ...(title === undefined ? {} : { title }),
-          target: { ...input.target, environmentId },
-        });
-        return yield* input.mode === "wait"
+        const { taskId } = yield* remoteDelegation
+          .delegate(scope, {
+            ...input,
+            ...(title === undefined ? {} : { title }),
+            target: { ...input.target, environmentId },
+          })
+          .pipe(Effect.tapError(() => releaseRemoteLease));
+        if (acquiredRemoteStretchId !== null) {
+          yield* Effect.gen(function* () {
+            // Poll remote subagent projection until terminal settlement before releasing originating lease.
+            for (let attempt = 0; attempt < 1_440; attempt += 1) {
+              const snapshot = yield* readTask(scope, taskId, false, true).pipe(Effect.result);
+              if (snapshot._tag === "Success" && isTerminalTaskStatus(snapshot.success.status)) {
+                yield* releaseRemoteLease;
+                return;
+              }
+              yield* Effect.sleep("5 seconds");
+            }
+          }).pipe(Effect.ignore, Effect.forkDetach);
+        }
+        const remoteResult = yield* input.mode === "wait"
           ? awaitTask(scope, taskId, taskId, input.timeoutMs)
           : readTask(scope, taskId, false, true);
+        if (isTerminalTaskStatus(remoteResult.status)) {
+          yield* releaseRemoteLease;
+        }
+        return remoteResult;
       }
       const { scope, parent } = yield* loadThreadCaller(callerScope, "delegate_task");
       if (
@@ -3042,6 +3199,24 @@ const make = Effect.gen(function* () {
         skipProjectEnablementFilter: isRetryOfAcceptedDelegation,
         skipAgentModeRefusal: isRetryOfAcceptedDelegation,
       });
+      let selectedModelSelection = target.modelSelection;
+      if (Option.isSome(quotaPool) && input.target?.providerInstanceId === undefined) {
+        const matchedProvider = providers.find(
+          (provider) => provider.instanceId === target.modelSelection.instanceId,
+        );
+        if (matchedProvider !== undefined) {
+          const pooledInstanceId = yield* quotaPool.value.selectInstanceForDelegation({
+            provider: matchedProvider.driver,
+            preferredInstanceId: target.modelSelection.instanceId,
+          });
+          if (pooledInstanceId !== null) {
+            selectedModelSelection = {
+              ...target.modelSelection,
+              instanceId: pooledInstanceId,
+            };
+          }
+        }
+      }
       const runtimeMode = yield* resolveRuntimeMode(
         parent.thread.runtimeMode,
         input.runtimeMode,
@@ -3121,7 +3296,11 @@ const make = Effect.gen(function* () {
           startFromOrigin: false,
         };
       }
+      const acquiredStretchId = isRetryOfAcceptedDelegation
+        ? null
+        : yield* acquireStretchLease(parent.thread, scope.thread);
       const parentNodeId = parentRun.rootNodeId;
+      const releaseLease = yield* makeReleaseLeaseOnce(acquiredStretchId);
       // The command commits the child's preparing run, which only this call
       // prepares, so a caller that goes away must not stop it in between.
       return yield* Effect.uninterruptibleMask((restore) =>
@@ -3140,7 +3319,7 @@ const make = Effect.gen(function* () {
               parentNodeId,
               task: taskPrompt(input),
               ...(title === undefined ? {} : { title }),
-              modelSelection: target.modelSelection,
+              modelSelection: selectedModelSelection,
               runtimeMode,
               interactionMode,
               ...(workspaceStrategy === undefined ? {} : { workspaceStrategy }),
@@ -3150,6 +3329,7 @@ const make = Effect.gen(function* () {
               completionWake: input.mode === "wait" ? "settled_only" : "always",
             })
             .pipe(
+              Effect.tapError(() => releaseLease),
               Effect.mapError((error) =>
                 error._tag === "ThreadManagementProviderInstanceDisabledError"
                   ? threadManagementFailure(error)
@@ -3165,6 +3345,7 @@ const make = Effect.gen(function* () {
               stored.event.payload.origin === "app_owned",
           );
           if (taskEvent?.event.type !== "subagent.updated") {
+            yield* releaseLease;
             return yield* failure(
               "orchestration_error",
               "Delegated task command did not produce a task projection.",
@@ -3176,20 +3357,77 @@ const make = Effect.gen(function* () {
             (stored) =>
               stored.event.type === "run.created" && stored.event.threadId === childThreadId,
           );
+          // Hoist the id so the settlement watcher closure keeps the narrowing.
+          const childRunId =
+            childRunEvent?.event.type === "run.created" ? childRunEvent.event.payload.id : null;
           if (
             childThreadId !== null &&
+            childRunId !== null &&
             childRunEvent?.event.type === "run.created" &&
             childRunEvent.event.payload.workspacePreparation !== undefined
           ) {
-            yield* threadLaunch.prepareRun({
-              commandId,
-              threadId: childThreadId,
-              runId: childRunEvent.event.payload.id,
-            });
+            yield* threadLaunch
+              .prepareRun({
+                commandId,
+                threadId: childThreadId,
+                runId: childRunId,
+              })
+              .pipe(Effect.tapError(() => releaseLease));
           }
-          return yield* input.mode === "wait"
-            ? awaitTask(scope, taskId, key, input.timeoutMs, restore)
-            : restore(readTask(scope, taskId, false, true));
+          // Install settlement watcher before restoring interruption so cancelling wait cannot orphan lease cleanup.
+          if (acquiredStretchId !== null && childThreadId !== null && childRunId !== null) {
+            yield* Effect.gen(function* () {
+              const isPermanentWaitFailure = (error: unknown): boolean => {
+                if (typeof error !== "object" || error === null || !("_tag" in error)) return false;
+                const tag = (error as { readonly _tag: unknown })._tag;
+                return (
+                  tag === "ThreadManagementThreadNotFoundError" ||
+                  tag === "ThreadManagementRunNotFoundError"
+                );
+              };
+              while (true) {
+                const waitedResult = yield* threadManagement
+                  .waitForThread({
+                    projectId: parent.thread.projectId,
+                    threadId: childThreadId,
+                    runId: childRunId,
+                    timeoutMs: 60 * 60 * 1_000,
+                  })
+                  .pipe(Effect.result);
+                if (waitedResult._tag === "Failure") {
+                  const shell = yield* threadManagement
+                    .getThreadShell(childThreadId)
+                    .pipe(Effect.orElseSucceed(() => undefined));
+                  // Release only when the target is confirmed gone. A transient error keeps the
+                  // lease, because the child may still be running and holds the slot.
+                  const removed =
+                    shell === null || (shell !== undefined && shell.deletedAt !== null);
+                  if (removed || isPermanentWaitFailure(waitedResult.failure)) {
+                    yield* releaseLease;
+                    return;
+                  }
+                  yield* Effect.sleep("30 seconds");
+                  continue;
+                }
+                if (!waitedResult.success.timedOut) {
+                  yield* releaseLease;
+                  return;
+                }
+              }
+            }).pipe(Effect.ignore, Effect.forkDetach);
+          }
+          if (input.mode === "wait") {
+            const awaited = yield* awaitTask(scope, taskId, key, input.timeoutMs, restore);
+            if (isTerminalTaskStatus(awaited.status)) {
+              yield* releaseLease;
+            }
+            return awaited;
+          }
+          const initial = yield* restore(readTask(scope, taskId, false, true));
+          if (isTerminalTaskStatus(initial.status)) {
+            yield* releaseLease;
+          }
+          return initial;
         }),
       );
     }),
@@ -3639,7 +3877,7 @@ const make = Effect.gen(function* () {
         : yield* resolveProjectTarget(
             parent,
             input.projectId,
-            "Pass projectId, or allProjects: true for every project. This MCP client is not running inside a T3 thread.",
+            "Pass projectId, or allProjects: true for every project. This MCP client is not running inside a mncode thread.",
           );
       if (!input.allProjects && input.projectId !== undefined) {
         yield* requireProject(input.projectId);

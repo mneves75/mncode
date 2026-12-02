@@ -61,10 +61,11 @@ export const make = Effect.fn("desktopUpdate.desktopAppUpdate.make")(function* (
   const inFlight = yield* Ref.make(false);
 
   const available = config.mode === "desktop" && config.desktopTelemetryControlFd !== undefined;
-  const failWith = (reason: string, cause?: unknown) =>
-    cause === undefined
-      ? new ServerSelfUpdateError({ reason })
-      : new ServerSelfUpdateError({ reason, cause });
+  const failWith = (reason: string) => new ServerSelfUpdateError({ reason });
+  const failLogged = (reason: string, cause: unknown) =>
+    Effect.logWarning(`Desktop app update failed: ${reason}`, { cause }).pipe(
+      Effect.andThen(Effect.fail(failWith(reason))),
+    );
 
   const consumeReports = Effect.fn("DesktopAppUpdate.consumeReports")(function* (
     requestId: string,
@@ -134,7 +135,7 @@ export const make = Effect.fn("desktopUpdate.desktopAppUpdate.make")(function* (
         return { targetVersion: report.state.currentVersion, method: "desktop-app" as const };
       }
       return yield* failWith(
-        `The T3 Code desktop app on this machine is already up to date on ${report.state.currentVersion}.`,
+        `The mncode desktop app on this machine is already up to date on ${report.state.currentVersion}.`,
       );
     }
     const reason = report.reason ?? report.state.message ?? "The desktop app update failed.";
@@ -155,7 +156,7 @@ export const make = Effect.fn("desktopUpdate.desktopAppUpdate.make")(function* (
     function* (reportProgress, trackSwitch) {
       if (!available) {
         return yield* failWith(
-          "This server was not started by the T3 Code desktop app, so it cannot drive a desktop update.",
+          "This server was not started by the mncode desktop app, so it cannot drive a desktop update.",
         );
       }
       if (yield* Ref.getAndSet(inFlight, true)) {
@@ -164,20 +165,14 @@ export const make = Effect.fn("desktopUpdate.desktopAppUpdate.make")(function* (
 
       return yield* Effect.scoped(
         Effect.gen(function* () {
-          const requestId = yield* random
-            .uuidV4()
-            .pipe(
-              Effect.mapError((error) =>
-                failWith("Could not generate a desktop update request id.", error),
-              ),
-            );
+          const requestId = yield* random.uuidV4();
           // Subscribe before requesting to catch fast reports.
           const { changes } = yield* receiver.desktopUpdates;
           yield* receiver
             .requestDesktopUpdate(requestId, trackSwitch)
             .pipe(
-              Effect.mapError((error) =>
-                failWith("Could not reach the T3 Code desktop app on this machine.", error),
+              Effect.catch((error) =>
+                failLogged("Could not reach the mncode desktop app on this machine.", error),
               ),
             );
           return yield* consumeReports(
@@ -214,7 +209,7 @@ export const make = Effect.fn("desktopUpdate.desktopAppUpdate.make")(function* (
         });
         yield* Effect.uninterruptible(
           receiver.commitDesktopUpdate(requestId).pipe(
-            Effect.mapError((error) => failWith("Could not reach the T3 Code desktop app.", error)),
+            Effect.catch((error) => failLogged("Could not reach the mncode desktop app.", error)),
             Effect.tap(() => onHandoffAccepted()),
           ),
         );

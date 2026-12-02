@@ -12,9 +12,15 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Command, Flag } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import sharp from "sharp";
 
 import { BRAND_ASSET_PATHS, DEVELOPMENT_PUBLIC_ICON_OVERRIDES } from "./lib/brand-assets.ts";
-import { encodePngIco, readPngDimensions, WINDOWS_ICON_SIZES } from "./lib/icon-export.ts";
+import {
+  encodePngIco,
+  readPngDimensions,
+  WEB_FAVICON_ICON_SIZES,
+  WINDOWS_ICON_SIZES,
+} from "./lib/icon-export.ts";
 
 const DESIGN_GENERATION = 26;
 const ICON_COMPOSER_EXECUTABLE_PARTS = [
@@ -591,20 +597,51 @@ const renderVariant = Effect.fn("iconExport.renderVariant")(function* (
     (size) => render("iOS", size).pipe(Effect.map((contents) => ({ size, contents }))),
     { concurrency: 1 },
   );
-  const ico = yield* Effect.try({
-    try: () => encodePngIco(icoRenditions),
-    catch: (cause) => new IconExportEncodingError({ variant: variant.label, cause }),
-  });
+  const encodeIco = (renditions: ReadonlyArray<{ size: number; contents: Buffer }>) =>
+    Effect.try({
+      try: () => encodePngIco(renditions),
+      catch: (cause) => new IconExportEncodingError({ variant: variant.label, cause }),
+    });
+  // Every visit downloads the web set, and the boot screen draws the touch icon, so those
+  // copies drop Icon Composer's 16-bit color to a 256-color palette: indistinguishable at icon
+  // sizes and under half the bytes. A 16px frame is smaller than its own palette, so it stays
+  // 8-bit truecolor. The ICC profile keeps colors matching either way.
+  const toWebPng = (contents: Buffer) =>
+    Effect.tryPromise({
+      try: async () => {
+        const image = sharp(contents).keepIccProfile();
+        const options = { compressionLevel: 9, adaptiveFiltering: true } as const;
+        const [truecolor, palette] = await Promise.all([
+          image.clone().png(options).toBuffer(),
+          image
+            .clone()
+            .png({ ...options, palette: true, effort: 10 })
+            .toBuffer(),
+        ]);
+        return palette.length < truecolor.length ? palette : truecolor;
+      },
+      catch: (cause) => new IconExportEncodingError({ variant: variant.label, cause }),
+    });
+  const webRender = (size: number) => render("iOS", size).pipe(Effect.flatMap(toWebPng));
+  const webSizes: ReadonlyArray<number> = WEB_FAVICON_ICON_SIZES;
+  const ico = yield* encodeIco(icoRenditions);
+  const webFaviconIco = yield* encodeIco(
+    yield* Effect.forEach(
+      icoRenditions.filter((rendition) => webSizes.includes(rendition.size)),
+      ({ size, contents }) =>
+        toWebPng(contents).pipe(Effect.map((png) => ({ size, contents: png }))),
+    ),
+  );
 
   return new Map<string, Buffer>([
     [variant.outputs.ios, ios],
     [variant.outputs.universal, ios],
-    [variant.outputs.appleTouch, yield* render("iOS", 180)],
-    [variant.outputs.webIcon192, yield* render("iOS", 192)],
-    [variant.outputs.webIcon512, yield* render("iOS", 512)],
-    [variant.outputs.favicon16, yield* render("iOS", 16)],
-    [variant.outputs.favicon32, yield* render("iOS", 32)],
-    [variant.outputs.faviconIco, ico],
+    [variant.outputs.appleTouch, yield* webRender(180)],
+    [variant.outputs.webIcon192, yield* webRender(192)],
+    [variant.outputs.webIcon512, yield* webRender(512)],
+    [variant.outputs.favicon16, yield* webRender(16)],
+    [variant.outputs.favicon32, yield* webRender(32)],
+    [variant.outputs.faviconIco, webFaviconIco],
     [variant.outputs.windowsIco, ico],
   ]);
 });

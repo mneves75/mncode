@@ -1,6 +1,6 @@
 {
-  "eb8939d7f18bd058": "T3 Code kunde inte starta",
-  "eb7a98801da6a8d7": "Den här T3-hemkatalogen är inte tillgänglig",
+  "8dc1661327cd9775": "mncode kunde inte starta",
+  "1e1c234c1de9e60f": "Den här T3-hemkatalogen är inte tillgänglig",
   "0d4569fb5cff90e0": "Söker efter en nyare version…",
   "be924a534cb8ecc5": [
     "Version ",
@@ -8,17 +8,17 @@
     " är tillgänglig. Den kan innehålla en korrigering."
   ],
   "72dea87608e4858d": ["Uppdatera till ", ["version"]],
-  "f5d6ce2d99bfd656": [
+  "ab5e0c446b71c1b8": [
     "Laddar ner ",
     ["version"],
-    ". T3 Code startar om när nedladdningen är klar."
+    ". mncode startar om när nedladdningen är klar."
   ],
-  "0bd4046617777107": [
+  "ec45b51bd1f82a07": [
     "Laddar ner ",
     ["version"],
     " (",
     ["percent"],
-    " %). T3 Code startar om när nedladdningen är klar."
+    " %). mncode startar om när nedladdningen är klar."
   ],
   "bf2b26aeee1552f1": [
     "Version ",
@@ -28,69 +28,69 @@
   "518893f91e445430": ["Ladda ner ", ["version"]],
   "60372d4553a730fd": "Hämta en annan version från versionssidan.",
   "c53bda742e62e95f": "Öppna versioner",
-  "d9798df2bfdb7606": "Din organisations hanterade policy hindrade T3 Code från att starta. Skicka informationen nedan till din IT-administratör.",
-  "c92718b6fe31d19d": "T3 Code kunde inte starta",
+  "087006d908600c03": "Din organisations hanterade policy hindrade mncode från att starta. Skicka informationen nedan till din IT-administratör.",
+  "e80dbf940e008233": "mncode kunde inte starta",
   "2a1bb6d6e945a5e9": "Kopiera detaljer",
   "36376190a4b2e0fa": "Avsluta",
   "8ac85f6f6b935f15": "Servern skrev ingen utdata.",
-  "c7854618856ecd2f": [
+  "1661a94e85a2f9f2": [
     "Version ",
     ["version"],
-    ". T3 Code försöker igen i bakgrunden. Loggar: ",
+    ". mncode försöker igen i bakgrunden. Loggar: ",
     ["logDir"]
   ],
   "4f12f349194f1c68": "WSL-backend är fortfarande inte tillgänglig",
-  "1f0546c43b56fda7": "T3 Code använder Windows-backend för den här starten och försöker med WSL igen nästa gång appen startar.",
+  "d53a7074ae423b9b": "mncode använder Windows-backend för den här starten och försöker med WSL igen nästa gång appen startar.",
   "1d2cdba7f33a334f": "WSL-backend kunde inte starta",
-  "c3833e8fb4e7d79b": "Faller tillbaka på Windows-backend så att T3 Code kan öppnas. Aktivera WSL-backend igen i Inställningar > Delning och åtkomst när WSL-distributionen är åtgärdad.",
-  "f2fcf18e12c0e62e": "En annan T3 Code-server, till exempel bakgrundstjänsten, använder den här datakatalogen, eller så är en äldre bakgrundstjänst konfigurerad för den. Stoppa den servern eller prova `t3 update`. Om den äldre startaren inte kan uppdatera kör du `t3 service uninstall` och installerar eventuellt om med `t3 service install` från ett aktuellt CLI. Använd `npx t3@latest` om `t3` saknas eller är inaktuellt, och skicka med `--base-dir` med tjänstens T3-hemkatalog till varje kommando. Öppna sedan T3 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs.",
-  "f8a451b31416092a": [
-    "T3 Codes bakgrundstjänst använder den här T3-hemkatalogen (PID ",
+  "6d213dec810a3789": "Faller tillbaka på Windows-backend så att mncode kan öppnas. Aktivera WSL-backend igen i Inställningar > Delning och åtkomst när WSL-distributionen är åtgärdad.",
+  "79527743bf9d359a": "En annan mncode-server, till exempel bakgrundstjänsten, använder den här datakatalogen, eller så är en äldre bakgrundstjänst konfigurerad för den. Stoppa den servern eller prova `t3 update`. Om den äldre startaren inte kan uppdatera kör du `t3 service uninstall` och installerar eventuellt om med `t3 service install` från ett aktuellt CLI. Använd `npx t3@latest` om `t3` saknas eller är inaktuellt, och skicka med `--base-dir` med tjänstens T3-hemkatalog till varje kommando. Öppna sedan mncode igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs.",
+  "f4021f0493a73637": [
+    "mncodes bakgrundstjänst använder den här T3-hemkatalogen (PID ",
     ["pid"],
     ", port ",
     ["port"],
     ", version ",
     ["version"],
-    "). Stoppa den med `t3 service uninstall`, med `--base-dir` satt till den här T3-hemkatalogen, och öppna T3 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
+    "). Stoppa den med `t3 service uninstall`, med `--base-dir` satt till den här T3-hemkatalogen, och öppna mncode igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
   ],
-  "d330689bf4d09b3c": [
-    "T3 Codes bakgrundstjänst använder den här T3-hemkatalogen (PID ",
+  "81d2540340ec1373": [
+    "mncodes bakgrundstjänst använder den här T3-hemkatalogen (PID ",
     ["pid"],
     ", port ",
     ["port"],
-    "). Stoppa den med `t3 service uninstall`, med `--base-dir` satt till den här T3-hemkatalogen, och öppna T3 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
+    "). Stoppa den med `t3 service uninstall`, med `--base-dir` satt till den här T3-hemkatalogen, och öppna mncode igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
   ],
-  "57a607f86f2e172e": [
-    "En annan T3 Code-server (till exempel `t3 serve` eller en som startats över SSH) använder den här T3-hemkatalogen (PID ",
+  "d23a4429ed01dd93": [
+    "En annan mncode-server (till exempel `t3 serve` eller en som startats över SSH) använder den här T3-hemkatalogen (PID ",
     ["pid"],
     ", port ",
     ["port"],
     ", version ",
     ["version"],
-    "). Om en T3 Code-app på en annan dator startade den över SSH startar den appen om den: ta bort eller koppla från SSH-miljön där, eller avsluta appen. Stoppa sedan servern och öppna T3 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
+    "). Om en mncode-app på en annan dator startade den över SSH startar den appen om den: ta bort eller koppla från SSH-miljön där, eller avsluta appen. Stoppa sedan servern och öppna mncode igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
   ],
-  "ced465c680b76749": [
-    "En annan T3 Code-server (till exempel `t3 serve` eller en som startats över SSH) använder den här T3-hemkatalogen (PID ",
+  "f31e8448432229f1": [
+    "En annan mncode-server (till exempel `t3 serve` eller en som startats över SSH) använder den här T3-hemkatalogen (PID ",
     ["pid"],
     ", port ",
     ["port"],
-    "). Om en T3 Code-app på en annan dator startade den över SSH startar den appen om den: ta bort eller koppla från SSH-miljön där, eller avsluta appen. Stoppa sedan servern och öppna T3 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
+    "). Om en mncode-app på en annan dator startade den över SSH startar den appen om den: ta bort eller koppla från SSH-miljön där, eller avsluta appen. Stoppa sedan servern och öppna mncode igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
   ],
   "90ccaf218f2b1927": "Konfigurera skärminspelning",
   "bec9cd92b8557fb9": "Konfigurera hjälpmedel",
   "b4083a48aa3b4572": "Konfigurera Full skivåtkomst",
   "399c67c8d01fcfa7": "Stäng behörighetshjälpen",
-  "66f4021184b218f3": "↑ Dra T3 Code till listan ovan",
-  "0ba0dfc92fae4ea6": "Dra T3 Code till Systeminställningar eller klicka för att visa i Finder",
+  "ebc47ce8e9a884e5": "↑ Dra mncode till listan ovan",
+  "4f11698c71668a11": "Dra mncode till Systeminställningar eller klicka för att visa i Finder",
   "8930286b4c6e67d8": "Ingen betrodd utfärdare utfärdade det här certifikatet.",
   "fafa28a9a0c86ad8": "Det här certifikatet gäller inte den här adressen.",
   "534feb3050ddeb82": "Det här certifikatet har gått ut eller är inte giltigt än.",
   "b5c3a0e2519a5be0": [["origin"], " vill använda din kamera och mikrofon"],
   "b1ae3d5ae4066f18": [["origin"], " vill använda din mikrofon"],
   "fae6dfa023d0a4a4": [["origin"], " vill använda din kamera"],
-  "30a8ef3bc97aaaae": "macOS har blockerat T3 Code från att använda din kamera och mikrofon",
-  "124158efd50f261b": "macOS har blockerat T3 Code från att använda din mikrofon",
-  "f000bce73720651f": "macOS har blockerat T3 Code från att använda din kamera",
+  "d73eb06056765c0d": "macOS har blockerat mncode från att använda din kamera och mikrofon",
+  "e723eb6474602116": "macOS har blockerat mncode från att använda din mikrofon",
+  "d49640621e99fe64": "macOS har blockerat mncode från att använda din kamera",
   "c345d00924a92be1": "Öppna",
   "744985ab3a0d1e4e": "Avbryt",
   "7fbe6d61df6b59b8": ["Öppna den här ", ["protocol"], "-länken?"],
@@ -103,13 +103,13 @@
   "b6885e2f5a4dda1a": ["Fingeravtryck: ", ["fingerprint"]],
   "adb80c5e0028772a": "Lita bara på det om du vet att certifikatet tillhör webbplatsen. Om du rensar cookies i den här webbläsarprofilen glöms det.",
   "08b5d738539b7463": ["Kunde inte lita på certifikatet för ", ["host"]],
-  "ee00a5e4bf95c9bf": "T3 Code kunde inte spara det här godkännandet, så sidan förblir blockerad. Kontrollera att disken inte är full och att datamappen är skrivbar och försök sedan igen.",
+  "4c25d2efca0c565d": "mncode kunde inte spara det här godkännandet, så sidan förblir blockerad. Kontrollera att disken inte är full och att datamappen är skrivbar och försök sedan igen.",
   "68efd8afc5acda41": "Tillåt",
   "b99b41c2bbd45a69": "Blockera",
   "50f30c68d9047924": [["origin"], " vill veta var du befinner dig"],
   "d2531b5fc19c58b3": [["origin"], " vill se text och bilder som kopierats till urklipp"],
   "e65bbe9fcd576a10": "OK",
-  "3e5d36d1fd7f2bf4": "Tillåt T3 Code i Systeminställningar › Integritet och säkerhet och starta sedan om T3 Code.",
+  "d50d431e49ccbb78": "Tillåt mncode i Systeminställningar › Integritet och säkerhet och starta sedan om mncode.",
   "2605288cfd106cc8": ["Förhandsvisning · ", ["title"]],
   "5fc83e63e028cfed": "Förhandsvisning i webbläsaren",
   "9a977b37cce7d9ea": "Namnlös lösenordsnyckel",
@@ -117,20 +117,20 @@
   "936b24e87270b744": "Nightly",
   "e0b83984bb26f730": "Stable",
   "401d077e95c45668": "Du har den senaste versionen!",
-  "8fad8b3d58041567": ["T3 Code ", ["version"], " är den senaste tillgängliga versionen."],
+  "bdf7756e04fa63cd": ["mncode ", ["version"], " är den senaste tillgängliga versionen."],
   "bc180ba81f137d59": "Uppdatering tillgänglig",
-  "a26766a65f6111e3": "En ny version av T3 Code är tillgänglig.",
-  "e63b9fa18a099b0c": ["T3 Code ", ["version"], " är tillgänglig."],
-  "ea99dc48faea2f7d": ["Du kör T3 Code ", ["version"], "."],
+  "2779bd1e3d79bb56": "En ny version av mncode är tillgänglig.",
+  "d6a948706b1c875d": ["mncode ", ["version"], " är tillgänglig."],
+  "47a3b3eb1482e0e0": ["Du kör mncode ", ["version"], "."],
   "716c7a6c7bba40ad": "Ladda ned",
   "e821adbeb7085e2f": "Senare",
   "6b1b0f96f8c91702": "Uppdateringen laddas ner",
-  "c9d7dc5db1cde9e3": "En ny version av T3 Code laddas redan ner.",
-  "5145d26d268fab9c": ["T3 Code ", ["version"], " laddas redan ner."],
+  "113f9e867e5c4ff6": "En ny version av mncode laddas redan ner.",
+  "b683d071ed087cf0": ["mncode ", ["version"], " laddas redan ner."],
   "e53efea34895f488": "Uppdatering klar",
-  "5565c71b971fc3dd": "En ny version av T3 Code är redo att installeras.",
-  "302750b9666e25e9": ["T3 Code ", ["version"], " är redo att installeras."],
-  "20e91b9d22c2f46f": "T3 Code startar om för att installera den. Uppgifter som körs avbryts.",
+  "963885bf3a67f6f5": "En ny version av mncode är redo att installeras.",
+  "6fb8b2e0693a4fa1": ["mncode ", ["version"], " är redo att installeras."],
+  "3b3c499f3dbd45e1": "mncode startar om för att installera den. Uppgifter som körs avbryts.",
   "2a756fa33474e953": "Starta om",
   "ff98238d55935e08": "Sökningen efter uppdateringar misslyckades",
   "fd5639b545281ae6": "Kunde inte söka efter uppdateringar.",

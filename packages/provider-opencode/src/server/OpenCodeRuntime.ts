@@ -342,6 +342,8 @@ export class OpenCodeRuntime extends Context.Service<
       readonly hostname?: string;
       readonly timeoutMs?: number;
       readonly verify?: (url: string) => Effect.Effect<string, OpenCodeRuntimeError>;
+      /** The checkout's own config can run plugins and MCP servers, so it loads only when set. */
+      readonly loadsProjectConfig?: boolean;
     }) => Effect.Effect<OpenCodeServerProcess, OpenCodeRuntimeError, Scope.Scope>;
     readonly connectToOpenCodeServer: (input: {
       readonly binaryPath: string;
@@ -352,6 +354,8 @@ export class OpenCodeRuntime extends Context.Service<
       readonly port?: number;
       readonly hostname?: string;
       readonly timeoutMs?: number;
+      /** Ignored for an external server, whose environment T3 does not control. */
+      readonly loadsProjectConfig?: boolean;
     }) => Effect.Effect<OpenCodeServerConnection, OpenCodeRuntimeError, Scope.Scope>;
     readonly runOpenCodeCommand: (input: {
       readonly binaryPath: string;
@@ -637,7 +641,15 @@ const makeOpenCodeRuntime = Effect.gen(function* () {
       env: input.environment,
       shared: true,
     });
-    const spawnCommand = yield* resolveCommand(launch.command, launch.args, input.environment);
+    const toSpawnError = (cause: unknown) =>
+      new OpenCodeRuntimeError({
+        operation: "startOpenCodeServerProcess",
+        detail: `Failed to spawn OpenCode server process: ${openCodeRuntimeErrorDetail(cause)}`,
+        cause,
+      });
+    const spawnCommand = yield* resolveCommand(launch.command, launch.args, input.environment).pipe(
+      Effect.mapError(toSpawnError),
+    );
     // A server T3 starts always has a password; without a configured one it is generated and
     // kept in memory.
     const serverPassword =
@@ -661,21 +673,15 @@ const makeOpenCodeRuntime = Effect.gen(function* () {
             // The value is set explicitly (rather than relying on inheritance) because
             // `extendEnv` is false whenever `input.environment` is provided.
             OPENCODE_CONFIG_CONTENT: resolveOpenCodeConfigContent(input.environment),
+            // 2.x reads the first name before the 1.x one, so an inherited "0" there would win.
+            ...(input.loadsProjectConfig === true
+              ? {}
+              : { OPENCODE_CONFIG_PROJECT_DISABLE: "1", OPENCODE_DISABLE_PROJECT_CONFIG: "1" }),
           },
           extendEnv: input.environment === undefined,
         }),
       )
-      .pipe(
-        Effect.provideService(Scope.Scope, runtimeScope),
-        Effect.mapError(
-          (cause) =>
-            new OpenCodeRuntimeError({
-              operation: "startOpenCodeServerProcess",
-              detail: `Failed to spawn OpenCode server process: ${openCodeRuntimeErrorDetail(cause)}`,
-              cause,
-            }),
-        ),
-      );
+      .pipe(Effect.provideService(Scope.Scope, runtimeScope), Effect.mapError(toSpawnError));
 
     // Signals the server's own group and force-kills only what outlives the grace,
     // so a group that exits promptly does not hold up the scope that closes it.
@@ -875,6 +881,9 @@ const makeOpenCodeRuntime = Effect.gen(function* () {
       ...(input.port !== undefined ? { port: input.port } : {}),
       ...(input.hostname !== undefined ? { hostname: input.hostname } : {}),
       ...(input.timeoutMs !== undefined ? { timeoutMs: input.timeoutMs } : {}),
+      ...(input.loadsProjectConfig !== undefined
+        ? { loadsProjectConfig: input.loadsProjectConfig }
+        : {}),
     }).pipe(
       Effect.map((server) => ({
         url: server.url,

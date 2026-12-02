@@ -112,22 +112,6 @@ public final class T3NativeControlsModule: Module {
       self.filePreviewActivity.withLock { self.finishedFilePreview == identifier }
     }
 
-    // A nil URL marks the item as one that could not be resolved.
-    AsyncFunction("updateFile") { (identifier: String, index: Int, url: URL?) in
-      if self.imageViewer?.identifier == identifier { self.imageViewer?.update(index: index, url: url) }
-    }.runOnQueue(.main)
-
-    OnDestroy {
-      let presentation = self.videoPresentation
-      let file = self.filePresentation
-      let images = self.imageViewer
-      DispatchQueue.main.async {
-        presentation?.dismiss()
-        file?.dismiss()
-        images?.dismiss()
-      }
-    }
-
     View(T3PresentationSourceView.self) {
       ViewName("PresentationSource")
       Prop("identifier") { (view: T3PresentationSourceView, identifier: String) in
@@ -160,6 +144,26 @@ public final class T3NativeControlsModule: Module {
     AsyncFunction("saveImageToLibrary") { (url: URL, mimeType: String, name: String, promise: Promise) in
       Self.saveImageToLibrary(url: url, mimeType: mimeType, name: name, promise: promise)
     }
+  }
+
+  // The 2.0 lifecycle hook replaces the OnDestroy DSL component, which was removed here so the
+  // dismissal does not run twice.
+  public override func willDestroy() {
+    let presentation = videoPresentation
+    let file = filePresentation
+    let images = imageViewer
+    DispatchQueue.main.async {
+      presentation?.dismiss()
+      file?.dismiss()
+      images?.dismiss()
+    }
+  }
+
+  // A nil URL marks the item as one that could not be resolved.
+  @JS
+  @MainActor
+  func updateFile(identifier: String, index: Int, url: URL?) async {
+    if imageViewer?.identifier == identifier { imageViewer?.update(index: index, url: url) }
   }
 
   // UIKit presenters are main-actor isolated rather than run on the JS thread
@@ -348,7 +352,7 @@ public final class T3NativeControlsModule: Module {
         promise.reject(NSError(
           domain: "T3NativePhotos",
           code: 1,
-          userInfo: [NSLocalizedDescriptionKey: "Allow T3 Code to add photos in Settings."]
+          userInfo: [NSLocalizedDescriptionKey: "Allow mncode to add photos in Settings."]
         ))
         return
       }

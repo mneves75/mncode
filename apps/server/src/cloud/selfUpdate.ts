@@ -82,7 +82,7 @@ export const pruneRuntimesOnStart = Effect.fn("cloud.server_self_update.prune_on
     const platform = yield* HostProcess.Platform;
     const executablePath = yield* HostProcess.ExecutablePath;
     const { entryPath } = pinnedRuntimePaths(path, input.baseDir, packageJson.version, platform);
-    // The executable path is resolved, so it names the real path of a symlinked T3 home.
+    // The executable path is resolved, so it names the real path of a symlinked mncode home.
     const realEntryPath = yield* fs.realPath(entryPath).pipe(Effect.orElseSucceed(() => entryPath));
     if (!input.managed && executablePath !== entryPath && executablePath !== realEntryPath) {
       return [];
@@ -94,7 +94,7 @@ export const pruneRuntimesOnStart = Effect.fn("cloud.server_self_update.prune_on
         ? Option.none<string>()
         : yield* fs.readFile(unitPath).pipe(Effect.map(decodeServiceUnit), Effect.option);
     const program = Option.flatMapNullishOr(unit, bootServiceProgramOf);
-    // The unit may name it through another spelling of a symlinked T3 home.
+    // The unit may name it through another spelling of a symlinked mncode home.
     const references = Option.isNone(program)
       ? []
       : [
@@ -156,10 +156,12 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
 
   const capability: ServerSelfUpdateCapability | null =
     serverConfig.mode === "desktop" ? "desktop-managed" : launcher.managed ? "boot-service" : null;
-  const failWith = (reason: string, cause?: unknown) =>
-    cause === undefined
-      ? new ServerSelfUpdateError({ reason })
-      : new ServerSelfUpdateError({ reason, cause });
+  const failWith = (reason: string) => new ServerSelfUpdateError({ reason });
+  // Clients get only the reason; the cause goes to the server log.
+  const failLogged = (reason: string, cause: unknown) =>
+    Effect.logWarning(`Server update failed: ${reason}`, { cause }).pipe(
+      Effect.andThen(Effect.fail(failWith(reason))),
+    );
 
   const crossesTrackUnsafely = (input: ServerSelfUpdateInput) =>
     trackSwitchBlockReason({
@@ -191,14 +193,14 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
         );
       }
       return yield* failWith(
-        "This server is managed by the T3 Code desktop app on its machine; update the desktop app to update it.",
+        "This server is managed by the mncode desktop app on its machine; update the desktop app to update it.",
       );
     }
     // The target must accept the launcher that will run it, which can be older than this server.
     const launcherProtocol = launcher.protocol;
     if (capability === null || launcherProtocol === undefined) {
       return yield* failWith(
-        "Remote updates require the T3 Code background service. Run `t3 service install` on the server machine.",
+        "Remote updates require the mncode background service. Run `t3 service install` on the server machine.",
       );
     }
 
@@ -234,14 +236,24 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
             launcherProtocol,
           }),
       }).pipe(
-        Effect.mapError((error) => {
+        Effect.catch((error) => {
           if (error._tag === "PinnedRuntimePreflightBlockedError") {
-            return failWith(error.reason, error);
+            return failLogged(error.reason, error);
           }
+          // A download failure's cause names the request URL, and the server log reaches the
+          // OTLP logs receiver a settings:write client chooses.
+          const logged =
+            error.downloadHost === undefined
+              ? error
+              : {
+                  step: error.step,
+                  httpStatus: error.httpStatus,
+                  downloadHost: error.downloadHost,
+                };
           if (mirror !== undefined && isUnpublishedRelease(error)) {
-            return failWith(
+            return failLogged(
               `${mirror.organization}'s update mirror has no t3@${targetVersion} for this machine.`,
-              error,
+              logged,
             );
           }
           const downloadFailure = [
@@ -250,9 +262,9 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
           ]
             .filter((part) => part !== undefined)
             .join(" ");
-          return failWith(
+          return failLogged(
             `Could not prepare t3@${targetVersion} while ${error.step}${downloadFailure ? ` (${downloadFailure})` : ""}.`,
-            error,
+            logged,
           );
         }),
       );
@@ -264,8 +276,8 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
       yield* reportProgress("installing");
       const updateId = yield* Effect.uninterruptible(
         launcher.requestUpdate({ targetVersion, dbPath: serverConfig.dbPath }).pipe(
-          Effect.mapError((error) =>
-            failWith(
+          Effect.catch((error) =>
+            failLogged(
               error._tag === "ServiceLauncherRejectedError"
                 ? error.reason
                 : "Could not ask the service launcher to activate the prepared update.",

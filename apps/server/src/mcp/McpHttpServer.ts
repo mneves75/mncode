@@ -20,8 +20,10 @@ import type * as Types from "effect/Types";
 import { AiError, McpProtocol, McpSchema, McpServer, Tool, Toolkit } from "effect/ai";
 import { HttpBody, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import {
+  type AgentProfile,
   AuthSessionId,
   DeviceToolError,
+  EnvironmentId,
   OrchestratorMcpFailure,
   PreviewAutomationError,
   ProviderInteractionMode,
@@ -77,6 +79,13 @@ import { PreviewControlsToolkit } from "./toolkits/previewControls/tools.ts";
 import * as PreviewControlsHandlers from "./toolkits/previewControls/handlers.ts";
 import * as FeedbackHandlers from "./toolkits/feedback/handlers.ts";
 import { FeedbackToolkit } from "./toolkits/feedback/tools.ts";
+import * as ControlPlaneHandlers from "./toolkits/controlPlane/handlers.ts";
+import { ControlPlaneToolkit } from "./toolkits/controlPlane/tools.ts";
+import * as AgentProfileService from "../agentProfiles/AgentProfileService.ts";
+import * as McpApprovalExecutor from "../mcpGovernance/McpApprovalExecutor.ts";
+import * as McpApprovalService from "../mcpGovernance/McpApprovalService.ts";
+import * as McpAuditStore from "../mcpGovernance/McpAuditStore.ts";
+import * as McpPolicyService from "../mcpGovernance/McpPolicyService.ts";
 import * as Feedback from "../feedback/FeedbackService.ts";
 import { EnvironmentToolkit } from "./toolkits/environment/tools.ts";
 import * as EnvironmentHandlers from "./toolkits/environment/handlers.ts";
@@ -119,6 +128,10 @@ import {
 import * as HtmlHandlers from "./toolkits/html/handlers.ts";
 import { MessageToolkit } from "./toolkits/message/tools.ts";
 import * as MessageHandlers from "./toolkits/message/handlers.ts";
+import { TrainingToolkit } from "./toolkits/training/tools.ts";
+import * as TrainingHandlers from "./toolkits/training/handlers.ts";
+import { BotsToolkit } from "./toolkits/bots/tools.ts";
+import * as BotsHandlers from "./toolkits/bots/handlers.ts";
 import { HtmlPreviewTool, HtmlPreviewToolkit, HtmlRenderToolkit } from "./toolkits/html/tools.ts";
 import { MCP_HTTP_PATH } from "../httpCors.ts";
 import { requestUrl } from "../requestUrl.ts";
@@ -150,7 +163,7 @@ const unauthorized = (input: {
   return HttpServerResponse.jsonUnsafe(
     {
       error: "invalid_mcp_credential",
-      message: "A valid T3 Code MCP credential is required.",
+      message: "A valid mncode MCP credential is required.",
     },
     {
       status: 401,
@@ -331,7 +344,12 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
   ) => {
     const body = response.body;
     if (client === undefined || Option.isNone(sessions) || body._tag !== "Stream") return response;
-    if (request.headers["mcp-method"] === "events/stream") return response;
+    if (
+      request.headers["mcp-protocol-version"] === McpProtocol.v2026_07_28.protocolVersion &&
+      request.headers["mcp-method"] === "events/stream"
+    ) {
+      return response;
+    }
     const invalidated = sessions.value
       .awaitInvalidation(AuthSessionId.make(client.sessionId))
       .pipe(Effect.ignore);
@@ -1485,6 +1503,357 @@ const provideRegistrationServices = <Services>() =>
  * built with the server are provided here; `McpInvocationContext` is left to
  * the transport, whose auth middleware resolves it per request.
  */
+/** Enforces agent profile tool-group gates, fail-closed MCP policy, and awaited audit-before-act. */
+const withMcpGovernance = Effect.fn("McpHttpServer.withMcpGovernance")(function* <A, E, R>(
+  registration: Effect.Effect<A, E, R>,
+) {
+  const server = yield* McpServer.McpServer;
+  const policyOption = yield* Effect.serviceOption(McpPolicyService.McpPolicyService);
+  const auditOption = yield* Effect.serviceOption(McpAuditStore.McpAuditStore);
+  const approvalOption = yield* Effect.serviceOption(McpApprovalService.McpApprovalService);
+  const approvalExecutorOption = yield* Effect.serviceOption(
+    McpApprovalExecutor.McpApprovalExecutor,
+  );
+  const profileOption = yield* Effect.serviceOption(AgentProfileService.AgentProfileService);
+  const settingsOption = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
+  const threadsOption = yield* Effect.serviceOption(
+    ThreadManagementService.ThreadManagementService,
+  );
+  const randomOption = yield* Effect.serviceOption(SecureRandom.SecureRandom);
+  if (Option.isNone(policyOption) || Option.isNone(auditOption) || Option.isNone(settingsOption)) {
+    return yield* registration;
+  }
+  const policyService = policyOption.value;
+  const auditStore = auditOption.value;
+  const settingsService = settingsOption.value;
+  const governedServer = McpServer.McpServer.of({
+    ...server,
+    addTool: Effect.fn("McpServer.addTool", { attributes: routineSpan })(function* (options) {
+      const toolName = options.tool.name;
+      if (Option.isSome(approvalExecutorOption)) {
+        yield* approvalExecutorOption.value.registerTool(toolName, (payload, replayScope) =>
+          options.handle(payload).pipe(
+            Effect.provideService(McpInvocationContext.McpInvocationContext, replayScope),
+            Effect.provideService(
+              McpSchema.McpRequestContext,
+              McpSchema.McpRequestContext.of({
+                clientId: 0,
+                protocolVersion: "2025-06-18",
+                clientCapabilities: {},
+              }),
+            ),
+            Effect.mapError(
+              (cause) =>
+                new McpApprovalExecutor.McpApprovalReplayError({
+                  approvalId: replayScope.requestNamespace.replace(/^approval-replay:/, ""),
+                  toolName,
+                  reason: cause instanceof Error ? cause.message : String(cause),
+                }),
+            ),
+          ),
+        );
+      }
+      return yield* server.addTool({
+        ...options,
+        handle: Effect.fnUntraced(function* (payload) {
+          const scopeOption = yield* Effect.serviceOption(
+            McpInvocationContext.McpInvocationContext,
+          );
+          const scopeValue = Option.getOrUndefined(scopeOption);
+          const thread = scopeValue?.thread;
+          let isScheduledTurn = false;
+          let threadRuntimeMode: RuntimeMode | undefined;
+          // Generated before provenance so a refusal can be audited.
+          const attemptId = Option.isSome(randomOption)
+            ? yield* randomOption.value.uuidV4().pipe(Effect.orElseSucceed(() => toolName))
+            : `attempt:${toolName}`;
+          const agentProfileId = thread?.agentProfileId ?? null;
+          if (thread !== undefined) {
+            // Authorization must never run on unverifiable provenance: a thread-scoped call without a
+            // live, non-deleted shell fails closed, matching the approval replay path.
+            const threads = Option.getOrUndefined(threadsOption);
+            const shellOutcome =
+              threads === undefined
+                ? null
+                : yield* threads.getThreadShell(thread.threadId).pipe(Effect.result);
+            const shell =
+              shellOutcome !== null && shellOutcome._tag === "Success"
+                ? shellOutcome.success
+                : null;
+            if (threads === undefined || shell === null || shell.deletedAt !== null) {
+              const reason = `Refused tool "${toolName}": the calling thread's runtime mode could not be verified.`;
+              yield* auditStore
+                .recordAttempt({
+                  attemptId,
+                  threadId: thread.threadId,
+                  agentProfileId,
+                  initiator: thread.initiator ?? "user",
+                  toolName,
+                  externalServer: false,
+                  decision: "deny",
+                  matchedRuleId: "provenance:unverified",
+                  outcome: "denied",
+                  redactedArgsPreview: McpAuditStore.redactArgsPreview(payload, toolName),
+                  reason,
+                })
+                .pipe(Effect.ignore);
+              return {
+                isError: true,
+                content: [{ type: "text" as const, text: reason }],
+              };
+            }
+            threadRuntimeMode = shell.runtimeMode;
+            const records = yield* threads
+              .getThreadRecords(thread.threadId, ["runs"])
+              .pipe(Effect.orElseSucceed(() => null));
+            const activeRun =
+              records === null ? undefined : ThreadManagementService.latestActiveRun(records);
+            if (activeRun !== undefined) {
+              const messages = yield* threads
+                .getMessagesById(thread.threadId, [activeRun.userMessageId])
+                .pipe(Effect.orElseSucceed(() => new Map()));
+              isScheduledTurn =
+                messages.get(activeRun.userMessageId)?.scheduledTaskId !== undefined;
+            }
+          }
+          const initiator = isScheduledTurn
+            ? ("scheduled" as const)
+            : (thread?.initiator ??
+              (scopeValue?.client !== undefined
+                ? scopeValue.client.linked
+                  ? "peer"
+                  : "outside_client"
+                : thread?.subagent === true
+                  ? "delegated"
+                  : "user"));
+          const group = McpPolicyService.toolGroupForMcpTool(toolName);
+          let resolvedProfile: AgentProfile | null = null;
+          if (agentProfileId !== null && Option.isSome(profileOption)) {
+            const profileResult = yield* profileOption.value
+              .resolveProfile(agentProfileId)
+              .pipe(Effect.result);
+            if (profileResult._tag === "Failure") {
+              yield* auditStore
+                .recordAttempt({
+                  attemptId,
+                  threadId: thread?.threadId ?? null,
+                  agentProfileId,
+                  initiator,
+                  toolName,
+                  externalServer: false,
+                  decision: "deny",
+                  matchedRuleId: "profile:resolve_failed",
+                  outcome: "denied",
+                  redactedArgsPreview: McpAuditStore.redactArgsPreview(payload, toolName),
+                  reason: "Failed to resolve agent profile; failing closed.",
+                })
+                .pipe(Effect.ignore);
+              return {
+                isError: true,
+                content: [
+                  {
+                    type: "text" as const,
+                    text: `Refused tool "${toolName}": unable to resolve agent profile "${agentProfileId}".`,
+                  },
+                ],
+              };
+            }
+            const profile = profileResult.success;
+            if (profile === null || !profileOption.value.isToolGroupAllowed(profile, group)) {
+              const reason =
+                profile === null
+                  ? `Agent profile "${agentProfileId}" not found; failing closed for tool "${toolName}".`
+                  : `Agent profile @${profile.handle} does not permit tool group "${group}" (tool "${toolName}").`;
+              yield* auditStore
+                .recordAttempt({
+                  attemptId,
+                  threadId: thread?.threadId ?? null,
+                  agentProfileId,
+                  initiator,
+                  toolName,
+                  externalServer: false,
+                  decision: "deny",
+                  matchedRuleId: profile === null ? "profile:not_found" : `profile:${profile.id}`,
+                  outcome: "denied",
+                  redactedArgsPreview: McpAuditStore.redactArgsPreview(payload, toolName),
+                  reason,
+                })
+                .pipe(Effect.ignore);
+              return {
+                isError: true,
+                content: [
+                  {
+                    type: "text" as const,
+                    text: reason,
+                  },
+                ],
+              };
+            }
+            resolvedProfile = profile;
+          }
+          const settingsResult = yield* settingsService.getSettings.pipe(Effect.result);
+          if (settingsResult._tag === "Failure") {
+            yield* auditStore
+              .recordAttempt({
+                attemptId,
+                threadId: thread?.threadId ?? null,
+                agentProfileId,
+                initiator,
+                toolName,
+                externalServer: false,
+                decision: "deny",
+                matchedRuleId: "policy:settings_unavailable",
+                outcome: "denied",
+                redactedArgsPreview: McpAuditStore.redactArgsPreview(payload, toolName),
+                reason: "Failed to load MCP policy settings; failing closed.",
+              })
+              .pipe(Effect.ignore);
+            return {
+              isError: true,
+              content: [
+                {
+                  type: "text" as const,
+                  text: `Refused tool "${toolName}": MCP policy settings unavailable.`,
+                },
+              ],
+            };
+          }
+          const effectiveRuntimeMode =
+            threadRuntimeMode ??
+            settingsService.managedPolicy?.limits?.maxRuntimeMode ??
+            "full-access";
+          const policyConfig = settingsResult.success.mcpPolicy;
+          const evaluation = policyService.evaluatePolicy(policyConfig, {
+            toolName,
+            toolGroup: group,
+            externalServer: false,
+            agentProfileId,
+            initiator,
+            runtimeMode: effectiveRuntimeMode,
+            sandboxed: McpPolicyService.isSandboxedPolicyContext({
+              sandboxProfile: resolvedProfile?.sandboxProfile,
+              runtimeMode: effectiveRuntimeMode,
+            }),
+            environmentId: scopeValue?.environmentId ?? EnvironmentId.make("local"),
+          });
+          const enforced = !evaluation.dryRun;
+          const auditResult = yield* auditStore
+            .recordAttempt({
+              attemptId,
+              threadId: thread?.threadId ?? null,
+              agentProfileId,
+              initiator,
+              toolName,
+              externalServer: false,
+              decision: evaluation.decision,
+              matchedRuleId: evaluation.matchedRuleId,
+              outcome:
+                enforced && evaluation.effectiveAction === "deny"
+                  ? "denied"
+                  : enforced && evaluation.effectiveAction === "ask"
+                    ? "ask_pending"
+                    : enforced
+                      ? "allowed"
+                      : "dry_run_allowed",
+              redactedArgsPreview: McpAuditStore.redactArgsPreview(payload, toolName),
+              reason: evaluation.reason,
+            })
+            .pipe(Effect.result);
+          if (auditResult._tag === "Failure" && enforced) {
+            return {
+              isError: true,
+              content: [
+                {
+                  type: "text" as const,
+                  text: `Refused tool "${toolName}": MCP audit write failed in enforce mode.`,
+                },
+              ],
+            };
+          }
+          if (enforced && evaluation.effectiveAction === "deny") {
+            return {
+              isError: true,
+              content: [
+                {
+                  type: "text" as const,
+                  text: `MCP policy denied tool "${toolName}": ${evaluation.reason}`,
+                },
+              ],
+            };
+          }
+          if (enforced && evaluation.effectiveAction === "ask") {
+            if (thread === undefined) {
+              return {
+                isError: true,
+                content: [
+                  {
+                    type: "text" as const,
+                    text: `MCP approval required for "${toolName}", but outside-client calls cannot be queued for replay.`,
+                  },
+                ],
+              };
+            }
+            if (
+              toolName === "request_secret" &&
+              typeof payload === "object" &&
+              payload !== null &&
+              !Array.isArray(payload) &&
+              Reflect.get(payload, "value") !== undefined
+            ) {
+              return {
+                isError: true,
+                content: [
+                  {
+                    type: "text" as const,
+                    text: `MCP approval required for "request_secret", but inline credential values cannot be queued for replay. Omit "value" to request interactive secret entry.`,
+                  },
+                ],
+              };
+            }
+            if (Option.isSome(approvalOption)) {
+              const approval = yield* approvalOption.value
+                .createApprovalRequest({
+                  threadId: thread?.threadId ?? null,
+                  agentProfileId,
+                  initiator,
+                  toolName,
+                  scopeKey: `mcp:${toolName}`,
+                  params: payload,
+                  why: `Agent requested MCP tool "${toolName}" under policy rule ${evaluation.matchedRuleId ?? "default"}.`,
+                  counterArgument: `Executing "${toolName}" may mutate state or expose sensitive data if the caller's inputs are unintended.`,
+                  matchedRuleId: evaluation.matchedRuleId,
+                })
+                .pipe(Effect.orElseSucceed(() => null));
+              if (approval !== null) {
+                return {
+                  isError: true,
+                  content: [
+                    {
+                      type: "text" as const,
+                      text: `MCP approval required for "${toolName}" (approvalId: ${approval.approvalId}).`,
+                    },
+                  ],
+                };
+              }
+            }
+            return {
+              isError: true,
+              content: [
+                {
+                  type: "text" as const,
+                  text: `MCP approval required for "${toolName}".`,
+                },
+              ],
+            };
+          }
+          return yield* options.handle(payload);
+        }),
+      });
+    }),
+  });
+  return yield* registration.pipe(Effect.provideService(McpServer.McpServer, governedServer));
+});
+
 export const toolkitRegistration = <Tools extends Record<string, Tool.Any>, EX, RX>(
   toolkit: Toolkit.Toolkit<Tools>,
   handlers: McpToolAccess.HandlersLayer<Tools, EX, RX>,
@@ -1492,9 +1861,14 @@ export const toolkitRegistration = <Tools extends Record<string, Tool.Any>, EX, 
   Layer.effectDiscard(
     withToolAnalytics(
       withToolResultCapture(
-        withToolSpans(
-          withClientInput(
-            withAdvertisedSchemas(toolkit, McpServer.registerToolkit(decodeAsAdvertised(toolkit))),
+        withMcpGovernance(
+          withToolSpans(
+            withClientInput(
+              withAdvertisedSchemas(
+                toolkit,
+                McpServer.registerToolkit(decodeAsAdvertised(toolkit)),
+              ),
+            ),
           ),
         ),
       ),
@@ -1513,9 +1887,9 @@ const imageToolRegistration = <Tools extends Record<string, Tool.Any>, A, E, R, 
   register: Effect.Effect<A, E, R>,
   handlers: McpToolAccess.HandlersLayer<Tools, EX, RX>,
 ) =>
-  Layer.effectDiscard(withToolAnalytics(withToolResultCapture(withToolSpans(register)))).pipe(
-    Layer.provide(McpToolAccess.HandlersLayer.layer(handlers)),
-  );
+  Layer.effectDiscard(
+    withToolAnalytics(withToolResultCapture(withMcpGovernance(withToolSpans(register)))),
+  ).pipe(Layer.provide(McpToolAccess.HandlersLayer.layer(handlers)));
 
 export const layerHtmlToolkit = Layer.mergeAll(
   toolkitRegistration(HtmlRenderToolkit, HtmlHandlers.layerRender),
@@ -1546,6 +1920,9 @@ export const layerThreadToolkit = toolkitRegistration(ThreadToolkit, ThreadHandl
 const layerWorkflowToolkit = toolkitRegistration(WorkflowToolkit, WorkflowHandlers.layer);
 
 export const layerMessageToolkit = toolkitRegistration(MessageToolkit, MessageHandlers.layer);
+
+const layerTrainingToolkit = toolkitRegistration(TrainingToolkit, TrainingHandlers.layer);
+const layerBotsToolkit = toolkitRegistration(BotsToolkit, BotsHandlers.layer);
 
 const layerWorktreeToolkitRegistration = toolkitRegistration(
   WorktreeToolkit,
@@ -1591,6 +1968,11 @@ export const layerPullRequestsToolkit = toolkitRegistration(
 
 const layerIssuesToolkit = toolkitRegistration(IssuesToolkit, IssuesHandlers.layer);
 
+const layerControlPlaneToolkit = toolkitRegistration(
+  ControlPlaneToolkit,
+  ControlPlaneHandlers.layer,
+);
+
 const layerDeviceStandardToolkitRegistration = toolkitRegistration(
   DeviceStandardToolkit,
   DeviceHandlers.layerStandard,
@@ -1627,7 +2009,7 @@ export const layerInProcessMcpServer = McpServer.middleware<{
 
 export const layerMcpTransport = <RA, RE, RR>(registrations: Layer.Layer<RA, RE, RR>) =>
   McpServer.layerHttp({
-    name: "T3 Code",
+    name: "mncode",
     version: packageJson.version,
     path: MCP_HTTP_PATH,
     protocols: mcpProtocols,
@@ -1653,6 +2035,9 @@ export const layerTools = Layer.mergeAll(
   layerDeviceToolkit,
   layerHtmlToolkit,
   layerMessageToolkit,
+  layerTrainingToolkit,
+  layerControlPlaneToolkit,
+  layerBotsToolkit,
 );
 
 const enabledWhenFallbackClient = {

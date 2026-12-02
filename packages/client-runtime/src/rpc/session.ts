@@ -33,6 +33,10 @@ import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as Socket from "effect/socket/Socket";
 
 import { makeWsRpcProtocolClient, PING_TIMEOUT, type WsRpcProtocolClient } from "./protocol.ts";
+import {
+  createOpenConnectE2eeWebSocketConstructor,
+  supportsOpenConnectE2eeRuntime,
+} from "./e2eeSocket.ts";
 import { NETWORK_BLOCKING_HINT, UNRESPONSIVE_HOST_HINT } from "../errors/network.ts";
 import type {
   ConnectionAttemptError,
@@ -185,7 +189,7 @@ function mapSessionRpcError(
   }
 }
 
-/** Over T3 Connect the relay already reached the host, so a socket that drops failed between this device and the tunnel. */
+/** Over OpenConnect the relay already reached the host, so a socket that drops failed between this device and the tunnel. */
 function socketFailureLocation(via: "relay" | "direct") {
   return { hop: via === "relay" ? "tunnel" : "server", via } as const;
 }
@@ -259,6 +263,16 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
       });
       return socket;
     };
+    const sessionWebSocketConstructor =
+      connection.e2ee === undefined || !supportsOpenConnectE2eeRuntime()
+        ? countingWebSocketConstructor
+        : createOpenConnectE2eeWebSocketConstructor(countingWebSocketConstructor, {
+            environmentId: connection.environmentId,
+            environmentPublicKey: connection.e2ee.environmentPublicKey,
+            ...(connection.e2ee.clientDpopThumbprint !== undefined
+              ? { clientDpopThumbprint: connection.e2ee.clientDpopThumbprint }
+              : {}),
+          });
     const socketUrl = new URL(connection.socketUrl);
     socketUrl.searchParams.set(SOCKET_FRAME_PARTS_QUERY_PARAM, "1");
     const layerSocket = Layer.effect(
@@ -271,7 +285,7 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
           ...(connection.socketHeaders ? { headers: connection.socketHeaders } : {}),
         }),
       ),
-      Layer.provide(Layer.succeed(Socket.WebSocketConstructor, countingWebSocketConstructor)),
+      Layer.provide(Layer.succeed(Socket.WebSocketConstructor, sessionWebSocketConstructor)),
     );
     const layerProtocol = Layer.effect(
       RpcClient.Protocol,

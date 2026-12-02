@@ -193,9 +193,6 @@ const makeHarness = Effect.fn("TestRemoteAuthorization.makeHarness")(function* (
     createEnvironmentLinkChallenge: unexpected,
     linkEnvironment: unexpected,
     unlinkEnvironment: unexpected,
-    getT3ChatLink: unexpected,
-    createT3ChatLinkRequest: unexpected,
-    unlinkT3Chat: unexpected,
     getEnvironmentStatus: unexpected,
     connectEnvironment: (request) =>
       Effect.gen(function* () {
@@ -293,6 +290,7 @@ const prepareDirectBearer = Effect.fn("TestRemoteAuthorization.prepareDirectBear
         Layer.succeed(ConnectionCredentialStore.ConnectionCredentialStore, {
           get: () => Effect.succeedSome(new BearerConnectionCredential({ token: "bearer-token" })),
           put: unused,
+          putIfRegistered: unused,
           remove: unused,
         }),
         Layer.succeed(ClientCapabilities.PrimaryEnvironmentAuth, {
@@ -407,6 +405,41 @@ describe("RemoteEnvironmentAuthorization", () => {
         `${ENDPOINT.httpBaseUrl}/api/auth/websocket-ticket/rpc`,
         `${ENDPOINT.httpBaseUrl}/ws`,
       ]);
+    }),
+  );
+
+  it.effect("drops a renewal that lands after its connection was removed", () =>
+    Effect.gen(function* () {
+      const started = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<Response>();
+      const connection = { connectionId: "direct-1", httpBaseUrl: ENDPOINT.httpBaseUrl };
+      const harness = yield* makeHarness({
+        responses: [
+          () => {
+            started.resolve();
+            return release.promise;
+          },
+        ],
+        credentials: [
+          [
+            connection.connectionId,
+            new DpopConnectionCredential({ accessToken: "expired", expiresAtEpochMs: 0 }),
+          ],
+        ],
+      });
+
+      const stored = yield* Effect.gen(function* () {
+        const remote = yield* RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization;
+        const credentials = yield* ConnectionCredentialStore.ConnectionCredentialStore;
+        const pending = yield* remote.authorizeDirectDpopHttp(connection).pipe(Effect.forkScoped);
+        yield* Effect.promise(() => started.promise);
+        yield* credentials.remove(connection.connectionId);
+        release.resolve(accessToken("late-renewal"));
+        yield* Fiber.join(pending);
+        return yield* credentials.get(connection.connectionId);
+      }).pipe(Effect.scoped, Effect.provide(harness.layer));
+
+      expect(Option.isNone(stored)).toBe(true);
     }),
   );
 

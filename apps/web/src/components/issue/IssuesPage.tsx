@@ -175,9 +175,7 @@ function hostOptionsFor(
   resolve: MessageResolver,
 ) {
   const hosts = new Map<string, IssueTrackerSummary>();
-  const ordered = [...trackers].sort((a, b) =>
-    issueTrackerKey(a).localeCompare(issueTrackerKey(b)),
-  );
+  const ordered = trackers.toSorted((a, b) => issueTrackerKey(a).localeCompare(issueTrackerKey(b)));
   for (const tracker of ordered) {
     const existing = hosts.get(tracker.host);
     if (existing === undefined || (!existing.configured && tracker.configured))
@@ -561,7 +559,7 @@ export function IssuesPage() {
   const listBody: ReactNode = !issuesSupported ? (
     <PullRequestsUnavailableState
       title={gt`Issues unavailable`}
-      error={gt`Update this environment's T3 Code server to browse issues.`}
+      error={gt`Update this environment's mncode server to browse issues.`}
     />
   ) : noneAnswered && list.isPending ? (
     <PullRequestListGhost />

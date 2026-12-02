@@ -1,3 +1,8 @@
+import {
+  makeOpenCodeGatewaySource,
+  type OpenCodeGatewaySource,
+  unmanagedOpenCodeGatewaySource,
+} from "./gateway.ts";
 import type {
   Event as OpenCodeEvent,
   Message as OpenCodeMessage,
@@ -477,6 +482,8 @@ export interface OpenCodeAdapterV2Options {
   readonly instanceId: ProviderInstanceId;
   readonly settings: OpenCodeSettings;
   readonly environment: NodeJS.ProcessEnv;
+  /** Per-thread OpenCode processes carry the thread's gateway credential; absent means unmanaged. */
+  readonly gateway?: OpenCodeGatewaySource;
   readonly nativeEventLogger?: ProviderEventLoggers.EventNdjsonLogger;
 }
 
@@ -652,6 +659,24 @@ const OPENCODE_RESTRICTED_PERMISSIONS = [
   "doom_loop",
 ] as const;
 
+function openCodePolicy(runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy) {
+  const sandboxPolicy = recordValue(runtimePolicy, "sandboxPolicy");
+  const sandboxType = recordString(sandboxPolicy, "type");
+  const rawApprovalPolicy = runtimePolicy.approvalPolicy;
+  const approvalPolicy = nonEmptyString(rawApprovalPolicy);
+  const requiresApproval =
+    approvalPolicy === undefined
+      ? (typeof rawApprovalPolicy === "object" && rawApprovalPolicy !== null) ||
+        runtimePolicy.runtimeMode !== "full-access"
+      : approvalPolicy !== "never";
+  const implicitFullAccess =
+    sandboxType === undefined && runtimePolicy.runtimeMode === "full-access";
+  const runsEveryToolUnasked =
+    !requiresApproval &&
+    (sandboxType === "externalSandbox" || sandboxType === "dangerFullAccess" || implicitFullAccess);
+  return { sandboxPolicy, sandboxType, requiresApproval, runsEveryToolUnasked };
+}
+
 /** OpenCode has no OS sandbox; permission rules must enforce non-interactive policies too. */
 export function openCodePermissionRules(
   runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
@@ -670,21 +695,10 @@ export function openCodePermissionRules(
 function openCodeRuntimePermissionRules(
   runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
 ): PermissionRuleset {
-  const sandboxPolicy = recordValue(runtimePolicy, "sandboxPolicy");
-  const sandboxType = recordString(sandboxPolicy, "type");
-  const rawApprovalPolicy = runtimePolicy.approvalPolicy;
-  const approvalPolicy = nonEmptyString(rawApprovalPolicy);
-  const requiresApproval =
-    approvalPolicy === undefined
-      ? (typeof rawApprovalPolicy === "object" && rawApprovalPolicy !== null) ||
-        runtimePolicy.runtimeMode !== "full-access"
-      : approvalPolicy !== "never";
-  const externallySandboxed = sandboxType === "externalSandbox";
-  const dangerFullAccess = sandboxType === "dangerFullAccess";
-  const implicitFullAccess =
-    sandboxType === undefined && runtimePolicy.runtimeMode === "full-access";
+  const { sandboxPolicy, sandboxType, requiresApproval, runsEveryToolUnasked } =
+    openCodePolicy(runtimePolicy);
 
-  if (!requiresApproval && (externallySandboxed || dangerFullAccess || implicitFullAccess)) {
+  if (runsEveryToolUnasked) {
     // Task children copy only external_directory and deny rules before their first tool call.
     return [
       { permission: "*", pattern: "*", action: "allow" },
@@ -1093,6 +1107,7 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
       function* (input: ProviderAdapter.ProviderAdapterV2OpenSessionInput) {
         const scope = yield* Effect.scope;
         const cwd = input.runtimePolicy.cwd ?? host.paths.cwd;
+        const mcpSession = yield* mcpSessions.read(input.threadId);
         const connection = yield* runtime.connectToOpenCodeServer({
           binaryPath: options.settings.binaryPath,
           directory: cwd,
@@ -1100,7 +1115,12 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
           ...(settingsSecretLiteral(options.settings.serverPassword)
             ? { serverPassword: settingsSecretLiteral(options.settings.serverPassword) }
             : {}),
-          environment: options.environment,
+          environment: yield* (options.gateway ?? unmanagedOpenCodeGatewaySource).forSession(
+            options.environment,
+            mcpSession,
+          ),
+          // Its plugins and MCP servers would run before any permission rule applies.
+          loadsProjectConfig: openCodePolicy(input.runtimePolicy).runsEveryToolUnasked,
         });
         const broken = brokenVersionDetail({
           name: "OpenCode",
@@ -1122,7 +1142,6 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
             : {}),
         });
 
-        const mcpSession = yield* mcpSessions.read(input.threadId);
         const hasT3Mcp = mcpSession !== undefined && !connection.external;
         const orchestrationSystemPrompt = t3OrchestrationSystemPrompt(
           hasT3Mcp,
@@ -4627,6 +4646,7 @@ export const OpenCodeAdapterV2Driver: ProviderAdapterDriver<
         instanceId: input.instanceId,
         settings: { ...input.config, enabled: input.enabled },
         environment: yield* mergeProviderInstanceEnvironment(input.environment, hostEnvironment),
+        gateway: yield* makeOpenCodeGatewaySource(input.instanceId),
         ...(providerEventLoggers.native === undefined
           ? {}
           : { nativeEventLogger: providerEventLoggers.native }),

@@ -3167,7 +3167,8 @@ const make = Effect.gen(function* () {
           // Electron resizes no hidden guest it does not paint; a pending capture makes the desktop paint it.
           let waiting = true;
           void (async () => {
-            while (waiting && !tab.closing) {
+            while (true) {
+              if (!waiting || tab.closing) return;
               await tab.cdp.send("Page.captureScreenshot", DESKTOP_PAINT_CAPTURE);
             }
           })().catch(constVoid);
@@ -3193,7 +3194,7 @@ const make = Effect.gen(function* () {
           throw new ServerBrowserPage.ServerBrowserOperationError({
             tag: "PreviewAutomationExecutionError",
             message:
-              "The desktop did not draw the page at the new size. Show or restore the T3 Code window and try again.",
+              "The desktop did not draw the page at the new size. Show or restore the mncode window and try again.",
           });
         }
         // Only a read after the draw, with no page resize or load during it, measures this resize.

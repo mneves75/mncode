@@ -87,7 +87,7 @@ export const protectedResourceMetadata = (
   authorization_servers: [urls.issuer],
   scopes_supported: MCP_OAUTH_SCOPES,
   bearer_methods_supported: ["header"],
-  resource_name: "T3 Code",
+  resource_name: "mncode",
 });
 
 export const authorizationServerMetadata = (
@@ -149,7 +149,7 @@ const ClientIdPayload = Schema.Struct({
   v: Schema.Literal(1),
   n: Schema.String,
   r: Schema.Array(Schema.String),
-  /** Registered as another T3 Code environment's peer link. */
+  /** Registered as another mncode environment's peer link. */
   p: Schema.optionalKey(Schema.Literal(1)),
 });
 const decodeClientIdPayload = Schema.decodeUnknownOption(Schema.fromJsonString(ClientIdPayload));
@@ -214,7 +214,7 @@ export class McpOAuth extends Context.Service<
       readonly urls: McpOAuthUrls;
       readonly request: AuthMcpAuthorizationRequest;
     }) => Effect.Effect<AuthorizationRequest, McpOAuthPageError | McpOAuthRedirectError>;
-    /** A browser cookie session, or a T3 Connect session from the hosted app, that may approve. */
+    /** A browser cookie session, or a OpenConnect session from the hosted app, that may approve. */
     readonly approvingSession: (
       request: HttpServerRequest.HttpServerRequest,
       authorization: AuthorizationRequest,
@@ -353,7 +353,7 @@ const make = Effect.gen(function* () {
         return yield* new AuthMcpRegistrationError({
           error: "invalid_client_metadata",
           error_description:
-            'Linked environments is off on that machine. Turn it on in its Settings → Labs, or without a desktop, set "linkedEnvironmentsEnabled": true in userdata/settings.json in its T3 home (~/.t3 by default).',
+            'Linked environments is off on that machine. Turn it on in its Settings → Labs, or without a desktop, set "linkedEnvironmentsEnabled": true in userdata/settings.json in its mncode home (~/.t3 by default).',
         });
       }
       const clientId = yield* signClientId(name, redirectUris, peerLink);
@@ -426,22 +426,24 @@ const make = Effect.gen(function* () {
   });
 
   const approvingSession: McpOAuth["Service"]["approvingSession"] = (request, authorization) =>
-    environmentAuth.authenticateHttpRequest(request).pipe(
-      Effect.flatMap((session) =>
-        // Approving manages access, and a session may only hand out scopes it holds.
-        session.scopes.includes(AuthAccessWriteScope) &&
-        session.scopes.includes(AuthOrchestrationReadScope)
-          ? // The hosted app may get a fresh credential per call, all bound to one browser key.
-            csrfToken(
-              session.proofKeyThumbprint === undefined
-                ? session.sessionId
-                : `dpop:${session.proofKeyThumbprint}`,
-              authorization,
-            ).pipe(Effect.map((token) => ({ csrfToken: token, scopes: session.scopes })))
-          : Effect.undefined,
-      ),
-      Effect.orElseSucceed(() => undefined),
-    );
+    authorization.client.peerLink
+      ? Effect.undefined
+      : environmentAuth.authenticateHttpRequest(request).pipe(
+          Effect.flatMap((session) =>
+            // Approving manages access, and a session may only hand out scopes it holds.
+            session.scopes.includes(AuthAccessWriteScope) &&
+            session.scopes.includes(AuthOrchestrationReadScope)
+              ? // The hosted app may get a fresh credential per call, all bound to one browser key.
+                csrfToken(
+                  session.proofKeyThumbprint === undefined
+                    ? session.sessionId
+                    : `dpop:${session.proofKeyThumbprint}`,
+                  authorization,
+                ).pipe(Effect.map((token) => ({ csrfToken: token, scopes: session.scopes })))
+              : Effect.undefined,
+          ),
+          Effect.orElseSucceed(() => undefined),
+        );
 
   const mintCode = Effect.fn("McpOAuth.mintCode")(function* (
     authorization: AuthorizationRequest,
@@ -497,6 +499,11 @@ const make = Effect.gen(function* () {
           ),
         );
     } else {
+      if (input.authorization.client.peerLink) {
+        return yield* new McpOAuthPageError({
+          description: "Linking another environment requires a pairing code.",
+        });
+      }
       const session = yield* approvingSession(input.request, input.authorization);
       if (
         session === undefined ||

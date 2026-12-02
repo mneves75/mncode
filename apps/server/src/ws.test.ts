@@ -36,6 +36,7 @@ import {
   SourceControlRepositoryError,
   WS_METHODS,
   WsRpcGroup,
+  WsServerGetProviderRuntimeModeLimitsRpc,
   WsServerRefreshProvidersRpc,
   WsSubscribeServerConfigRpc,
   type AuthAccessStreamEvent,
@@ -160,6 +161,19 @@ import * as ThreadLaunchService from "./orchestration-v2/ThreadLaunchService.ts"
 import * as ThreadSearch from "./orchestration-v2/ThreadSearch.ts";
 import * as UsageLimitSources from "./usage/UsageLimitSources.ts";
 import * as UsageService from "./usage/UsageService.ts";
+import * as InferenceDiscovery from "./inference/InferenceDiscovery.ts";
+import * as InferenceImageChecks from "./inference/InferenceImageChecks.ts";
+import * as InferenceServerRegistry from "./inference/InferenceServerRegistry.ts";
+import * as InferenceStops from "./inference/InferenceStops.ts";
+import * as InferenceRequests from "./persistence/InferenceRequests.ts";
+import * as BotConnectedAppsService from "./bots/BotConnectedAppsService.ts";
+import * as BotEventRouter from "./bots/BotEventRouter.ts";
+import * as BotHandoffService from "./bots/BotHandoffService.ts";
+import * as BotMemoryService from "./bots/BotMemoryService.ts";
+import * as BotService from "./bots/BotService.ts";
+import * as BotStore from "./bots/BotStore.ts";
+import * as TrainingService from "./training/TrainingService.ts";
+import * as ControlPlaneLayer from "./controlPlane/ControlPlaneLayer.ts";
 import * as VcsProvisioningService from "./vcs/VcsProvisioningService.ts";
 import * as VcsStatusBroadcaster from "./vcs/VcsStatusBroadcaster.ts";
 import * as WorkspaceEntries from "./workspace/WorkspaceEntries.ts";
@@ -173,6 +187,7 @@ import * as TraceDiagnostics from "./diagnostics/TraceDiagnostics.ts";
 import * as TriageService from "./triage/TriageService.ts";
 import * as TextGenerators from "./textGeneration/TextGenerators.ts";
 import * as WorkspacePaths from "./workspace/WorkspacePaths.ts";
+import * as KnownWorkspaces from "./workspace/KnownWorkspaces.ts";
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import * as SecretCheck from "./secrets/SecretCheck.ts";
 import * as ServerConfigModule from "./config.ts";
@@ -935,6 +950,7 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(ProcessResourceMonitor.ProcessResourceMonitor)({}),
   Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({}),
   Layer.mock(ProjectService.ProjectService)({}),
+  Layer.mock(KnownWorkspaces.KnownWorkspaces)({}),
   Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({}),
   Layer.mock(ProjectStore.ProjectStoreV2)({}),
   Layer.mock(ProviderAuthService.ProviderAuthService)({}),
@@ -975,6 +991,22 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(ThreadManagement.ThreadManagementService)({}),
   Layer.mock(ThreadSearch.ThreadSearch)({}),
   Layer.mock(UsageService.UsageService)({}),
+  Layer.mock(InferenceServerRegistry.InferenceServerRegistry)({
+    current: Effect.succeed([]),
+    streamChanges: Stream.make([]),
+  }),
+  Layer.mock(InferenceDiscovery.InferenceDiscovery)({}),
+  Layer.mock(InferenceStops.InferenceStops)({}),
+  Layer.mock(InferenceImageChecks.InferenceImageChecks)({}),
+  Layer.mock(InferenceRequests.InferenceRequestLog)({}),
+  Layer.mock(TrainingService.TrainingService)({}),
+  ControlPlaneLayer.layerMock,
+  Layer.mock(BotService.BotService)({}),
+  Layer.mock(BotStore.BotStore)({}),
+  Layer.mock(BotMemoryService.BotMemoryService)({}),
+  Layer.mock(BotHandoffService.BotHandoffService)({}),
+  Layer.mock(BotConnectedAppsService.BotConnectedAppsService)({}),
+  Layer.mock(BotEventRouter.BotEventRouter)({}),
   Layer.mock(VcsProvisioningService.VcsProvisioningService)({}),
   Layer.mock(VcsStatusBroadcaster.VcsStatusBroadcaster)({}),
   Layer.mock(WorkspaceEntries.WorkspaceEntries)({}),
@@ -1547,6 +1579,7 @@ it.effect("on-demand clients get provider config without workspace snapshots", (
       Layer.mock(ProjectService.ProjectService)({
         workspaceScanDirectory: (cwd) => Effect.succeed(cwd),
       }),
+      Layer.mock(KnownWorkspaces.KnownWorkspaces)({ containsPath: () => Effect.succeed(true) }),
       Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
         listInstances: Effect.sync(() => [
           (scansCwd
@@ -1925,6 +1958,7 @@ it.effect("a missing thread worktree gets its project's skills in the cwd snapsh
         listInstances: Effect.succeed([]),
         getInstance: () => Effect.succeed({ instanceId, snapshotForCwd: scan } as never),
       }),
+      Layer.mock(KnownWorkspaces.KnownWorkspaces)({ containsPath: () => Effect.succeed(true) }),
       Layer.effect(ProjectService.ProjectService, ProjectService.make).pipe(
         Layer.provide(
           Layer.mergeAll(
@@ -2030,6 +2064,105 @@ it.effect("a missing thread worktree gets its project's skills in the cwd snapsh
     yield* Deferred.await(providersStarted);
     yield* Deferred.succeed(releaseLimits, undefined);
     assert.deepEqual(yield* Queue.take(responses), { providers: [] });
+  }).pipe(
+    Effect.provide(
+      Layer.mergeAll(
+        Layer.fresh(layerConfigSources),
+        Layer.mock(PreviewAutomationBroker.PreviewAutomationBroker)({}),
+        Layer.mock(ServerBrowser.ServerBrowser)({}),
+      ),
+    ),
+  ),
+);
+
+it.effect("provider workspace scans refuse a cwd outside every known workspace", () =>
+  Effect.gen(function* () {
+    const instanceId = ProviderInstanceId.make("claudeAgent");
+    const scanned: Array<string> = [];
+    const exits = yield* Queue.unbounded<Exit.Exit<unknown, unknown>>();
+    const services = Layer.mergeAll(
+      layerUnusedConfigRpcServices,
+      Layer.mock(ProviderRegistry.ProviderRegistry)({
+        refreshWorkspaceSnapshot: (input) =>
+          Effect.sync(() => (scanned.push(input.scanCwd ?? "unset"), [])),
+        runtimeModeLimits: (input) => Effect.sync(() => (scanned.push(input.scanCwd), [])),
+      }),
+      Layer.mock(ProjectService.ProjectService)({ workspaceScanDirectory: Effect.succeed }),
+      Layer.mock(KnownWorkspaces.KnownWorkspaces)({
+        containsPath: (cwd) => Effect.succeed(cwd === "/known"),
+      }),
+      Layer.mock(UsageLimitSources.UsageLimitSources)({ current: Effect.succeed([]) }),
+      Layer.mock(ExternalLauncher.ExternalLauncher)({}),
+      Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({}),
+      Layer.mock(DirectEndpoints.DirectEndpoints)({}),
+      Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
+        scratchRoot: Effect.succeedNone,
+        namedProjectsRoot: process.cwd(),
+      }),
+      Layer.mock(ThreadWorkspaceService.ThreadWorkspaceService)({}),
+      Layer.mock(ServerEnvironment.ServerEnvironment)({}),
+      Layer.mock(EnvironmentAuth.EnvironmentAuth)({}),
+    );
+    const server = yield* RpcServer.makeNoSerialization(
+      RpcGroup.make(WsServerRefreshProvidersRpc, WsServerGetProviderRuntimeModeLimitsRpc),
+      {
+        ...WS_RPC_SERVER_OPTIONS,
+        onFromServer: (response) =>
+          response._tag === "Exit" ? Queue.offer(exits, response.exit) : Effect.void,
+      },
+    ).pipe(
+      Effect.provide(
+        layerWsRpc(
+          {
+            sessionId: AuthSessionId.make("scan-bound-test"),
+            subject: "scan-bound-test",
+            method: "browser-session-cookie",
+            scopes: [],
+          },
+          {},
+          yield* ServerBrowser.ServerBrowser,
+          () => Effect.void,
+          { secretReferences: true },
+        ).pipe(Layer.provide(services)),
+      ),
+    );
+    const request = (
+      id: string,
+      tag:
+        | typeof WS_METHODS.serverRefreshProviders
+        | typeof WS_METHODS.serverGetProviderRuntimeModeLimits,
+      cwd: string,
+    ) =>
+      server
+        .write(0, {
+          _tag: "Request",
+          id: RpcMessage.RequestId(id),
+          tag,
+          payload: { instanceId, cwd },
+          headers: Headers.empty,
+        })
+        .pipe(Effect.andThen(Queue.take(exits)));
+
+    // Probes run in the scanned folder and read its config, so a foreign folder is never scanned.
+    const refused = yield* request(
+      "refresh-outside",
+      WS_METHODS.serverRefreshProviders,
+      "/outside",
+    );
+    assert.isTrue(Exit.isFailure(refused));
+    const limits = yield* request(
+      "limits-outside",
+      WS_METHODS.serverGetProviderRuntimeModeLimits,
+      "/outside",
+    );
+    assert.deepEqual(limits, Exit.succeed({ limits: [] }));
+    assert.deepEqual(scanned, []);
+
+    assert.isTrue(
+      Exit.isSuccess(yield* request("refresh-known", WS_METHODS.serverRefreshProviders, "/known")),
+    );
+    yield* request("limits-known", WS_METHODS.serverGetProviderRuntimeModeLimits, "/known");
+    assert.deepEqual(scanned, ["/known", "/known"]);
   }).pipe(
     Effect.provide(
       Layer.mergeAll(
@@ -3331,4 +3464,136 @@ it.effect("a session that can only read sees a workflow run but cannot steer it"
     );
     assert.deepEqual(calls, []);
   }).pipe(Effect.provide(layerWorkflowRpcTest), Effect.scoped),
+);
+
+it.live(
+  "t3-rpc-v2 negotiates subprotocol, authenticates via first-frame OpenConnectWsFirstFrameAuth, and closes 4401 on invalid auth",
+  () =>
+    Effect.gen(function* () {
+      const firstSeenUrl = yield* Deferred.make<string>();
+      const services = Layer.mergeAll(
+        layerUnusedConfigRpcServices,
+        Layer.mock(ServerBrowser.ServerBrowser)({
+          profileReporter: Effect.succeed(() => Effect.void),
+        }),
+        Layer.mock(EnvironmentAuth.EnvironmentAuth)({
+          authenticateWebSocketUpgrade: (request) =>
+            Effect.gen(function* () {
+              yield* Deferred.succeed(firstSeenUrl, request.url);
+              const parsed = new URL(request.url, "http://127.0.0.1");
+              if (
+                parsed.searchParams.get("wsTicket") === "valid-v2-ticket" &&
+                parsed.searchParams.get("dpop") === "valid-v2-dpop"
+              ) {
+                return {
+                  sessionId: AuthSessionId.make("v2-session"),
+                  subject: "cloud-connect",
+                  method: "bearer-access-token" as const,
+                  scopes: [AuthOrchestrationReadScope],
+                };
+              }
+              return yield* new EnvironmentAuth.ServerAuthInvalidCredentialError({
+                diagnostic: "bad v2 ticket",
+              });
+            }),
+        }),
+        Layer.mock(SessionStore.SessionStore)({
+          cookieName: "v2-test",
+          legacyCookieName: undefined,
+          markConnected: () => Effect.void,
+          markDisconnected: () => Effect.void,
+          awaitInvalidation: () => Effect.never,
+        }),
+        Layer.mock(AnalyticsService.AnalyticsService)({ recordOwners: () => Effect.void }),
+        Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
+          namedProjectsRoot: process.cwd(),
+        }),
+        Layer.mock(ThreadWorkspaceService.ThreadWorkspaceService)({}),
+        Layer.mock(ProviderRegistry.ProviderRegistry)({}),
+        Layer.mock(UsageLimitSources.UsageLimitSources)({}),
+        Layer.mock(ExternalLauncher.ExternalLauncher)({}),
+        Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({}),
+        Layer.mock(DirectEndpoints.DirectEndpoints)({}),
+        Layer.mock(ServerEnvironment.ServerEnvironment)({}),
+        Layer.mock(VcsProcess.VcsProcess)({
+          run: () => Effect.die("unused"),
+        }),
+        ProviderInstallationGate.layer,
+        FetchHttpClient.layer,
+      );
+      const context = yield* Layer.build(
+        HttpRouter.serve(Ws.layer, { disableListenLog: true }).pipe(
+          Layer.provideMerge(
+            NodeHttpServer.layer(NodeHttp.createServer, {
+              host: "127.0.0.1",
+              port: 0,
+            }),
+          ),
+          Layer.provide(services),
+          Layer.provide(layerConfigSources),
+        ),
+      );
+      const server = Context.get(context, HttpServer.HttpServer);
+      const origin = HttpServer.formatAddress(server.address).replace(/^http/, "ws");
+
+      // 1. Valid first-frame auth succeeds and keeps t3-rpc-v2 subprotocol open
+      const validSocket = yield* Effect.acquireRelease(
+        Effect.sync(
+          () =>
+            new WebSocket(
+              `${origin}/ws?${ORCHESTRATION_PROTOCOL_QUERY_PARAM}=${ORCHESTRATION_PROTOCOL_VERSION}`,
+              "t3-rpc-v2",
+              { origin: "t3code://app" },
+            ),
+        ),
+        (socket) => Effect.sync(() => socket.terminate()),
+      );
+      yield* Effect.promise(
+        () =>
+          new Promise<void>((resolve, reject) => {
+            validSocket.once("open", resolve);
+            validSocket.once("error", reject);
+          }),
+      );
+      assert.equal(validSocket.protocol, "t3-rpc-v2");
+      validSocket.send(
+        JSON.stringify({
+          type: "t3_ws_auth_v2",
+          wsTicket: "valid-v2-ticket",
+          dpop: "valid-v2-dpop",
+        }),
+      );
+      const seenUrl = yield* Deferred.await(firstSeenUrl);
+      assert.include(seenUrl, "wsTicket=valid-v2-ticket");
+      assert.include(seenUrl, "dpop=valid-v2-dpop");
+
+      // 2. Invalid first-frame auth closes with 4401
+      const badSocket = yield* Effect.acquireRelease(
+        Effect.sync(
+          () =>
+            new WebSocket(
+              `${origin}/ws?${ORCHESTRATION_PROTOCOL_QUERY_PARAM}=${ORCHESTRATION_PROTOCOL_VERSION}`,
+              "t3-rpc-v2",
+              { origin: "t3code://app" },
+            ),
+        ),
+        (socket) => Effect.sync(() => socket.terminate()),
+      );
+      const closeCode = yield* Effect.promise(
+        () =>
+          new Promise<number>((resolve, reject) => {
+            badSocket.once("open", () => {
+              badSocket.send(
+                JSON.stringify({
+                  type: "t3_ws_auth_v2",
+                  wsTicket: "wrong-ticket",
+                }),
+              );
+            });
+            badSocket.once("close", (code) => resolve(code));
+            badSocket.once("error", reject);
+          }),
+      );
+      assert.equal(closeCode, 4401);
+    }).pipe(Effect.scoped),
 );

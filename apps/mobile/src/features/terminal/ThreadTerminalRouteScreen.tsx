@@ -649,7 +649,7 @@ function ThreadTerminal(props: {
 
   const writeInput = async (
     data: string,
-    plainWrite?: TerminalWriteInput["plainWrite"],
+    framing?: Pick<TerminalWriteInput, "bracketedPaste" | "plainWrite">,
   ): Promise<boolean> => {
     if (
       !isRunning ||
@@ -664,7 +664,7 @@ function ThreadTerminal(props: {
         threadId: selectedThread.id,
         terminalId,
         data,
-        ...(plainWrite ? { plainWrite } : {}),
+        ...framing,
       },
     });
     return result._tag === "Success";
@@ -673,6 +673,7 @@ function ThreadTerminal(props: {
   const pasteText = async (readText: () => Promise<string>) => {
     await pasteSession.paste({
       readText,
+      bracketed: terminal.bracketedPaste,
       write: writeInput,
       onReadError: (cause) => {
         console.error(new TerminalClipboardReadError({ terminalId, cause }));

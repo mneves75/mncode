@@ -11,6 +11,8 @@ const {
   hasSwitchMock,
   registerSchemesMock,
   setDesktopNameMock,
+  setNameMock,
+  appState,
   mkdirSyncMock,
   writeFileSyncMock,
   copyFileSyncMock,
@@ -23,6 +25,8 @@ const {
   hasSwitchMock: vi.fn(),
   registerSchemesMock: vi.fn(),
   setDesktopNameMock: vi.fn(),
+  setNameMock: vi.fn(),
+  appState: { version: "0.0.37", isPackaged: true },
   mkdirSyncMock: vi.fn(),
   writeFileSyncMock: vi.fn(),
   copyFileSyncMock: vi.fn(),
@@ -34,8 +38,11 @@ const {
 vi.mock("electron", () => ({
   app: {
     setDesktopName: setDesktopNameMock,
-    getVersion: () => "0.0.37",
-    isPackaged: true,
+    setName: setNameMock,
+    getVersion: () => appState.version,
+    get isPackaged() {
+      return appState.isPackaged;
+    },
     getAppPath: () => "/tmp/.mount_T3/resources/app.asar",
     commandLine: {
       appendSwitch: appendSwitchMock,
@@ -70,6 +77,9 @@ describe("DesktopPreReadyPlatform", () => {
     hasSwitchMock.mockReset();
     registerSchemesMock.mockReset();
     setDesktopNameMock.mockReset();
+    setNameMock.mockReset();
+    appState.version = "0.0.37";
+    appState.isPackaged = true;
     mkdirSyncMock.mockReset();
     writeFileSyncMock.mockReset();
     copyFileSyncMock.mockReset();
@@ -169,7 +179,7 @@ describe("DesktopPreReadyPlatform", () => {
         const identity = yield* Effect.promise(() => portalIdentity);
         assert.equal(identity.desktopName, "com.t3tools.T3Code.desktop");
         assert.include(identity.desktopEntry ?? "", "Exec=/Applications/current.AppImage %U");
-        assert.include(identity.desktopEntry ?? "", "Name=T3 Code (Beta)");
+        assert.include(identity.desktopEntry ?? "", "Name=mncode\n");
         assert.include(identity.desktopEntry ?? "", "MimeType=x-scheme-handler/t3code;");
         assert.include(
           identity.desktopEntry ?? "",
@@ -184,6 +194,61 @@ describe("DesktopPreReadyPlatform", () => {
       }),
     ).pipe(Effect.ensuring(Effect.sync(() => vi.unstubAllEnvs())));
   });
+
+  it.effect.each([
+    {
+      platform: "linux" as const,
+      version: "0.1.0",
+      isPackaged: true,
+      packagedName: "T3 Code (Beta)",
+    },
+    {
+      platform: "darwin" as const,
+      version: "0.1.3-pr.16076.15",
+      isPackaged: true,
+      packagedName: "T3 Code (Beta)",
+    },
+    {
+      platform: "darwin" as const,
+      version: "0.1.7-nightly.20261104.4151",
+      isPackaged: true,
+      packagedName: "T3 Code (Nightly)",
+    },
+    {
+      platform: "darwin" as const,
+      version: "0.1.1-preview.20261017.3",
+      isPackaged: false,
+      packagedName: "T3 Code (Dev)",
+    },
+    {
+      platform: "win32" as const,
+      version: "0.1.0",
+      isPackaged: true,
+      packagedName: "T3 Code (Beta)",
+    },
+  ])(
+    "preserves the packaged $platform encryption identity before startup yields",
+    ({ platform, version, isPackaged, packagedName }) => {
+      appState.version = version;
+      appState.isPackaged = isPackaged;
+      getSwitchValueMock.mockReturnValue("");
+      let appName = packagedName;
+      setNameMock.mockImplementation((name: string) => {
+        appName = name;
+      });
+      return Effect.scoped(
+        Effect.gen(function* () {
+          const nameBeforeYield = Promise.resolve().then(() => appName);
+          yield* Layer.build(
+            DesktopPreReadyPlatform.layer.pipe(
+              Layer.provide(Layer.succeed(HostProcess.Platform, platform)),
+            ),
+          );
+          assert.equal(yield* Effect.promise(() => nameBeforeYield), packagedName);
+        }),
+      );
+    },
+  );
 
   it.effect.each([
     { relaunchedByUpdater: "true", restored: true },
@@ -252,54 +317,53 @@ describe("DesktopPreReadyPlatform", () => {
     ).pipe(Effect.ensuring(Effect.sync(() => vi.unstubAllEnvs())));
   });
 
-  it.effect(
-    "acquires a synchronous pre-ready layer before an asynchronous Clerk-shaped layer",
-    () =>
-      Effect.gen(function* () {
-        class ClerkShaped extends Context.Service<ClerkShaped, { readonly ready: true }>()(
-          "@t3tools/desktop/app/DesktopPreReadyPlatform.test/ClerkShaped",
-        ) {}
+  it.effect("acquires a synchronous pre-ready layer before an asynchronous startup layer", () =>
+    Effect.gen(function* () {
+      class AsyncStartupShaped extends Context.Service<
+        AsyncStartupShaped,
+        { readonly ready: true }
+      >()("@t3tools/desktop/app/DesktopPreReadyPlatform.test/AsyncStartupShaped") {}
 
-        const events: Array<string> = [];
-        registerSchemesMock.mockImplementation(() => {
-          events.push("pre-ready");
-        });
+      const events: Array<string> = [];
+      registerSchemesMock.mockImplementation(() => {
+        events.push("pre-ready");
+      });
 
-        const layerPreReady = DesktopPreReadyPlatform.layer.pipe(
-          Layer.provide(Layer.succeed(HostProcess.Platform, "darwin")),
-        );
+      const layerPreReady = DesktopPreReadyPlatform.layer.pipe(
+        Layer.provide(Layer.succeed(HostProcess.Platform, "darwin")),
+      );
 
-        const layerClerkShaped = Layer.effect(
-          ClerkShaped,
-          Effect.promise(() => Promise.resolve()).pipe(
-            Effect.map(() => {
-              events.push("clerk");
-              return { ready: true as const };
-            }),
-          ),
-        );
+      const layerAsyncStartup = Layer.effect(
+        AsyncStartupShaped,
+        Effect.promise(() => Promise.resolve()).pipe(
+          Effect.map(() => {
+            events.push("async-startup");
+            return { ready: true as const };
+          }),
+        ),
+      );
 
-        const layerRuntime = layerClerkShaped.pipe(
-          Layer.flatMap((clerkContext) => Layer.succeedContext(clerkContext)),
-          Layer.provideMerge(layerPreReady),
-        );
+      const layerRuntime = layerAsyncStartup.pipe(
+        Layer.flatMap((startupContext) => Layer.succeedContext(startupContext)),
+        Layer.provideMerge(layerPreReady),
+      );
 
-        const result = yield* Effect.all({
-          clerk: ClerkShaped,
-          preReady: DesktopPreReadyPlatform.DesktopPreReadyElectronOptions,
-        }).pipe(Effect.provide(layerRuntime));
+      const result = yield* Effect.all({
+        asyncStartup: AsyncStartupShaped,
+        preReady: DesktopPreReadyPlatform.DesktopPreReadyElectronOptions,
+      }).pipe(Effect.provide(layerRuntime));
 
-        assert.deepEqual(result, {
-          clerk: { ready: true },
-          preReady: {
-            linux: null,
-            linuxPasswordStoreCommandLine: null,
-          },
-        });
-        assert.deepEqual(events, ["pre-ready", "clerk"]);
-        assert.equal(registerSchemesMock.mock.calls.length, 1);
-        assert.equal(appendSwitchMock.mock.calls.length, 0);
-        assert.equal(setDesktopNameMock.mock.calls.length, 0);
-      }),
+      assert.deepEqual(result, {
+        asyncStartup: { ready: true },
+        preReady: {
+          linux: null,
+          linuxPasswordStoreCommandLine: null,
+        },
+      });
+      assert.deepEqual(events, ["pre-ready", "async-startup"]);
+      assert.equal(registerSchemesMock.mock.calls.length, 1);
+      assert.equal(appendSwitchMock.mock.calls.length, 0);
+      assert.equal(setDesktopNameMock.mock.calls.length, 0);
+    }),
   );
 });

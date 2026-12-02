@@ -27,6 +27,7 @@ import {
   makePersistedServerRuntimeState,
   persistServerRuntimeState,
 } from "../serverRuntimeState.ts";
+import { persistLiveServerRuntimeState } from "../testUtils/liveServerRuntime.ts";
 import { acquireRelayClientForLink } from "./connect.ts";
 import { resolveHostCliCommand } from "./invocation.ts";
 
@@ -111,6 +112,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
         readonly linkMode?: "managed" | "publish_only";
         /** Linked from desktop, web, or mobile: no CLI-desired link is stored. */
         readonly linkedByApp?: boolean;
+        /** No server holds this test home's ownership lock. */
+        readonly lockReleased?: boolean;
       },
     ) =>
       Effect.gen(function* () {
@@ -143,10 +146,16 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
           config: { host: "127.0.0.1", devUrl: undefined },
           port: address.port,
         });
-        yield* persistServerRuntimeState({
-          path: `${baseDir}/userdata/server-runtime.json`,
-          state: { ...state, pid: recordedPid },
-        });
+        const statePath = `${baseDir}/userdata/server-runtime.json`;
+        yield* options?.lockReleased
+          ? persistServerRuntimeState({
+              path: statePath,
+              state: { ...state, pid: recordedPid, ownerId: "released-owner" },
+            })
+          : persistLiveServerRuntimeState({
+              path: statePath,
+              state: { ...state, pid: recordedPid },
+            });
         if (options?.command === "status") {
           // Status asks the server for reachability only for a managed link.
           yield* fs.makeDirectory(`${baseDir}/userdata/secrets`, { recursive: true });
@@ -204,7 +213,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
       Effect.gen(function* () {
         const { printed, warnings } = yield* runConnect(deadPid, { portFreed: true });
 
-        assert.include(printed, "T3 Connect is disabled locally.");
+        assert.include(printed, "OpenConnect is disabled locally.");
         assert.notInclude(warnings.join("\n"), "Restart that server");
       }),
     );
@@ -231,6 +240,16 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
 
         assert.deepEqual(requests, []);
       }),
+    );
+
+    it.effect.each(["unlink", "status"] as const)(
+      "%s does not send a token when the recorded PID is live but no server holds the lock",
+      (command) =>
+        Effect.gen(function* () {
+          const { requests } = yield* runConnect(process.pid, { command, lockReleased: true });
+
+          assert.deepEqual(requests, []);
+        }),
     );
 
     it.effect("status asks a running server to check reachability", () =>
@@ -272,7 +291,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
         const { requests, printed, warnings } = yield* runConnect(process.pid);
 
         assert.deepEqual(requests, ["POST /api/connect/unlink"]);
-        assert.include(printed, "T3 Connect is disabled locally.");
+        assert.include(printed, "OpenConnect is disabled locally.");
         assert.notInclude(warnings.join("\n"), "cloudflared process");
       }),
     );
@@ -307,7 +326,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
           config: { host: "127.0.0.1", devUrl: undefined },
           port: 3773,
         });
-        yield* persistServerRuntimeState({
+        yield* persistLiveServerRuntimeState({
           path: `${baseDir}/userdata/server-runtime.json`,
           state: { ...state, pid: process.pid },
         });
@@ -321,7 +340,12 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
         ]).pipe(
           Effect.provide(
             ConfigProvider.layer(
-              ConfigProvider.fromEnv({ env: { T3CODE_CLOUDFLARED_PATH: relayClientPath } }),
+              ConfigProvider.fromEnv({
+                env: {
+                  T3CODE_RELAY_URL: "https://relay.example.test",
+                  T3CODE_CLOUDFLARED_PATH: relayClientPath,
+                },
+              }),
             ),
           ),
         );
@@ -332,6 +356,53 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
         assert.include(printed, "✓ Authorized as user@example.com");
         assert.include(printed, `\`${restart.command}\``);
         assert.notInclude(printed, `\`${serve.command}\``);
+      }).pipe(
+        Effect.scoped,
+        Effect.provideService(HostProcess.Environment, {}),
+        Effect.provide(Layer.fresh(TestConsole.layer)),
+      ),
+    );
+
+    it.effect("skips cloudflared preflight/install when linking against OpenConnect", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const baseDir = yield* fs.makeTempDirectoryScoped({
+          prefix: "t3-connect-openconnect-skip-test-",
+        });
+        yield* fs.makeDirectory(`${baseDir}/userdata/secrets`, { recursive: true });
+        yield* fs.writeFileString(
+          `${baseDir}/userdata/secrets/cloud-cli-oauth-token.bin`,
+          JSON.stringify({
+            accessToken: "access",
+            refreshToken: "refresh",
+            expiresAtEpochMs: 4_102_444_800_000,
+            identity: "user@example.com",
+          }),
+        );
+
+        yield* Command.runWith(makeCli({ cloudEnabled: true }), { version: "0.0.0" })([
+          "connect",
+          "link",
+          "--headless",
+          "--base-dir",
+          baseDir,
+        ]).pipe(
+          Effect.provide(
+            ConfigProvider.layer(
+              ConfigProvider.fromEnv({
+                env: {
+                  T3CODE_RELAY_URL: "https://relay.example.test",
+                  T3CODE_CLOUDFLARED_PATH: `${baseDir}/missing/cloudflared`,
+                },
+              }),
+            ),
+          ),
+        );
+
+        const printed = (yield* TestConsole.logLines).join("\n");
+        assert.include(printed, "✓ Authorized as user@example.com");
+        assert.notInclude(printed, "Relay client ready");
+        assert.notInclude(printed, "OpenConnect setup cancelled");
       }).pipe(
         Effect.scoped,
         Effect.provideService(HostProcess.Environment, {}),

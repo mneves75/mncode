@@ -1,5 +1,6 @@
 import * as Path from "effect/Path";
 import * as Option from "effect/Option";
+import * as NodeOS from "node:os";
 import * as NodeURL from "node:url";
 
 import {
@@ -64,7 +65,9 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
+import * as InferenceGateway from "@t3tools/provider-core/server/inferenceGateway";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+import * as OpenCode2AccessRouter from "./OpenCode2AccessRouter.ts";
 import * as OpenCode2Client from "./OpenCode2Client.ts";
 import * as OpenCode2Server from "./OpenCode2Server.ts";
 import * as OpenCodeRuntime from "../OpenCodeRuntime.ts";
@@ -506,35 +509,39 @@ const sessionRules = (
   grants: ReadonlyArray<Rule>,
   mcpServerName: string | null,
   userTools: UserToolRules,
-): ReadonlyArray<Rule> => [
-  ...(policy.runtimeMode === "full-access"
-    ? [rule("*", "allow")]
-    : [
-        rule("shell", "ask"),
-        rule("edit", policy.runtimeMode === "auto-accept-edits" ? "allow" : "ask"),
-        rule("external_directory", "ask"),
-        // The thread's other folders count as workspace; `edit` still decides whether writes ask.
-        // A glob character in the path would allow sibling folders, so such a root keeps asking.
-        ...(policy.workspace?.extraRoots ?? [])
-          .filter((root) => !/[*?]/.test(root))
-          .map((root): Rule => ({
-            action: "external_directory",
-            resource: `${root.replace(/\/$/, "")}/*`,
-            effect: "allow",
-          })),
-      ]),
-  ...grants,
-  // Plan edits are re-allowed only for plan paths; free-tier sessions refuse denied shell/read.
-  ...(policy.interactionMode === "plan" ? [rule("edit", "deny")] : []),
-  ...paths,
-  ...mcpRules(mcpServerName, userTools.mcpServers, userTools.staleMcpServers),
-  // Skills the user switched off follow every allow, including saved grants.
-  ...userTools.disabledSkills.map((name): Rule => ({
-    action: "skill",
-    resource: name,
-    effect: "deny",
-  })),
-];
+): ReadonlyArray<Rule> => {
+  const allowedPaths =
+    policy.interactionMode === "plan" ? paths : paths.filter((entry) => entry.action !== "edit");
+  return [
+    ...(OpenCode2AccessRouter.runsEveryToolUnasked(policy)
+      ? [rule("*", "allow")]
+      : [
+          rule("shell", "ask"),
+          rule("edit", policy.runtimeMode === "auto-accept-edits" ? "allow" : "ask"),
+          rule("external_directory", "ask"),
+          // The thread's other folders count as workspace; `edit` still decides whether writes ask.
+          // A glob character in the path would allow sibling folders, so such a root keeps asking.
+          ...(policy.workspace?.extraRoots ?? [])
+            .filter((root) => !/[*?]/.test(root))
+            .map((root): Rule => ({
+              action: "external_directory",
+              resource: `${root.replace(/\/$/, "")}/*`,
+              effect: "allow",
+            })),
+        ]),
+    ...grants,
+    // Plan edits are re-allowed only for plan paths; free-tier sessions refuse denied shell/read.
+    ...(policy.interactionMode === "plan" ? [rule("edit", "deny")] : []),
+    ...allowedPaths,
+    ...mcpRules(mcpServerName, userTools.mcpServers, userTools.staleMcpServers),
+    // Skills the user switched off follow every allow, including saved grants.
+    ...userTools.disabledSkills.map((name): Rule => ({
+      action: "skill",
+      resource: name,
+      effect: "deny",
+    })),
+  ];
+};
 
 const sameRules = (left: ReadonlyArray<Rule> | undefined, right: ReadonlyArray<Rule>) =>
   left?.length === right.length &&
@@ -623,12 +630,112 @@ const formGone = {
   SessionNotFoundError: () => Effect.void,
 };
 
-const agentPaths = (rules: ReadonlyArray<Rule>) =>
+const OPENCODE_WORKSPACE_PLAN_PATH_PATTERN = /^\.opencode\/plans(?:\/[^/]+)+$/;
+
+const normalizePosixPath = (value: string): string => value.replace(/\\/g, "/").replace(/\/+$/, "");
+
+const isWithinDirectory = (candidate: string, directory: string): boolean => {
+  const normalizedDir = normalizePosixPath(directory);
+  if (normalizedDir.length === 0) return false;
+  return candidate === normalizedDir || candidate.startsWith(`${normalizedDir}/`);
+};
+
+const opencodeInternalRoots = (
+  action: "edit" | "external_directory",
+  homeDirectory: string = NodeOS.homedir(),
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): ReadonlyArray<string> => {
+  const suffixes = action === "edit" ? ["plans"] : ["tool-output", "plans"];
+  const bases = new Set<string>();
+  const normalizedHome = normalizePosixPath(homeDirectory);
+  if (normalizedHome.length > 0) {
+    bases.add(`${normalizedHome}/.local/share/opencode`);
+    bases.add(`${normalizedHome}/.local/state/opencode`);
+    bases.add(`${normalizedHome}/.config/opencode`);
+    bases.add(`${normalizedHome}/.cache/opencode`);
+    bases.add(`${normalizedHome}/Library/Application Support/opencode`);
+    bases.add(`${normalizedHome}/Library/Caches/opencode`);
+    bases.add(`${normalizedHome}/AppData/Local/opencode`);
+    bases.add(`${normalizedHome}/AppData/Roaming/opencode`);
+  }
+  for (const key of [
+    "XDG_DATA_HOME",
+    "XDG_STATE_HOME",
+    "XDG_CONFIG_HOME",
+    "XDG_CACHE_HOME",
+    "LOCALAPPDATA",
+    "APPDATA",
+  ]) {
+    const raw = env[key]?.trim();
+    if (raw) {
+      const normalized = normalizePosixPath(raw);
+      if (normalized.length > 0) bases.add(`${normalized}/opencode`);
+    }
+  }
+  const roots: Array<string> = [];
+  for (const base of bases) {
+    for (const suffix of suffixes) {
+      roots.push(`${base}/${suffix}`);
+    }
+  }
+  return roots;
+};
+
+const isAllowedAgentPathResource = (
+  action: "edit" | "external_directory",
+  resource: string,
+  workspaceDirectory?: string,
+  homeDirectory?: string,
+  env?: Readonly<Record<string, string | undefined>>,
+): boolean => {
+  const normalized = resource.replace(/\\/g, "/");
+  if (
+    normalized.trim().length === 0 ||
+    normalized.includes("\0") ||
+    /(?:^|\/)\.\.(?:$|\/)/.test(normalized)
+  ) {
+    return false;
+  }
+  const hasTrailingSingleStar = normalized.endsWith("/*");
+  const base = hasTrailingSingleStar ? normalized.slice(0, -2) : normalized;
+  if (base.length === 0 || /[*?]/.test(base)) {
+    return false;
+  }
+  const isAbsolute = base.startsWith("/") || /^[A-Za-z]:\//.test(base);
+  if (isAbsolute) {
+    if (workspaceDirectory !== undefined && isWithinDirectory(base, workspaceDirectory)) {
+      const relative = base.slice(normalizePosixPath(workspaceDirectory).length + 1);
+      return (
+        !hasTrailingSingleStar &&
+        action === "edit" &&
+        OPENCODE_WORKSPACE_PLAN_PATH_PATTERN.test(relative)
+      );
+    }
+    const roots = opencodeInternalRoots(action, homeDirectory, env);
+    return roots.some((root) => isWithinDirectory(base, root));
+  }
+  return (
+    !hasTrailingSingleStar && action === "edit" && OPENCODE_WORKSPACE_PLAN_PATH_PATTERN.test(base)
+  );
+};
+
+export const agentPaths = (
+  rules: ReadonlyArray<Rule>,
+  workspaceDirectory?: string,
+  homeDirectory?: string,
+  env?: Readonly<Record<string, string | undefined>>,
+) =>
   rules.filter(
     (entry) =>
       entry.effect === "allow" &&
-      entry.resource !== "*" &&
-      (entry.action === "edit" || entry.action === "external_directory"),
+      (entry.action === "edit" || entry.action === "external_directory") &&
+      isAllowedAgentPathResource(
+        entry.action,
+        entry.resource,
+        workspaceDirectory,
+        homeDirectory,
+        env,
+      ),
   );
 
 const ref = (nativeId: string, strength: "strong" | "weak" = "strong") => ({
@@ -865,7 +972,10 @@ const turnTokenUsage = (turn: ActiveTurn, status: OrchestrationV2ProviderTurn["s
       };
 };
 
-export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: ProviderInstanceId) {
+export const make = Effect.fn("OpenCode2Adapter.make")(function* (
+  instanceId: ProviderInstanceId,
+  fullAccessServer: OpenCode2Server.OpenCode2Server["Service"],
+) {
   const server = yield* OpenCode2Server.OpenCode2Server;
   const idAllocator = yield* IdAllocator.IdAllocatorV2;
   const host = yield* ProviderHost.ProviderHost;
@@ -874,6 +984,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
   const paths = yield* Path.Path;
   const continuationRequests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
   const crypto = yield* Digest.Digest;
+  const gateway = yield* Effect.serviceOption(InferenceGateway.InferenceGatewayAccess);
   const driver = OPENCODE_PROVIDER;
   let nativeGoalSupport: boolean | undefined;
   const mcpServerNameFor = (threadId: string) =>
@@ -881,12 +992,12 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
   const userMcpPrefixFor = (threadId: string) =>
     userMcpServerPrefix(threadId).pipe(Effect.provideService(Digest.Digest, crypto));
 
-  const borrow = Effect.gen(function* () {
+  const borrow = Effect.fnUntraced(function* (lender: OpenCode2Server.OpenCode2Server["Service"]) {
     const lent = yield* Deferred.make<
       OpenCode2Server.OpenCode2Connection,
       OpenCodeRuntime.OpenCodeRuntimeError
     >();
-    yield* server
+    yield* lender
       .withConnection((connection) =>
         Deferred.succeed(lent, connection).pipe(Effect.andThen(Effect.never)),
       )
@@ -900,6 +1011,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
   const openSession = Effect.fn("OpenCode2Adapter.openSession")(function* (
     input: Parameters<ProviderAdapter.ProviderAdapterV2["Service"]["openSession"]>[0],
     initial: {
+      readonly lender: OpenCode2Server.OpenCode2Server["Service"];
       readonly connection: OpenCode2Server.OpenCode2Connection;
       readonly scope: Scope.Closeable;
     },
@@ -944,6 +1056,15 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
     const childOwners = new Map<string, ThreadState>();
     const announced = new Map<string, EventOf<"session.created">["data"]>();
     const strays = new Map<string, ThreadState>();
+    // The shared server's gateway requests name their session; this maps it while T3 tracks it.
+    if (Option.isSome(gateway)) {
+      yield* gateway.value.attributeSessions(
+        instanceId,
+        (sessionId) =>
+          (threads.get(sessionId) ?? childOwners.get(sessionId))?.providerThread.appThreadId ??
+          undefined,
+      );
+    }
     const busy = new Set<string>();
     const commandStarts = new Map<string, Deferred.Deferred<void>>();
     const pending = new Map<RuntimeRequestId, PendingRequest>();
@@ -3982,7 +4103,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
       // Release the borrow on every failure, including reconnect interruption, so spawned servers can idle-stop.
       const scope = yield* Scope.make();
       const { next, stream } = yield* Effect.gen(function* () {
-        const next = yield* borrow.pipe(Effect.provideService(Scope.Scope, scope));
+        const next = yield* borrow(initial.lender).pipe(Effect.provideService(Scope.Scope, scope));
         const events = next.events.pipe(Effect.provideService(Scope.Scope, scope));
         return { next, stream: yield* whileAlive(next.processExit, events) };
       }).pipe(Effect.onError(() => Scope.close(scope, Exit.void)));
@@ -4200,7 +4321,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
         );
         if (listed._tag === "None") return [];
         known = new Map(
-          listed.value.data.map((agent) => [agent.id, agentPaths(agent.permissions)]),
+          listed.value.data.map((agent) => [agent.id, agentPaths(agent.permissions, directory)]),
         );
         agentRules.set(directory, known);
       }
@@ -5116,7 +5237,29 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
         .pipe(Effect.asVoid);
     });
 
-    const runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime = {
+    const release = Effect.fnUntraced(function* (providerThread: OrchestrationV2ProviderThread) {
+      const nativeId = providerThread.nativeThreadRef?.nativeId;
+      const state = nativeId == null ? undefined : threads.get(nativeId);
+      if (nativeId == null || state === undefined) return true;
+      if (state.active !== undefined || hasBackground(state)) return false;
+      threads.delete(nativeId);
+      for (const [child, owner] of childOwners) {
+        if (owner !== state) continue;
+        childOwners.delete(child);
+        threads.delete(child);
+      }
+      if (state.mcp !== undefined) yield* removeMcp(state.mcp);
+      strandedUserMcp.push(
+        ...(yield* Effect.filter(
+          state.userMcp,
+          (mcp) => removeMcp(mcp).pipe(Effect.map((removed) => !removed)),
+          { concurrency: 8 },
+        )),
+      );
+      return true;
+    });
+
+    const runtime: OpenCode2AccessRouter.AccessRuntime = {
       instanceId,
       driver,
       providerSessionId: input.providerSessionId,
@@ -5644,30 +5787,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
         );
       }),
       unloadThread: Effect.fn("OpenCode2Adapter.unloadThread")(function* ({ providerThread }) {
-        const nativeId = providerThread.nativeThreadRef?.nativeId;
-        const state = nativeId == null ? undefined : threads.get(nativeId);
-        if (
-          nativeId == null ||
-          state === undefined ||
-          state.active !== undefined ||
-          hasBackground(state)
-        ) {
-          return;
-        }
-        threads.delete(nativeId);
-        for (const [child, owner] of childOwners) {
-          if (owner !== state) continue;
-          childOwners.delete(child);
-          threads.delete(child);
-        }
-        if (state.mcp !== undefined) yield* removeMcp(state.mcp);
-        strandedUserMcp.push(
-          ...(yield* Effect.filter(
-            state.userMcp,
-            (mcp) => removeMcp(mcp).pipe(Effect.map((removed) => !removed)),
-            { concurrency: 8 },
-          )),
-        );
+        yield* release(providerThread);
       }),
       respondToRuntimeRequest: Effect.fn("OpenCode2Adapter.respondToRuntimeRequest")(
         function* (requestInput) {
@@ -5892,8 +6012,52 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
           ),
       ),
     };
-    return runtime;
+    const accessSession: OpenCode2AccessRouter.AccessSession = {
+      runtime,
+      release,
+      ensureQuiet: Effect.fn("OpenCode2Adapter.ensureQuiet")(
+        function* (providerThread: OrchestrationV2ProviderThread) {
+          yield* ensureQuiet(yield* sessionIdOf(providerThread), "fork");
+        },
+        (effect, providerThread) =>
+          effect.pipe(
+            Effect.mapError((cause) =>
+              isProviderAdapterError(cause)
+                ? cause
+                : new ProviderAdapter.ProviderAdapterForkThreadError({
+                    driver,
+                    providerThreadId: providerThread.id,
+                    cause,
+                  }),
+            ),
+          ),
+      ),
+    };
+    return accessSession;
   });
+
+  const openOn = Effect.fn("OpenCode2Adapter.borrowAndOpenSession")(
+    function* (
+      lender: OpenCode2Server.OpenCode2Server["Service"],
+      input: ProviderAdapter.ProviderAdapterV2OpenSessionInput,
+    ) {
+      const scope = yield* Scope.make();
+      yield* Effect.addFinalizer((exit) => Scope.close(scope, exit));
+      const connection = yield* borrow(lender).pipe(Effect.provideService(Scope.Scope, scope));
+      return yield* openSession(input, { lender, connection, scope });
+    },
+    (effect, _lender, input) =>
+      effect.pipe(
+        Effect.mapError(
+          (cause) =>
+            new ProviderAdapter.ProviderAdapterOpenSessionError({
+              driver,
+              providerSessionId: input.providerSessionId,
+              cause,
+            }),
+        ),
+      ),
+  );
 
   return ProviderAdapter.ProviderAdapterV2.of({
     instanceId,
@@ -5912,24 +6076,13 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
     }),
     // The session borrows the instance's server for as long as it is open, so a
     // spawned server is not idle-stopped under a long tool call.
-    openSession: Effect.fn("OpenCode2Adapter.borrowAndOpenSession")(
-      function* (input) {
-        const scope = yield* Scope.make();
-        yield* Effect.addFinalizer((exit) => Scope.close(scope, exit));
-        const connection = yield* borrow.pipe(Effect.provideService(Scope.Scope, scope));
-        return yield* openSession(input, { connection, scope });
-      },
-      (effect, input) =>
-        effect.pipe(
-          Effect.mapError(
-            (cause) =>
-              new ProviderAdapter.ProviderAdapterOpenSessionError({
-                driver,
-                providerSessionId: input.providerSessionId,
-                cause,
-              }),
-          ),
-        ),
-    ),
+    openSession: Effect.fn("OpenCode2Adapter.openSession")(function* (input) {
+      if (fullAccessServer === server) return (yield* openOn(server, input)).runtime;
+      return yield* OpenCode2AccessRouter.make({
+        input,
+        open: (access, accessInput) =>
+          openOn(access === "fullAccess" ? fullAccessServer : server, accessInput),
+      });
+    }),
   });
 });

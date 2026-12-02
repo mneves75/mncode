@@ -1,12 +1,17 @@
 import { threadPullRequestKeyOf } from "@t3tools/client-runtime/thread-pull-requests";
 import * as Dialog from "../../components/ui/Dialog";
 import type {
+  BotSummary,
   EnvironmentId,
   ProjectId,
   ServerProvider,
   ThreadId,
   ThreadPullRequestLink,
 } from "@t3tools/contracts";
+import {
+  formatComposerBotMention,
+  rankComposerBotMentions,
+} from "@t3tools/client-runtime/state/bots";
 import {
   type ComposerEnvironmentCandidate,
   type ComposerProjectCandidate,
@@ -18,6 +23,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 
 const EMPTY_THREAD_SHELLS: ReadonlyArray<EnvironmentThreadShell> = [];
 const EMPTY_ENVIRONMENTS: ReadonlyArray<ComposerEnvironmentCandidate> = [];
+const EMPTY_BOTS: ReadonlyArray<BotSummary> = [];
 const EMPTY_PROJECTS: ReadonlyArray<ComposerProjectCandidate> = [];
 const NO_LINKED_ENVIRONMENTS: ReadonlyMap<EnvironmentId, string> = new Map();
 import { COMPOSER_CONTEXT_MAX_RECORDS } from "@t3tools/contracts";
@@ -253,8 +259,23 @@ export function resolveComposerCommandSelection(input: {
     replacement = `/${item.command.name} `;
   } else if (item.type === "model") {
     replacement = `${formatComposerModelMention(item.option.selection.instanceId, item.option.selection.model)} `;
+  } else if (item.type === "bot") {
+    replacement = `${formatComposerBotMention(item.bot.handle)} `;
   }
   return replaceTextRange(draftMessage, trigger.rangeStart, trigger.rangeEnd, replacement);
+}
+
+export function buildComposerBotItems(
+  bots: ReadonlyArray<BotSummary>,
+  query: string,
+): ReadonlyArray<Extract<ComposerCommandItem, { readonly type: "bot" }>> {
+  return rankComposerBotMentions(bots, query).map((bot) => ({
+    id: `bot:${bot.id}`,
+    type: "bot" as const,
+    bot,
+    label: formatComposerBotMention(bot.handle),
+    description: bot.title?.trim() || bot.name,
+  }));
 }
 
 export function useComposerCommandMenu({
@@ -264,6 +285,7 @@ export function useComposerCommandMenu({
   threadShells = EMPTY_THREAD_SHELLS,
   projects = EMPTY_PROJECTS,
   environments = EMPTY_ENVIRONMENTS,
+  bots = EMPTY_BOTS,
   linkedEnvironments = NO_LINKED_ENVIRONMENTS,
   currentThreadId = null,
   projectCwd,
@@ -289,6 +311,7 @@ export function useComposerCommandMenu({
   readonly threadShells?: ReadonlyArray<EnvironmentThreadShell>;
   readonly projects?: ReadonlyArray<ComposerProjectCandidate>;
   readonly environments?: ReadonlyArray<ComposerEnvironmentCandidate>;
+  readonly bots?: ReadonlyArray<BotSummary>;
   /** The machines `environmentId` links to, by name, whose threads the picker also offers. */
   readonly linkedEnvironments?: ReadonlyMap<EnvironmentId, string>;
   readonly currentThreadId?: ThreadId | null;
@@ -552,11 +575,13 @@ export function useComposerCommandMenu({
             messages,
           )
         : [];
+      const botItems = bots.length > 0 ? buildComposerBotItems(bots, trigger.query) : [];
       const modelItems =
         modelOptions && modelProviders
           ? buildComposerModelItems(modelOptions, trigger.query, modelProviders)
           : [];
       return [
+        ...botItems,
         ...threadItems,
         ...environmentItems,
         ...modelItems,
