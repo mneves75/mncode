@@ -1,5 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off - Runs the generated runner in a real shell.
 import * as NodeChildProcess from "node:child_process";
+import { createHash } from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
@@ -511,10 +512,9 @@ describe("ssh tunnel scripts", () => {
   );
 
   // sha256sum and shasum escape a newline in a file name they print, so the home path has one.
-  const checksumTools =
-    NodeChildProcess.spawnSync("sh", ["-c", 'command -v "$1"', "sh", "shasum"]).status === 0
-      ? ["sha256sum", "shasum"]
-      : ["sha256sum"];
+  const checksumTools = ["sha256sum", "shasum"].filter(
+    (tool) => NodeChildProcess.spawnSync("sh", ["-c", 'command -v "$1"', "sh", tool]).status === 0,
+  );
   it.each(checksumTools)("names missing gzip after verifying with %s", (checksum) => {
     const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-ssh-runner-"));
     try {
@@ -529,20 +529,11 @@ describe("ssh tunnel scripts", () => {
         mode: 0o755,
       });
       NodeChildProcess.execFileSync("tar", ["-czf", archive, "t3"], { cwd: release });
-      NodeChildProcess.execFileSync("sh", ["-c", `sha256sum ${archive} > SHA256SUMS`], {
-        cwd: release,
-      });
-      for (const tool of [
-        "sh",
-        "mkdir",
-        "mktemp",
-        "cat",
-        "rm",
-        "grep",
-        "cut",
-        checksum,
-        "mv",
-      ]) {
+      const digest = createHash("sha256")
+        .update(NodeFS.readFileSync(NodePath.join(release, archive)))
+        .digest("hex");
+      NodeFS.writeFileSync(NodePath.join(release, "SHA256SUMS"), `${digest}  ${archive}\n`);
+      for (const tool of ["sh", "mkdir", "mktemp", "cat", "rm", "grep", "cut", checksum, "mv"]) {
         NodeFS.symlinkSync(
           NodeChildProcess.execFileSync("sh", ["-c", `command -v ${tool}`], {
             encoding: "utf8",
