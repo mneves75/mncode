@@ -711,6 +711,10 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
           "antigravity gemini rule",
         );
         yield* fs.writeFileString(
+          path.join(userGemini, "config", "pstack-models.md"),
+          "swarm workers: flash\n",
+        );
+        yield* fs.writeFileString(
           path.join(userGemini, "config", "skills.json"),
           JSON.stringify({ entries: [{ path: "/tmp/shared-skills" }] }),
         );
@@ -728,12 +732,16 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
         expect(yield* fs.readLink(path.join(profileDirectory, "config", "GEMINI.md"))).toBe(
           path.join(userGemini, "config", "GEMINI.md"),
         );
+        expect(yield* fs.readLink(path.join(profileDirectory, "config", "pstack-models.md"))).toBe(
+          path.join(userGemini, "config", "pstack-models.md"),
+        );
         expect(yield* fs.readLink(path.join(profileDirectory, "config", "skills.json"))).toBe(
           path.join(userGemini, "config", "skills.json"),
         );
 
         yield* fs.remove(path.join(userGemini, "AGENTS.md"));
         yield* fs.remove(path.join(userGemini, "config", "AGENTS.md"));
+        yield* fs.remove(path.join(userGemini, "config", "pstack-models.md"));
         yield* fs.remove(path.join(userGemini, "config", "skills.json"));
         yield* fs.remove(path.join(profileDirectory, "GEMINI.md"));
         yield* fs.writeFileString(path.join(profileDirectory, "GEMINI.md"), "profile's own rule");
@@ -745,6 +753,9 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
         yield* prepareAntigravityProfile({ profileDirectory, userHome });
         expect(yield* fs.exists(path.join(profileDirectory, "AGENTS.md"))).toBe(false);
         expect(yield* fs.exists(path.join(profileDirectory, "config", "AGENTS.md"))).toBe(false);
+        expect(yield* fs.exists(path.join(profileDirectory, "config", "pstack-models.md"))).toBe(
+          false,
+        );
         expect(yield* fs.exists(path.join(profileDirectory, "config", "skills.json"))).toBe(false);
         expect(yield* fs.readFileString(path.join(profileDirectory, "GEMINI.md"))).toBe(
           "profile's own rule",
@@ -768,6 +779,7 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
       const profileGemini = path.join(profileDirectory, "GEMINI.md");
       const profileConfigAgents = path.join(profileDirectory, "config", "AGENTS.md");
       const profileConfigGemini = path.join(profileDirectory, "config", "GEMINI.md");
+      const profilePstackModels = path.join(profileDirectory, "config", "pstack-models.md");
       const profileSkillsJson = path.join(profileDirectory, "config", "skills.json");
       const userSkillsJson = path.join(userGemini, "config", "skills.json");
       yield* fs.makeDirectory(path.join(userGemini, "config"), { recursive: true });
@@ -781,6 +793,10 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
         path.join(userGemini, "config", "GEMINI.md"),
         "antigravity gemini rule",
       );
+      yield* fs.writeFileString(
+        path.join(userGemini, "config", "pstack-models.md"),
+        "swarm workers: flash\n",
+      );
       yield* fs.writeFileString(userSkillsJson, '{"entries":[]}');
 
       yield* prepare;
@@ -788,6 +804,7 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
       expect(yield* fs.readFileString(profileGemini)).toBe("global gemini rule");
       expect(yield* fs.readFileString(profileConfigAgents)).toBe("antigravity agents rule");
       expect(yield* fs.readFileString(profileConfigGemini)).toBe("antigravity gemini rule");
+      expect(yield* fs.readFileString(profilePstackModels)).toBe("swarm workers: flash\n");
       expect(yield* fs.readFileString(profileSkillsJson)).toBe('{"entries":[]}');
 
       yield* fs.writeFileString(path.join(userGemini, "AGENTS.md"), "edited agents rule");
@@ -797,11 +814,13 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
         "edited antigravity gemini rule",
       );
       yield* fs.remove(path.join(userGemini, "config", "AGENTS.md"));
+      yield* fs.remove(path.join(userGemini, "config", "pstack-models.md"));
       yield* fs.writeFileString(userSkillsJson, '{"entries":[{"path":"/skills"}]}');
       yield* prepare;
       expect(yield* fs.readFileString(profileAgents)).toBe("edited agents rule");
       expect(yield* fs.exists(profileGemini)).toBe(false);
       expect(yield* fs.exists(profileConfigAgents)).toBe(false);
+      expect(yield* fs.exists(profilePstackModels)).toBe(false);
       expect(yield* fs.readFileString(profileConfigGemini)).toBe("edited antigravity gemini rule");
       expect(yield* fs.readFileString(profileSkillsJson)).toBe('{"entries":[{"path":"/skills"}]}');
 
