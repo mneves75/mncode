@@ -1047,7 +1047,11 @@ function layerClaudeProviderAdapterRegistryReplay(
             {
               instanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
               displayName: undefined,
-              environment: [{ name: "CLAUDE_CODE_TMPDIR", value: tmpRoot, sensitive: false }],
+              environment: [
+                { name: "CLAUDE_CODE_TMPDIR", value: tmpRoot, sensitive: false },
+                // Replay only sees transcripts written by the fixture.
+                { name: "CLAUDE_CONFIG_DIR", value: tmpRoot, sensitive: false },
+              ],
               enabled: true,
               config: DEFAULT_CLAUDE_SETTINGS,
             },

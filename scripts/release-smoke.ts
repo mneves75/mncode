@@ -11,6 +11,7 @@ const repoRoot = NodePath.resolve(NodePath.dirname(NodeURL.fileURLToPath(import.
 
 const workspaceFiles = [
   "package.json",
+  ".pnpmfile.cjs",
   "pnpm-lock.yaml",
   "pnpm-workspace.yaml",
   "apps/server/package.json",
@@ -23,6 +24,7 @@ const workspaceFiles = [
   "apps/mobile/modules/t3-terminal/package.json",
   "apps/marketing/package.json",
   "evals/package.json",
+  "infra/openconnect/package.json",
   "infra/task-cache/package.json",
   "oxlint-plugin-t3code/package.json",
   "packages/client-runtime/package.json",
@@ -37,6 +39,7 @@ const workspaceFiles = [
   "packages/provider-acp-registry/package.json",
   "packages/provider-cursor/package.json",
   "packages/provider-fx/package.json",
+  "packages/provider-grok/package.json",
   "packages/provider-kiro/package.json",
   "packages/provider-muse/package.json",
   "packages/provider-noname/package.json",

@@ -361,8 +361,8 @@ describe("GuestPage", () => {
       .spyOn(window, "fetch")
       .mockImplementation(async () => new Response(null, { status: 204 }));
     using _stream = vi
-      .spyOn(window, "EventSource")
-      .mockImplementation(fakeEventSource(opening([run("run-1", 1, "completed")], items)) as never);
+      .spyOn(window, "WebSocket")
+      .mockImplementation(fakeWebSocket(opening([run("run-1", 1, "completed")], items)) as never);
     await using screen = await render(<GuestPage />);
 
     const composer = screen.getByRole("textbox");

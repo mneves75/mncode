@@ -102,7 +102,7 @@ vi.mock("../hooks/useHandleNewThread", () => ({
     defaultProjectRef: null,
     handleNewThread: scopes.openDraft,
   }),
-  useNewThreadHandler: () => async () => undefined,
+  useNewThreadHandler: () => scopes.openDraft,
 }));
 vi.mock("../hooks/useOpenPanelPullRequestUrl", () => ({ useOpenPanelPullRequestUrl: () => null }));
 vi.mock("../connection/useDesktopLocalBootstraps", () => ({ useDesktopLocalBootstraps: () => [] }));
@@ -440,6 +440,22 @@ it.each(["/", "/?panel=files"])(
 );
 
 const environmentId = EnvironmentId.make("local");
+
+it("keeps another thread open when a folder add finishes late", async () => {
+  setup();
+  await using screen = await render(<CommandPalette>{null}</CommandPalette>);
+  const finish = await startLateProjectAdd("Local folder", "/workspace/next");
+  await act(() =>
+    screen.router!.navigate({
+      to: "/$environmentId/$threadId",
+      params: { environmentId, threadId: "another-thread" },
+    }),
+  );
+  await finish();
+  expect(scopes.openDraft).not.toHaveBeenCalled();
+  expect(screen.router!.state.location.pathname).toBe("/local/another-thread");
+});
+
 const project = (name: string): EnvironmentProject => ({
   id: ProjectId.make(name),
   environmentId,

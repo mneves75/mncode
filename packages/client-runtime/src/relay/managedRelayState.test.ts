@@ -161,35 +161,37 @@ describe("createManagedRelayQueryManager", () => {
     }),
   );
 
-  it.effect("deduplicates concurrent Clerk token reads and reuses the token until JWT expiry", () =>
-    Effect.gen(function* () {
-      const token = clerkToken(4_102_444_800);
-      let resolveToken!: (value: string) => void;
-      const readClerkToken = vi.fn(
-        () =>
-          new Promise<string>((resolve) => {
-            resolveToken = resolve;
-          }),
-      );
-      const session = createManagedRelaySession({
-        accountId: "account-1",
-        readClerkToken,
-      });
+  it.effect(
+    "deduplicates concurrent OpenConnect token reads and reuses the token until JWT expiry",
+    () =>
+      Effect.gen(function* () {
+        const token = clerkToken(4_102_444_800);
+        let resolveToken!: (value: string) => void;
+        const readClerkToken = vi.fn(
+          () =>
+            new Promise<string>((resolve) => {
+              resolveToken = resolve;
+            }),
+        );
+        const session = createManagedRelaySession({
+          accountId: "account-1",
+          readClerkToken,
+        });
 
-      const readsFiber = yield* Effect.all([session.readClerkToken(), session.readClerkToken()], {
-        concurrency: "unbounded",
-      }).pipe(Effect.forkChild);
-      yield* Effect.yieldNow;
-      expect(readClerkToken).toHaveBeenCalledTimes(1);
+        const readsFiber = yield* Effect.all([session.readClerkToken(), session.readClerkToken()], {
+          concurrency: "unbounded",
+        }).pipe(Effect.forkChild);
+        yield* Effect.yieldNow;
+        expect(readClerkToken).toHaveBeenCalledTimes(1);
 
-      resolveToken(token);
-      expect(yield* Fiber.join(readsFiber)).toEqual([token, token]);
-      expect(yield* session.readClerkToken()).toBe(token);
-      expect(readClerkToken).toHaveBeenCalledTimes(1);
-    }),
+        resolveToken(token);
+        expect(yield* Fiber.join(readsFiber)).toEqual([token, token]);
+        expect(yield* session.readClerkToken()).toBe(token);
+        expect(readClerkToken).toHaveBeenCalledTimes(1);
+      }),
   );
 
-  it.effect("replaces a Clerk token read that has not answered after 4 seconds", () =>
+  it.effect("replaces a OpenConnect token read that has not answered after 4 seconds", () =>
     Effect.gen(function* () {
       const token = clerkToken(4_102_444_800);
       const readClerkToken = vi
@@ -210,7 +212,7 @@ describe("createManagedRelayQueryManager", () => {
     }),
   );
 
-  it.effect("fails a Clerk token read that never answers after three tries", () =>
+  it.effect("fails a OpenConnect token read that never answers after three tries", () =>
     Effect.gen(function* () {
       const readClerkToken = vi.fn(() => new Promise<string | null>(() => {}));
       const session = createManagedRelaySession({ accountId: "account-1", readClerkToken });
@@ -219,7 +221,7 @@ describe("createManagedRelayQueryManager", () => {
       yield* TestClock.adjust("12 seconds");
 
       expect((yield* Fiber.join(readFiber)).message).toBe(
-        "Timed out obtaining the T3 Connect session token.",
+        "Timed out obtaining the OpenConnect session token.",
       );
       expect(readClerkToken).toHaveBeenCalledTimes(3);
     }),

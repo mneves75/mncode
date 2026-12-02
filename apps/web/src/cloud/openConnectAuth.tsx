@@ -320,6 +320,12 @@ export function OpenConnectAuthProvider({ children }: { readonly children: React
       return;
     }
 
+    const failBootstrap = (message: string) => {
+      if (isStale()) return;
+      setStatus("error");
+      setErrorMessage(message);
+    };
+
     try {
       const headers: Record<string, string> = {};
       if (tokenRef.current) {
@@ -336,11 +342,12 @@ export function OpenConnectAuthProvider({ children }: { readonly children: React
       ]);
       if (isStale()) return;
       if (!discoveryRes.ok) {
-        throw new Error(`Discovery failed (${discoveryRes.status}).`);
+        return failBootstrap(`Discovery failed (${discoveryRes.status}).`);
       }
       const discoveryJson = await readJsonSafe<OpenConnectAuthDiscovery>(discoveryRes);
+      if (isStale()) return;
       if (!discoveryJson) {
-        throw new Error("Invalid OpenConnect discovery response.");
+        return failBootstrap("Invalid OpenConnect discovery response.");
       }
       setDiscovery(discoveryJson);
       setCapabilities(caps);
@@ -349,9 +356,10 @@ export function OpenConnectAuthProvider({ children }: { readonly children: React
         tokenRef.current = null;
         setAccount(null);
       } else if (!sessionRes.ok) {
-        throw new Error(`Session check failed (${sessionRes.status}).`);
+        return failBootstrap(`Session check failed (${sessionRes.status}).`);
       } else {
         const body = await readJsonSafe<SessionEndpointResponse>(sessionRes);
+        if (isStale()) return;
         if (!body || !body.signedIn || !body.user) {
           tokenRef.current = null;
           setAccount(null);
@@ -369,9 +377,7 @@ export function OpenConnectAuthProvider({ children }: { readonly children: React
       setStatus("ready");
       setErrorMessage(null);
     } catch (error) {
-      if (isStale()) return;
-      setStatus("error");
-      setErrorMessage(
+      failBootstrap(
         error instanceof Error ? error.message : m(msg("Could not connect to OpenConnect.")),
       );
     }

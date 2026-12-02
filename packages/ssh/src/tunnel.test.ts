@@ -541,7 +541,6 @@ describe("ssh tunnel scripts", () => {
         "grep",
         "cut",
         checksum,
-        "tar",
         "mv",
       ]) {
         NodeFS.symlinkSync(
@@ -556,6 +555,10 @@ describe("ssh tunnel scripts", () => {
         '#!/bin/sh\ncase "$1" in -s) echo Linux ;; -m) echo x86_64 ;; esac\n',
         { mode: 0o755 },
       );
+      // BSD tar and BusyBox can decompress internally. Model a tar that requires gzip.
+      NodeFS.writeFileSync(NodePath.join(bin, "tar"), '#!/bin/sh\nexec gzip -dc "$2"\n', {
+        mode: 0o755,
+      });
       NodeFS.writeFileSync(
         NodePath.join(bin, "curl"),
         `#!/bin/sh\nfor last; do :; done\nfor a; do case "$a" in http*) src="${release}/\${a##*/}" ;; esac; done\nexec cat "$src" > "$last"\n`,

@@ -38,14 +38,12 @@ function OpenConnectAccountOverviewPage() {
   const loadPasskeys = async () => {
     setPasskeysRefreshing(true);
     setPasskeysError(null);
-    try {
-      const list = await listPasskeys();
-      setPasskeys(list);
-    } catch (error) {
-      setPasskeysError(error instanceof Error ? error.message : gt`Could not load passkeys.`);
-    } finally {
-      setPasskeysRefreshing(false);
-    }
+    await listPasskeys()
+      .then(setPasskeys)
+      .catch((error: unknown) => {
+        setPasskeysError(error instanceof Error ? error.message : gt`Could not load passkeys.`);
+      })
+      .finally(() => setPasskeysRefreshing(false));
   };
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- fetches registered passkeys from the relay when the Account overview tab mounts
@@ -69,38 +67,38 @@ function OpenConnectAccountOverviewPage() {
   const handleDeletePasskey = async (credentialId: string) => {
     if (deletingPasskeyId) return;
     setDeletingPasskeyId(credentialId);
-    try {
-      await deletePasskey(credentialId);
-      setPasskeys((current) =>
-        current ? current.filter((item) => item.credentialId !== credentialId) : current,
-      );
-      toastManager.add({ type: "success", title: gt`Passkey removed` });
-    } catch (error) {
-      toastManager.add({
-        type: "error",
-        title: gt`Could not remove passkey`,
-        description: error instanceof Error ? error.message : undefined,
-      });
-    } finally {
-      setDeletingPasskeyId(null);
-    }
+    await deletePasskey(credentialId)
+      .then(() => {
+        setPasskeys((current) =>
+          current ? current.filter((item) => item.credentialId !== credentialId) : current,
+        );
+        toastManager.add({ type: "success", title: gt`Passkey removed` });
+      })
+      .catch((error: unknown) => {
+        toastManager.add({
+          type: "error",
+          title: gt`Could not remove passkey`,
+          description: error instanceof Error ? error.message : undefined,
+        });
+      })
+      .finally(() => setDeletingPasskeyId(null));
   };
 
   const handleDeleteAccount = async () => {
     if (deletingAccount) return;
     setDeletingAccount(true);
-    try {
-      await deleteAccount();
-      toastManager.add({ type: "success", title: gt`Account deleted` });
-    } catch (error) {
-      toastManager.add({
-        type: "error",
-        title: gt`Could not delete account`,
-        description: error instanceof Error ? error.message : undefined,
-      });
-    } finally {
-      setDeletingAccount(false);
-    }
+    await deleteAccount()
+      .then(() => {
+        toastManager.add({ type: "success", title: gt`Account deleted` });
+      })
+      .catch((error: unknown) => {
+        toastManager.add({
+          type: "error",
+          title: gt`Could not delete account`,
+          description: error instanceof Error ? error.message : undefined,
+        });
+      })
+      .finally(() => setDeletingAccount(false));
   };
 
   if (!account) return null;

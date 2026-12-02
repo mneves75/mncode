@@ -19,7 +19,7 @@ import {
   type EnvironmentId,
   type Project,
 } from "@t3tools/contracts";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { msg, useGT } from "gt-react";
 
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
@@ -84,6 +84,7 @@ function errorDescription(error: unknown) {
 export function useAddProjectAtPath() {
   const gt = useGT();
   const navigate = useNavigate();
+  const router = useRouter();
   const { environments } = useEnvironments();
   const projects = useProjects();
   const threads = useVisibleThreadShells();
@@ -176,6 +177,7 @@ export function useAddProjectAtPath() {
       return false;
     }
     const projectId = newProjectId();
+    const pathnameAtSubmit = router.latestLocation.pathname;
     const createResult = await createProject({
       environmentId: input.environmentId,
       input: {
@@ -199,7 +201,7 @@ export function useAddProjectAtPath() {
     const navigationResult = await settlePromise(async () => {
       if (openProject) {
         await openProject({ kind: "created", project: createResult.value });
-      } else {
+      } else if (router.latestLocation.pathname === pathnameAtSubmit) {
         await handleNewThread(scopeProjectRef(input.environmentId, projectId));
       }
     });
