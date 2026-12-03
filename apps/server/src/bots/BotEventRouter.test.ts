@@ -349,6 +349,46 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
           assert.isNotNull(runItem?.summary);
           assert.notInclude(runItem!.summary!, "sk-ant-api03-1234567890");
           assert.notInclude(runItem!.summary!, "sk-proj-secretvalue1234567890");
+
+          const subsequentRunId = RunId.make("run-routine-follow-up");
+          yield* router.handleEvent(
+            {
+              id: EventId.make("ev-routine-follow-up-message"),
+              threadId: routineThread,
+              occurredAt: DateTime.makeUnsafe(nowIso),
+              type: "message.updated",
+              payload: {
+                id: MessageId.make("m-routine-follow-up"),
+                threadId: routineThread,
+                runId: subsequentRunId,
+                nodeId: null,
+                createdBy: "agent",
+                creationSource: "server",
+                role: "assistant",
+                text: "The routine found an update.",
+                attachments: [],
+                streaming: false,
+                createdAt: DateTime.makeUnsafe(nowIso),
+                updatedAt: DateTime.makeUnsafe(nowIso),
+              },
+            },
+            17,
+          );
+          const subsequentRun = yield* router.handleEvent(
+            {
+              ...silentRunEvent,
+              id: EventId.make("ev-routine-follow-up"),
+              payload: { ...silentRunEvent.payload, id: subsequentRunId },
+            },
+            18,
+          );
+          assert.isFalse(subsequentRun.suppressedSilent);
+          assert.isTrue(subsequentRun.handled);
+          assert.isTrue(
+            (yield* store.listInboxItems({ botId: botA.id })).some(
+              (item) => item.runId === subsequentRunId,
+            ),
+          );
         }),
       ).pipe(Effect.provide(makeTestLayer())),
   );

@@ -41,6 +41,10 @@ const MAX_PROCESSED_MENTION_MESSAGES = 2_048;
 const MAX_CACHED_REPLY_CHARS = 2_048;
 const SKIPPED_CURSOR_FLUSH_INTERVAL = 128;
 
+function silentRunKey(threadId: ThreadId, runId?: RunId) {
+  return JSON.stringify([threadId, runId ?? null]);
+}
+
 function boundedSetAdd<T>(set: Set<T>, value: T, maxSize: number): void {
   if (set.has(value)) return;
   if (set.size >= maxSize) {
@@ -128,8 +132,11 @@ const make = Effect.gen(function* () {
     "BotEventRouter.markRunSilent",
   )((input) =>
     Effect.sync(() => {
-      boundedSetAdd(silentThreadMarkers, input.runId ?? input.threadId, MAX_SILENT_MARKERS);
-      boundedSetAdd(silentThreadMarkers, input.threadId, MAX_SILENT_MARKERS);
+      boundedSetAdd(
+        silentThreadMarkers,
+        silentRunKey(input.threadId, input.runId),
+        MAX_SILENT_MARKERS,
+      );
     }),
   );
 
@@ -388,7 +395,8 @@ const make = Effect.gen(function* () {
       latestAssistantTextByThread.delete(event.threadId);
       const settings = yield* store.getGlobalSettings().pipe(Effect.mapError(mapStoreError));
       const explicitSilent =
-        silentThreadMarkers.delete(run.id) || silentThreadMarkers.delete(event.threadId);
+        silentThreadMarkers.delete(silentRunKey(event.threadId, run.id)) ||
+        silentThreadMarkers.delete(silentRunKey(event.threadId));
       const isRoutineOrHealthcheck = link.kind === "routine";
       const suppressedSilent =
         run.status === "completed" &&
