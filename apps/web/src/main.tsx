@@ -16,8 +16,6 @@ import.meta.hot?.dispose(stopTrackingKeyboardLayout);
 
 const router = startAppServices();
 
-const app = <AppRoot router={router} />;
-
 // Split by cloud config to keep OpenConnect out of local startup.
 // Onboarding spots a fresh sign-in only if it mounts before OpenConnect finishes hydrating, so its
 // chunk lands with the shell; a failed load is left to the dialog's own error boundary.
@@ -38,7 +36,7 @@ export const startup = Promise.all([
     if (chunkLoadState.reloadScheduled) return;
     ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
       <React.StrictMode>
-        {ManagedAuthShell ? <ManagedAuthShell>{app}</ManagedAuthShell> : app}
+        <AppRoot router={router} {...(ManagedAuthShell ? { ManagedAuthShell } : {})} />
       </React.StrictMode>,
     );
   })
