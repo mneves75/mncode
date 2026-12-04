@@ -261,7 +261,8 @@
     },
     "./relayUrl": {
       "types": "./src/relayUrl.ts",
-      "import": "./src/relayUrl.ts"
+      "import": "./src/relayUrl.ts",
+      "require": "./src/relayUrl.ts"
     },
     "./relayJwt": {
       "types": "./src/relayJwt.ts",

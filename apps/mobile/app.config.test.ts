@@ -1,4 +1,5 @@
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
+import * as NodeModule from "node:module";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 
 import appleAppSiteAssociation from "../web/public/.well-known/apple-app-site-association.json";
@@ -42,6 +43,11 @@ async function loadConfig(
   return (await import("./app.config.ts")).default;
 }
 
+it("allows Expo's CommonJS config loader to load the relay URL helper", () => {
+  const require = NodeModule.createRequire(import.meta.url);
+  expect(require("@t3tools/shared/relayUrl").resolveConfiguredRelayUrl("off")).toBeNull();
+});
+
 it.each(["prod", ""])("rejects APP_VARIANT=%j before selecting production IDs", async (value) => {
   await expect(loadConfig(value)).rejects.toThrow(
     "APP_VARIANT must be development, preview, or production.",
@@ -78,6 +84,13 @@ it.each([
   const config = await loadConfig(value);
   expect(config.name).toBe(name);
   expect(config.scheme).toEqual(schemes);
+  const icon = `./assets/mncode/${value ?? "production"}.png`;
+  expect(config.ios?.icon).toBe(icon);
+  expect(config.android?.icon).toBe(icon);
+  expect(config.android?.adaptiveIcon).toMatchObject({
+    foregroundImage: "./assets/mncode/mark.png",
+    monochromeImage: "./assets/mncode/mark.png",
+  });
   expect(config.updates?.enabled).toBe(false);
   expect(config.updates?.url).toBeUndefined();
 });

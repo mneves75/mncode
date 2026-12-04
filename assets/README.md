@@ -1,6 +1,10 @@
 # Brand icons
 
-The three Icon Composer projects are the source of truth for full application icons:
+The mncode mobile app uses `apps/mobile/assets/widget/T3Mark.svg` as the source for its widget,
+launcher, and splash mark. Run `vp run icons:export:mobile` after changing the mark
+or the variant colors in `scripts/lib/mncode-mobile-icons.ts`.
+
+The three Icon Composer projects are the source of truth for the desktop and web icons:
 
 - `dev/app-icon.icon`
 - `nightly/app-icon.icon`

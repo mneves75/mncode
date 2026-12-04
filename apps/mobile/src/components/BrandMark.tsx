@@ -4,7 +4,7 @@ import { msg, T, useMessages } from "gt-react-native";
 import { View } from "react-native";
 
 import { AppText as Text } from "./ui/AppText";
-import { T3_CODE_BRAND_MARK_SOURCE } from "./brandAssets";
+import { MNCODE_BRAND_MARK_SOURCE } from "./brandAssets";
 import { MOBILE_APP_BRAND_NAME } from "../lib/mobileBranding";
 
 const appVariant = Constants.expoConfig?.extra?.appVariant;
@@ -24,7 +24,7 @@ export function BrandMark(props: { readonly compact?: boolean; readonly stageLab
   return (
     <View className="flex-row items-center gap-3">
       <Image
-        source={T3_CODE_BRAND_MARK_SOURCE}
+        source={MNCODE_BRAND_MARK_SOURCE}
         accessibilityIgnoresInvertColors
         style={{
           width: iconSize,
