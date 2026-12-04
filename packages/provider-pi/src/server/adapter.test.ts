@@ -447,6 +447,7 @@ const makeFakePiWithResponses = Effect.fnUntraced(function* (
       return ChildProcessSpawner.makeHandle({
         pid: ChildProcessSpawner.ProcessId(FAKE_PID),
         exitCode: Effect.never,
+        exitStatus: Effect.never,
         isRunning: Effect.succeed(true),
         kill: () => Effect.void,
         unref: Effect.succeed(Effect.void),
@@ -1175,6 +1176,37 @@ describe("PiAdapterV2", () => {
       const prompt = yield* fake.takeRequest("prompt");
       assert.include(String(prompt["message"]), path);
       assert.deepEqual(prompt["images"], [{ type: "image", data: "AQID", mimeType: "image/png" }]);
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("sends an image with the media type its bytes have, not the declared one", () =>
+    Effect.gen(function* () {
+      const host = yield* ProviderHost.ProviderHost;
+      const fileSystem = yield* FileSystem.FileSystem;
+      const attachment: ChatAttachment = {
+        id: ChatAttachmentId.make("mislabelled"),
+        type: "image",
+        name: "screenshot.jpg",
+        mimeType: "image/jpeg",
+        sizeBytes: 8,
+      };
+      const path = host.resolveAttachmentPath(attachment)!;
+      yield* fileSystem.writeFile(
+        path,
+        new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      );
+      const fake = yield* makeFakePi;
+      const { runtime } = yield* openRuntime(fake);
+      const providerThread = yield* runtime.ensureThread({
+        threadId: THREAD_ID,
+        modelSelection: modelSelection("default"),
+        runtimePolicy,
+      });
+      yield* startTurn(runtime, providerThread, "default", [attachment]);
+      const prompt = yield* fake.takeRequest("prompt");
+      assert.deepEqual(prompt["images"], [
+        { type: "image", data: "iVBORw0KGgo=", mimeType: "image/png" },
+      ]);
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
@@ -2462,6 +2494,10 @@ describe("PiAdapterV2", () => {
                 ChildProcessSpawner.makeHandle({
                   ...child,
                   exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(1)),
+                  exitStatus: Effect.succeed({
+                    _tag: "Exited",
+                    code: ChildProcessSpawner.ExitCode(1),
+                  }),
                   stdin: child.stdin.pipe(
                     Sink.ensuring(Deferred.succeed(transportDown, undefined)),
                   ),
@@ -7694,6 +7730,7 @@ describe("PiRpc framing", () => {
           ChildProcessSpawner.makeHandle({
             pid: ChildProcessSpawner.ProcessId(FAKE_PID),
             exitCode: Effect.never,
+            exitStatus: Effect.never,
             isRunning: Effect.succeed(true),
             kill: () => Effect.void,
             unref: Effect.succeed(Effect.void),
@@ -7756,6 +7793,7 @@ describe("PiRpc early process exit", () => {
     ChildProcessSpawner.makeHandle({
       pid: ChildProcessSpawner.ProcessId(FAKE_PID),
       exitCode: options.exitCode,
+      exitStatus: Effect.map(options.exitCode, (code) => ({ _tag: "Exited", code })),
       isRunning: Effect.succeed(true),
       kill: () => Effect.void,
       unref: Effect.succeed(Effect.void),

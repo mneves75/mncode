@@ -37,6 +37,10 @@ OpenConnect splits control-plane and environment origins:
   pending credentials. Approving admits a device already signed in to the owner's OpenConnect account
   and returns no credential to the approver, so `access:write` alone is enough, as it is for
   turning the setting off.
+- **Key agreement and signatures.** The blind relay encrypts supported RPC connections using
+  ephemeral P-256 ECDH, HKDF, and AES-256-GCM. The environment signs the handshake transcript
+  with its Ed25519 host key. DPoP request proofs use ES256 and relay/environment JWTs use
+  Ed25519. Updating these algorithms would require compatible clients and servers.
 - **Anti-hijack and anti-SSRF rules.** Edge uplinks expose only the server's own loopback HTTP
   origin (ignoring caller-supplied origins). The relay refuses to relink an active environment ID
   under a different key until unlinked, resolves endpoints only from its own managed allocations,

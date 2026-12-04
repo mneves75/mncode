@@ -131,8 +131,14 @@ import Migration0116 from "./Migrations/116_ForkHistoryMembership.ts";
 import Migration0117 from "./Migrations/117_WorkflowMailSender.ts";
 import Migration0118 from "./Migrations/118_WorkflowPools.ts";
 import Migration0119 from "./Migrations/119_WorkflowRunSubject.ts";
-import Migration0120 from "./Migrations/120_InferenceRequests.ts";
-import Migration0121 from "./Migrations/121_Training.ts";
+import Migration0120 from "./Migrations/120_PeerLinkReachabilityErrors.ts";
+import Migration0121 from "./Migrations/121_AgentFeedbackErrorCode.ts";
+import Migration0122 from "./Migrations/122_WorkflowOpenedRunReceipts.ts";
+import Migration0123 from "./Migrations/123_WorkflowRunTagIndex.ts";
+import Migration0124 from "./Migrations/124_PullRequestThreadIndex.ts";
+import Migration0125 from "./Migrations/125_WorkflowRunReferenceLookup.ts";
+import Migration0126 from "./Migrations/126_ScheduledTaskPendingOutcome.ts";
+import Migration0127 from "./Migrations/127_ScheduledRunPromptIndex.ts";
 import ForkMigration0001 from "./Migrations/Mncode001_AgentControlPlane.ts";
 
 const migrationEntries = [
@@ -256,13 +262,20 @@ const migrationEntries = [
   [117, "WorkflowMailSender", Migration0117],
   [118, "WorkflowPools", Migration0118],
   [119, "WorkflowRunSubject", Migration0119],
-  [120, "InferenceRequests", Migration0120],
-  [121, "Training", Migration0121],
+  [120, "PeerLinkReachabilityErrors", Migration0120],
+  [121, "AgentFeedbackErrorCode", Migration0121],
+  [122, "WorkflowOpenedRunReceipts", Migration0122],
+  [123, "WorkflowRunTagIndex", Migration0123],
+  [124, "PullRequestThreadIndex", Migration0124],
+  [125, "WorkflowRunReferenceLookup", Migration0125],
+  [126, "ScheduledTaskPendingOutcome", Migration0126],
+  [127, "ScheduledRunPromptIndex", Migration0127],
 ] as const;
 
-// Reconciles pre-ledger feat/agent-control-plane databases that recorded id 122 in upstream's table.
 const legacyForkMigrationEntries = [
-  [122, "AgentControlPlane", 1, "AgentControlPlane", ForkMigration0001],
+  { legacyId: 120, name: "InferenceRequests", forkId: 7 },
+  { legacyId: 121, name: "Training", forkId: 8 },
+  { legacyId: 122, name: "AgentControlPlane", forkId: 1, repair: ForkMigration0001 },
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
@@ -296,6 +309,19 @@ export function skippedV2Migrations(
   });
 }
 
+const invalidV2MigrationHistory = (
+  recorded: ReadonlyArray<{ readonly id: number; readonly name: string }>,
+  throughId?: number,
+) => {
+  const skipped = skippedV2Migrations(recorded, throughId);
+  if (skipped.length === 0) return undefined;
+  const latestRecordedId = Math.max(0, ...recorded.map((row) => row.id));
+  return new Migrator.MigrationError({
+    kind: "BadState",
+    message: `This database's migration history would skip required schema migrations: ${skipped.join(", ")}. The migrator skips every id up to the highest recorded id (${latestRecordedId}), regardless of name. It was probably written by a different build. Start the build that wrote it, or report this migration history so an upgrade path can be added.`,
+  });
+};
+
 // Migrators skip ids up to the highest recorded; reject collisions that would skip V2 schema.
 const assertV2MigrationsCanRun = Effect.fn("assertV2MigrationsCanRun")(function* (
   throughId?: number,
@@ -305,35 +331,14 @@ const assertV2MigrationsCanRun = Effect.fn("assertV2MigrationsCanRun")(function*
     SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'effect_sql_migrations'
   `;
   if (tables.length === 0) return;
-  const recorded = yield* sql<{
-    readonly migration_id: number;
-    readonly name: string;
-  }>`SELECT migration_id, name FROM effect_sql_migrations`;
-  const skipped = skippedV2Migrations(
-    recorded.map((row) => ({ id: row.migration_id, name: row.name })),
-    throughId,
-  );
-  const latestRecordedId = Math.max(0, ...recorded.map((row) => row.migration_id));
-  if (skipped.length === 0) return;
-  return yield* new Migrator.MigrationError({
-    kind: "BadState",
-    message: `This database's migration history would skip required schema migrations: ${skipped.join(", ")}. The migrator skips every id up to the highest recorded id (${latestRecordedId}), regardless of name. It was probably written by a different build. Start the build that wrote it, or report this migration history so an upgrade path can be added.`,
-  });
+  const recorded = yield* sql<{ readonly id: number; readonly name: string }>`
+    SELECT migration_id AS id, name FROM effect_sql_migrations
+  `;
+  const invalid = invalidV2MigrationHistory(recorded, throughId);
+  if (invalid !== undefined) return yield* invalid;
 });
 
 const latestMigrationId = Math.max(...migrationEntries.map(([id]) => id));
-
-const readAppliedForkMigrationIds = Effect.fn("readAppliedForkMigrationIds")(function* () {
-  const sql = yield* SqlClient.SqlClient;
-  const tables = yield* sql`
-    SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'mncode_migrations'
-  `;
-  if (tables.length === 0) return new Set<number>();
-  const rows = yield* sql<{ readonly migration_id: number }>`
-    SELECT migration_id FROM mncode_migrations
-  `;
-  return new Set(rows.map((row) => row.migration_id));
-});
 
 const reconcileLegacyForkMigrations = Effect.fn("reconcileLegacyForkMigrations")(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -343,15 +348,26 @@ const reconcileLegacyForkMigrations = Effect.fn("reconcileLegacyForkMigrations")
   if (tables.length === 0) return [] as ReadonlyArray<readonly [id: number, name: string]>;
   const legacyRows = yield* sql<{ readonly migration_id: number; readonly name: string }>`
     SELECT migration_id, name FROM effect_sql_migrations
-    WHERE migration_id = 122 AND name = 'AgentControlPlane'
+    WHERE (migration_id = 120 AND name = 'InferenceRequests')
+       OR (migration_id = 121 AND name = 'Training')
+       OR (migration_id = 122 AND name = 'AgentControlPlane')
   `;
   if (legacyRows.length === 0) return [] as ReadonlyArray<readonly [id: number, name: string]>;
 
-  const applied = yield* readAppliedForkMigrationIds();
   const reconciled: Array<readonly [id: number, name: string]> = [];
   const nowIso = DateTime.formatIso(yield* DateTime.now);
   yield* sql.withTransaction(
     Effect.gen(function* () {
+      // Fail before touching either ledger if a later receipt would make the migrator skip a freed id.
+      const history = yield* sql<{ readonly id: number; readonly name: string }>`
+        SELECT migration_id AS id, name FROM effect_sql_migrations
+      `;
+      const displacedReceipt = (row: (typeof history)[number]) =>
+        legacyForkMigrationEntries.some(
+          ({ legacyId, name }) => row.id === legacyId && row.name === name,
+        );
+      const invalid = invalidV2MigrationHistory(history.filter((row) => !displacedReceipt(row)));
+      if (invalid !== undefined) return yield* invalid;
       yield* sql`
         CREATE TABLE IF NOT EXISTS mncode_migrations (
           migration_id INTEGER PRIMARY KEY NOT NULL,
@@ -359,28 +375,33 @@ const reconcileLegacyForkMigrations = Effect.fn("reconcileLegacyForkMigrations")
           applied_at TEXT NOT NULL
         )
       `;
-      for (const [
-        legacyId,
-        legacyName,
-        forkId,
-        forkName,
-        migration,
-      ] of legacyForkMigrationEntries) {
-        if (!legacyRows.some((row) => row.migration_id === legacyId && row.name === legacyName)) {
+      for (const entry of legacyForkMigrationEntries) {
+        const { legacyId, name, forkId } = entry;
+        if (!history.some((row) => row.id === legacyId && row.name === name)) {
           continue;
         }
-        if (!applied.has(forkId)) {
-          yield* migration;
+        const [existing] = yield* sql<{ readonly name: string }>`
+          SELECT name FROM mncode_migrations WHERE migration_id = ${forkId}
+        `;
+        if (existing !== undefined && existing.name !== name) {
+          return yield* new Migrator.MigrationError({
+            kind: "BadState",
+            message: `Cannot move legacy migration ${legacyId}_${name}: mncode migration id ${forkId} is recorded as ${existing.name}.`,
+          });
+        }
+        if (existing === undefined) {
+          // Legacy AgentControlPlane could leave a partial schema. Inference and training DDL is already applied.
+          if ("repair" in entry) yield* entry.repair;
           yield* sql`
-            INSERT OR IGNORE INTO mncode_migrations (migration_id, name, applied_at)
-            VALUES (${forkId}, ${forkName}, ${nowIso})
+            INSERT INTO mncode_migrations (migration_id, name, applied_at)
+            VALUES (${forkId}, ${name}, ${nowIso})
           `;
         }
         yield* sql`
           DELETE FROM effect_sql_migrations
-          WHERE migration_id = ${legacyId} AND name = ${legacyName}
+          WHERE migration_id = ${legacyId} AND name = ${name}
         `;
-        reconciled.push([forkId, forkName]);
+        reconciled.push([forkId, name]);
       }
     }),
   );
@@ -402,7 +423,9 @@ export const hasPendingMigrations = Effect.fn("hasPendingMigrations")(function* 
     SELECT
       MAX(migration_id) AS latestId,
       SUM(name = 'OrchestrationV2' AND migration_id IN (53, 54)) AS previewRows,
-      SUM(migration_id = 122 AND name = 'AgentControlPlane') AS legacyForkRows
+      SUM((migration_id = 120 AND name = 'InferenceRequests')
+          OR (migration_id = 121 AND name = 'Training')
+          OR (migration_id = 122 AND name = 'AgentControlPlane')) AS legacyForkRows
     FROM effect_sql_migrations
   `;
   const row = rows[0];

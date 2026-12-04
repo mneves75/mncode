@@ -71,8 +71,10 @@ function parseKnownCapability(value: string): McpInvocationContext.McpCapability
   }
 }
 
+const isInputRequired = Schema.is(McpSchema.InputRequired);
+
 function extractToolErrorReason(toolResult: unknown): string | null {
-  if (toolResult instanceof McpSchema.InputRequired) {
+  if (isInputRequired(toolResult)) {
     return "Tool requested interactive client input during approval replay.";
   }
   if (

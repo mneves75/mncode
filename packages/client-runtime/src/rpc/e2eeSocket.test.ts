@@ -380,7 +380,7 @@ describe("createOpenConnectE2eeWebSocketConstructor", () => {
         mode === "tampered-signature"
           ? {
               ...ack,
-              hostSignature: `${ack.hostSignature.slice(0, -2)}AA`,
+              hostSignature: `${ack.hostSignature.startsWith("A") ? "B" : "A"}${ack.hostSignature.slice(1)}`,
             }
           : ack;
 

@@ -214,26 +214,11 @@ const sections = [
           </p>
           <ul class="provider-list">
             <li>
-              <strong>Clerk</strong> <em>(Clerk, Inc.)</em>.<br />
-              We use Clerk to provide account authentication.<br />
-              You can view Clerk's privacy policy here:{" "}<a href="https://clerk.com/legal/privacy"
-                >https://clerk.com/legal/privacy</a
-              >.
-            </li>
-            <li>
               <strong>Cloudflare</strong> <em>(Cloudflare, Inc.)</em>.<br />
-              We use Cloudflare for networking, OpenConnect infrastructure, and content delivery.<br />
+              We use Cloudflare for networking, OpenConnect infrastructure and storage, and content delivery.<br />
               You can view Cloudflare's privacy policy here:{" "}<a
                 href="https://www.cloudflare.com/policies/privacy/"
                 >https://www.cloudflare.com/policies/privacy/</a
-              >.
-            </li>
-            <li>
-              <strong>PlanetScale</strong> <em>(PlanetScale, Inc.)</em>.<br />
-              We use PlanetScale to host the database that supports OpenConnect.<br />
-              You can view PlanetScale's privacy policy here:{" "}<a
-                href="https://planetscale.com/legal/privacy"
-                >https://planetscale.com/legal/privacy</a
               >.
             </li>
             <li>
@@ -343,9 +328,9 @@ const sections = [
 
           <h3>Product Usage Data</h3>
           <p>
-            To stop sending product usage data, set the environment variable{" "}
-            <code>T3CODE_TELEMETRY_ENABLED=false</code>{" "}where mncode runs, for example in your
-            shell profile, and restart mncode.
+            To stop sending desktop or server product usage data, set the environment variable{" "}
+            <code>T3CODE_TELEMETRY_ENABLED=false</code>{" "}or{" "}<code>DO_NOT_TRACK=1</code>{" "}
+            where mncode runs, for example in your shell profile, and restart mncode.
           </p>
 
           <h3>Cookies and Local Data</h3>
@@ -431,7 +416,8 @@ const sections = [
           <p class="section-number">09</p>
           <h2>Do Not Track</h2>
           <p>
-            We currently do not respond to browser “Do Not Track” signals. mncode does not use
+            We currently do not respond to browser “Do Not Track” signals. The mncode desktop app
+            and server honor the <code>DO_NOT_TRACK=1</code> environment variable. mncode does not use
             personal information for cross-context behavioral or targeted advertising.
           </p>
         </section>

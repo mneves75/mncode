@@ -283,6 +283,11 @@ export function OpenConnectAuthProvider({ children }: { readonly children: React
 
   const runBootstrap = async (generation: number) => {
     const isStale = () => bootstrapGenerationRef.current !== generation;
+    const fail = (message: string) => {
+      if (isStale()) return;
+      setStatus("error");
+      setErrorMessage(message);
+    };
     if (desktopAuth) {
       try {
         const [desktopState, discovered] = await Promise.all([
@@ -307,11 +312,7 @@ export function OpenConnectAuthProvider({ children }: { readonly children: React
         setStatus("ready");
         setErrorMessage(null);
       } catch (error) {
-        if (isStale()) return;
-        setStatus("error");
-        setErrorMessage(
-          error instanceof Error ? error.message : m(msg("Could not load desktop session.")),
-        );
+        fail(error instanceof Error ? error.message : m(msg("Could not load desktop session.")));
       }
       return;
     }
@@ -336,11 +337,11 @@ export function OpenConnectAuthProvider({ children }: { readonly children: React
       ]);
       if (isStale()) return;
       if (!discoveryRes.ok) {
-        throw new Error(`Discovery failed (${discoveryRes.status}).`);
+        return fail(`Discovery failed (${discoveryRes.status}).`);
       }
       const discoveryJson = await readJsonSafe<OpenConnectAuthDiscovery>(discoveryRes);
       if (!discoveryJson) {
-        throw new Error("Invalid OpenConnect discovery response.");
+        return fail("Invalid OpenConnect discovery response.");
       }
       setDiscovery(discoveryJson);
       setCapabilities(caps);
@@ -349,7 +350,7 @@ export function OpenConnectAuthProvider({ children }: { readonly children: React
         tokenRef.current = null;
         setAccount(null);
       } else if (!sessionRes.ok) {
-        throw new Error(`Session check failed (${sessionRes.status}).`);
+        return fail(`Session check failed (${sessionRes.status}).`);
       } else {
         const body = await readJsonSafe<SessionEndpointResponse>(sessionRes);
         if (!body || !body.signedIn || !body.user) {
@@ -369,11 +370,7 @@ export function OpenConnectAuthProvider({ children }: { readonly children: React
       setStatus("ready");
       setErrorMessage(null);
     } catch (error) {
-      if (isStale()) return;
-      setStatus("error");
-      setErrorMessage(
-        error instanceof Error ? error.message : m(msg("Could not connect to OpenConnect.")),
-      );
+      fail(error instanceof Error ? error.message : m(msg("Could not connect to OpenConnect.")));
     }
   };
 

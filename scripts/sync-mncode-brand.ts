@@ -58,6 +58,10 @@ const SOURCE_REPLACEMENTS: ReadonlyArray<Replacement> = [
   ['msg("Electron utility")', 'msg("mncode desktop utility")'],
   ['msg("T3 process")', 'msg("mncode process")'],
   ['gt("Electron main process")', 'gt("mncode desktop main process")'],
+  ["msg`Electron main`", "msg`mncode desktop main`"],
+  ["msg`Electron utility`", "msg`mncode desktop utility`"],
+  ["msg`T3 process`", "msg`mncode process`"],
+  ["gt`Electron main process`", "gt`mncode desktop main process`"],
 ];
 
 const EN_CATALOG_REPLACEMENTS: ReadonlyArray<Replacement> = [
@@ -109,7 +113,7 @@ const STALE_CATALOG_BRAND_STRINGS = ["T3 Code", "T3 Connect", "T3-Code", "T3-Con
 const GT_APPS: Record<string, readonly [string, ...string[]]> = {
   "apps/web": [process.execPath, "node_modules/gt/bin/main.js", "generate"],
   "apps/mobile": [process.execPath, "node_modules/gt/bin/main.js", "generate"],
-  "apps/desktop": [process.execPath, "scripts/i18n-generate.mjs"],
+  "apps/desktop": [process.execPath, "node_modules/gt/bin/main.js", "generate"],
 };
 
 export function applyStringReplacements(

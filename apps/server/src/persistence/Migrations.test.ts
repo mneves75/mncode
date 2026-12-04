@@ -18,7 +18,9 @@ import {
 } from "@t3tools/shared/databaseMigrationLog";
 import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
 
-import { migrationManifest, runMigrations } from "./Migrations.ts";
+import { hasPendingMigrations, migrationManifest, runMigrations } from "./Migrations.ts";
+import legacyInferenceRequests from "./Migrations/Mncode007_InferenceRequests.ts";
+import legacyTraining from "./Migrations/Mncode008_Training.ts";
 import { mncodeMigrationManifest, runMncodeMigrations } from "./MncodeMigrations.ts";
 
 const v2Migrations = migrationManifest.filter(([id]) => id >= 55);
@@ -259,6 +261,7 @@ describe("runMigrations", () => {
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       yield* runMigrations();
+      yield* runMncodeMigrations();
 
       const tables = yield* sql<{ readonly name: string }>`
         SELECT name FROM sqlite_master WHERE type = 'table'
@@ -388,7 +391,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      yield* runMigrations();
+      yield* runMigrations({ toMigrationInclusive: 119 });
       yield* runMncodeMigrations();
       yield* sql`
         INSERT INTO effect_sql_migrations (migration_id, name)
@@ -409,10 +412,13 @@ it.effect(
         Effect.provide(Logger.layer([logger], { mergeWithExisting: false })),
       );
 
-      assert.deepStrictEqual(applied, []);
+      assert.deepStrictEqual(
+        applied,
+        migrationManifest.filter(([id]) => id > 119),
+      );
       assert.isTrue(
         infos.some((msg) => msg.includes(DATABASE_MIGRATIONS_FINISHED_MESSAGE)),
-        "reconciliation-only run must pair start and finish logs",
+        "reconciliation and its upstream migrations must pair start and finish logs",
       );
       assert.deepStrictEqual(yield* history, migrationManifest);
       const forkRows = yield* sql<{ readonly migration_id: number; readonly name: string }>`
@@ -435,7 +441,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      yield* runMigrations();
+      yield* runMigrations({ toMigrationInclusive: 119 });
       yield* sql`
         INSERT INTO effect_sql_migrations (migration_id, name)
         VALUES (122, 'AgentControlPlane')
@@ -454,20 +460,77 @@ it.effect(
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
 );
 
-it.effect("does not delete non-fork migration id 122 from effect_sql_migrations", () =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    yield* runMigrations();
-    yield* sql`
+it.effect(
+  "moves the exact legacy inference and training receipts without replaying their DDL",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations({ toMigrationInclusive: 119 });
+      yield* legacyInferenceRequests;
+      yield* legacyTraining;
+      yield* sql`
       INSERT INTO effect_sql_migrations (migration_id, name)
-      VALUES (122, 'FutureUpstreamMigration')
+      VALUES (120, 'InferenceRequests'), (121, 'Training')
+    `;
+      yield* sql`
+      INSERT INTO inference_requests (request_id, server_id, model, purpose, status, received_at)
+      VALUES ('legacy-request', 'test-server', 'test-model', 'turn', 'completed', 0)
     `;
 
-    yield* runMigrations();
+      assert.isTrue(yield* hasPendingMigrations());
+      yield* runMigrations();
+      yield* runMncodeMigrations();
+      assert.deepStrictEqual(yield* history, migrationManifest);
+      const forkRows = yield* sql<{ readonly migration_id: number; readonly name: string }>`
+      SELECT migration_id, name FROM mncode_migrations ORDER BY migration_id
+    `;
+      assert.deepStrictEqual(
+        forkRows.map((row) => [row.migration_id, row.name] as const),
+        mncodeMigrationManifest,
+      );
+      assert.deepStrictEqual(yield* sql`SELECT request_id FROM inference_requests`, [
+        { request_id: "legacy-request" },
+      ]);
+      assert.isFalse(yield* hasPendingMigrations());
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+);
+
+it.effect.each([120, 121, 122])("leaves unknown receipts at id %d untouched", (id) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* runMigrations({ toMigrationInclusive: id - 1 });
+    yield* sql`
+      INSERT INTO effect_sql_migrations (migration_id, name)
+      VALUES (${id}, 'UnknownMigration')
+    `;
+    const error = yield* Effect.flip(runMigrations());
+    assert.strictEqual(error._tag, "MigrationError");
+    assert.match(error.message, /UnknownMigration/);
 
     assert.deepStrictEqual(yield* history, [
-      ...migrationManifest,
-      [122, "FutureUpstreamMigration"] as const,
+      ...migrationManifest.filter(([migrationId]) => migrationId < id),
+      [id, "UnknownMigration"] as const,
     ]);
+  }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+);
+
+it.effect("rejects mixed fork and later upstream receipts before changing either ledger", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* runMigrations({ toMigrationInclusive: 119 });
+    yield* sql`
+      INSERT INTO effect_sql_migrations (migration_id, name)
+      VALUES (120, 'InferenceRequests'), (121, 'AgentFeedbackErrorCode')
+    `;
+    const original = yield* history;
+
+    const error = yield* Effect.flip(runMigrations());
+    assert.strictEqual(error._tag, "MigrationError");
+    assert.match(error.message, /120_PeerLinkReachabilityErrors/);
+    assert.deepStrictEqual(yield* history, original);
+    assert.deepStrictEqual(
+      yield* sql`SELECT name FROM sqlite_master WHERE name = 'mncode_migrations'`,
+      [],
+    );
   }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
 );

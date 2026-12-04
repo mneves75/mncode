@@ -714,10 +714,10 @@ const make = Effect.gen(function* () {
     if (item.type !== "command_execution") return yield* unavailable;
     const afterSequence = yield* orchestrator
       .getThreadEventSequence(thread.id)
-      .pipe(Effect.mapError(() => inactive));
+      .pipe(Effect.mapError(() => unavailable));
     // Recheck after capturing the cursor so a share close before it cannot be missed.
     const current = yield* authorize(session, "session");
-    if (current.share.id !== share.id) return yield* inactive;
+    if (current.share.id !== share.id) return yield* unavailable;
     const shareEnded = endsShare(share.id);
     const untilShareEnds = orchestrator
       .streamStoredEventsFrom({ threadId: thread.id, afterSequence })

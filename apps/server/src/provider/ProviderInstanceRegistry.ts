@@ -1,4 +1,5 @@
 import {
+  PROVIDER_DISPLAY_NAMES,
   providerInstanceConfigEnabledFlag,
   ProviderInstanceId,
   type ProviderInstanceConfig,
@@ -13,6 +14,7 @@ import {
   withSettingsSecrets,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Exit from "effect/Exit";
@@ -99,10 +101,11 @@ const withDeclaredInference = (
 const withoutPresentation = ({
   displayName: _displayName,
   accentColor: _accentColor,
+  usageAccess: _usageAccess,
   ...runtime
 }: ProviderInstanceConfig) => runtime;
 
-// Display name and accent colour are only labels; changing them must not stop the instance's sessions.
+// Labels and the usage access grant must not stop the instance's sessions; drivers read the grant live.
 const runtimeEqual = (a: ProviderInstanceConfig, b: ProviderInstanceConfig): boolean =>
   Equal.equals(withoutPresentation(a), withoutPresentation(b));
 
@@ -330,9 +333,12 @@ const buildEntry = Effect.fn("ProviderInstanceRegistry.buildEntry")(function* <R
       snapshot: yield* buildUnavailableProviderSnapshot({
         driverKind: entry.driver,
         instanceId,
-        displayName: entry.displayName,
+        displayName: entry.displayName ?? PROVIDER_DISPLAY_NAMES[entry.driver],
         accentColor: entry.accentColor,
-        reason: `Driver '${entry.driver}' is not registered in this build.`,
+        reason:
+          entry.driver === "grok"
+            ? "The legacy Grok Build ACP integration was retired. You can read existing threads and start new work with Grok Build."
+            : `Driver '${entry.driver}' is not registered in this build.`,
       }),
     };
   }
@@ -398,6 +404,7 @@ const buildEntry = Effect.fn("ProviderInstanceRegistry.buildEntry")(function* <R
   }
 
   const childScope = yield* Scope.fork(parentScope);
+  let usageAccess = entry.usageAccess === "allowed";
 
   const createResult = yield* driver
     .create({
@@ -410,6 +417,7 @@ const buildEntry = Effect.fn("ProviderInstanceRegistry.buildEntry")(function* <R
       ...(entry.inferenceServerId !== undefined && entry.inference === "local"
         ? { inferenceServerId: entry.inferenceServerId }
         : {}),
+      usageAccess: Effect.sync(() => usageAccess),
       config:
         secrets.config.length === 0
           ? typedConfig
@@ -435,14 +443,26 @@ const buildEntry = Effect.fn("ProviderInstanceRegistry.buildEntry")(function* <R
     };
   }
 
+  // Added after the driver's finalizers so it runs first: sessions learn of teardown before
+  // their processes are stopped.
+  const retired = yield* Deferred.make<void>();
+  yield* Scope.addFinalizer(childScope, Deferred.done(retired, Exit.void));
+  const created = createResult.success;
   const { instance, setPresentation } = withLivePresentation(
-    withDeclaredInference(createResult.success, entry),
+    {
+      ...withDeclaredInference(created, entry),
+      orchestrationAdapter: { ...created.orchestrationAdapter, retired: Deferred.await(retired) },
+    },
     entry,
     driver.metadata.snapshotOmitsDisplayName ? undefined : driver.metadata.displayName,
   );
+  const setLiveEntry = (next: ProviderInstanceConfig) => {
+    setPresentation(next);
+    usageAccess = next.usageAccess === "allowed";
+  };
   return {
     kind: "live" as const,
-    live: { instance, scope: childScope, entry, secrets, setPresentation },
+    live: { instance, scope: childScope, entry, secrets, setPresentation: setLiveEntry },
   };
 });
 
@@ -541,6 +561,13 @@ const makeReconcile = <R>(input: {
             existing.setPresentation(entry);
             builtEntries.set(instanceId, { ...existing, entry });
             presentationChanged = true;
+            if (existing.entry.usageAccess !== entry.usageAccess) {
+              const { snapshot } = existing.instance;
+              yield* (snapshot.refreshUsage ?? snapshot.refresh).pipe(
+                Effect.ignore,
+                Effect.forkIn(existing.scope),
+              );
+            }
           }
           continue;
         }

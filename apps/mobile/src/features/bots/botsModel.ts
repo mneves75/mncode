@@ -9,7 +9,7 @@ import {
   type RuntimeMode,
   type ThreadId,
 } from "@t3tools/contracts";
-import { msg } from "gt-react-native";
+import { msg, type Msg } from "gt-react-native";
 
 import type { MessageResolver } from "../../i18n/messages";
 
@@ -98,13 +98,13 @@ export const BOT_DETAIL_SECTIONS: ReadonlyArray<{
 
 export type BotDisplayStatus = BotActivityStatus | "archived";
 
-export const BOT_STATUS_LABELS: Readonly<Record<BotDisplayStatus, string>> = {
-  idle: msg("Idle", { $context: "bot status when waiting" }),
-  working: msg("Working", { $context: "bot status when running a turn" }),
-  needs_approval: msg("Needs approval", { $context: "bot status awaiting approval" }),
-  needs_input: msg("Needs input", { $context: "bot status awaiting user input" }),
-  error: msg("Error", { $context: "bot status after an error" }),
-  archived: msg("Archived", { $context: "bot status when archived" }),
+export const BOT_STATUS_LABELS: Readonly<Record<BotDisplayStatus, string | Msg>> = {
+  idle: msg({ context: "bot status when waiting" })`Idle`,
+  working: msg({ context: "bot status when running a turn" })`Working`,
+  needs_approval: msg({ context: "bot status awaiting approval" })`Needs approval`,
+  needs_input: msg({ context: "bot status awaiting user input" })`Needs input`,
+  error: msg({ context: "bot status after an error" })`Error`,
+  archived: msg({ context: "bot status when archived" })`Archived`,
 };
 
 export const BOT_STATUS_DOT_CLASSES: Readonly<Record<BotDisplayStatus, string>> = {
@@ -264,26 +264,26 @@ export function formatBotRoutineSchedule(
       return Number.isNaN(date.getTime())
         ? resolve(msg("Once"))
         : resolve(
-            msg("Once · {when}", {
+            msg`Once · ${{
               when: date.toLocaleString([], {
                 month: "short",
                 day: "numeric",
                 hour: "numeric",
                 minute: "2-digit",
               }),
-            }),
+            }}`,
           );
     }
     case "interval": {
       const minutes = Math.max(1, Math.round(schedule.everyMs / 60_000));
       if (minutes < 60) {
-        return resolve(msg("Every {minutes}m", { minutes: String(minutes) }));
+        return resolve(msg`Every ${{ minutes: String(minutes) }}m`);
       }
       const hours = Math.round(minutes / 60);
-      return resolve(msg("Every {hours}h", { hours: String(hours) }));
+      return resolve(msg`Every ${{ hours: String(hours) }}h`);
     }
     case "fixed_time":
-      return resolve(msg("Daily at {time}", { time: schedule.timeOfDay }));
+      return resolve(msg`Daily at ${{ time: schedule.timeOfDay }}`);
   }
 }
 
