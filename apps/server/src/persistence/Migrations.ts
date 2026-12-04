@@ -140,6 +140,8 @@ import Migration0125 from "./Migrations/125_WorkflowRunReferenceLookup.ts";
 import Migration0126 from "./Migrations/126_ScheduledTaskPendingOutcome.ts";
 import Migration0127 from "./Migrations/127_ScheduledRunPromptIndex.ts";
 import ForkMigration0001 from "./Migrations/Mncode001_AgentControlPlane.ts";
+import Migration0128 from "./Migrations/128_RunRestartContinuationIndex.ts";
+import Migration0129 from "./Migrations/129_PendingSettleScripts.ts";
 
 const migrationEntries = [
   [1, "OrchestrationEvents", Migration0001],
@@ -270,6 +272,8 @@ const migrationEntries = [
   [125, "WorkflowRunReferenceLookup", Migration0125],
   [126, "ScheduledTaskPendingOutcome", Migration0126],
   [127, "ScheduledRunPromptIndex", Migration0127],
+  [128, "RunRestartContinuationIndex", Migration0128],
+  [129, "PendingSettleScripts", Migration0129],
 ] as const;
 
 const legacyForkMigrationEntries = [

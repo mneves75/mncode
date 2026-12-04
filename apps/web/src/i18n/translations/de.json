@@ -73,7 +73,7 @@
     [
       "organization"
     ],
-    " erlaubt mncode Connect nicht."
+    " erlaubt OpenConnect nicht."
   ],
   "ce3cd163937e0408": [
     "Die Richtlinie von ",
@@ -5342,9 +5342,9 @@
   "01072a167f10eb08": "Wird komprimiert…",
   "cd7b04b6cf312a8e": "Vor Ablauf des Caches automatisch komprimiert",
   "29996e99c60908c9": "Kontext vor dem Senden komprimiert",
-  "0d16ba4afde31fe8": "Verknüpfe diese Umgebung mit mncode Connect, um eine öffentliche URL zu erhalten.",
-  "6178ed7a79ebb952": "Nur dieser Computer kann diese Adresse aufrufen. Verknüpfe mncode Connect für eine öffentliche URL.",
-  "bfc9af927890a72b": "Funktioniert überall, wo die Adresse dieser Umgebung erreichbar ist, zum Beispiel über Tailscale oder deinen eigenen Proxy. Verknüpfe mncode Connect für eine öffentliche URL.",
+  "0d16ba4afde31fe8": "Verknüpfe diese Umgebung mit OpenConnect, um eine öffentliche URL zu erhalten.",
+  "6178ed7a79ebb952": "Nur dieser Computer kann diese Adresse aufrufen. Verknüpfe OpenConnect für eine öffentliche URL.",
+  "bfc9af927890a72b": "Funktioniert überall, wo die Adresse dieser Umgebung erreichbar ist, zum Beispiel über Tailscale oder deinen eigenen Proxy. Verknüpfe OpenConnect für eine öffentliche URL.",
   "50bf2c8a1914d74d": "Auf diesem Server nicht mehr registriert",
   "ff740b9a85183f7a": "Läuft als Teil anderer Workflows",
   "3a22d6e521b377c5": "Wird von Hand gestartet",
@@ -5442,7 +5442,7 @@
   ],
   "f2364cf2e915fb11": "Der Autorisierungsnachweis für die WebSocket-Verbindung konnte nicht erstellt werden.",
   "fa218ed09d743bea": "Deine Cloud-Anmeldung hat sich geändert. Melde dich erneut an, um die Umgebung zu autorisieren.",
-  "459c011f9327aa0a": "Warte, bis die Anmeldung bei mncode Connect geladen ist.",
+  "459c011f9327aa0a": "Warte, bis die Anmeldung bei OpenConnect geladen ist.",
   "84d2e00915e85ac4": "Der Autorisierungsnachweis für die Umgebung konnte nicht erstellt werden.",
   "bb92b468263bf828": "Der Autorisierungsschlüssel der Umgebung konnte nicht geladen werden.",
   "10a08bee0ec77b65": "Zeitüberschreitung beim Erneuern der Zugangsdaten der Umgebung.",
@@ -5481,7 +5481,7 @@
     ],
     " ist nicht mit deinem OpenConnect-Konto verknüpft"
   ],
-  "0788e7ac48a8ee88": "mncode Connect hat einen Fehler zurückgegeben",
+  "0788e7ac48a8ee88": "OpenConnect hat einen Fehler zurückgegeben",
   "9cb566bb725d2984": [
     "Der Tunnel von ",
     [
@@ -5490,7 +5490,7 @@
     " wird noch eingerichtet"
   ],
   "92427397a6c8ebca": [
-    "mncode Connect ist für ",
+    "OpenConnect ist für ",
     [
       "host"
     ],
@@ -5545,8 +5545,8 @@
     " hat nicht rechtzeitig geantwortet"
   ],
   "0e7c41f9168ff3d4": "Dieses Gerät konnte die Verbindung nicht vorbereiten",
-  "23ebb2e371bb3bba": "mncode Connect hat die Anmeldung dieses Geräts nicht akzeptiert",
-  "d80512b5fdf09245": "Dieses Gerät kann mncode Connect nicht erreichen",
+  "23ebb2e371bb3bba": "OpenConnect hat die Anmeldung dieses Geräts nicht akzeptiert",
+  "d80512b5fdf09245": "Dieses Gerät kann OpenConnect nicht erreichen",
   "8f820ec6dbabefd2": [
     "Dieses Gerät kann den Tunnel von ",
     [
@@ -5555,7 +5555,7 @@
     " nicht erreichen"
   ],
   "44deeafd6092f583": [
-    "mncode Connect konnte den Tunnel von ",
+    "OpenConnect konnte den Tunnel von ",
     [
       "host"
     ],
@@ -5634,7 +5634,7 @@
     [
       "host"
     ],
-    " Einstellungen > Freigabe & Zugriff und aktiviere mncode Connect."
+    " Einstellungen > Freigabe & Zugriff und aktiviere OpenConnect."
   ],
   "1c171c80aa663096": "Warte eine Minute. mncode versucht es von selbst erneut.",
   "34a852a81f828f99": "Warte ein paar Minuten. mncode versucht es von selbst erneut.",
@@ -5675,9 +5675,9 @@
     ],
     " von diesem Gerät und füge es erneut hinzu."
   ],
-  "f4c88ed93a0c1515": "Melde dich bei mncode Connect ab und wieder an.",
+  "f4c88ed93a0c1515": "Melde dich bei OpenConnect ab und wieder an.",
   "e074b845dd506894": "Prüfe die Internetverbindung dieses Geräts.",
-  "67649193b4f324cb": "Ein VPN, eine Firewall oder ein Werbeblocker auf diesem Gerät kann mncode Connect blockieren.",
+  "67649193b4f324cb": "Ein VPN, eine Firewall oder ein Werbeblocker auf diesem Gerät kann OpenConnect blockieren.",
   "78e71c35396e1200": "Ein VPN, eine Firewall oder ein DNS-Filter auf diesem Gerät kann den Tunnel blockieren.",
   "1a91e028fcc66d25": "Versuche ein anderes Netzwerk oder füge eine direkte Route hinzu, etwa eine Tailscale-Adresse.",
   "a13e24621d73dee1": [
@@ -5960,7 +5960,7 @@
   "4f334daae8d6f5fd": "Dieser Browser kann den WebRTC-Stream des Geräts nicht empfangen.",
   "f1b60a28c714227b": "Dieser Browser kann den Android-Stream nicht decodieren (WebCodecs nicht verfügbar).",
   "65dacd78e64ee408": "Dieser Browser kann den Stream dieses Geräts nicht decodieren (WebCodecs nicht verfügbar).",
-  "f550a08a0cff8f21": "Dein DNS oder deine Firewall blockiert möglicherweise mncode Connect. Versuche ein anderes Netzwerk, etwa ein anderes WLAN oder mobile Daten.",
+  "f550a08a0cff8f21": "Dein DNS oder deine Firewall blockiert möglicherweise OpenConnect. Versuche ein anderes Netzwerk, etwa ein anderes WLAN oder mobile Daten.",
   "6fe2a1d2cdd2b639": "Er ist möglicherweise überlastet, im Ruhezustand oder nicht im Netzwerk.",
   "94bf1f38fc8b649e": [
     [
@@ -6015,9 +6015,9 @@
     ],
     ")."
   ],
-  "70a4ef778f6123c2": "Das Relay hat keine aktive Verknüpfung für diese Umgebung. Falls sie bei mncode Connect abgemeldet wurde, verknüpfe sie auf diesem Rechner erneut.",
+  "70a4ef778f6123c2": "Das Relay hat keine aktive Verknüpfung für diese Umgebung. Falls sie bei OpenConnect abgemeldet wurde, verknüpfe sie auf diesem Rechner erneut.",
   "c5175c65eb297b12": "Der OpenConnect-Tunnel der Umgebung wird noch eingerichtet.",
-  "d6bf0990bfc8575e": "Diese Umgebung ist nur zum Veröffentlichen von Agentenaktivität verknüpft und kann daher keine Verbindungen annehmen. Öffne auf diesem Computer Einstellungen > Freigabe & Zugriff und aktiviere mncode Connect.",
+  "d6bf0990bfc8575e": "Diese Umgebung ist nur zum Veröffentlichen von Agentenaktivität verknüpft und kann daher keine Verbindungen annehmen. Öffne auf diesem Computer Einstellungen > Freigabe & Zugriff und aktiviere OpenConnect.",
   "0185144978496216": [
     "Das Relay hat die Verbindungsanfrage der Umgebung abgelehnt (",
     [
@@ -6131,11 +6131,11 @@
   "732a89aba392f0e2": "Das Relay hat unerwartete Berechtigungen für das DPoP-Zugriffstoken gewährt.",
   "5f452876d6f22e93": "Der DPoP-Nachweis für das Relay-Token konnte nicht erstellt werden.",
   "5ccb5d6ac62fb4c4": "Der DPoP-Nachweis für die Relay-Anfrage konnte nicht erstellt werden.",
-  "bd0a83ee54fcdb99": "Das Sitzungstoken für mncode Connect konnte nicht abgerufen werden.",
-  "49aa93a351c73e3d": "Zeitüberschreitung beim Abrufen des Sitzungstokens für mncode Connect.",
-  "1870eed54c5c6c61": "Das Sitzungstoken für mncode Connect ist nicht verfügbar.",
-  "a0f8c67dc4cf5a9c": "Melde dich bei mncode Connect an, bevor du eine Umgebung abmeldest.",
-  "118edf1d3f8a9348": "Melde dich bei mncode Connect an, bevor du Relay-Daten lädst.",
+  "bd0a83ee54fcdb99": "Das Sitzungstoken für OpenConnect konnte nicht abgerufen werden.",
+  "49aa93a351c73e3d": "Zeitüberschreitung beim Abrufen des Sitzungstokens für OpenConnect.",
+  "1870eed54c5c6c61": "Das Sitzungstoken für OpenConnect ist nicht verfügbar.",
+  "a0f8c67dc4cf5a9c": "Melde dich bei OpenConnect an, bevor du eine Umgebung abmeldest.",
+  "118edf1d3f8a9348": "Melde dich bei OpenConnect an, bevor du Relay-Daten lädst.",
   "57e9939d484bd956": "OpenConnect-Daten konnten nicht geladen werden.",
   "3d04fa76db44a4c8": [
     "Diese Verbindung erfordert ",
@@ -6282,7 +6282,7 @@
     ],
     "."
   ],
-  "62ec3d342830d0e5": "Diese Umgebung war mit diesem Konto über mncode Connect nicht erreichbar.",
+  "62ec3d342830d0e5": "Diese Umgebung war mit diesem Konto über OpenConnect nicht erreichbar.",
   "2cab5cc58b8bf952": "Die Versionen der Geräte-Tools wurden nicht geprüft.",
   "faf9a54c3da0cfa0": "Geräte-Hub",
   "dd60f32ec278b01d": "Agenten-Tools",
@@ -9788,9 +9788,9 @@
   "db5c97ba37b447fc": "Relay ansehen",
   "ab1791be94df42b5": "Die Konnektivität des verwalteten Relays prüfen.",
   "c4753af3e09f2b90": "Relay verwalten",
-  "deafcafb1b17cf39": "Relay-Einstellungen ändern oder mncode Connect trennen.",
+  "deafcafb1b17cf39": "Relay-Einstellungen ändern oder OpenConnect trennen.",
   "131302c65dab486f": "Relay konfigurieren (Admin)",
-  "6f8b1ce31598e540": "mncode Connect einrichten oder ersetzen, einschließlich der vertrauenswürdigen Stelle, die Kopplungsdaten ausstellt.",
+  "6f8b1ce31598e540": "OpenConnect einrichten oder ersetzen, einschließlich der vertrauenswürdigen Stelle, die Kopplungsdaten ausstellt.",
   "b71c623f6b725126": "Verbinde dich mit dieser Umgebung, um die Berechtigungen dieser Sitzung zu sehen.",
   "e15223b5e89cdd51": "Diese Umgebung hat deine Sitzung nicht akzeptiert. Verbinde dich erneut, um es noch einmal zu versuchen.",
   "599f8a0035749616": "Deine Berechtigungen konnten nicht überprüft werden. Wird automatisch erneut versucht.",
@@ -10882,7 +10882,7 @@
     ],
     " läuft auf einem anderen Rechner, und Portweiterleitung ist dafür gerade nicht verfügbar."
   ],
-  "24ab7586ff320e6d": "Der Verknüpfungsstatus von mncode Connect konnte nicht gelesen werden.",
+  "24ab7586ff320e6d": "Der Verknüpfungsstatus von OpenConnect konnte nicht gelesen werden.",
   "1bd3d2043eeca3bf": "Der DPoP-Schlüsselspeicher konnte nicht geöffnet werden.",
   "2921b05cd53a6a10": "Der DPoP-Schlüssel konnte nicht gelesen werden.",
   "5794512fbf5eb6cb": "Der DPoP-Schlüssel konnte nicht geschrieben werden.",
@@ -10936,9 +10936,9 @@
       "detail"
     ]
   ],
-  "3aabc1755b325c7f": "mncode Connect konnte nicht geprüft werden.",
+  "3aabc1755b325c7f": "OpenConnect konnte nicht geprüft werden.",
   "6d3df10aa488b2c4": [
-    "mncode Connect konnte nicht geprüft werden: ",
+    "OpenConnect konnte nicht geprüft werden: ",
     [
       "detail"
     ]
@@ -10957,7 +10957,7 @@
       "detail"
     ]
   ],
-  "9f18ead8b5d1035d": "Lokal getrennt, aber mncode Connect hat nicht bestätigt, dass diese Umgebung entfernt wurde",
+  "9f18ead8b5d1035d": "Lokal getrennt, aber OpenConnect hat nicht bestätigt, dass diese Umgebung entfernt wurde",
   "49976d69bc531856": [
     [
       "name"
@@ -11007,10 +11007,10 @@
   "4bfe8314c8ebc7ff": "Primary Passkey",
   "fe5957bf72be712c": "Passkey registration failed.",
   "5b199a064b1b25b0": "Recovery code verification failed.",
-  "522c384647adff02": "Zeitüberschreitung bei mncode Connect. Versuche es erneut.",
-  "7c8a9644d45b92bb": "mncode Connect ist nicht erreichbar. Prüfe dein Netzwerk.",
-  "ad90f952a7547acc": "mncode Connect ist nicht verfügbar. Versuche es erneut.",
-  "dc5795a6306c578d": "Der Zugriff auf mncode Connect konnte nicht aktualisiert werden.",
+  "522c384647adff02": "Zeitüberschreitung bei OpenConnect. Versuche es erneut.",
+  "7c8a9644d45b92bb": "OpenConnect ist nicht erreichbar. Prüfe dein Netzwerk.",
+  "ad90f952a7547acc": "OpenConnect ist nicht verfügbar. Versuche es erneut.",
+  "dc5795a6306c578d": "Der Zugriff auf OpenConnect konnte nicht aktualisiert werden.",
   "385a9f8ad88f5675": [
     [
       "message"
@@ -11020,14 +11020,14 @@
       "traceId"
     ]
   ],
-  "3f0e374582465863": "mncode Connect konnte nicht aktualisiert werden",
+  "3f0e374582465863": "OpenConnect konnte nicht aktualisiert werden",
   "2ca15ba9ec14d00b": "Trace-ID kopieren",
   "a5f88f29cfa6eec8": "Wähle zuerst eine Umgebung.",
   "8c1eda181aa80439": "Diese Verbindung braucht die Berechtigung, OpenConnect-Einstellungen anzuzeigen und zu verwalten.",
   "a6339532befed883": "Warte, bis die aktuellen OpenConnect-Einstellungen gelesen werden können.",
-  "d1e0341c0b99db51": "Hier getrennt, aber mncode Connect führt sie noch. Entferne sie unter Konto.",
-  "fcb4849e23a61233": "Melde dich bei mncode Connect an, bevor du dies aktivierst.",
-  "830f87f8ae8f09ab": "Diese Verbindung benötigt die Berechtigung zur Relay-Konfiguration, um mncode Connect einzurichten.",
+  "d1e0341c0b99db51": "Hier getrennt, aber OpenConnect führt sie noch. Entferne sie unter Konto.",
+  "fcb4849e23a61233": "Melde dich bei OpenConnect an, bevor du dies aktivierst.",
+  "830f87f8ae8f09ab": "Diese Verbindung benötigt die Berechtigung zur Relay-Konfiguration, um OpenConnect einzurichten.",
   "b33170f529f000d0": "This computer",
   "560381dd46356123": [
     "SSH · ",
@@ -11984,7 +11984,7 @@
     ]
   ],
   "3731506899160dae": "Tool-Aufruf",
-  "08ee131f304c3cfa": "Committen",
+  "08ee131f304c3cfa": "Commit",
   "7a5d1c9379d91c1d": "Letzte Runde",
   "44ef16f15cee8fc2": "Projektordner",
   "e1672565cc9545a3": "Diff des Tool-Aufrufs wird geladen...",
@@ -14602,7 +14602,7 @@
   "cfd874b32f0c1855": "Mehr erfahren",
   "9592253e7bd2bc04": "Starte die App über die Update-Schaltfläche neu, um es zu installieren.",
   "d79fec3060cebf1f": "Abspielen",
-  "4bd6d5c945dae995": "Testen",
+  "4bd6d5c945dae995": "Test",
   "e31ab43e664b6759": "Lint",
   "6fe02f72ebeedc56": "Konfigurieren",
   "1a1f6c37865a03ce": "Build",
@@ -14613,7 +14613,7 @@
   "ac6056a72d92d747": "Befehl ist erforderlich.",
   "5a1e279044183e5f": "Aktion konnte nicht gespeichert werden.",
   "62f028f671eb6131": "Symbol auswählen",
-  "beb87ea1e0d728a0": "Testen",
+  "beb87ea1e0d728a0": "Test",
   "c1ba0779be6482c2": "Tastenkürzel drücken",
   "c0018424e1f46ddb": [
     "Aktion „",
@@ -14809,7 +14809,7 @@
     ],
     " verwendet, und versuche es dann erneut."
   ],
-  "8a99cf85565c4db0": "Melde dich bei mncode Connect an, um diese Umgebung zu verbinden.",
+  "8a99cf85565c4db0": "Melde dich bei OpenConnect an, um diese Umgebung zu verbinden.",
   "b1b7c48fd2b6dcdf": "Die OpenConnect-Sitzung ist nicht verfügbar.",
   "584160a2f4e6cbc8": [
     "Die primären Anmeldedaten des Desktops konnten nicht geladen werden: ",
@@ -15876,10 +15876,10 @@
   "292e4d639a9c548c": "Anmeldung konnte nicht geladen werden",
   "9b18fe0974a874e7": "Die OpenConnect-Anmeldung wurde nicht geladen. Prüfe deine Verbindung und versuche es erneut.",
   "8083855caa76e0e9": "Agenten-Anmeldung",
-  "f09bd6d7a2ac1f55": "Verbindung mit mncode Connect",
+  "f09bd6d7a2ac1f55": "Verbindung mit OpenConnect",
   "c676da8becd21c5a": "Einen Moment, dein Konto wird geladen.",
   "d6c43dfe20214413": "Zum Genehmigen anmelden",
-  "a4d129ac1cd5947b": "Melde dich bei mncode Connect mit dem Konto an, mit dem diese Umgebung verknüpft ist.",
+  "a4d129ac1cd5947b": "Melde dich bei OpenConnect mit dem Konto an, mit dem diese Umgebung verknüpft ist.",
   "f1002e7e5d33605c": "Stattdessen einen Anmeldecode verwenden",
   "5913b58cf86d9b58": "Anderes Konto verwenden",
   "cbb0ab0547a749c5": "Nur lesen",
@@ -16033,7 +16033,7 @@
   "5f22769ea6e0ca23": "Mobile Clients",
   "e3fdf96d0915cc82": "Mobilgeräte, die Benachrichtigungen von deinen Umgebungen erhalten.",
   "fe4e834cd36123fe": "Keine mobilen Clients",
-  "507f04596bb75012": "Installiere mncode auf deinem Smartphone und melde dich bei mncode Connect an, um Push-Benachrichtigungen und Live-Aktivitäten zu erhalten.",
+  "507f04596bb75012": "Installiere mncode auf deinem Smartphone und melde dich bei OpenConnect an, um Push-Benachrichtigungen und Live-Aktivitäten zu erhalten.",
   "de111af2fe5653a6": "Mobile Clients konnten nicht geladen werden",
   "66899b17979ed5f1": "Could not load passkeys.",
   "fbb3dc4a58582780": "Passkey removed",
@@ -16185,8 +16185,8 @@
   ],
   "3bd17825c03a079e": "Von diesem Gerät entfernen",
   "b40217dc5989ea0e": "Manage account",
-  "6ad15b707f9bbe3d": "mncode Connect erneut versuchen",
-  "7c44db14dc41cca3": "Bei mncode Connect anmelden",
+  "6ad15b707f9bbe3d": "OpenConnect erneut versuchen",
+  "7c44db14dc41cca3": "Bei OpenConnect anmelden",
   "e6c774f715d65012": "Verknüpfungsdatum nicht verfügbar",
   "94faa9bf76c95da8": [
     "Verknüpft ",
@@ -16436,7 +16436,7 @@
   "0bac5d88e8d960f8": "Time of day (HH:MM)",
   "cfae066a2cc19898": "Run at (ISO-8601 with offset)",
   "8a44c5586a8e67cf": "Playbook (optional)",
-  "a87212dee280b4c9": "None",
+  "a87212dee280b4c9": "Keins",
   "58d66028a650a8a7": "Save routine",
   "05f622c56d4aff49": "No routines configured. Add a scheduled or webhook routine to automate this bot.",
   "2cd91261d56234e4": "Running...",
@@ -16468,7 +16468,7 @@
   "59a5e9946a639879": "Launching...",
   "a3b648321bfec66b": "Bot Threads",
   "7dbe845ca5b29b53": "Main conversation",
-  "ac3a4a6b15321cb9": "Haupt",
+  "ac3a4a6b15321cb9": "Main",
   "0b62aecc3b135e71": "No nested threads yet.",
   "9a7160012020a576": "Arbeitsspeicher",
   "639492ad5e1621b8": "Playbooks",
@@ -16525,11 +16525,11 @@
   "927169ceb620cd12": "Hatch a bot through conversation or configure one manually with assigned projects, playbooks, memory, and routines.",
   "869a39cd224e30cf": "Bot Builder",
   "d76ecf6c5e7fe496": "Guides you through hatching, configuring, and refining new bots.",
-  "23cb0425e04eaafe": "Haupt",
-  "4798176d2cd04dc8": "Verwaltet",
+  "23cb0425e04eaafe": "Main",
+  "4798176d2cd04dc8": "Managed",
   "ed6852e63b6cb83b": "Routine",
-  "5c47c878e4763a6b": "Übergabe",
-  "636c39204127ffab": "Verschachtelt",
+  "5c47c878e4763a6b": "Handoff",
+  "636c39204127ffab": "Nested",
   "ea11cc4b2e5853c4": "Every hour",
   "7d326a736cb9fc2a": [
     "Every ",
@@ -18187,7 +18187,7 @@
   "0cd7bc65f49511c7": "Plan im Arbeitsbereich gespeichert",
   "63dd1b5421a581ed": "Plan konnte nicht gespeichert werden",
   "a5f71ece2dcb7510": "Beim Speichern ist ein Fehler aufgetreten.",
-  "aa777039f667dfd0": "Tarif",
+  "aa777039f667dfd0": "Plan",
   "edc383735f7efaa6": "Planaktionen",
   "b873028b281c2720": "Kopiert!",
   "493f112918702671": "In die Zwischenablage kopieren",
@@ -20188,7 +20188,7 @@
   "112aa42155af0019": "Vor Befehlen und Dateiänderungen nachfragen.",
   "1d90e83ff6260ec8": "Änderungen automatisch annehmen",
   "3f046b9e4db36b46": "Änderungen automatisch genehmigen, vor anderen Aktionen nachfragen.",
-  "575aecafdb7dbe30": "Automatisch",
+  "575aecafdb7dbe30": "Auto",
   "9fcf43f2644e7fe9": "Unterstützte Anbieter genehmigen Routineaktionen; andere fragen weiterhin nach.",
   "782f53e41d8cb118": "Vollzugriff",
   "6420d1b544e25bc0": "Befehle und Änderungen ohne Nachfrage erlauben.",
@@ -20369,6 +20369,13 @@
   "0a58171324dc365f": "Vorschau konnte nicht geöffnet werden",
   "d20f79d41609a48e": "Codeblock im Chat",
   "31b60d3150b19482": "Diese Frage kann keine Anhänge annehmen.",
+  "ae7c801438d57a3c": [
+    "„",
+    [
+      "name"
+    ],
+    "“ konnte nicht als Bild gelesen werden."
+  ],
   "422734bb99eac85f": [
     "Du kannst bis zu ",
     [
@@ -20406,13 +20413,6 @@
       "shortcut"
     ],
     " bleibt großer eingefügter Text im Text."
-  ],
-  "ae7c801438d57a3c": [
-    "„",
-    [
-      "name"
-    ],
-    "“ konnte nicht als Bild gelesen werden."
   ],
   "019717b4c58809c6": [
     "„",
@@ -20726,31 +20726,31 @@
     [
       "model"
     ],
-    " auf ",
+    " on ",
     [
       "serverId"
     ],
-    " hat denselben Text immer wiederholt, daher hat mncode es gestoppt und den Server freigegeben."
+    " kept repeating the same text, so mncode stopped it and freed the server."
   ],
   "4f7f5818855dc3af": [
     [
       "model"
     ],
-    " auf ",
+    " on ",
     [
       "serverId"
     ],
-    " hat lange nachgedacht, ohne zu antworten, daher hat mncode es gestoppt und den Server freigegeben."
+    " reasoned at length without answering, so mncode stopped it and freed the server."
   ],
   "e02f2bf28b18064a": [
     [
       "model"
     ],
-    " auf ",
+    " on ",
     [
       "serverId"
     ],
-    " hat nichts mehr gesendet, daher hat mncode es gestoppt und den Server freigegeben."
+    " stopped sending anything, so mncode stopped it and freed the server."
   ],
   "ef55c7c0c9d77ed5": [
     [
@@ -20932,19 +20932,19 @@
     [
       "environment"
     ],
-    " weicht auf mncode Connect aus, wenn die anderen Routen nicht erreichbar sind."
+    " weicht auf OpenConnect aus, wenn die anderen Routen nicht erreichbar sind."
   ],
   "2c75124bca7aed53": [
     "Verbindung mit ",
     [
       "environment"
     ],
-    " über mncode Connect."
+    " über OpenConnect."
   ],
   "c54fbb1966687fc3": "Die OpenConnect-Umgebung konnte nicht verbunden werden.",
   "2b8428279389cdb2": "Umgebung konnte nicht verbunden werden",
   "a96f5ab812199261": "Du scheinst offline zu sein.",
-  "33eb4c7c82ccb1b5": "Ohne mncode Connect gespeichert",
+  "33eb4c7c82ccb1b5": "Ohne OpenConnect gespeichert",
   "3f8d665962f5a2a4": "Nicht hinzugefügt",
   "129078f5268de503": "Relay online",
   "05ef30f104d234b1": "Relay offline",
@@ -20960,17 +20960,17 @@
   "44a4ac4b96c80f53": "Dem Link fehlt die Autorisierungsanfrage. Führe `t3 connect` in deinem Terminal erneut aus und öffne die neu ausgegebene URL.",
   "07f8d431b51259fc": "Browser-Autorisierung",
   "4875506ed308b0d1": "Dein Terminal wird verbunden",
-  "6084be29b65f4722": "Weiterleitung zur Autorisierung von mncode Connect für deine CLI…",
-  "4ddec9b804dd76d1": "Melde dich an, um mit der Autorisierung von mncode Connect für deine CLI fortzufahren.",
+  "6084be29b65f4722": "Weiterleitung zur Autorisierung von OpenConnect für deine CLI…",
+  "4ddec9b804dd76d1": "Melde dich an, um mit der Autorisierung von OpenConnect für deine CLI fortzufahren.",
   "b3a5fbbe45a4bf16": "Veröffentlichen",
   "08f25beb431e8577": "Geräte verbinden",
-  "7b6d72d84c3ba92b": "mncode Connect aktiviert",
-  "89ce29ad59f2232f": "Diese Umgebung ist über mncode Connect für deine anderen Geräte verfügbar.",
+  "7b6d72d84c3ba92b": "OpenConnect aktiviert",
+  "89ce29ad59f2232f": "Diese Umgebung ist über OpenConnect für deine anderen Geräte verfügbar.",
   "383fb443fa6bb964": "Diese Umgebung veröffentlicht Agentenaktivität an deine mobilen Clients.",
-  "d627493e0aca1b1a": "mncode Connect einrichten",
+  "d627493e0aca1b1a": "OpenConnect einrichten",
   "087be4f220cd9c0d": "Wird aktiviert…",
   "f60a8d6d329437a6": "Diese Umgebung veröffentlichen",
-  "0e1b2100c58b3882": "Diese Umgebung über mncode Connect für deine anderen Geräte verfügbar machen.",
+  "0e1b2100c58b3882": "Diese Umgebung über OpenConnect für deine anderen Geräte verfügbar machen.",
   "33a5b339776a29de": "Agentenaktivität veröffentlichen",
   "61b9f342dda10bd9": "Aktivität aus dieser Umgebung an deine mobilen Clients senden, für Push-Benachrichtigungen und Live-Aktivitäten.",
   "597e777d938cc3f1": "Genehmigung für neue Geräte verlangen",
@@ -20987,8 +20987,8 @@
   "cc1b93a186ef9ecd": "Programmdatei wird geprüft",
   "3d8d39f959fa89d0": "Installation wird aktiviert",
   "3b60fb128c3c1e17": "Relay-Client installieren?",
-  "cd5878e9712cf8f7": "mncode bereitet diese Umgebung für den sicheren Zugriff über mncode Connect vor.",
-  "5011778a6d27d6a3": "mncode braucht den Relay-Client, um diese Umgebung über mncode Connect verfügbar zu machen.",
+  "cd5878e9712cf8f7": "mncode bereitet diese Umgebung für den sicheren Zugriff über OpenConnect vor.",
+  "5011778a6d27d6a3": "mncode braucht den Relay-Client, um diese Umgebung über OpenConnect verfügbar zu machen.",
   "6ea64dac7a097177": [
     [
       "step"
@@ -21082,7 +21082,7 @@
   "42939dde597c8912": "Gerät falten",
   "497d24b440a0a956": "Gerät aufklappen",
   "778996e87f60995b": "Gerätesteuerung",
-  "31951cb0a84889e1": "Start",
+  "31951cb0a84889e1": "Home",
   "181100a4197f076c": "Zurück",
   "64fa1bde8774e016": "Letzte Apps",
   "a9a7f56f27a80bf6": "Gerät drehen",
@@ -21471,8 +21471,13 @@
     ],
     " kommentieren"
   ],
+  "be7ff035ead03fdb": [
+    [
+      "shortcut"
+    ],
+    " zum Senden"
+  ],
   "e0148ba13fb4142d": "Kommentieren",
-  "40ef11933aa35e8e": "⌘/Ctrl Enter zum Senden",
   "fb7f161a96a63695": "Diff wird geladen…",
   "b69b7d542a6b90d3": "Laden des Diffs wiederholen",
   "77b6eadd6d957a32": "Teilweise Diff-Vorschau",
@@ -22508,13 +22513,13 @@
     " ist offline"
   ],
   "fa1f7e1526014c2b": [
-    "mncode Connect auf ",
+    "OpenConnect auf ",
     [
       "environment"
     ],
     " kann nicht geprüft werden"
   ],
-  "db0c585643645dd5": "Bei mncode Connect anmelden",
+  "db0c585643645dd5": "Bei OpenConnect anmelden",
   "4f22714726648d59": [
     "Apps wie Poke und Claude laufen in der Cloud. Sie brauchen eine öffentliche Adresse, um ",
     [
@@ -22523,7 +22528,7 @@
     " zu erreichen."
   ],
   "e17c8813cac5d6f5": [
-    "mncode Connect gibt ",
+    "OpenConnect gibt ",
     [
       "environment"
     ],
@@ -22557,7 +22562,7 @@
     ]
   ],
   "32d07416cc779216": [
-    "mncode Connect für ",
+    "OpenConnect für ",
     [
       "environment"
     ],
@@ -22641,7 +22646,7 @@
       "environments"
     ]
   ],
-  "6b2d61d8d39e8c2c": "mncode Connect wird geprüft…",
+  "6b2d61d8d39e8c2c": "OpenConnect wird geprüft…",
   "f62f8ea39af60fea": "Dein OpenConnect-Konto hat keine Tunnel mehr.",
   "1b02b4d73649e69d": [
     "Starte mncode auf ",
@@ -22705,7 +22710,7 @@
     " öffnen"
   ],
   "f4b1dbf0f214c2f8": "Nachricht kopiert",
-  "b6bce939c9b1241c": "mncode Connect ist nicht erreichbar.",
+  "b6bce939c9b1241c": "OpenConnect ist nicht erreichbar.",
   "78a3e2dfa09aa9e0": "Dieses Medium ist nicht verfügbar. Öffne die Vorschau erneut.",
   "8d312dd412580772": "Verbinde dich erneut mit dieser Umgebung und versuche es noch einmal.",
   "8a46b319e4725444": "Bilder können nicht kopiert werden. Verwende eine sichere Browserverbindung oder speichere das Bild.",
@@ -22933,8 +22938,8 @@
   ],
   "37594e7aadec2c39": "Smartphone",
   "3b2031560fca3833": "mncode-App für iPhone und Android",
-  "9500e43ce4e7ec87": "mncode Connect prüfen",
-  "cf33f165f8dbe1bd": "mncode Connect ist aktiv, aber die App kann diesen Computer nicht erreichen.",
+  "9500e43ce4e7ec87": "OpenConnect prüfen",
+  "cf33f165f8dbe1bd": "OpenConnect ist aktiv, aber die App kann diesen Computer nicht erreichen.",
   "2a87380f9cfca8b4": "Angemeldet. Gib diesen Computer frei, damit die App ihn erreichen kann.",
   "1f756cddcf5cbbd2": "Codex-Einrichtung konnte nicht gespeichert werden",
   "cbd74fb932556cd7": "Prüfe den Befehl und drücke dann Enter, um ihn auszuführen.",
@@ -23104,10 +23109,10 @@
   ],
   "8286b041f371d20f": "mncode auf dem Smartphone nutzen",
   "37c66042ce1906da": "Scanne mit deinem Smartphone, um die App zu holen.",
-  "ce311fc403c03aa4": "mncode Connect konnte nicht geprüft werden.",
+  "ce311fc403c03aa4": "OpenConnect konnte nicht geprüft werden.",
   "7b10d40dd15938e5": "Dein Smartphone kann diesen Computer erreichen. Melde dich in der App mit demselben Konto an.",
-  "ca9e39ee3bd096ab": "mncode Connect ist für diesen Computer aktiv. Melde dich in der App mit demselben Konto an.",
-  "cee575dd95d8c440": "Melde dich hier bei mncode Connect an und dann in der App mit demselben Konto.",
+  "ca9e39ee3bd096ab": "OpenConnect ist für diesen Computer aktiv. Melde dich in der App mit demselben Konto an.",
+  "cee575dd95d8c440": "Melde dich hier bei OpenConnect an und dann in der App mit demselben Konto.",
   "2eb756ce7da7d95d": "Bereit",
   "fc05a3512bf05489": "Wird geprüft…",
   "8ea6b18a95b11d41": [
@@ -23934,7 +23939,7 @@
     ],
     ")"
   ],
-  "d5028d0a82898ae7": "Prüfen",
+  "d5028d0a82898ae7": "Review",
   "23185f14edb9c8ae": "Ausstehende Zeilenkommentare verwerfen",
   "9864e63ca4ff358a": "Eingabefeld schließen",
   "29fb3b6df867952f": "Kommentar",
@@ -24565,7 +24570,7 @@
   ],
   "fe4d961437e66da1": "Status",
   "336454176dc64618": "Entwurf",
-  "724d858915fac684": "Prüfen",
+  "724d858915fac684": "Review",
   "0437621fc311ddec": "Checks",
   "7ae07df831e1bf38": "Host",
   "600af0916cb5b73a": "Server",
@@ -25996,25 +26001,51 @@
     ],
     " suchen"
   ],
-  "a2a27acd6d1908e1": [
+  "b22081731a91c44d": [
     [
       "results"
     ],
-    "+ Ergebnisse in ",
+    "+ Ergebnisse",
+    " in ",
     [
       "files"
     ],
-    " Dateien"
+    " ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "Datei",
+        "other": "Dateien"
+      }
+    ]
   ],
-  "bf85cd584645f3df": [
+  "3a11ba8042e776cd": [
     [
       "results"
     ],
-    " Ergebnisse in ",
+    " ",
+    [
+      "resultCount",
+      "plural",
+      {
+        "one": "Ergebnis",
+        "other": "Ergebnisse"
+      }
+    ],
+    " in ",
     [
       "files"
     ],
-    " Dateien"
+    " ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "Datei",
+        "other": "Dateien"
+      }
+    ]
   ],
   "3f7cc599f76d9a2b": "Dateizugriff wird geprüft…",
   "1dba319be363366f": "Keine Ergebnisse gefunden.",
@@ -26033,15 +26064,16 @@
   ],
   "18040c4f55f3b533": "Version",
   "fd1d2853467e6195": "Version kopieren",
-  "7ffd6018aaeee806": "Kontorotation",
-  "cac60f7af0d7b9bd": "Jeden neuen Thread auf dem markierten Konto mit dem meisten verbleibenden Kontingent starten.",
-  "f3e246a4c4663eda": "Konten für neue Threads rotieren",
+  "7ffd6018aaeee806": "Account rotation",
+  "cac60f7af0d7b9bd": "Start each new thread on the marked account with the most usage left.",
+  "f3e246a4c4663eda": "Rotate accounts for new threads",
   "e42fd25c651cf773": "Deaktiviert",
   "74007b86720693cb": [
+    "Include ",
     [
       "name"
     ],
-    " in die Kontorotation einbeziehen"
+    " in account rotation"
   ],
   "9b43664a04147b5d": "Der ACP konnte nicht vorbereitet werden.",
   "c1700d02d01e7577": "ACP Registry durchsuchen",
@@ -26256,7 +26288,7 @@
   "e147ee6a5a38e6cd": "Host",
   "5e11277c0af743da": "Füge hier eine vollständige Kopplungs-URL ein, um beide Felder automatisch auszufüllen.",
   "e92535b37d2daa44": "Dieser Rechner ist in deinem OpenConnect-Konto. Verwende ihn als Ausweichroute.",
-  "c65812489e57d471": "mncode Connect hinzufügen",
+  "c65812489e57d471": "OpenConnect hinzufügen",
   "5cb52026e1ff75f1": "SSH-Host oder Alias",
   "41f365a84e96f8ec": "Hosts werden geladen…",
   "1c39480bc32ff60c": [
@@ -27256,7 +27288,7 @@
       "v": "v"
     }
   ],
-  "6dd16a821ca305c4": "Noch kein Gerät hat sich über mncode Connect verbunden.",
+  "6dd16a821ca305c4": "Noch kein Gerät hat sich über OpenConnect verbunden.",
   "4de11659532e840c": "Fehlgeschlagen",
   "1bd6cbce8aeaade3": "Nicht geprüft",
   "7c40c7c6662797ee": "Die Zwischenablage-API ist beim Kopieren der Verbindungsdiagnose nicht verfügbar.",
@@ -27457,7 +27489,7 @@
   "320abbac2c297ca3": "Netzwerkzugriff aktivieren?",
   "e3f8e8aa11137a18": "Netzwerkzugriff deaktivieren?",
   "217d02ca7dea9f50": "Lass deine anderen Geräte sich über das Netzwerk mit mncode verbinden. Kopple Geräte, um ihnen Zugriff zu geben. mncode wird neu gestartet.",
-  "0c7be34fdcf5c025": "Über dein lokales Netzwerk verbundene Geräte werden getrennt. Bestehende Tunnel wie mncode Connect oder Tailscale HTTPS funktionieren weiter. mncode wird neu gestartet.",
+  "0c7be34fdcf5c025": "Über dein lokales Netzwerk verbundene Geräte werden getrennt. Bestehende Tunnel wie OpenConnect oder Tailscale HTTPS funktionieren weiter. mncode wird neu gestartet.",
   "cbe80eca0e698d0a": "Neu starten und aktivieren",
   "2628614d596fcd69": "Neu starten und deaktivieren",
   "a2d5eb6f5a1d67ea": "WSL deaktivieren und zu Windows zurückwechseln?",
@@ -27511,7 +27543,7 @@
   "2e6c8bbf82c2f407": "No environment connected.",
   "fec442abf12bb993": "Connect an environment to inspect agent attention, MCP approvals, profiles, usage observatory, and provenance memory.",
   "9d468da2100dd80c": "Stretch continued",
-  "40d6186a0020ebf0": "Stretch bereits fortgesetzt",
+  "40d6186a0020ebf0": "Stretch already continued",
   "f5a7d0bf7f408f01": "Could not continue stretch",
   "bfdc114913c0659a": "Approval executed",
   "2c756137e7cf44b0": "Refused at execution by live policy",
@@ -27637,7 +27669,7 @@
   "1c5e7932dcf14fbe": "Risk / Counter-argument",
   "4ed4f1c8e34802f3": "Redacted arguments preview",
   "4a5ffe16106c8e40": "Approve & Execute",
-  "09e409a914e00842": "Filter",
+  "09e409a914e00842": "Filtern",
   "93166628da740141": "No matching audit entries",
   "db59c113f0d37b1c": "Governed MCP tool invocations are recorded here before execution.",
   "8f6230667e3ad810": "Inspect tree",
@@ -29309,7 +29341,7 @@
   "f86dc7ceaa1160a9": "Warteschlange: Letzte eingereihte Nachricht bearbeiten",
   "e0d3d1518b158237": "Pull Request: Link oder Thread kopieren",
   "7becdc6f3255bcdb": "Seitenleiste: Umschalten",
-  "3e309a28d0e2e7ab": "Seitenleiste: Bot-Modus umschalten",
+  "3e309a28d0e2e7ab": "Sidebar: Toggle Bot Mode",
   "1f7a97cb2d7aeefd": "Navigation: Zurück",
   "c772c85d5f2f8eea": "Navigation: Vorwärts",
   "4cedf35251137750": "Terminal: Umschalten",
@@ -29508,7 +29540,7 @@
   "ccc1e5c173b087a2": "Schlichte Seitenleiste (nach Projekt gruppieren)",
   "d15c3375b72fa1de": "Ordner-Threads in zwei Zeilen anzeigen: der Titel, darunter die Elemente, die du in „Darstellung“ auf der Thread-Karte der Seitenleiste platzierst.",
   "6601877529f4e924": "Zweizeilige Ordnerzeilen",
-  "1815e006d19155f8": "Teile einen Thread mit einem Gast, der ihn live im Browser verfolgt und Nachrichten sendet, die du genehmigst. Melde dich bei mncode Connect an, um Gastlinks zu nutzen.",
+  "1815e006d19155f8": "Teile einen Thread mit einem Gast, der ihn live im Browser verfolgt und Nachrichten sendet, die du genehmigst. Melde dich bei OpenConnect an, um Gastlinks zu nutzen.",
   "8d64869059ad6f90": "Gastlinks",
   "1c1929d5704758d3": "Verknüpfte Umgebungen",
   "ab76aacfc2cc5952": "Führe mehrstufige Workflows aus Dateien im Ordner workflows des mncode-Home dieses Servers aus. Öffne sie über die Befehlspalette. Solange es aus ist, läuft nichts aus diesem Ordner; Läufe warten, bis es wieder an ist.",
@@ -31257,38 +31289,38 @@
       "url"
     ]
   ],
-  "05f865eecdb0ed9b": "mncode Connect aktivieren",
+  "05f865eecdb0ed9b": "OpenConnect aktivieren",
   "e05fa62613a83095": "Deine Sitzung hat keine Berechtigung, den OpenConnect-Zugriff zu verwalten.",
-  "bc6fc930c3eb43bf": "mncode Connect verknüpft",
+  "bc6fc930c3eb43bf": "OpenConnect verknüpft",
   "71756600d0418776": "OpenConnect-Tunnel deaktiviert",
-  "caab5ec9c4cb3e91": "mncode Connect getrennt",
-  "25efcc4088291dea": "Diese Umgebung ist über mncode Connect verfügbar.",
+  "caab5ec9c4cb3e91": "OpenConnect getrennt",
+  "25efcc4088291dea": "Diese Umgebung ist über OpenConnect verfügbar.",
   "5fe066e3511629ad": "Der verwaltete Tunnel wurde entfernt. Die Veröffentlichung der Agentenaktivität bleibt aktiv.",
-  "0adb17312eec0fc7": "Diese Umgebung ist nicht mehr über mncode Connect verfügbar.",
+  "0adb17312eec0fc7": "Diese Umgebung ist nicht mehr über OpenConnect verfügbar.",
   "5039c51daa949346": "Agentenaktivität aktiviert",
   "bb7518996f4e5b4a": "Agentenaktivität deaktiviert",
   "1dd3bbf9648270cd": "Diese Umgebung veröffentlicht keine Agentenaktivität mehr.",
   "9e1e1979787e6e67": "Webhooks werden offline zurückgehalten",
   "2cab47bc07d1607d": "Webhooks werden nicht mehr zurückgehalten",
-  "49da161f4f1da217": "mncode Connect hält Webhook-Anfragen bis zu 24 Stunden zurück, solange diese Umgebung offline ist.",
+  "49da161f4f1da217": "OpenConnect hält Webhook-Anfragen bis zu 24 Stunden zurück, solange diese Umgebung offline ist.",
   "286fdd2dd3d73246": "Anfragen an eine Offline-Umgebung schlagen jetzt fehl. Bereits zurückgehaltene Anfragen werden trotzdem zugestellt.",
-  "0db6e1631c978341": "Melde dich an, um diese Umgebung über mncode Connect für deine anderen Geräte verfügbar zu machen.",
-  "656db7a4d39d453c": "Diese Umgebung wurde aus mncode Connect entfernt. Schalte es ein, um sie erneut zu verknüpfen.",
-  "9a6cce72a8ab8efe": "mncode Connect ist aktiv, aber andere Geräte erreichen diese Umgebung nicht.",
-  "93bd20f6adbe1eb1": "mncode Connect ist aktiv. Die Erreichbarkeit wurde noch nicht geprüft.",
-  "6258f445341b5006": "mncode Connect ist nicht synchron. Diese Umgebung ist nur zum Veröffentlichen der Agentenaktivität verknüpft, daher können sich andere Geräte nicht verbinden. Schalte mncode Connect ein, um das zu reparieren.",
-  "ffdff97aced3efa4": "Diese Umgebung wurde aus mncode Connect entfernt. Führe `t3 connect link` auf dem Host aus, um sie erneut zu verknüpfen.",
+  "0db6e1631c978341": "Melde dich an, um diese Umgebung über OpenConnect für deine anderen Geräte verfügbar zu machen.",
+  "656db7a4d39d453c": "Diese Umgebung wurde aus OpenConnect entfernt. Schalte es ein, um sie erneut zu verknüpfen.",
+  "9a6cce72a8ab8efe": "OpenConnect ist aktiv, aber andere Geräte erreichen diese Umgebung nicht.",
+  "93bd20f6adbe1eb1": "OpenConnect ist aktiv. Die Erreichbarkeit wurde noch nicht geprüft.",
+  "6258f445341b5006": "OpenConnect ist nicht synchron. Diese Umgebung ist nur zum Veröffentlichen der Agentenaktivität verknüpft, daher können sich andere Geräte nicht verbinden. Schalte OpenConnect ein, um das zu reparieren.",
+  "ffdff97aced3efa4": "Diese Umgebung wurde aus OpenConnect entfernt. Führe `t3 connect link` auf dem Host aus, um sie erneut zu verknüpfen.",
   "c5c3ae0cea944007": "Führe `t3 connect link` auf dem Host aus und starte mncode dort neu.",
   "6e2e0ba1e1976ebf": "Melde dich an, um Aktivität an mobile Benachrichtigungen und Live-Aktivitäten zu senden.",
-  "2b6e798036f18b77": "Aktivität ohne mncode Connect an mobile Benachrichtigungen und Live-Aktivitäten senden.",
+  "2b6e798036f18b77": "Aktivität ohne OpenConnect an mobile Benachrichtigungen und Live-Aktivitäten senden.",
   "d7034d415686736e": "Agentenaktivität an mobile Clients veröffentlichen",
-  "a98bc8c20f436d10": "Webhook-Anfragen bis zu 24 Stunden zurückhalten, solange diese Umgebung offline ist, und sie dann zustellen. Aus: mncode Connect leitet Anfragen nur weiter und speichert nichts.",
+  "a98bc8c20f436d10": "Webhook-Anfragen bis zu 24 Stunden zurückhalten, solange diese Umgebung offline ist, und sie dann zustellen. Aus: OpenConnect leitet Anfragen nur weiter und speichert nichts.",
   "5f669fd5872b89f4": "Webhook-Anfragen zurückhalten, solange diese Umgebung offline ist",
   "5d35ba93774af128": "Genehmigung für neue OpenConnect-Geräte verlangen",
   "3bcb3fc1a1c35db7": "Deine Sitzung hat keine Berechtigung, den Zugriff zu verwalten.",
-  "97e826e5d41fa32b": "mncode Connect",
+  "97e826e5d41fa32b": "OpenConnect",
   "74e07ef595e2da40": "Um diese Einstellungen zu bearbeiten, kopple diese Verbindung mit den Berechtigungen „Relay anzeigen“ und „Relay verwalten“.",
-  "716ba8a81c54ff51": "Klicke auf „Umgebung hinzufügen“, um eine weitere Umgebung zu koppeln, oder verbinde eine über mncode Connect.",
+  "716ba8a81c54ff51": "Klicke auf „Umgebung hinzufügen“, um eine weitere Umgebung zu koppeln, oder verbinde eine über OpenConnect.",
   "65bd4de1da736b95": "Klicke auf „Umgebung hinzufügen“, um eine weitere Umgebung zu koppeln.",
   "a7f525695195f5b3": "Umbenennen…",
   "579a261154e2db62": "MCP-URL kopieren",
@@ -32120,7 +32152,7 @@
     ]
   ],
   "e2821dea215682a3": "Hinweise zu Abhängigkeiten, Assets und optionalen Tools, die mncode verwendet.",
-  "e39a57514be028e9": "Prüfen",
+  "e39a57514be028e9": "Review",
   "7c0512387c3a42ea": "Stable",
   "3476687eaa175b32": "Nightly",
   "0dde92a0e2d0258a": "Neueste",
@@ -34547,12 +34579,12 @@
   "10768eb6cba150e7": "Home paths & usernames",
   "3e9ac22d45bf0c15": "Email addresses",
   "d2226fc3d7adf953": "High-entropy secrets",
-  "af5227c4deef7953": "Queued",
+  "af5227c4deef7953": "Eingereiht",
   "f494b7d12e7b1136": "Draining inference",
   "4cdb2c2a3a5359c7": "Preparing dataset",
   "cc16929bfc9edabe": "Training",
   "71067222cc735ff6": "Fusing",
-  "250cd1734742a91e": "Running",
+  "250cd1734742a91e": "Läuft",
   "79d30c36a3a9dc80": "Select a dataset before starting training.",
   "f408574c6acdc0a7": [
     "Dataset has ",
@@ -35176,6 +35208,12 @@
   "d3b8e536205dde84": "Modell für die Bereinigung von Transkripten, etwa ein günstigeres oder schnelleres. Wenn deaktiviert, wird das für diese Umgebung konfigurierte Modell für Textgenerierung verwendet.",
   "cb68cc443bde7c35": "Separates Bereinigungsmodell verwenden",
   "75449ad90d0c0de2": "Transkriptionsmodelle konnten nicht geladen werden",
+  "64b7380f4187297c": "Die Spracherkennung ist gerade beschäftigt.",
+  "0f9626425493a0bf": "Es ist kein Sprachmodell geladen.",
+  "2dcf064bdd98aea1": "Der Speicherstatus des Modells ist nicht verfügbar.",
+  "7a04546cd84a02fd": "Das Modell wird bei der nächsten Transkription erneut geladen.",
+  "dc6f407ba5e69d41": "Modell im Speicher",
+  "eeb001ea5e6cefc8": "Das Modell konnte nicht entladen werden",
   "ab732b0fa2fbcd09": "Streaming-Transkription",
   "ee06631d954671d1": "Während der Aufnahme transkribieren. Ausschalten, um nach dem Stoppen zu transkribieren; das kann helfen, wenn die Live-Transkription hinterherhinkt.",
   "8fa4062d32019264": "Dieses Modell unterstützt kein natives Streaming.",
@@ -35183,7 +35221,7 @@
   "35ed9ff75aeec07f": "„Automatisch“ verwendet die GPU der Umgebung, sofern vorhanden.",
   "8ba0ddb6979fa0a7": "Transkriptions-Hardware konnte nicht geändert werden",
   "b39569de40146057": "Transkriptions-Hardware",
-  "bad8d825cfbc6c4c": "Automatisch",
+  "bad8d825cfbc6c4c": "Auto",
   "5c46bffea2df776d": "Ausgewählte GPU",
   "41672160686ac197": "Modell entladen",
   "df473787d3255703": "Den Speicher des Modells in der Umgebung freigeben, nachdem es inaktiv war.",
@@ -35314,6 +35352,7 @@
   "f4c5cba0cd5dbb68": "Modell verwenden",
   "38b344bfa7d50343": "Alias",
   "c893707203cb6aee": "Verbinde zuerst eine Umgebung.",
+  "adbdddea9a7ee3ec": "Jetzt entladen",
   "a4f43ec3d6dbdef6": "Automatisch",
   "dc4980666a27677e": "Alle Sprachen",
   "111dbc8f88feacff": "Keine passenden Sprachen.",
@@ -35382,13 +35421,13 @@
   "e3b9b812bf577bde": "Geschwindigkeit",
   "cbe8fe54536d2f1a": "Standard",
   "b708198b57dd1531": "Schnell",
-  "a2095e1dd5ceb0a2": "Max.",
+  "a2095e1dd5ceb0a2": "Max",
   "21c4783f565470ea": "Schnellmodus",
   "6c454ad3dfb0f8f3": "Denkmodus",
   "3b240ec4e6df5717": "Aus",
   "a520461deea14bce": "Minimal",
   "9c53bd6985434b6b": "Build",
-  "6ed51e90d2c55baf": "Tarif",
+  "6ed51e90d2c55baf": "Plan",
   "9e38d44d094d1f21": [
     "Option ",
     [
@@ -35730,7 +35769,7 @@
   "f1057208d1899124": "zurückstellen vorlagen zeiten später heute abend morgen nächste woche erinnern",
   "79cc709a153be9b7": "nutzung kontingent rate limit zurücksetzen aufwecken wiederherstellen fortsetzen",
   "97159b8f9c3349a4": "nutzung kontingent rate limit zurücksetzen wiederherstellen fortsetzen",
-  "0474283cdd087704": "nutzung kontingent ratenlimit ausgleich mehrere abonnements anbieter instanzen",
+  "0474283cdd087704": "usage quota rate limit balance multiple subscriptions provider instances",
   "cac7d70a0cd22347": "ausblenden einklappen laufende überwachende threads posteingang seitenleiste in arbeit ablage",
   "743dda5e37bdd614": "beta ordner projektbaum klassische seitenleiste",
   "43eeee8c6cc810b8": "beta schlichte seitenleiste ordner zeilen mehrzeilig branch pull request details",
@@ -37788,13 +37827,232 @@
   "8e97cf734b4463e7": "Erstellen",
   "2ec0d5108fd6cebe": "Noch keine Workflows. Erstelle hier die erste Datei oder bitte einen Agenten, eine in diesem Ordner zu schreiben.",
   "5601350626e8cfe9": "Lässt sich nicht laden",
-  "eea8f9ab48458d90": "Neben der Ausführung geöffnet",
-  "fde4e843d123ffe2": "Tab schließen",
-  "4d5b104acfa26dae": "Als vollständigen Thread öffnen",
-  "e9fa2a9e07bc739a": "Auf eigener Seite öffnen",
-  "8d190462c2dd9550": "Bereich schließen",
+  "4ac409f8bf70ce6e": "Sonstige",
+  "7d6347e616f3d1dd": "Workflow-Ausführungen konnten nicht geladen werden",
+  "e9afc8b777d5ad22": "Diesen Lauf gibt es hier nicht",
   "cfb5a6c51e948b3f": "Dieser Link nennt nicht die Ausführung, aus der das stammt.",
   "c39d3d15fe08b066": "Diese Ausführung führt es nicht mehr auf.",
+  "fe37795066feca8e": "Noch keine Workflow-Ausführungen",
+  "7f9ba1635ae9dda1": "Workflow-Ausführungen",
+  "7782481f5c90d8ae": "Fragen, die auf dich warten",
+  "929542200fbf35bf": "Filtern",
+  "6ab17ee6d574224b": "Läufe filtern",
+  "d3f471b112c784d1": "Fragen filtern",
+  "7a14fd27fb7d2023": "Workflow",
+  "1f234f546c8cb9d5": "Alle Workflows",
+  "1678039af0cea7ea": "Art der Frage",
+  "543a3951db444a35": "Alle Arten",
+  "a38e1ea592180dcf": "Reihenfolge",
+  "ac0aa5d12ede894b": "Workflow-Läufe werden geladen",
+  "cbffef669b8d6c8f": "Noch nie gelaufen.",
+  "3c5913885f50099a": "Kein Lauf passt zum Filter.",
+  "faddd2cd3785f761": "Nichts wartet auf dich.",
+  "42db5ac20ca78625": "Keine Frage passt zum Filter.",
+  "9df234c85ea4dd13": "Ausführungen",
+  "cf89c8609f7d9be1": "Fragen",
+  "ddb4eff81475fcdd": "Anderswo geschlossen",
+  "53df0600313b6fc3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " Lauf"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " Läufe"
+        ]
+      }
+    ]
+  ],
+  "6e273cbecdaed47a": [
+    [
+      "count"
+    ],
+    " warten auf dich"
+  ],
+  "eea200a1bede92b3": [
+    [
+      "count"
+    ],
+    " wartend"
+  ],
+  "417e75621733422e": [
+    [
+      "count"
+    ],
+    " beantwortet"
+  ],
+  "63b544ca065ab8d5": "Übersprungene ausblenden",
+  "8ee0c7ef7b01eb58": [
+    [
+      "count"
+    ],
+    " übersprungene anzeigen"
+  ],
+  "db71c0643c33a4eb": "Der gewählte Lauf",
+  "1a0156884c000be7": "Die gewählte Frage",
+  "e9a2106deb26d981": "Zurück zur Liste",
+  "60fbd9ca94b40a70": [
+    "Begründung für ",
+    [
+      "title"
+    ]
+  ],
+  "f12c220132c148da": "Begründung (r). Gilt für die Antwort, die du wählst.",
+  "df319c2f329d9589": "Der Lauf",
+  "e9fa2a9e07bc739a": "Auf eigener Seite öffnen",
+  "43940245d18474c4": "Im Web öffnen",
+  "5b2d286c615193ef": "Verknüpftes Element",
+  "3b1102df77761fb7": "Hier wartet nichts auf dich.",
+  "6abe01667275d0ab": "Warteschlange leer.",
+  "98c3e3f0f7430d74": [
+    [
+      "count"
+    ],
+    " in dieser Sitzung beantwortet. "
+  ],
+  "032890dd9de2a6a3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " weiterer wartet außerhalb dieses Filters."
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " weitere warten außerhalb dieses Filters."
+        ]
+      }
+    ]
+  ],
+  "ca238566fb4e2e4a": "Tastenkürzel",
+  "cae5c3205c01d062": [
+    {
+      "t": "span",
+      "i": 1,
+      "c": "Eine Workflow-Datei hat ein Problem."
+    },
+    " ",
+    "Die letzte funktionierende Version läuft weiter."
+  ],
+  "ed8ce6ebc73dc12d": "Datei öffnen",
+  "145e1f7503ba3b2c": [
+    "Diese Umgebung hat keinen Lauf mit diesem Link.",
+    " ",
+    {
+      "t": "button",
+      "i": 1,
+      "c": "Zurück zu den Läufen"
+    }
+  ],
+  "783e616cb0476c17": [
+    "Ein Workflow verbindet Agenten, Code, Zeitpläne und Fragen an dich zu einer Ausführung, die Neustarts übersteht. Schreib einen unter",
+    " ",
+    {
+      "t": "button",
+      "i": 1,
+      "c": "Definitionen"
+    },
+    ", oder bitte einen Agenten darum.",
+    " ",
+    {
+      "t": "a",
+      "i": 2,
+      "c": "Anleitung lesen"
+    }
+  ],
+  "4af0894e3bf41cce": "Lauf wird geladen…",
+  "5d8d278ff828102d": "Alle Workflows",
+  "3b0f1659172107e4": "Alle Arten",
+  "33f61ceb98a7f91d": "Älteste zuerst",
+  "fafb84c35e1cd95d": "Neueste zuerst",
+  "7934a79b6cf5cf3e": "Zurück zur Liste",
+  "5609160185fd6322": [
+    "gefragt",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "c98009be9a273b31": "Ausführung öffnen",
+  "92b3fd4692be3196": "Diese Frage wurde anderswo geschlossen, daher kann sie hier nicht beantwortet werden. Drück J für die nächste.",
+  "4533c2667c3e567d": [
+    "Beantwortet: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Der Lauf geht ohne dich weiter."
+  ],
+  "77073122a060f708": [
+    "Sende ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "…"
+  ],
+  "04d149d37bd64a45": [
+    "Nicht beantwortet: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Nichts wurde geändert; versuch es erneut."
+  ],
+  "0dba2de5d251a13e": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " braucht eine Begründung. Schreib sie und drück dann"
+  ],
+  "6e6338dff630da85": [
+    "Mit ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " antworten? Drück"
+  ],
+  "5dcc608130058a91": "Du kannst diese Frage lesen, aber hier nicht beantworten.",
+  "5a67b54b4d3b5e88": "Wähl mit einer Zahl und bestätige mit Enter, oder klick eine Option an.",
+  "2c88228dcf68136f": "Klick eine Option an, oder drück Esc und wähl mit einer Zahl.",
+  "a0853e7a9b995cd3": "Zurück zur Entscheidung",
+  "1513a15edb785f58": "Zurück zum Lauf",
+  "a9daa49a2cea608e": "Zurück zur Frage",
+  "b46c8cabe10d10dc": "Was der Lauf getan hat",
+  "6bc7d41e095831d3": "Alle anzeigen",
+  "fab2b840662befd1": "zurück zur Entscheidung",
+  "10adc9b6e0f77f91": "zurück zum Lauf",
+  "63b70a451c08e1aa": "zurück zur Liste",
+  "0bfd940ca0057c26": "scrollen",
+  "4150fabf1c2ab1e0": "seine Bedienelemente",
+  "80c048a9aa342fd6": "bewegen",
+  "ad54b42fb39e5444": "zwischen Elementen wechseln",
+  "88e1a60a5763ae49": "drücken",
+  "6ae2c21c8ce9a9be": "Option wählen",
+  "ed21071d64e5b294": "bestätigen",
+  "de36e8073b449873": "abbrechen",
+  "de83551dc1d3e27f": "verknüpftes Element öffnen",
+  "0f2d3267c005ee86": "begründen",
+  "e5f0a740f34abf81": "Lauf öffnen",
+  "b64bad46b0393fcc": "Lauf lesen",
+  "8779da9f65deb1b4": "filtern",
   "115c69de3202f664": "Öffnen",
   "a7cada74ffde72c4": [
     [
@@ -37974,12 +38232,6 @@
     ]
   ],
   "cd3a5d96dda4cc72": "Die Frage konnte nicht beantwortet werden",
-  "60fbd9ca94b40a70": [
-    "Begründung für ",
-    [
-      "title"
-    ]
-  ],
   "b309ef79a47395cb": "Warum, in einem Satz. Gilt für die Antwort, die du wählst.",
   "004c41aff9c97873": "Ausführungen",
   "2996e0b92cb5a68f": [
@@ -38076,7 +38328,6 @@
       "v": "v"
     }
   ],
-  "c98009be9a273b31": "Ausführung öffnen",
   "1c8fbdd3d75ac3ae": [
     "Thread auf ",
     {
@@ -38087,6 +38338,7 @@
   "3d9761e81798fcd8": "Fortsetzen",
   "8cebd63fc4c967d5": "Nur der fehlgeschlagene Schritt läuft erneut; zuvor Abgeschlossenes bleibt erhalten.",
   "bc1e0a2a0f1e9552": "Braucht dich",
+  "baafd874834e2074": "Zur Entscheidung",
   "5ff658b6115e1070": [
     "gefragt",
     " ",
@@ -38106,95 +38358,22 @@
     },
     " braucht eine Begründung."
   ],
-  "7f9ba1635ae9dda1": "Workflow-Ausführungen",
-  "695341c69ea20097": "Braucht dich",
-  "e26f7c696cf86423": "Läuft",
-  "f50d5677e8133490": "Alle",
-  "faddd2cd3785f761": "Nichts wartet auf dich.",
-  "d7f98b25055ea418": "Es läuft nichts.",
-  "bda714d03cbf0785": "Noch keine Ausführungen.",
-  "e9afc8b777d5ad22": "Diesen Lauf gibt es hier nicht",
-  "4ac409f8bf70ce6e": "Sonstige",
-  "f299f44b785e5853": "Workflow-Lauf",
-  "7d6347e616f3d1dd": "Workflow-Ausführungen konnten nicht geladen werden",
-  "fe37795066feca8e": "Noch keine Workflow-Ausführungen",
-  "dad7e61158a4075a": "Welche Ausführungen",
-  "7a14fd27fb7d2023": "Workflow",
-  "a6db5719ad269d1a": [
-    "Alle ",
-    [
-      "count"
-    ],
-    " Workflows"
-  ],
-  "6502b0bb43939849": "Art der Frage",
-  "543a3951db444a35": "Alle Arten",
-  "cbffef669b8d6c8f": "Noch nie gelaufen.",
-  "343254bd9478dcea": "Keine Fragen dieser Art warten auf dich.",
-  "63b544ca065ab8d5": "Übersprungene ausblenden",
-  "8ee0c7ef7b01eb58": [
-    [
-      "count"
-    ],
-    " übersprungene anzeigen"
-  ],
-  "cae5c3205c01d062": [
-    {
-      "t": "span",
-      "i": 1,
-      "c": "Eine Workflow-Datei hat ein Problem."
-    },
-    " ",
-    "Die letzte funktionierende Version läuft weiter."
-  ],
-  "ed8ce6ebc73dc12d": "Datei öffnen",
-  "145e1f7503ba3b2c": [
-    "Diese Umgebung hat keinen Lauf mit diesem Link.",
-    " ",
-    {
-      "t": "button",
-      "i": 1,
-      "c": "Zurück zu den Läufen"
-    }
-  ],
-  "2400254d362de84d": "Workflow-Ausführungen werden geladen…",
-  "783e616cb0476c17": [
-    "Ein Workflow verbindet Agenten, Code, Zeitpläne und Fragen an dich zu einer Ausführung, die Neustarts übersteht. Schreib einen unter",
-    " ",
-    {
-      "t": "button",
-      "i": 1,
-      "c": "Definitionen"
-    },
-    ", oder bitte einen Agenten darum.",
-    " ",
-    {
-      "t": "a",
-      "i": 2,
-      "c": "Anleitung lesen"
-    }
-  ],
-  "5d8d278ff828102d": "Alle Workflows",
-  "3b0f1659172107e4": "Alle Arten",
-  "9dfd96ff959515b2": "Agent",
-  "994e0d1af89fc587": [
-    [
-      "step"
-    ],
-    " · Transkript"
-  ],
+  "5b89593fcd070edf": "hängt möglicherweise",
   "16f1a3f1b6ae2035": "Diesen Thread gibt es nicht mehr.",
   "4963c6955bddfb92": "Thread wird geladen…",
   "11dd359b78813cb2": "Workflows-Breadcrumb",
   "8d4cb432b4b8a3e6": "Umgebung",
-  "aef880ea5764d8c4": "Wähle zuerst einen Lauf aus",
+  "1cc2901cea59419c": "Anzeige der Workflows",
+  "5a91caa9e89d9378": "Definitionen",
   "97c2f81dfd3f97c7": "Workflows sind aus",
   "6b3d4937bd201f1a": "Keine Umgebung verbunden",
   "1f4cbbe2dbf718ea": "Verbinde eine Umgebung, um ihre Workflow-Ausführungen zu sehen.",
-  "f88774b9dfd9adb3": "Neben der Ausführung",
   "2d6107cb78382d08": "Workflows",
   "16f7df687349b399": "Definitionen",
+  "bf25ea7a59cfa33d": "Braucht dich",
+  "ff20ebd6cbe36638": "Alle Läufe",
   "f0a212aadfe1257b": "Editor wird geladen…",
+  "2400254d362de84d": "Workflow-Ausführungen werden geladen…",
   "20f194e003885e95": [
     "Aktiviere sie für diesen Server in den",
     " ",

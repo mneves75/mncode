@@ -7,6 +7,7 @@ import {
   GuestMessageId,
   type GuestRedeemRequest,
   type GuestShareView,
+  type GuestStreamEvent,
   type GuestThreadModel,
   OrchestrationV2ThreadHistoryPage,
   type OrchestrationV2ThreadProjection,
@@ -16,6 +17,10 @@ import {
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
+import {
+  EMPTY_EARLIER_HISTORY_CONTINUATION_BUDGET,
+  nextEarlierHistoryContinuationBudget,
+} from "@t3tools/client-runtime/state/thread-history-merge";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { ArrowUpIcon, PaperclipIcon, XIcon } from "lucide-react";
 import {
@@ -272,6 +277,7 @@ function GuestSession({ shareId }: { readonly shareId: string }) {
     readonly cursor: string;
     readonly error: string | null;
   } | null>(null);
+  const snapshotGenRef = useRef(0);
   const historyCursor = stream.historyCursor;
   // A load for an older cursor is stale: a page or a reconnect snapshot moved the cursor on.
   const currentLoad = historyLoad?.cursor === historyCursor ? historyLoad : null;
@@ -279,10 +285,34 @@ function GuestSession({ shareId }: { readonly shareId: string }) {
   const historyError = currentLoad?.error ?? null;
   const loadEarlier = async () => {
     if (historyCursor === null || loadingHistory) return;
-    setHistoryLoad({ cursor: historyCursor, error: null });
-    const result = await fetchGuestHistoryPage(shareId, historyCursor);
-    if (typeof result === "string") setHistoryLoad({ cursor: historyCursor, error: result });
-    else dispatch({ type: "history-page", cursor: historyCursor, page: result });
+    const startGen = snapshotGenRef.current;
+    let cursor = historyCursor;
+    let continuationBudget = EMPTY_EARLIER_HISTORY_CONTINUATION_BUDGET;
+    while (true) {
+      const request = { cursor, error: null };
+      setHistoryLoad(request);
+      const result = await fetchGuestHistoryPage(shareId, cursor);
+      if (snapshotGenRef.current !== startGen) return;
+      if (typeof result === "string") {
+        setHistoryLoad((current) =>
+          current === request ? { ...request, error: result } : current,
+        );
+        return;
+      }
+      if (result.hasMoreHistory && result.nextCursor === cursor) {
+        const error = m(msg("Could not load earlier turns. Try again."));
+        setHistoryLoad((current) => (current === request ? { ...request, error } : current));
+        return;
+      }
+      dispatch({ type: "history-page", cursor, page: result });
+      const nextBudget = nextEarlierHistoryContinuationBudget(result, continuationBudget);
+      if (nextBudget === null || result.nextCursor === null) {
+        setHistoryLoad((current) => (current === request ? null : current));
+        return;
+      }
+      continuationBudget = nextBudget;
+      cursor = result.nextCursor;
+    }
   };
   const historyControls: MessagesTimelineHistoryControls | undefined =
     historyCursor === null
@@ -318,6 +348,14 @@ function GuestSession({ shareId }: { readonly shareId: string }) {
     let pingTimer: number | null = null;
     let reconnectTimer: number | null = null;
 
+    const receive = (event: GuestStreamEvent) => {
+      if (event.type === "thread" && event.item.kind === "snapshot") {
+        snapshotGenRef.current += 1;
+        setHistoryLoad(null);
+      }
+      dispatch(event);
+    };
+
     const clearPing = () => {
       if (pingTimer !== null) {
         window.clearInterval(pingTimer);
@@ -333,7 +371,7 @@ function GuestSession({ shareId }: { readonly shareId: string }) {
         if (disposed) return;
         const event = parseGuestStreamEvent(message.data);
         if (event === null) return;
-        dispatch(event);
+        receive(event);
         if (event.type === "ended") {
           ended = true;
           source.close();
@@ -373,7 +411,7 @@ function GuestSession({ shareId }: { readonly shareId: string }) {
         readyOnce = true;
         readyOnCurrentAttempt = true;
         reconnectDelayMs = GUEST_WS_RECONNECT_BASE_MS;
-        dispatch(event);
+        receive(event);
         if (event.type === "ended") {
           ended = true;
           socket.close(1000);
@@ -408,6 +446,7 @@ function GuestSession({ shareId }: { readonly shareId: string }) {
 
     return () => {
       disposed = true;
+      snapshotGenRef.current += 1;
       clearPing();
       if (reconnectTimer !== null) {
         window.clearTimeout(reconnectTimer);

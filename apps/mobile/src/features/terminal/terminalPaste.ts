@@ -30,6 +30,7 @@ export function createTerminalPasteSession(): TerminalPasteSession {
   let liveTarget: object | null = null;
   let latestRequest = 0;
   let writeTail: Promise<void> | null = null;
+  let interrupts = 0;
 
   const writeChunks = (
     data: string,
@@ -39,11 +40,15 @@ export function createTerminalPasteSession(): TerminalPasteSession {
     bracketed = false,
   ) => {
     const chunks = chunkTerminalWrite(data);
+    // Ctrl+C or Ctrl+D skips the queue and cancels the input still queued or sending before it.
+    const interrupt = !queueSingle && chunks.length === 1 && /[\x03\x04]/.test(data);
+    if (interrupt) interrupts += 1;
+    const generation = interrupts;
     const run = async () => {
       let started = false;
       try {
         for (const [index, chunk] of chunks.entries()) {
-          if (!isCurrent()) return;
+          if (!isCurrent() || generation !== interrupts) return;
           const phase = terminalWritePhase(index, chunks.length);
           started ||= phase === "start";
           const framing: WriteFraming | undefined =
@@ -63,7 +68,7 @@ export function createTerminalPasteSession(): TerminalPasteSession {
         }
       }
     };
-    if (writeTail === null && !queueSingle && chunks.length <= 1) return run();
+    if ((writeTail === null || interrupt) && !queueSingle && chunks.length <= 1) return run();
     const pending = (writeTail ?? Promise.resolve()).then(run, run);
     writeTail = pending;
     const clear = () => {

@@ -73,7 +73,7 @@
     [
       "organization"
     ],
-    " tillåter inte mncode Connect."
+    " tillåter inte OpenConnect."
   ],
   "ce3cd163937e0408": [
     "Policyn för ",
@@ -5432,9 +5432,9 @@
   "01072a167f10eb08": "Komprimerar…",
   "cd7b04b6cf312a8e": "Komprimerades automatiskt innan cachen gick ut",
   "29996e99c60908c9": "Kontexten komprimerades före sändning",
-  "0d16ba4afde31fe8": "Länka den här miljön till mncode Connect för en publik URL.",
-  "6178ed7a79ebb952": "Bara den här datorn kan anropa den här adressen. Länka mncode Connect för en publik URL.",
-  "bfc9af927890a72b": "Fungerar där den här miljöns adress kan nås, till exempel via Tailscale eller din egen proxy. Länka mncode Connect för en publik URL.",
+  "0d16ba4afde31fe8": "Länka den här miljön till OpenConnect för en publik URL.",
+  "6178ed7a79ebb952": "Bara den här datorn kan anropa den här adressen. Länka OpenConnect för en publik URL.",
+  "bfc9af927890a72b": "Fungerar där den här miljöns adress kan nås, till exempel via Tailscale eller din egen proxy. Länka OpenConnect för en publik URL.",
   "50bf2c8a1914d74d": "Inte längre registrerat på den här servern",
   "ff740b9a85183f7a": "Körs som en del av andra arbetsflöden",
   "3a22d6e521b377c5": "Startas manuellt",
@@ -5531,7 +5531,7 @@
   ],
   "f2364cf2e915fb11": "Kunde inte skapa auktoriseringsbeviset för websocket.",
   "fa218ed09d743bea": "Din molninloggning har ändrats. Logga in igen för att auktorisera miljön.",
-  "459c011f9327aa0a": "Väntar på att inloggningen till mncode Connect ska laddas.",
+  "459c011f9327aa0a": "Väntar på att inloggningen till OpenConnect ska laddas.",
   "84d2e00915e85ac4": "Kunde inte skapa miljöns auktoriseringsbevis.",
   "bb92b468263bf828": "Kunde inte läsa in miljöns auktoriseringsnyckel.",
   "10a08bee0ec77b65": "Tidsgränsen nåddes när miljöns autentiseringsuppgift skulle förnyas.",
@@ -5550,7 +5550,7 @@
     " för att ansluta."
   ],
   "061db4286660c980": "Den här enheten är offline",
-  "b5dc3d2facf75ce1": "Den här enheten läser fortfarande in sin mncode Connect-inloggning",
+  "b5dc3d2facf75ce1": "Den här enheten läser fortfarande in sin OpenConnect-inloggning",
   "bc1e9f13486ec3a5": [
     [
       "host"
@@ -5568,9 +5568,9 @@
     [
       "host"
     ],
-    " är inte länkad till ditt mncode Connect-konto"
+    " är inte länkad till ditt OpenConnect-konto"
   ],
-  "0788e7ac48a8ee88": "mncode Connect returnerade ett fel",
+  "0788e7ac48a8ee88": "OpenConnect returnerade ett fel",
   "9cb566bb725d2984": [
     "Tunneln för ",
     [
@@ -5579,7 +5579,7 @@
     " håller fortfarande på att konfigureras"
   ],
   "92427397a6c8ebca": [
-    "mncode Connect är inte aktiverat för ",
+    "OpenConnect är inte aktiverat för ",
     [
       "host"
     ]
@@ -5633,8 +5633,8 @@
     " svarade inte i tid"
   ],
   "0e7c41f9168ff3d4": "Den här enheten kunde inte förbereda anslutningen",
-  "23ebb2e371bb3bba": "mncode Connect godtog inte den här enhetens inloggning",
-  "d80512b5fdf09245": "Den här enheten når inte mncode Connect",
+  "23ebb2e371bb3bba": "OpenConnect godtog inte den här enhetens inloggning",
+  "d80512b5fdf09245": "Den här enheten når inte OpenConnect",
   "8f820ec6dbabefd2": [
     "Den här enheten når inte tunneln för ",
     [
@@ -5642,7 +5642,7 @@
     ]
   ],
   "44deeafd6092f583": [
-    "mncode Connect kunde inte nå tunneln för ",
+    "OpenConnect kunde inte nå tunneln för ",
     [
       "host"
     ]
@@ -5714,13 +5714,13 @@
     ],
     " och försök sedan igen."
   ],
-  "7195748239453f34": "Kontrollera att den här enheten är inloggad på samma mncode Connect-konto som värden.",
+  "7195748239453f34": "Kontrollera att den här enheten är inloggad på samma OpenConnect-konto som värden.",
   "c40897294a1657b9": [
     "Öppna Inställningar > Delning och åtkomst på ",
     [
       "host"
     ],
-    " och aktivera mncode Connect."
+    " och aktivera OpenConnect."
   ],
   "1c171c80aa663096": "Vänta en minut. mncode försöker igen av sig själv.",
   "34a852a81f828f99": "Vänta några minuter. mncode försöker igen av sig själv.",
@@ -5761,9 +5761,9 @@
     ],
     " från den här enheten och lägg till den igen."
   ],
-  "f4c88ed93a0c1515": "Logga ut från mncode Connect och logga in igen.",
+  "f4c88ed93a0c1515": "Logga ut från OpenConnect och logga in igen.",
   "e074b845dd506894": "Kontrollera den här enhetens internetanslutning.",
-  "67649193b4f324cb": "Ett VPN, en brandvägg eller en annonsblockerare på den här enheten kan blockera mncode Connect.",
+  "67649193b4f324cb": "Ett VPN, en brandvägg eller en annonsblockerare på den här enheten kan blockera OpenConnect.",
   "78e71c35396e1200": "Ett VPN, en brandvägg eller ett DNS-filter på den här enheten kan blockera tunneln.",
   "1a91e028fcc66d25": "Prova ett annat nätverk eller lägg till en direkt rutt, till exempel en Tailscale-adress.",
   "a13e24621d73dee1": [
@@ -6046,7 +6046,7 @@
   "4f334daae8d6f5fd": "Den här webbläsaren kan inte ta emot enhetens WebRTC-ström.",
   "f1b60a28c714227b": "Den här webbläsaren kan inte avkoda Android-strömmen (WebCodecs är inte tillgängligt).",
   "65dacd78e64ee408": "Den här webbläsaren kan inte avkoda enhetens ström (WebCodecs är inte tillgängligt).",
-  "f550a08a0cff8f21": "Din DNS eller brandvägg kanske blockerar mncode Connect. Prova ett annat nätverk, till exempel ett annat wifi eller mobildata.",
+  "f550a08a0cff8f21": "Din DNS eller brandvägg kanske blockerar OpenConnect. Prova ett annat nätverk, till exempel ett annat wifi eller mobildata.",
   "6fe2a1d2cdd2b639": "Den kan vara överbelastad, i viloläge eller utanför nätverket.",
   "94bf1f38fc8b649e": [
     [
@@ -6101,9 +6101,9 @@
     ],
     ")."
   ],
-  "70a4ef778f6123c2": "Reläet har ingen aktiv länk för den här miljön. Om den avregistrerades från mncode Connect, länka den igen på den datorn.",
-  "c5175c65eb297b12": "Miljöns mncode Connect-tunnel håller fortfarande på att konfigureras.",
-  "d6bf0990bfc8575e": "Den här miljön är bara länkad för att publicera agentaktivitet, så den kan inte ta emot anslutningar. Öppna Inställningar > Delning och åtkomst på den datorn och aktivera mncode Connect.",
+  "70a4ef778f6123c2": "Reläet har ingen aktiv länk för den här miljön. Om den avregistrerades från OpenConnect, länka den igen på den datorn.",
+  "c5175c65eb297b12": "Miljöns OpenConnect-tunnel håller fortfarande på att konfigureras.",
+  "d6bf0990bfc8575e": "Den här miljön är bara länkad för att publicera agentaktivitet, så den kan inte ta emot anslutningar. Öppna Inställningar > Delning och åtkomst på den datorn och aktivera OpenConnect.",
   "0185144978496216": [
     "Reläet avvisade miljöns anslutningsbegäran (",
     [
@@ -6175,7 +6175,7 @@
     ],
     "."
   ],
-  "cb5dc1debd9e739b": "Har varit offline ett tag, så dess mncode Connect-tunnel togs bort. Starta mncode på den datorn och uppdatera till den senaste versionen för att återansluta.",
+  "cb5dc1debd9e739b": "Har varit offline ett tag, så dess OpenConnect-tunnel togs bort. Starta mncode på den datorn och uppdatera till den senaste versionen för att återansluta.",
   "2047a3b7ca77f365": "Kunde inte läsa in reläets DPoP-bevisnyckel.",
   "9516251633488486": "Tidsgränsen nåddes vid utbyte av reläets DPoP-åtkomsttoken.",
   "1860144bdea16f13": "Tidsgränsen nåddes vid listning av reläets miljöer.",
@@ -6217,12 +6217,12 @@
   "732a89aba392f0e2": "Reläet beviljade oväntade omfång för DPoP-åtkomsttoken.",
   "5f452876d6f22e93": "Kunde inte skapa DPoP-bevis för relätoken.",
   "5ccb5d6ac62fb4c4": "Kunde inte skapa DPoP-bevis för relä-begäran.",
-  "bd0a83ee54fcdb99": "Kunde inte hämta sessionstoken för mncode Connect.",
-  "49aa93a351c73e3d": "Tidsgränsen nåddes när sessionstoken för mncode Connect skulle hämtas.",
-  "1870eed54c5c6c61": "Sessionstoken för mncode Connect är inte tillgänglig.",
-  "a0f8c67dc4cf5a9c": "Logga in på mncode Connect innan du avregistrerar en miljö.",
-  "118edf1d3f8a9348": "Logga in på mncode Connect innan du läser in reläets data.",
-  "57e9939d484bd956": "Kunde inte läsa in data från mncode Connect.",
+  "bd0a83ee54fcdb99": "Kunde inte hämta sessionstoken för OpenConnect.",
+  "49aa93a351c73e3d": "Tidsgränsen nåddes när sessionstoken för OpenConnect skulle hämtas.",
+  "1870eed54c5c6c61": "Sessionstoken för OpenConnect är inte tillgänglig.",
+  "a0f8c67dc4cf5a9c": "Logga in på OpenConnect innan du avregistrerar en miljö.",
+  "118edf1d3f8a9348": "Logga in på OpenConnect innan du läser in reläets data.",
+  "57e9939d484bd956": "Kunde inte läsa in data från OpenConnect.",
   "3d04fa76db44a4c8": [
     "Den här anslutningen kräver ",
     [
@@ -6368,7 +6368,7 @@
     ],
     " för bilagor."
   ],
-  "62ec3d342830d0e5": "Kunde inte nå den miljön via mncode Connect med det här kontot.",
+  "62ec3d342830d0e5": "Kunde inte nå den miljön via OpenConnect med det här kontot.",
   "2cab5cc58b8bf952": "Versionerna av enhetsverktygen har inte kontrollerats.",
   "faf9a54c3da0cfa0": "Enhetshubb",
   "dd60f32ec278b01d": "Agentverktyg",
@@ -9877,9 +9877,9 @@
   "db5c97ba37b447fc": "Visa relä",
   "ab1791be94df42b5": "Granska anslutningen för det hanterade reläet.",
   "c4753af3e09f2b90": "Hantera relä",
-  "deafcafb1b17cf39": "Ändra reläinställningar eller koppla från mncode Connect.",
+  "deafcafb1b17cf39": "Ändra reläinställningar eller koppla från OpenConnect.",
   "131302c65dab486f": "Konfigurera relä (admin)",
-  "6f8b1ce31598e540": "Konfigurera eller ersätt mncode Connect, inklusive dess betrodda utfärdare av parkopplingsuppgifter.",
+  "6f8b1ce31598e540": "Konfigurera eller ersätt OpenConnect, inklusive dess betrodda utfärdare av parkopplingsuppgifter.",
   "b71c623f6b725126": "Anslut till den här miljön för att se den här sessionens behörigheter.",
   "e15223b5e89cdd51": "Den här miljön godtog inte din session. Anslut igen för att försöka på nytt.",
   "599f8a0035749616": "Kunde inte verifiera dina behörigheter. Försöker igen automatiskt.",
@@ -10964,7 +10964,7 @@
     ],
     " körs på en annan dator, och portvidarebefordring är inte tillgänglig för den just nu."
   ],
-  "24ab7586ff320e6d": "Kunde inte läsa mncode Connect-länkens status.",
+  "24ab7586ff320e6d": "Kunde inte läsa OpenConnect-länkens status.",
   "1bd3d2043eeca3bf": "Kunde inte öppna lagringen för DPoP-nycklar.",
   "2921b05cd53a6a10": "Kunde inte läsa DPoP-nyckeln.",
   "5794512fbf5eb6cb": "Kunde inte skriva DPoP-nyckeln.",
@@ -11018,9 +11018,9 @@
       "detail"
     ]
   ],
-  "3aabc1755b325c7f": "Kunde inte kontrollera mncode Connect.",
+  "3aabc1755b325c7f": "Kunde inte kontrollera OpenConnect.",
   "6d3df10aa488b2c4": [
-    "Kunde inte kontrollera mncode Connect: ",
+    "Kunde inte kontrollera OpenConnect: ",
     [
       "detail"
     ]
@@ -11039,7 +11039,7 @@
       "detail"
     ]
   ],
-  "9f18ead8b5d1035d": "Frånkopplad lokalt, men mncode Connect bekräftade inte att miljön togs bort",
+  "9f18ead8b5d1035d": "Frånkopplad lokalt, men OpenConnect bekräftade inte att miljön togs bort",
   "49976d69bc531856": [
     [
       "name"
@@ -11089,10 +11089,10 @@
   "4bfe8314c8ebc7ff": "Primary Passkey",
   "fe5957bf72be712c": "Passkey registration failed.",
   "5b199a064b1b25b0": "Recovery code verification failed.",
-  "522c384647adff02": "mncode Connect fick timeout. Försök igen.",
-  "7c8a9644d45b92bb": "Kunde inte nå mncode Connect. Kontrollera nätverket.",
-  "ad90f952a7547acc": "mncode Connect är inte tillgängligt. Försök igen.",
-  "dc5795a6306c578d": "Kunde inte uppdatera åtkomsten till mncode Connect.",
+  "522c384647adff02": "OpenConnect fick timeout. Försök igen.",
+  "7c8a9644d45b92bb": "Kunde inte nå OpenConnect. Kontrollera nätverket.",
+  "ad90f952a7547acc": "OpenConnect är inte tillgängligt. Försök igen.",
+  "dc5795a6306c578d": "Kunde inte uppdatera åtkomsten till OpenConnect.",
   "385a9f8ad88f5675": [
     [
       "message"
@@ -11102,14 +11102,14 @@
       "traceId"
     ]
   ],
-  "3f0e374582465863": "Kunde inte uppdatera mncode Connect",
+  "3f0e374582465863": "Kunde inte uppdatera OpenConnect",
   "2ca15ba9ec14d00b": "Kopiera spårnings-ID",
   "a5f88f29cfa6eec8": "Välj en miljö först.",
-  "8c1eda181aa80439": "Den här anslutningen behöver behörighet att visa och hantera mncode Connect-inställningar.",
-  "a6339532befed883": "Vänta tills de aktuella mncode Connect-inställningarna kan läsas.",
-  "d1e0341c0b99db51": "Frånkopplad här, men mncode Connect listar den fortfarande. Ta bort den under Konto.",
-  "fcb4849e23a61233": "Logga in på mncode Connect innan du aktiverar det här.",
-  "830f87f8ae8f09ab": "Den här anslutningen behöver behörighet att konfigurera reläet för att konfigurera mncode Connect.",
+  "8c1eda181aa80439": "Den här anslutningen behöver behörighet att visa och hantera OpenConnect-inställningar.",
+  "a6339532befed883": "Vänta tills de aktuella OpenConnect-inställningarna kan läsas.",
+  "d1e0341c0b99db51": "Frånkopplad här, men OpenConnect listar den fortfarande. Ta bort den under Konto.",
+  "fcb4849e23a61233": "Logga in på OpenConnect innan du aktiverar det här.",
+  "830f87f8ae8f09ab": "Den här anslutningen behöver behörighet att konfigurera reläet för att konfigurera OpenConnect.",
   "b33170f529f000d0": "This computer",
   "560381dd46356123": [
     "SSH · ",
@@ -12067,7 +12067,7 @@
     ]
   ],
   "3731506899160dae": "Verktygsanrop",
-  "08ee131f304c3cfa": "Committa",
+  "08ee131f304c3cfa": "Commit",
   "7a5d1c9379d91c1d": "Senaste omgången",
   "44ef16f15cee8fc2": "Projektmapp",
   "e1672565cc9545a3": "Läser in diff för verktygsanropet...",
@@ -12237,7 +12237,7 @@
   "fb8a1e48976d91c6": "Alla repon",
   "b05ec52a0eda3bc3": "mot",
   "9c21691ac8882b97": "Gren",
-  "b829a31946e29c7d": "Fjärr",
+  "b829a31946e29c7d": "Remote",
   "9cc4c84be333328c": "Inga matchande refs.",
   "98ff214e63fcf542": "Automatisk",
   "e5463739226a8465": "Bara fjärrgren",
@@ -12620,7 +12620,7 @@
   "2c9f15303f6643dd": "Leverantör",
   "662ee5f0f9e31760": "Synlighet",
   "18c4c0ec6803e392": "Avancerat",
-  "3c6d1caef66f3135": "Fjärr",
+  "3c6d1caef66f3135": "Remote",
   "3309a41a16389eaa": "Protokoll",
   "52f7c129588fb5af": [
     "Publicerar repot till ",
@@ -14632,7 +14632,7 @@
   "ac6056a72d92d747": "Kommando krävs.",
   "5a1e279044183e5f": "Det gick inte att spara åtgärden.",
   "62f028f671eb6131": "Välj ikon",
-  "beb87ea1e0d728a0": "Testa",
+  "beb87ea1e0d728a0": "Test",
   "c1ba0779be6482c2": "Tryck på kortkommando",
   "c0018424e1f46ddb": [
     "Ta bort åtgärden ”",
@@ -14831,8 +14831,8 @@
     ],
     " och försök sedan igen."
   ],
-  "8a99cf85565c4db0": "Logga in på mncode Connect för att ansluta den här miljön.",
-  "b1b7c48fd2b6dcdf": "mncode Connect-sessionen är inte tillgänglig.",
+  "8a99cf85565c4db0": "Logga in på OpenConnect för att ansluta den här miljön.",
+  "b1b7c48fd2b6dcdf": "OpenConnect-sessionen är inte tillgänglig.",
   "584160a2f4e6cbc8": [
     "Kunde inte läsa in skrivbordsappens primära autentiseringsuppgift: ",
     [
@@ -15894,12 +15894,12 @@
   "47ab21883dc618d5": "Öppna den här sidan i ett eget fönster",
   "9da717fbc5b08a6d": "Av säkerhetsskäl kan agentinloggningar inte godkännas inuti en annan webbplats.",
   "292e4d639a9c548c": "Kunde inte läsa in inloggningen",
-  "9b18fe0974a874e7": "mncode Connect-inloggningen lästes inte in. Kontrollera anslutningen och försök igen.",
+  "9b18fe0974a874e7": "OpenConnect-inloggningen lästes inte in. Kontrollera anslutningen och försök igen.",
   "8083855caa76e0e9": "Agentinloggning",
-  "f09bd6d7a2ac1f55": "Ansluter till mncode Connect",
+  "f09bd6d7a2ac1f55": "Ansluter till OpenConnect",
   "c676da8becd21c5a": "Ett ögonblick medan ditt konto läses in.",
   "d6c43dfe20214413": "Logga in för att godkänna",
-  "a4d129ac1cd5947b": "Logga in på mncode Connect med kontot som den här miljön är länkad till.",
+  "a4d129ac1cd5947b": "Logga in på OpenConnect med kontot som den här miljön är länkad till.",
   "f1002e7e5d33605c": "Använd en inloggningskod i stället",
   "5913b58cf86d9b58": "Använd ett annat konto",
   "cbb0ab0547a749c5": "Endast läsning",
@@ -16053,7 +16053,7 @@
   "5f22769ea6e0ca23": "Mobilklienter",
   "e3fdf96d0915cc82": "Mobila enheter som får aviseringar från dina miljöer.",
   "fe4e834cd36123fe": "Inga mobilklienter",
-  "507f04596bb75012": "Installera mncode på telefonen och logga in på mncode Connect för att få push-aviseringar och liveaktiviteter.",
+  "507f04596bb75012": "Installera mncode på telefonen och logga in på OpenConnect för att få push-aviseringar och liveaktiviteter.",
   "de111af2fe5653a6": "Kunde inte läsa in mobilklienter",
   "66899b17979ed5f1": "Could not load passkeys.",
   "fbb3dc4a58582780": "Passkey removed",
@@ -16174,9 +16174,9 @@
   "984c25ffcae69300": "Lägg till backend",
   "08570ee0982df89d": "Parkopplar...",
   "3bbae7c96b6cbfc3": "Öppna app",
-  "3ae38e51cc541c76": "mncode Connect-inställningar",
-  "0005543d540256ea": "Den finns inte längre på ditt mncode Connect-konto.",
-  "62c3d9d929fe35bc": "mncode Connect-inställningar",
+  "3ae38e51cc541c76": "OpenConnect-inställningar",
+  "0005543d540256ea": "Den finns inte längre på ditt OpenConnect-konto.",
+  "62c3d9d929fe35bc": "OpenConnect-inställningar",
   "9bcc27e193d36027": [
     "Ta bort ",
     {
@@ -16187,7 +16187,7 @@
   ],
   "e4881cc289fa945c": "Det här glömmer dess parkoppling, autentiseringsuppgifter och cachade trådar här.",
   "724ef42bc8e899ed": [
-    "Den finns kvar på ditt mncode Connect-konto och behåller sin värdplats. Avregistrera den under",
+    "Den finns kvar på ditt OpenConnect-konto och behåller sin värdplats. Avregistrera den under",
     " ",
     {
       "i": 1,
@@ -16196,7 +16196,7 @@
     " för att frigöra den."
   ],
   "538c692dc7d16e2e": [
-    "Det här ändrar inte ditt mncode Connect-konto. Använd",
+    "Det här ändrar inte ditt OpenConnect-konto. Använd",
     " ",
     {
       "i": 1,
@@ -16206,8 +16206,8 @@
   ],
   "3bd17825c03a079e": "Ta bort från den här enheten",
   "b40217dc5989ea0e": "Manage account",
-  "6ad15b707f9bbe3d": "Försök med mncode Connect igen",
-  "7c44db14dc41cca3": "Logga in på mncode Connect",
+  "6ad15b707f9bbe3d": "Försök med OpenConnect igen",
+  "7c44db14dc41cca3": "Logga in på OpenConnect",
   "e6c774f715d65012": "Länkdatumet är inte tillgängligt",
   "94faa9bf76c95da8": [
     "Länkad ",
@@ -16226,7 +16226,7 @@
   "531e92cd18322177": "Avregistrerar…",
   "69ab232e17f6e4b2": "Avregistrera",
   "5edb5dd2581f34f0": "Servern avregistrerades",
-  "8babac9b946f448a": "Åtkomsten till mncode Connect återkallades och en värdplats är nu ledig.",
+  "8babac9b946f448a": "Åtkomsten till OpenConnect återkallades och en värdplats är nu ledig.",
   "899d14ca4313cbfc": "Kunde inte avregistrera servern.",
   "c99e8d1021a90ea8": "Kunde inte avregistrera servern",
   "e8205a3b0f0edb04": "Miljöer som är registrerade på ditt konto. Anslutningar på den här enheten hanteras i Inställningar.",
@@ -16240,10 +16240,10 @@
     },
     "” tas bort från det här kontot."
   ],
-  "7c267d5868c71197": "Åtkomsten till mncode Connect återkallas, eventuella hanterade tunnlar tas bort och en värdplats blir ledig. Lokala anslutningar på dina enheter ändras inte.",
-  "4fbe6bb869718df1": "Kunde inte läsa in mncode Connect-miljöer",
+  "7c267d5868c71197": "Åtkomsten till OpenConnect återkallas, eventuella hanterade tunnlar tas bort och en värdplats blir ledig. Lokala anslutningar på dina enheter ändras inte.",
+  "4fbe6bb869718df1": "Kunde inte läsa in OpenConnect-miljöer",
   "6e9c36110fff2893": "Läser in miljöer…",
-  "6135116716f8623e": "Inga mncode Connect-miljöer",
+  "6135116716f8623e": "Inga OpenConnect-miljöer",
   "2313bd2ac9da7b4a": "Link an environment from its local Settings or CLI to make it available through OpenConnect.",
   "69dca37ce37d2ecc": "Connect another machine",
   "c844d29dee905bb7": "Run this on any Mac, Linux, or homelab machine to link it to your OpenConnect account.",
@@ -16335,7 +16335,7 @@
   "5574c20e473ddb5b": "Full åtkomst",
   "9d110fa1465c7b03": "Assigned projects",
   "81198102b891d72c": "No projects in this environment yet.",
-  "c6e1d4f94545dc5a": "Archive",
+  "c6e1d4f94545dc5a": "Arkivera",
   "4fc630d6b2bf647f": "Restore",
   "6d9005cd66f9fbf1": "Confirm delete",
   "aba29e77e52bca46": "Ta bort",
@@ -16456,7 +16456,7 @@
   "0bac5d88e8d960f8": "Time of day (HH:MM)",
   "cfae066a2cc19898": "Run at (ISO-8601 with offset)",
   "8a44c5586a8e67cf": "Playbook (optional)",
-  "a87212dee280b4c9": "None",
+  "a87212dee280b4c9": "Ingen",
   "58d66028a650a8a7": "Save routine",
   "05f622c56d4aff49": "No routines configured. Add a scheduled or webhook routine to automate this bot.",
   "2cd91261d56234e4": "Running...",
@@ -16488,7 +16488,7 @@
   "59a5e9946a639879": "Launching...",
   "a3b648321bfec66b": "Bot Threads",
   "7dbe845ca5b29b53": "Main conversation",
-  "ac3a4a6b15321cb9": "Huvud",
+  "ac3a4a6b15321cb9": "Main",
   "0b62aecc3b135e71": "No nested threads yet.",
   "9a7160012020a576": "Minne",
   "639492ad5e1621b8": "Playbooks",
@@ -16535,7 +16535,7 @@
       "handle"
     ]
   ],
-  "2543655df54b5176": "Active",
+  "2543655df54b5176": "Aktiv",
   "f02c1e90636a05c2": "Hatch a Bot",
   "939f5690316202a9": "No bots-enabled environment connected",
   "194a420b1dd60b91": "Connect to an mncode server with Bots enabled to create and run autonomous bots.",
@@ -16545,11 +16545,11 @@
   "927169ceb620cd12": "Hatch a bot through conversation or configure one manually with assigned projects, playbooks, memory, and routines.",
   "869a39cd224e30cf": "Bot Builder",
   "d76ecf6c5e7fe496": "Guides you through hatching, configuring, and refining new bots.",
-  "23cb0425e04eaafe": "Huvud",
-  "4798176d2cd04dc8": "Hanterad",
-  "ed6852e63b6cb83b": "Rutin",
-  "5c47c878e4763a6b": "Överlämning",
-  "636c39204127ffab": "Kapslad",
+  "23cb0425e04eaafe": "Main",
+  "4798176d2cd04dc8": "Managed",
+  "ed6852e63b6cb83b": "Routine",
+  "5c47c878e4763a6b": "Handoff",
+  "636c39204127ffab": "Nested",
   "ea11cc4b2e5853c4": "Every hour",
   "7d326a736cb9fc2a": [
     "Every ",
@@ -18203,7 +18203,7 @@
   "0cd7bc65f49511c7": "Planen sparades i arbetsytan",
   "63dd1b5421a581ed": "Kunde inte spara planen",
   "a5f71ece2dcb7510": "Ett fel uppstod när den skulle sparas.",
-  "aa777039f667dfd0": "Abonnemang",
+  "aa777039f667dfd0": "Plan",
   "edc383735f7efaa6": "Planåtgärder",
   "b873028b281c2720": "Kopierat!",
   "493f112918702671": "Kopiera till urklipp",
@@ -20344,6 +20344,13 @@
   "0a58171324dc365f": "Kunde inte öppna förhandsvisningen",
   "d20f79d41609a48e": "Kodblock i chatten",
   "31b60d3150b19482": "Den här frågan kan inte ta emot bilagor.",
+  "ae7c801438d57a3c": [
+    "”",
+    [
+      "name"
+    ],
+    "” kunde inte läsas som en bild."
+  ],
   "422734bb99eac85f": [
     "Du kan bifoga upp till ",
     [
@@ -20380,13 +20387,6 @@
       "shortcut"
     ],
     " för att behålla en stor inklistring i texten."
-  ],
-  "ae7c801438d57a3c": [
-    "”",
-    [
-      "name"
-    ],
-    "” kunde inte läsas som en bild."
   ],
   "019717b4c58809c6": [
     "”",
@@ -20702,31 +20702,31 @@
     [
       "model"
     ],
-    " på ",
+    " on ",
     [
       "serverId"
     ],
-    " upprepade samma text om och om igen, så mncode stoppade svaret och frigjorde servern."
+    " kept repeating the same text, so mncode stopped it and freed the server."
   ],
   "4f7f5818855dc3af": [
     [
       "model"
     ],
-    " på ",
+    " on ",
     [
       "serverId"
     ],
-    " resonerade länge utan att svara, så mncode stoppade svaret och frigjorde servern."
+    " reasoned at length without answering, so mncode stopped it and freed the server."
   ],
   "e02f2bf28b18064a": [
     [
       "model"
     ],
-    " på ",
+    " on ",
     [
       "serverId"
     ],
-    " slutade skicka något, så mncode stoppade svaret och frigjorde servern."
+    " stopped sending anything, so mncode stopped it and freed the server."
   ],
   "ef55c7c0c9d77ed5": [
     [
@@ -20903,25 +20903,25 @@
   "fdf333d770d205eb": "Det gick inte att forka det här svaret.",
   "9c6f5ea8d239c0b5": "Forken skapades, men dess tråddata nådde inte den här klienten. Återanslut och försök öppna den från sidofältet.",
   "073385b60f0e5c2c": "Användningsgränser är inte tillgängliga för den här leverantören",
-  "3c0a6d31f9b2d938": "mncode Connect-rutt tillagd",
+  "3c0a6d31f9b2d938": "OpenConnect-rutt tillagd",
   "3012aa4f77a3c1cb": "Miljön lades till",
   "fe19ef594caad873": [
     [
       "environment"
     ],
-    " faller tillbaka på mncode Connect när dess andra rutter inte kan nås."
+    " faller tillbaka på OpenConnect när dess andra rutter inte kan nås."
   ],
   "2c75124bca7aed53": [
     "Ansluter till ",
     [
       "environment"
     ],
-    " via mncode Connect."
+    " via OpenConnect."
   ],
-  "c54fbb1966687fc3": "Kunde inte ansluta mncode Connect-miljön.",
+  "c54fbb1966687fc3": "Kunde inte ansluta OpenConnect-miljön.",
   "2b8428279389cdb2": "Kunde inte ansluta miljön",
   "a96f5ab812199261": "Du verkar vara offline.",
-  "33eb4c7c82ccb1b5": "Sparad utan mncode Connect",
+  "33eb4c7c82ccb1b5": "Sparad utan OpenConnect",
   "3f8d665962f5a2a4": "Inte tillagd",
   "129078f5268de503": "Reläet är online",
   "05ef30f104d234b1": "Reläet är offline",
@@ -20937,21 +20937,21 @@
   "44a4ac4b96c80f53": "Länken saknar sin auktoriseringsbegäran. Kör `t3 connect` igen i terminalen och öppna den nyutskrivna URL:en.",
   "07f8d431b51259fc": "Auktorisering i webbläsaren",
   "4875506ed308b0d1": "Ansluter din terminal",
-  "6084be29b65f4722": "Omdirigerar för att auktorisera mncode Connect för ditt CLI…",
-  "4ddec9b804dd76d1": "Logga in för att fortsätta auktorisera mncode Connect för ditt CLI.",
+  "6084be29b65f4722": "Omdirigerar för att auktorisera OpenConnect för ditt CLI…",
+  "4ddec9b804dd76d1": "Logga in för att fortsätta auktorisera OpenConnect för ditt CLI.",
   "b3a5fbbe45a4bf16": "Publicera",
   "08f25beb431e8577": "Anslut enheter",
-  "7b6d72d84c3ba92b": "mncode Connect är aktiverat",
-  "89ce29ad59f2232f": "Den här miljön är tillgänglig för dina andra enheter via mncode Connect.",
+  "7b6d72d84c3ba92b": "OpenConnect är aktiverat",
+  "89ce29ad59f2232f": "Den här miljön är tillgänglig för dina andra enheter via OpenConnect.",
   "383fb443fa6bb964": "Den här miljön publicerar agentaktivitet till dina mobilklienter.",
-  "d627493e0aca1b1a": "Konfigurera mncode Connect",
+  "d627493e0aca1b1a": "Konfigurera OpenConnect",
   "087be4f220cd9c0d": "Aktiverar…",
   "f60a8d6d329437a6": "Publicera den här miljön",
-  "0e1b2100c58b3882": "Gör den här miljön tillgänglig för dina andra enheter via mncode Connect.",
+  "0e1b2100c58b3882": "Gör den här miljön tillgänglig för dina andra enheter via OpenConnect.",
   "33a5b339776a29de": "Publicera agentaktivitet",
   "61b9f342dda10bd9": "Skicka aktivitet från den här miljön till dina mobilklienter för push-aviseringar och liveaktiviteter.",
   "597e777d938cc3f1": "Kräv godkännande för nya enheter",
-  "9366cb05065be749": "Enheter som loggar in på ditt mncode Connect-konto väntar tills någon som redan är ansluten här godkänner dem.",
+  "9366cb05065be749": "Enheter som loggar in på ditt OpenConnect-konto väntar tills någon som redan är ansluten här godkänner dem.",
   "830c0d59f168e295": "Knyt ihop dina enheter. Publicera den här miljön och anslut resten, allt på ett ställe.",
   "caaf2ca5395728f5": "Visa inte det här igen",
   "fb4516dffeebe159": "Klar",
@@ -20964,8 +20964,8 @@
   "cc1b93a186ef9ecd": "Validerar den körbara filen",
   "3d8d39f959fa89d0": "Aktiverar installationen",
   "3b60fb128c3c1e17": "Installera reläklienten?",
-  "cd5878e9712cf8f7": "mncode förbereder den här miljön för säker åtkomst via mncode Connect.",
-  "5011778a6d27d6a3": "mncode behöver reläklienten för att göra den här miljön tillgänglig via mncode Connect.",
+  "cd5878e9712cf8f7": "mncode förbereder den här miljön för säker åtkomst via OpenConnect.",
+  "5011778a6d27d6a3": "mncode behöver reläklienten för att göra den här miljön tillgänglig via OpenConnect.",
   "6ea64dac7a097177": [
     [
       "step"
@@ -20998,7 +20998,7 @@
     ],
     " tunnlar används"
   ],
-  "1b748460664aafe5": "mncode Connect-tunnlar som används",
+  "1b748460664aafe5": "OpenConnect-tunnlar som används",
   "5f5ffdfa8bc2c8dd": "Switch to Tailscale or deregister an environment you no longer use.",
   "15d0b952ce2b6cf7": "Hantera tunnlar",
   "4987a9b0c6f05842": "You're out of tunnels.",
@@ -21088,7 +21088,7 @@
   "6e22cbe17bed242f": "Tältställ",
   "c509b6002233722d": "Stängd",
   "e76f188dfd2b698f": "Bok",
-  "cc19ede7fb92f4ed": "Bärbar dator",
+  "cc19ede7fb92f4ed": "Laptop",
   "02580e4a29a07979": "Öppen",
   "baee9cb9a8a0b76c": "Ställ för iPhone Duo",
   "42da23aaecb3b0db": "Vikform",
@@ -21448,8 +21448,13 @@
       "rangeLabel"
     ]
   ],
+  "be7ff035ead03fdb": [
+    [
+      "shortcut"
+    ],
+    " för att skicka"
+  ],
   "e0148ba13fb4142d": "Kommentera",
-  "40ef11933aa35e8e": "⌘/Ctrl Enter för att skicka",
   "fb7f161a96a63695": "Läser in diff…",
   "b69b7d542a6b90d3": "Försök läsa in diffen igen",
   "77b6eadd6d957a32": "Partiell diffförhandsvisning",
@@ -22479,12 +22484,12 @@
     " är offline"
   ],
   "fa1f7e1526014c2b": [
-    "Kan inte kontrollera mncode Connect på ",
+    "Kan inte kontrollera OpenConnect på ",
     [
       "environment"
     ]
   ],
-  "db0c585643645dd5": "Logga in på mncode Connect",
+  "db0c585643645dd5": "Logga in på OpenConnect",
   "4f22714726648d59": [
     "Appar som Poke och Claude körs i molnet. De behöver en publik adress för att nå ",
     [
@@ -22493,7 +22498,7 @@
     "."
   ],
   "e17c8813cac5d6f5": [
-    "mncode Connect ger ",
+    "OpenConnect ger ",
     [
       "environment"
     ],
@@ -22526,7 +22531,7 @@
     ]
   ],
   "32d07416cc779216": [
-    "Aktivera mncode Connect för ",
+    "Aktivera OpenConnect för ",
     [
       "environment"
     ]
@@ -22540,13 +22545,13 @@
   "8997cba2abc2b94f": "Bara appar du godkänner kan använda den. Du kan stänga av det i Inställningar.",
   "e0ba31a8b02bd1a8": "Aktivera",
   "92fb7ae87f357ba8": "Hantera tunnlar",
-  "8c7c8fb79f94eae1": "När appen öppnar inloggningssidan väljer du vad den får göra och godkänner med ditt mncode Connect-konto.",
+  "8c7c8fb79f94eae1": "När appen öppnar inloggningssidan väljer du vad den får göra och godkänner med ditt OpenConnect-konto.",
   "8d2a05d73faedd19": [
     "När ",
     [
       "app"
     ],
-    " öppnar inloggningssidan väljer du vad den får göra och godkänner med ditt mncode Connect-konto."
+    " öppnar inloggningssidan väljer du vad den får göra och godkänner med ditt OpenConnect-konto."
   ],
   "c9891dc3d7c338f5": "URL",
   "1f2cb8dd96ddd135": "Meddelande",
@@ -22609,8 +22614,8 @@
       "environments"
     ]
   ],
-  "6b2d61d8d39e8c2c": "Kontrollerar mncode Connect…",
-  "f62f8ea39af60fea": "Ditt mncode Connect-konto har slut på tunnlar.",
+  "6b2d61d8d39e8c2c": "Kontrollerar OpenConnect…",
+  "f62f8ea39af60fea": "Ditt OpenConnect-konto har slut på tunnlar.",
   "1b02b4d73649e69d": [
     "Starta om mncode på ",
     {
@@ -22671,7 +22676,7 @@
     ]
   ],
   "f4b1dbf0f214c2f8": "Meddelandet kopierades",
-  "b6bce939c9b1241c": "Kunde inte nå mncode Connect.",
+  "b6bce939c9b1241c": "Kunde inte nå OpenConnect.",
   "78a3e2dfa09aa9e0": "Det här mediet är inte tillgängligt. Försök öppna förhandsvisningen igen.",
   "8d312dd412580772": "Återanslut till den här miljön och försök igen.",
   "8a46b319e4725444": "Det går inte att kopiera bilder. Använd en säker webbläsaranslutning eller spara bilden.",
@@ -22903,8 +22908,8 @@
   ],
   "37594e7aadec2c39": "Telefon",
   "3b2031560fca3833": "mncode-appen för iPhone och Android",
-  "9500e43ce4e7ec87": "Kontrollera mncode Connect",
-  "cf33f165f8dbe1bd": "mncode Connect är på, men appen kan inte nå den här datorn.",
+  "9500e43ce4e7ec87": "Kontrollera OpenConnect",
+  "cf33f165f8dbe1bd": "OpenConnect är på, men appen kan inte nå den här datorn.",
   "2a87380f9cfca8b4": "Inloggad. Dela den här datorn så att appen kan nå den.",
   "1f756cddcf5cbbd2": "Kunde inte spara Codex-konfigurationen",
   "cbd74fb932556cd7": "Granska kommandot och tryck sedan på Enter för att köra det.",
@@ -23081,10 +23086,10 @@
   ],
   "8286b041f371d20f": "Använd mncode på telefonen",
   "37c66042ce1906da": "Skanna med telefonen för att skaffa appen.",
-  "ce311fc403c03aa4": "Kunde inte kontrollera mncode Connect.",
+  "ce311fc403c03aa4": "Kunde inte kontrollera OpenConnect.",
   "7b10d40dd15938e5": "Din telefon kan nå den här datorn. Logga in i appen med samma konto.",
-  "ca9e39ee3bd096ab": "mncode Connect är på för den här datorn. Logga in i appen med samma konto.",
-  "cee575dd95d8c440": "Logga in på mncode Connect här och sedan i appen med samma konto.",
+  "ca9e39ee3bd096ab": "OpenConnect är på för den här datorn. Logga in i appen med samma konto.",
+  "cee575dd95d8c440": "Logga in på OpenConnect här och sedan i appen med samma konto.",
   "2eb756ce7da7d95d": "Redo",
   "fc05a3512bf05489": "Kontrollerar…",
   "8ea6b18a95b11d41": [
@@ -25979,7 +25984,7 @@
       "project"
     ]
   ],
-  "a2a27acd6d1908e1": [
+  "b22081731a91c44d": [
     [
       "results"
     ],
@@ -25987,9 +25992,17 @@
     [
       "files"
     ],
-    " filer"
+    " ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "fil",
+        "other": "filer"
+      }
+    ]
   ],
-  "bf85cd584645f3df": [
+  "3a11ba8042e776cd": [
     [
       "results"
     ],
@@ -25997,7 +26010,15 @@
     [
       "files"
     ],
-    " filer"
+    " ",
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "fil",
+        "other": "filer"
+      }
+    ]
   ],
   "3f7cc599f76d9a2b": "Kontrollerar filåtkomst…",
   "1dba319be363366f": "Inga resultat hittades.",
@@ -26015,16 +26036,16 @@
   ],
   "18040c4f55f3b533": "Version",
   "fd1d2853467e6195": "Kopiera version",
-  "7ffd6018aaeee806": "Kontorotation",
-  "cac60f7af0d7b9bd": "Starta varje ny tråd på det markerade kontot med mest kvarvarande användning.",
-  "f3e246a4c4663eda": "Rotera konton för nya trådar",
+  "7ffd6018aaeee806": "Account rotation",
+  "cac60f7af0d7b9bd": "Start each new thread on the marked account with the most usage left.",
+  "f3e246a4c4663eda": "Rotate accounts for new threads",
   "e42fd25c651cf773": "Inaktiverad",
   "74007b86720693cb": [
-    "Inkludera ",
+    "Include ",
     [
       "name"
     ],
-    " i kontorotation"
+    " in account rotation"
   ],
   "9b43664a04147b5d": "ACP:n kunde inte förberedas.",
   "c1700d02d01e7577": "Sök i ACP Registry",
@@ -26236,8 +26257,8 @@
   "b9ef8b708adba03c": "Använd lokal SSH-konfiguration, agent och tunnlar för backenden.",
   "e147ee6a5a38e6cd": "Värd",
   "5e11277c0af743da": "Klistra in en fullständig parkopplings-URL här för att fylla i båda fälten automatiskt.",
-  "e92535b37d2daa44": "Den här datorn finns på ditt mncode Connect-konto. Använd den som reservväg.",
-  "c65812489e57d471": "Lägg till mncode Connect",
+  "e92535b37d2daa44": "Den här datorn finns på ditt OpenConnect-konto. Använd den som reservväg.",
+  "c65812489e57d471": "Lägg till OpenConnect",
   "5cb52026e1ff75f1": "SSH-värd eller alias",
   "41f365a84e96f8ec": "Läser in värdar…",
   "1c39480bc32ff60c": [
@@ -27204,7 +27225,7 @@
   "ee07cdc25d1562d0": "Uppdatera Codex",
   "c4e68ca143d1cb28": "Byt konto",
   "d356add77d113720": "Koppla från",
-  "a18d1e810c72c977": "mncode Connect-enheter",
+  "a18d1e810c72c977": "OpenConnect-enheter",
   "9cadf972da80c2d7": [
     "Återkalla ",
     [
@@ -27241,7 +27262,7 @@
       "v": "v"
     }
   ],
-  "6dd16a821ca305c4": "Ingen enhet har anslutit via mncode Connect än.",
+  "6dd16a821ca305c4": "Ingen enhet har anslutit via OpenConnect än.",
   "4de11659532e840c": "Misslyckades",
   "1bd6cbce8aeaade3": "Inte kontrollerad",
   "7c40c7c6662797ee": "Urklipps-API:t är inte tillgängligt vid kopiering av anslutningsdiagnostiken.",
@@ -27443,7 +27464,7 @@
   "320abbac2c297ca3": "Aktivera nätverksåtkomst?",
   "e3f8e8aa11137a18": "Inaktivera nätverksåtkomst?",
   "217d02ca7dea9f50": "Låt dina andra enheter ansluta till mncode via nätverket. Parkoppla enheter för att ge dem åtkomst. mncode startas om.",
-  "0c7be34fdcf5c025": "Enheter som är anslutna via ditt lokala nätverk kopplas från. Befintliga tunnlar, som mncode Connect eller Tailscale HTTPS, fortsätter att fungera. mncode startas om.",
+  "0c7be34fdcf5c025": "Enheter som är anslutna via ditt lokala nätverk kopplas från. Befintliga tunnlar, som OpenConnect eller Tailscale HTTPS, fortsätter att fungera. mncode startas om.",
   "cbe80eca0e698d0a": "Starta om och aktivera",
   "2628614d596fcd69": "Starta om och inaktivera",
   "a2d5eb6f5a1d67ea": "Stänga av WSL och byta tillbaka till Windows?",
@@ -27497,7 +27518,7 @@
   "2e6c8bbf82c2f407": "No environment connected.",
   "fec442abf12bb993": "Connect an environment to inspect agent attention, MCP approvals, profiles, usage observatory, and provenance memory.",
   "9d468da2100dd80c": "Stretch continued",
-  "40d6186a0020ebf0": "Sträckan har redan fortsatts",
+  "40d6186a0020ebf0": "Stretch already continued",
   "f5a7d0bf7f408f01": "Could not continue stretch",
   "bfdc114913c0659a": "Approval executed",
   "2c756137e7cf44b0": "Refused at execution by live policy",
@@ -27623,7 +27644,7 @@
   "1c5e7932dcf14fbe": "Risk / Counter-argument",
   "4ed4f1c8e34802f3": "Redacted arguments preview",
   "4a5ffe16106c8e40": "Approve & Execute",
-  "09e409a914e00842": "Filter",
+  "09e409a914e00842": "Filtrera",
   "93166628da740141": "No matching audit entries",
   "db59c113f0d37b1c": "Governed MCP tool invocations are recorded here before execution.",
   "8f6230667e3ad810": "Inspect tree",
@@ -28047,7 +28068,7 @@
   "3eb589386105b027": "Aktiva processer",
   "0f76b72a688bd2b0": "Uppdatera processdiagnostik",
   "f12e33ac6932d443": "Underordnade processer",
-  "ba2773577c0b84a6": "Processor",
+  "ba2773577c0b84a6": "CPU",
   "943e8f73326031c1": "Total CPU för aktiva underordnade processer till den aktuella serverprocessen. Skrivbordsskalet och andra överordnade processer ingår inte.",
   "63bef48529d7bdb4": "Totalt residentminne för aktiva underordnade processer till den aktuella serverprocessen. Skrivbordsskalet och andra överordnade processer ingår inte.",
   "7497c00d5a23b600": "Serverns PID",
@@ -28108,7 +28129,7 @@
   "80a98fbe1ba4772d": "Genomsnitt",
   "a1a3b45ced645479": "Max",
   "1ee723c0197d6afc": "Läser in spannamn...",
-  "ee028b4f46a2c336": "Processor",
+  "ee028b4f46a2c336": "CPU",
   "09cc0b4b5cb9b64b": "Minne",
   "eb630eef24d5c30a": "PID",
   "6d1395f41c06e0c9": "Typ",
@@ -28442,7 +28463,7 @@
     [
       "label"
     ],
-    ", på ditt mncode Connect-konto, inte tillagd i den här appen. ",
+    ", på ditt OpenConnect-konto, inte tillagd i den här appen. ",
     [
       "status"
     ]
@@ -29296,7 +29317,7 @@
   "f86dc7ceaa1160a9": "Kö: redigera senaste köade meddelandet",
   "e0d3d1518b158237": "Pull request: kopiera länk eller tråd",
   "7becdc6f3255bcdb": "Sidofält: växla",
-  "3e309a28d0e2e7ab": "Sidofält: växla botläge",
+  "3e309a28d0e2e7ab": "Sidebar: Toggle Bot Mode",
   "1f7a97cb2d7aeefd": "Navigering: bakåt",
   "c772c85d5f2f8eea": "Navigering: framåt",
   "4cedf35251137750": "Terminal: växla",
@@ -29494,7 +29515,7 @@
   "ccc1e5c173b087a2": "Enkelt sidofält (gruppera per projekt)",
   "d15c3375b72fa1de": "Visa trådar i mappar på två rader: rubriken och därunder de objekt du placerar på sidofältets trådkort under Utseende.",
   "6601877529f4e924": "Mapprader på två rader",
-  "1815e006d19155f8": "Dela en tråd med en gäst som följer den live i en webbläsare och skickar meddelanden som du godkänner. Logga in på mncode Connect för att använda gästlänkar.",
+  "1815e006d19155f8": "Dela en tråd med en gäst som följer den live i en webbläsare och skickar meddelanden som du godkänner. Logga in på OpenConnect för att använda gästlänkar.",
   "8d64869059ad6f90": "Gästlänkar",
   "1c1929d5704758d3": "Länkade miljöer",
   "ab76aacfc2cc5952": "Kör arbetsflöden i flera steg från filer i mappen workflows i serverns T3-hemkatalog. Öppna dem från kommandopaletten. När det är av körs inget i mappen; körningar väntar tills det slås på igen.",
@@ -31140,7 +31161,7 @@
   ],
   "e3f32bcf2e8f7f4e": "Logiska byte per åtgärd",
   "1f9cf5bf4b81c465": "Inbyggda räknare visar vilken process som läser eller skriver. De här räknarna på applikationsnivå identifierar kända T3-åtgärder så att processtoppar kan kopplas till specifika lagrings- och loggningsvägar.",
-  "df798f1b68844348": "Godkännande för nya enheter är avstängt, så en återkallad enhet som är inloggad på ditt mncode Connect-konto kan ansluta igen på egen hand.",
+  "df798f1b68844348": "Godkännande för nya enheter är avstängt, så en återkallad enhet som är inloggad på ditt OpenConnect-konto kan ansluta igen på egen hand.",
   "080160002915c666": "Kräv godkännande för nya enheter",
   "73dd0f86f5363431": "Enheten måste godkännas här innan den kan ansluta igen.",
   "7df42b68a7c35187": [
@@ -31258,38 +31279,38 @@
       "url"
     ]
   ],
-  "05f865eecdb0ed9b": "Aktivera mncode Connect",
-  "e05fa62613a83095": "Din session har inte behörighet att hantera åtkomst till mncode Connect.",
-  "bc6fc930c3eb43bf": "mncode Connect länkat",
-  "71756600d0418776": "mncode Connect-tunneln inaktiverad",
-  "caab5ec9c4cb3e91": "mncode Connect avlänkat",
-  "25efcc4088291dea": "Miljön är tillgänglig via mncode Connect.",
+  "05f865eecdb0ed9b": "Aktivera OpenConnect",
+  "e05fa62613a83095": "Din session har inte behörighet att hantera åtkomst till OpenConnect.",
+  "bc6fc930c3eb43bf": "OpenConnect länkat",
+  "71756600d0418776": "OpenConnect-tunneln inaktiverad",
+  "caab5ec9c4cb3e91": "OpenConnect avlänkat",
+  "25efcc4088291dea": "Miljön är tillgänglig via OpenConnect.",
   "5fe066e3511629ad": "Den hanterade tunneln togs bort. Publicering av agentaktivitet är fortfarande på.",
-  "0adb17312eec0fc7": "Miljön är inte längre tillgänglig via mncode Connect.",
+  "0adb17312eec0fc7": "Miljön är inte längre tillgänglig via OpenConnect.",
   "5039c51daa949346": "Agentaktivitet aktiverad",
   "bb7518996f4e5b4a": "Agentaktivitet inaktiverad",
   "1dd3bbf9648270cd": "Miljön slutar publicera agentaktivitet.",
   "9e1e1979787e6e67": "Webhooks hålls kvar i offlineläge",
   "2cab47bc07d1607d": "Webhooks hålls inte längre kvar",
-  "49da161f4f1da217": "mncode Connect behåller webhook-begäranden i upp till 24 timmar medan miljön är offline.",
+  "49da161f4f1da217": "OpenConnect behåller webhook-begäranden i upp till 24 timmar medan miljön är offline.",
   "286fdd2dd3d73246": "Begäranden till en miljö som är offline misslyckas nu. Det som redan hålls kvar levereras ändå.",
-  "0db6e1631c978341": "Logga in för att göra miljön tillgänglig för dina andra enheter via mncode Connect.",
-  "656db7a4d39d453c": "Miljön togs bort från mncode Connect. Slå på den för att länka den igen.",
-  "9a6cce72a8ab8efe": "mncode Connect är på, men andra enheter kan inte nå den här miljön.",
-  "93bd20f6adbe1eb1": "mncode Connect är på. Nåbarheten har inte kontrollerats än.",
-  "6258f445341b5006": "mncode Connect är inte synkroniserat. Miljön är bara länkad för att publicera agentaktivitet, så andra enheter kan inte ansluta. Slå på mncode Connect för att reparera det.",
-  "ffdff97aced3efa4": "Miljön togs bort från mncode Connect. Kör `t3 connect link` på värden för att länka den igen.",
+  "0db6e1631c978341": "Logga in för att göra miljön tillgänglig för dina andra enheter via OpenConnect.",
+  "656db7a4d39d453c": "Miljön togs bort från OpenConnect. Slå på den för att länka den igen.",
+  "9a6cce72a8ab8efe": "OpenConnect är på, men andra enheter kan inte nå den här miljön.",
+  "93bd20f6adbe1eb1": "OpenConnect är på. Nåbarheten har inte kontrollerats än.",
+  "6258f445341b5006": "OpenConnect är inte synkroniserat. Miljön är bara länkad för att publicera agentaktivitet, så andra enheter kan inte ansluta. Slå på OpenConnect för att reparera det.",
+  "ffdff97aced3efa4": "Miljön togs bort från OpenConnect. Kör `t3 connect link` på värden för att länka den igen.",
   "c5c3ae0cea944007": "Kör `t3 connect link` på värden och starta sedan om mncode där.",
   "6e2e0ba1e1976ebf": "Logga in för att skicka aktivitet till mobilaviseringar och liveaktiviteter.",
-  "2b6e798036f18b77": "Skicka aktivitet till mobilaviseringar och liveaktiviteter utan mncode Connect.",
+  "2b6e798036f18b77": "Skicka aktivitet till mobilaviseringar och liveaktiviteter utan OpenConnect.",
   "d7034d415686736e": "Publicera agentaktivitet till mobilklienter",
-  "a98bc8c20f436d10": "Behåll webhook-begäranden i upp till 24 timmar medan miljön är offline och leverera dem sedan. Av: mncode Connect vidarebefordrar bara begäranden och lagrar ingenting.",
+  "a98bc8c20f436d10": "Behåll webhook-begäranden i upp till 24 timmar medan miljön är offline och leverera dem sedan. Av: OpenConnect vidarebefordrar bara begäranden och lagrar ingenting.",
   "5f669fd5872b89f4": "Håll kvar webhook-begäranden medan miljön är offline",
-  "5d35ba93774af128": "Kräv godkännande för nya mncode Connect-enheter",
+  "5d35ba93774af128": "Kräv godkännande för nya OpenConnect-enheter",
   "3bcb3fc1a1c35db7": "Din session har inte behörighet att hantera åtkomst.",
-  "97e826e5d41fa32b": "mncode Connect",
+  "97e826e5d41fa32b": "OpenConnect",
   "74e07ef595e2da40": "Parkoppla den här anslutningen med både behörigheterna Visa relä och Hantera relä för att redigera de här inställningarna.",
-  "716ba8a81c54ff51": "Klicka på ”Lägg till miljö” för att parkoppla en annan miljö, eller anslut en från mncode Connect.",
+  "716ba8a81c54ff51": "Klicka på ”Lägg till miljö” för att parkoppla en annan miljö, eller anslut en från OpenConnect.",
   "65bd4de1da736b95": "Klicka på ”Lägg till miljö” för att parkoppla en annan miljö.",
   "a7f525695195f5b3": "Byt namn…",
   "579a261154e2db62": "Kopiera MCP-URL",
@@ -35168,6 +35189,12 @@
   "d3b8e536205dde84": "Modell för rensning av transkriptioner, till exempel en billigare eller snabbare. När den är inaktiverad används modellen för textgenerering som konfigurerats för miljön.",
   "cb68cc443bde7c35": "Använd en separat rensningsmodell",
   "75449ad90d0c0de2": "Kunde inte läsa in transkriberingsmodeller",
+  "64b7380f4187297c": "Taligenkänningen är upptagen.",
+  "0f9626425493a0bf": "Ingen taligenkänningsmodell är inläst.",
+  "2dcf064bdd98aea1": "Det går inte att kontrollera modellens minnesstatus.",
+  "7a04546cd84a02fd": "Modellen läses in igen nästa gång du transkriberar.",
+  "dc6f407ba5e69d41": "Modell i minnet",
+  "eeb001ea5e6cefc8": "Det gick inte att frigöra modellen",
   "ab732b0fa2fbcd09": "Strömmande transkribering",
   "ee06631d954671d1": "Transkribera under inspelningen. Stäng av för att transkribera efter att du stoppat, vilket kan hjälpa när direkttranskriberingen ligger efter.",
   "8fa4062d32019264": "Den här modellen stöder inte inbyggd strömning.",
@@ -35305,6 +35332,7 @@
   "f4c5cba0cd5dbb68": "Använd modell",
   "38b344bfa7d50343": "Alias",
   "c893707203cb6aee": "Anslut en miljö först.",
+  "adbdddea9a7ee3ec": "Frigör nu",
   "a4f43ec3d6dbdef6": "Auto",
   "dc4980666a27677e": "Alla språk",
   "111dbc8f88feacff": "Inga språk matchar.",
@@ -35378,8 +35406,8 @@
   "6c454ad3dfb0f8f3": "Tänkande",
   "3b240ec4e6df5717": "Av",
   "a520461deea14bce": "Minimal",
-  "9c53bd6985434b6b": "Bygg",
-  "6ed51e90d2c55baf": "Abonnemang",
+  "9c53bd6985434b6b": "Build",
+  "6ed51e90d2c55baf": "Plan",
   "9e38d44d094d1f21": [
     "Alternativ ",
     [
@@ -35721,7 +35749,7 @@
   "f1057208d1899124": "snooza förval tider senare i kväll i morgon nästa vecka påminn snooze",
   "79cc709a153be9b7": "användning kvot hastighetsbegränsning återställning vakna återhämta fortsätt",
   "97159b8f9c3349a4": "användning kvot hastighetsbegränsning återställning återhämta fortsätt",
-  "0474283cdd087704": "användning kvot gräns balans flera prenumerationer leverantörsinstanser",
+  "0474283cdd087704": "usage quota rate limit balance multiple subscriptions provider instances",
   "cac7d70a0cd22347": "dölj fäll ihop pågående bevakning trådar inkorg sidofält hylla",
   "743dda5e37bdd614": "beta mappar projektträd klassiskt sidofält",
   "43eeee8c6cc810b8": "beta enkelt sidofält mapprader flera rader gren pull request detaljer",
@@ -37372,7 +37400,7 @@
   "87f5d0c61b335f38": "Visa användning i ChatGPT med ditt anslutna konto.",
   "db2516571352bc16": "Estimated equivalent API spend",
   "d57eef71f53204b9": "Kostnad",
-  "9d05421baf6e6d4b": "Local",
+  "9d05421baf6e6d4b": "Lokalt",
   "794c799ae95f95cd": "Utan pris",
   "f22f04439026c7a9": "Token",
   "ccc3d1ee721610e0": "Per 1 M token",
@@ -37564,7 +37592,7 @@
   "b4ae29a86f8a6ade": "Token",
   "49c4cd88ca4d260a": "Ingen aktivitet i det här fönstret.",
   "e472e206131c5395": "Estimated equivalent API spend",
-  "88516c68e8bb86e0": "Local",
+  "88516c68e8bb86e0": "Lokalt",
   "0a492183a4c7bb3d": "Utan pris",
   "7853bd9e23f25bb6": "Totalt",
   "873ae13250e5bc5c": "Alla miljöer",
@@ -37759,13 +37787,233 @@
   "8e97cf734b4463e7": "Skapa",
   "2ec0d5108fd6cebe": "Inga arbetsflöden än. Skapa den första filen här, eller be en agent skriva en i den mappen.",
   "5601350626e8cfe9": "Går inte att läsa in",
-  "eea8f9ab48458d90": "Öppet bredvid körningen",
-  "fde4e843d123ffe2": "Stäng flik",
-  "4d5b104acfa26dae": "Öppna som en hel tråd",
-  "e9fa2a9e07bc739a": "Öppna på en egen sida",
-  "8d190462c2dd9550": "Stäng panelen",
+  "4ac409f8bf70ce6e": "Övrigt",
+  "7d6347e616f3d1dd": "Kunde inte läsa in arbetsflödeskörningarna",
+  "e9afc8b777d5ad22": "Den här körningen finns inte här",
   "cfb5a6c51e948b3f": "Länken säger inte vilken körning det kommer från.",
   "c39d3d15fe08b066": "Körningen listar det inte längre.",
+  "fe37795066feca8e": "Inga arbetsflödeskörningar än",
+  "7f9ba1635ae9dda1": "Arbetsflödeskörningar",
+  "7782481f5c90d8ae": "Frågor som väntar på dig",
+  "929542200fbf35bf": "Filtrera",
+  "6ab17ee6d574224b": "Filtrera körningar",
+  "d3f471b112c784d1": "Filtrera frågor",
+  "7a14fd27fb7d2023": "Arbetsflöde",
+  "1f234f546c8cb9d5": "Alla arbetsflöden",
+  "1678039af0cea7ea": "Typ av fråga",
+  "543a3951db444a35": "Alla typer",
+  "a38e1ea592180dcf": "Ordning",
+  "ac0aa5d12ede894b": "Läser in arbetsflödeskörningar",
+  "cbffef669b8d6c8f": "Har inte körts än.",
+  "3c5913885f50099a": "Ingen körning matchar filtret.",
+  "faddd2cd3785f761": "Inget väntar på dig.",
+  "42db5ac20ca78625": "Ingen fråga matchar filtret.",
+  "9df234c85ea4dd13": "Körningar",
+  "cf89c8609f7d9be1": "Frågor",
+  "ddb4eff81475fcdd": "Stängd någon annanstans",
+  "53df0600313b6fc3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " körning"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " körningar"
+        ]
+      }
+    ]
+  ],
+  "6e273cbecdaed47a": [
+    [
+      "count"
+    ],
+    " väntar på dig"
+  ],
+  "eea200a1bede92b3": [
+    [
+      "count"
+    ],
+    " väntar"
+  ],
+  "417e75621733422e": [
+    [
+      "count"
+    ],
+    " besvarade"
+  ],
+  "63b544ca065ab8d5": "Dölj överhoppade",
+  "8ee0c7ef7b01eb58": [
+    "Visa överhoppade (",
+    [
+      "count"
+    ],
+    ")"
+  ],
+  "db71c0643c33a4eb": "Den valda körningen",
+  "1a0156884c000be7": "Den valda frågan",
+  "e9a2106deb26d981": "Tillbaka till listan",
+  "60fbd9ca94b40a70": [
+    "Skäl för ",
+    [
+      "title"
+    ]
+  ],
+  "f12c220132c148da": "Motivering (r). Följer med svaret du väljer.",
+  "df319c2f329d9589": "Körningen",
+  "e9fa2a9e07bc739a": "Öppna på en egen sida",
+  "43940245d18474c4": "Öppna på webben",
+  "5b2d286c615193ef": "Länkat objekt",
+  "3b1102df77761fb7": "Inget här väntar på dig.",
+  "6abe01667275d0ab": "Kön är tom.",
+  "98c3e3f0f7430d74": [
+    [
+      "count"
+    ],
+    " besvarade i den här sessionen. "
+  ],
+  "032890dd9de2a6a3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " till väntar utanför det här filtret."
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " till väntar utanför det här filtret."
+        ]
+      }
+    ]
+  ],
+  "ca238566fb4e2e4a": "Kortkommandon",
+  "cae5c3205c01d062": [
+    {
+      "t": "span",
+      "i": 1,
+      "c": "En arbetsflödesfil har ett problem."
+    },
+    " ",
+    "Den senaste versionen som gick att läsa in körs vidare."
+  ],
+  "ed8ce6ebc73dc12d": "Öppna filen",
+  "145e1f7503ba3b2c": [
+    "Den här miljön har ingen körning med den länken.",
+    " ",
+    {
+      "t": "button",
+      "i": 1,
+      "c": "Tillbaka till körningarna"
+    }
+  ],
+  "783e616cb0476c17": [
+    "Ett arbetsflöde knyter ihop agenter, kod, scheman och frågor till dig i en enda körning som överlever omstarter. Skriv ett under",
+    " ",
+    {
+      "t": "button",
+      "i": 1,
+      "c": "Definitioner"
+    },
+    ", eller be en agent göra det.",
+    " ",
+    {
+      "t": "a",
+      "i": 2,
+      "c": "Läs guiden"
+    }
+  ],
+  "4af0894e3bf41cce": "Läser in körningen…",
+  "5d8d278ff828102d": "Alla arbetsflöden",
+  "3b0f1659172107e4": "Alla typer",
+  "33f61ceb98a7f91d": "Äldsta först",
+  "fafb84c35e1cd95d": "Nyaste först",
+  "7934a79b6cf5cf3e": "Tillbaka till listan",
+  "5609160185fd6322": [
+    "ställd",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "c98009be9a273b31": "Öppna körning",
+  "92b3fd4692be3196": "Frågan stängdes någon annanstans, så den kan inte besvaras här. Tryck på J för nästa.",
+  "4533c2667c3e567d": [
+    "Besvarad: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Körningen fortsätter utan dig."
+  ],
+  "77073122a060f708": [
+    "Skickar ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "…"
+  ],
+  "04d149d37bd64a45": [
+    "Inte besvarad: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Inget ändrades; försök igen."
+  ],
+  "0dba2de5d251a13e": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " kräver en motivering. Skriv den och tryck sedan på"
+  ],
+  "6e6338dff630da85": [
+    "Svara ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "? Tryck på"
+  ],
+  "5dcc608130058a91": "Du kan läsa frågan men inte besvara den här.",
+  "5a67b54b4d3b5e88": "Välj med en siffra och bekräfta med Enter, eller klicka på ett alternativ.",
+  "2c88228dcf68136f": "Klicka på ett alternativ, eller tryck på Esc och välj med en siffra.",
+  "a0853e7a9b995cd3": "Tillbaka till beslutet",
+  "1513a15edb785f58": "Tillbaka till körningen",
+  "a9daa49a2cea608e": "Tillbaka till frågan",
+  "b46c8cabe10d10dc": "Vad körningen gjorde",
+  "6bc7d41e095831d3": "Visa alla",
+  "fab2b840662befd1": "tillbaka till beslutet",
+  "10adc9b6e0f77f91": "tillbaka till körningen",
+  "63b70a451c08e1aa": "tillbaka till listan",
+  "0bfd940ca0057c26": "scrolla",
+  "4150fabf1c2ab1e0": "dess kontroller",
+  "80c048a9aa342fd6": "flytta",
+  "ad54b42fb39e5444": "flytta mellan kontroller",
+  "88e1a60a5763ae49": "tryck",
+  "6ae2c21c8ce9a9be": "välj ett alternativ",
+  "ed21071d64e5b294": "bekräfta",
+  "de36e8073b449873": "avbryt",
+  "de83551dc1d3e27f": "öppna länkat objekt",
+  "0f2d3267c005ee86": "motivering",
+  "e5f0a740f34abf81": "öppna körning",
+  "b64bad46b0393fcc": "läs körningen",
+  "8779da9f65deb1b4": "filtrera",
   "115c69de3202f664": "Öppna",
   "a7cada74ffde72c4": [
     [
@@ -37942,12 +38190,6 @@
     ]
   ],
   "cd3a5d96dda4cc72": "Kunde inte svara på frågan",
-  "60fbd9ca94b40a70": [
-    "Skäl för ",
-    [
-      "title"
-    ]
-  ],
   "b309ef79a47395cb": "Varför, i en mening. Det följer med vilket svar du än väljer.",
   "004c41aff9c97873": "Körningar",
   "2996e0b92cb5a68f": [
@@ -38044,7 +38286,6 @@
       "v": "v"
     }
   ],
-  "c98009be9a273b31": "Öppna körning",
   "1c8fbdd3d75ac3ae": [
     "Tråd på ",
     {
@@ -38055,6 +38296,7 @@
   "3d9761e81798fcd8": "Återuppta",
   "8cebd63fc4c967d5": "Bara det misslyckade steget körs igen; det som blev klart före det behålls.",
   "bc1e0a2a0f1e9552": "Behöver dig",
+  "baafd874834e2074": "Gå till beslutet",
   "5ff658b6115e1070": [
     "frågade",
     " ",
@@ -38074,96 +38316,22 @@
     },
     " kräver en anledning."
   ],
-  "7f9ba1635ae9dda1": "Arbetsflödeskörningar",
-  "695341c69ea20097": "Behöver dig",
-  "e26f7c696cf86423": "Körs",
-  "f50d5677e8133490": "Alla",
-  "faddd2cd3785f761": "Inget väntar på dig.",
-  "d7f98b25055ea418": "Inget körs.",
-  "bda714d03cbf0785": "Inga körningar än.",
-  "e9afc8b777d5ad22": "Den här körningen finns inte här",
-  "4ac409f8bf70ce6e": "Övrigt",
-  "f299f44b785e5853": "Arbetsflödeskörning",
-  "7d6347e616f3d1dd": "Kunde inte läsa in arbetsflödeskörningarna",
-  "fe37795066feca8e": "Inga arbetsflödeskörningar än",
-  "dad7e61158a4075a": "Vilka körningar",
-  "7a14fd27fb7d2023": "Arbetsflöde",
-  "a6db5719ad269d1a": [
-    "Alla arbetsflöden (",
-    [
-      "count"
-    ],
-    ")"
-  ],
-  "6502b0bb43939849": "Typ av fråga",
-  "543a3951db444a35": "Alla typer",
-  "cbffef669b8d6c8f": "Har inte körts än.",
-  "343254bd9478dcea": "Inga frågor av den här typen väntar på dig.",
-  "63b544ca065ab8d5": "Dölj överhoppade",
-  "8ee0c7ef7b01eb58": [
-    "Visa överhoppade (",
-    [
-      "count"
-    ],
-    ")"
-  ],
-  "cae5c3205c01d062": [
-    {
-      "t": "span",
-      "i": 1,
-      "c": "En arbetsflödesfil har ett problem."
-    },
-    " ",
-    "Den senaste versionen som gick att läsa in körs vidare."
-  ],
-  "ed8ce6ebc73dc12d": "Öppna filen",
-  "145e1f7503ba3b2c": [
-    "Den här miljön har ingen körning med den länken.",
-    " ",
-    {
-      "t": "button",
-      "i": 1,
-      "c": "Tillbaka till körningarna"
-    }
-  ],
-  "2400254d362de84d": "Läser in arbetsflödeskörningar…",
-  "783e616cb0476c17": [
-    "Ett arbetsflöde knyter ihop agenter, kod, scheman och frågor till dig i en enda körning som överlever omstarter. Skriv ett under",
-    " ",
-    {
-      "t": "button",
-      "i": 1,
-      "c": "Definitioner"
-    },
-    ", eller be en agent göra det.",
-    " ",
-    {
-      "t": "a",
-      "i": 2,
-      "c": "Läs guiden"
-    }
-  ],
-  "5d8d278ff828102d": "Alla arbetsflöden",
-  "3b0f1659172107e4": "Alla typer",
-  "9dfd96ff959515b2": "Agent",
-  "994e0d1af89fc587": [
-    [
-      "step"
-    ],
-    " · transkript"
-  ],
+  "5b89593fcd070edf": "kan ha fastnat",
   "16f1a3f1b6ae2035": "Den här tråden finns inte längre.",
   "4963c6955bddfb92": "Läser in tråden…",
   "11dd359b78813cb2": "Brödsmulor för arbetsflöden",
   "8d4cb432b4b8a3e6": "Miljö",
-  "aef880ea5764d8c4": "Välj en körning först",
+  "1cc2901cea59419c": "Visning av arbetsflöden",
+  "5a91caa9e89d9378": "Definitioner",
   "97c2f81dfd3f97c7": "Arbetsflöden är avstängda",
   "6b3d4937bd201f1a": "Ingen miljö ansluten",
   "1f4cbbe2dbf718ea": "Anslut en miljö för att se dess arbetsflödeskörningar.",
-  "f88774b9dfd9adb3": "Bredvid körningen",
   "2d6107cb78382d08": "Arbetsflöden",
   "16f7df687349b399": "Definitioner",
+  "bf25ea7a59cfa33d": "Behöver dig",
+  "ff20ebd6cbe36638": "Alla körningar",
   "f0a212aadfe1257b": "Läser in redigeraren…",
+  "2400254d362de84d": "Läser in arbetsflödeskörningar…",
   "20f194e003885e95": [
     "Slå på dem för den här servern i",
     " ",

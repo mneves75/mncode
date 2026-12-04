@@ -103,6 +103,23 @@ function sameStringArray(
   return true;
 }
 
+function sameWorkflowRunProgress(
+  left: WorkflowRun["progress"],
+  right: WorkflowRun["progress"],
+): boolean {
+  if (left === right) return true;
+  if (left === undefined || right === undefined) return false;
+  if (left.done !== right.done || left.failed !== right.failed) return false;
+  if (left.step === right.step) return true;
+  if (left.step === null || right.step === null) return false;
+  return (
+    left.step.name === right.step.name &&
+    left.step.kind === right.step.kind &&
+    left.step.status === right.step.status &&
+    left.step.startedAt === right.step.startedAt
+  );
+}
+
 function sameWorkflowRun(left: WorkflowRun, right: WorkflowRun): boolean {
   if (left === right) return true;
   if (
@@ -124,6 +141,7 @@ function sameWorkflowRun(left: WorkflowRun, right: WorkflowRun): boolean {
     return false;
   }
   if (!sameStringArray(left.tags, right.tags)) return false;
+  if (!sameWorkflowRunProgress(left.progress, right.progress)) return false;
   if (left.subject !== right.subject) {
     if (left.subject === undefined || right.subject === undefined) return false;
     if (
