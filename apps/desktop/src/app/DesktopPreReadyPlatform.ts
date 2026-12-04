@@ -12,6 +12,7 @@ import * as Electron from "electron";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import * as DesktopEarlyElectronStartup from "./DesktopEarlyElectronStartup.ts";
+import { removeOwnLegacyDesktopEntries } from "./DesktopLegacyLinuxEntries.ts";
 import { trimmedString } from "./DesktopConfig.ts";
 import { resolveDesktopAppBranding } from "./DesktopEnvironment.ts";
 import {
@@ -139,6 +140,13 @@ export const make = Effect.gen(function* () {
             }
           } catch {}
         }
+        const execTarget =
+          Option.getOrUndefined(
+            Option.orElse(
+              linuxDesktopEntryConfig.launcherPath,
+              () => linuxDesktopEntryConfig.appImagePath,
+            ),
+          ) ?? process.execPath;
         NodeFS.writeFileSync(
           desktopEntryPath,
           renderUrlHandlerDesktopEntry({
@@ -146,18 +154,13 @@ export const make = Effect.gen(function* () {
               isDevelopment: linux.isDevelopment,
               appVersion: Electron.app.getVersion(),
             }).displayName,
-            execTarget:
-              Option.getOrUndefined(
-                Option.orElse(
-                  linuxDesktopEntryConfig.launcherPath,
-                  () => linuxDesktopEntryConfig.appImagePath,
-                ),
-              ) ?? process.execPath,
+            execTarget,
             scheme: ElectronProtocol.getDesktopScheme(linux.isDevelopment),
             ...(iconPath === undefined ? {} : { iconPath }),
           }),
           "utf8",
         );
+        removeOwnLegacyDesktopEntries(applicationsDir, execTarget);
       } catch {}
       // Chromium caches portal identity; set it before any asynchronous initialization.
       Electron.app.setDesktopName(linux.linuxDesktopEntryName);

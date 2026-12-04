@@ -96,7 +96,7 @@ export function renderUrlHandlerDesktopEntry(input: {
   ].join("\n");
 }
 
-function parseUrlHandlerExecTarget(entry: string): string | null {
+export function parseUrlHandlerExecTarget(entry: string): string | null {
   const exec = /^Exec=(.*) %U$/mu.exec(entry)?.[1];
   if (exec === undefined) return null;
   const unescaped = exec.replace(/\\([\\nrt])/gu, (_, char: string) =>

@@ -1,7 +1,16 @@
 import type { ExpoConfig } from "expo/config";
+import {
+  LEGACY_MOBILE_KEYCHAIN_GROUPS,
+  PRODUCT_APPLE_TEAM_ID,
+  PRODUCT_MOBILE_APP_IDS,
+} from "@t3tools/shared/productIdentity";
 import { resolveConfiguredRelayUrl } from "@t3tools/shared/relayUrl";
 
-import { MOBILE_ICON_COLORS, MOBILE_ICON_MARK } from "../../scripts/lib/mncode-mobile-icons.ts";
+import {
+  MOBILE_ICON_COLORS,
+  MOBILE_ICON_MARK,
+  mobileIconPaths,
+} from "../../scripts/lib/mncode-mobile-icons.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
 
 type AppVariant = "development" | "preview" | "production";
@@ -21,6 +30,9 @@ const personalTeamBundleIdentifier = repoEnv.T3CODE_IOS_PERSONAL_TEAM_BUNDLE_ID?
 const customIosBundleIdentifier = repoEnv.MNCODE_IOS_BUNDLE_ID?.trim();
 const customAppleTeamId = repoEnv.MNCODE_APPLE_TEAM_ID?.trim();
 const customUpdatesUrl = repoEnv.MNCODE_MOBILE_UPDATES_URL?.trim();
+// mncode's own EAS project; upstream's belongs to its organization and cannot build this app.
+const easProjectId = repoEnv.MNCODE_EAS_PROJECT_ID?.trim();
+const easOwner = repoEnv.MNCODE_EAS_OWNER?.trim();
 const IOS_BUNDLE_IDENTIFIER_PATTERN = /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
 const APPLE_TEAM_ID_PATTERN = /^[A-Z0-9]{10}$/;
 const updatesEnabled = Boolean(customUpdatesUrl) && repoEnv.T3CODE_MOBILE_UPDATES_ENABLED !== "0";
@@ -68,22 +80,22 @@ const VARIANT_CONFIG = {
   development: {
     appName: "mncode Dev",
     schemes: ["t3code-dev", "mncode-dev"],
-    iosBundleIdentifier: "com.t3tools.t3code.dev",
-    androidPackage: "com.t3tools.t3code.dev",
+    iosBundleIdentifier: PRODUCT_MOBILE_APP_IDS.development,
+    androidPackage: PRODUCT_MOBILE_APP_IDS.development,
     androidNotificationColor: "#00639B",
   },
   preview: {
     appName: "mncode Preview",
     schemes: ["t3code-preview", "mncode-preview"],
-    iosBundleIdentifier: "com.t3tools.t3code.preview",
-    androidPackage: "com.t3tools.t3code.preview",
+    iosBundleIdentifier: PRODUCT_MOBILE_APP_IDS.preview,
+    androidPackage: PRODUCT_MOBILE_APP_IDS.preview,
     androidNotificationColor: "#7565C7",
   },
   production: {
     appName: "mncode",
     schemes: ["t3code", "mncode"],
-    iosBundleIdentifier: "com.t3tools.t3code",
-    androidPackage: "com.t3tools.t3code",
+    iosBundleIdentifier: PRODUCT_MOBILE_APP_IDS.production,
+    androidPackage: PRODUCT_MOBILE_APP_IDS.production,
     androidNotificationColor: "#FFFFFF",
   },
 } as const;
@@ -102,14 +114,15 @@ function resolveAppVariant(value: string | undefined): AppVariant {
 }
 
 const variant = VARIANT_CONFIG[APP_VARIANT];
-const appIcon = `./assets/mncode/${APP_VARIANT}.png`;
+const iconPaths = mobileIconPaths(APP_VARIANT);
+const appIcon = iconPaths.flat;
 const iconBackgroundColor = MOBILE_ICON_COLORS[APP_VARIANT];
 // Copied thread links open the app. app.t3.codes/.well-known lists every variant's identifiers.
 const HOSTED_APP_HOST = "app.t3.codes";
 const iosBundleIdentifier = isIosPersonalTeamBuild
   ? personalTeamBundleIdentifier!
   : (customIosBundleIdentifier ?? variant.iosBundleIdentifier);
-const appleTeamId = customAppleTeamId ?? "ARK85ZXQ4Z";
+const appleTeamId = customAppleTeamId ?? PRODUCT_APPLE_TEAM_ID;
 
 const dmSansFonts = {
   regular: "@expo-google-fonts/dm-sans/400Regular/DMSans_400Regular.ttf",
@@ -228,7 +241,7 @@ const sharingPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
 
 const config: ExpoConfig = {
   name: variant.appName,
-  slug: "t3-code",
+  slug: "mncode",
   platforms: ["ios", "android"],
   scheme: [...variant.schemes],
   version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.4.1",
@@ -246,7 +259,8 @@ const config: ExpoConfig = {
     fallbackToCacheTimeout: 0,
   },
   ios: {
-    icon: appIcon,
+    // The desktop app's Icon Composer project, so both apps share one icon and its glass effects.
+    icon: iconPaths.iosIconComposer,
     supportsTablet: true,
     requireFullScreen: process.env.T3_SHOWCASE_CAPTURE_BUILD === "1",
     bundleIdentifier: iosBundleIdentifier,
@@ -257,13 +271,9 @@ const config: ExpoConfig = {
       `applinks:${HOSTED_APP_HOST}`,
     ],
     entitlements: {
-      "keychain-access-groups":
-        iosBundleIdentifier === variant.iosBundleIdentifier
-          ? [`$(AppIdentifierPrefix)${variant.iosBundleIdentifier}`]
-          : [
-              `$(AppIdentifierPrefix)${variant.iosBundleIdentifier}`,
-              `$(AppIdentifierPrefix)${iosBundleIdentifier}`,
-            ],
+      "keychain-access-groups": [
+        ...new Set([LEGACY_MOBILE_KEYCHAIN_GROUPS[APP_VARIANT], iosBundleIdentifier]),
+      ].map((group) => `$(AppIdentifierPrefix)${group}`),
     },
     infoPlist: {
       UISupportedInterfaceOrientations: [
@@ -304,7 +314,8 @@ const config: ExpoConfig = {
       : {}),
     adaptiveIcon: {
       backgroundColor: iconBackgroundColor,
-      foregroundImage: MOBILE_ICON_MARK,
+      backgroundImage: iconPaths.adaptiveBackground,
+      foregroundImage: iconPaths.adaptiveForeground,
       monochromeImage: MOBILE_ICON_MARK,
     },
     // JS back dispatch needs RN's Android 16 shim and withAndroidPredictiveBackCompat on Android 13-15.
@@ -481,11 +492,11 @@ const config: ExpoConfig = {
       tracesToken: repoEnv.EXPO_PUBLIC_OTLP_TRACES_TOKEN ?? null,
     },
     eas: {
-      projectId: "d763fcb8-d37c-41ea-a773-b54a0ab4a454",
+      ...(easProjectId ? { projectId: easProjectId } : {}),
       observe: { endpointUrl: observeEndpointUrl },
     },
   },
-  owner: "pingdotgg",
+  ...(easOwner ? { owner: easOwner } : {}),
   experiments: {
     // Metro only runs babel-plugin-react-compiler when this is set; see src/reactCompilerCoverage.test.ts.
     reactCompiler: true,

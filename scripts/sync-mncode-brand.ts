@@ -34,7 +34,7 @@ const EXTRA_FILES = [
   "apps/mobile/app.config.ts",
   "apps/desktop/resources/dmg/dmg-background-latest.svg",
   "apps/desktop/resources/dmg/dmg-background-nightly.svg",
-  "apps/desktop/resources/linux/com.t3tools.t3code.metainfo.xml",
+  "apps/desktop/resources/linux/dev.mvneves.mncode.desktop.metainfo.xml",
 ] as const;
 
 const SKIP_DIRS = new Set(["translations", "node_modules", "dist", "dist-electron"]);

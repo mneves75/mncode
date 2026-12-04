@@ -272,6 +272,11 @@
       "import": "./src/relayUrl.ts",
       "require": "./src/relayUrl.ts"
     },
+    "./productIdentity": {
+      "types": "./src/productIdentity.ts",
+      "import": "./src/productIdentity.ts",
+      "require": "./src/productIdentity.ts"
+    },
     "./relayJwt": {
       "types": "./src/relayJwt.ts",
       "import": "./src/relayJwt.ts"
