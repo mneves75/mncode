@@ -67,7 +67,23 @@ const UPDATE: ProviderMaintenanceCapabilitiesResolver = {
       { tool: "grok" },
       context,
     );
-    if (mise) return mise;
+    if (mise) {
+      // mise's default aube npm backend and npm 12 skip postinstall unless allowed,
+      // leaving ~/.grok/bin/grok on the previous version after `mise upgrade`.
+      return mise.update
+        ? {
+            ...mise,
+            update: {
+              ...mise.update,
+              env: {
+                MISE_NPM_PACKAGE_MANAGER: "npm",
+                ...mise.update.env,
+                npm_config_allow_scripts: GROK_NPM_PACKAGE,
+              },
+            },
+          }
+        : mise;
+    }
     if ([context.resolvedCommandPath, context.realCommandPath].some(isNixStoreCommandPath)) {
       return makeManualOnlyProviderMaintenanceCapabilities({
         provider: DRIVER_KIND,

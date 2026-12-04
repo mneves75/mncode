@@ -264,6 +264,82 @@ it.layer(layerTest)("GrokDriver", (it) => {
     }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, noSpawner)),
   );
 
+  it.effect.skipIf(windowsHost)(
+    "allows Grok's postinstall script during mise-managed npm upgrades",
+    () => {
+      let miseRoot = "";
+      let installDir = "";
+      let binaryPath = "";
+      return Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const tempDir = yield* fs.realPath(
+          yield* fs.makeTempDirectoryScoped({ prefix: "t3-grok-mise-" }),
+        );
+        const binDir = path.join(tempDir, "bin");
+        const misePath = path.join(binDir, "mise");
+        miseRoot = path.join(tempDir, "mise", "installs", "npm-xai-official-grok");
+        installDir = path.join(miseRoot, "1.0.100");
+        const realBin = path.join(installDir, "node_modules", ".bin", "grok");
+        const latestLink = path.join(miseRoot, "latest");
+        binaryPath = path.join(latestLink, "node_modules", ".bin", "grok");
+
+        for (const executable of [misePath, realBin]) {
+          yield* fs.makeDirectory(path.dirname(executable), { recursive: true });
+          yield* fs.writeFileString(executable, "#!/bin/sh\n");
+          yield* fs.chmod(executable, 0o755);
+        }
+        yield* fs.symlink("./1.0.100", latestLink);
+
+        const instance = yield* GrokDriver.create({
+          instanceId: ProviderInstanceId.make("grok-mise"),
+          displayName: "Grok test",
+          enabled: false,
+          environment: [{ name: "PATH", value: binDir, sensitive: false }],
+          config: { ...GrokDriver.defaultConfig(), binaryPath },
+        });
+        const { update } = yield* instance.snapshot.resolveMaintenance();
+
+        expect(update).toEqual(
+          expect.objectContaining({
+            command: "mise upgrade npm:@xai-official/grok",
+            executable: misePath,
+            args: ["upgrade", "npm:@xai-official/grok"],
+            lockKey: "mise",
+            env: expect.objectContaining({
+              MISE_NPM_PACKAGE_MANAGER: "npm",
+              npm_config_allow_scripts: "@xai-official/grok",
+            }),
+          }),
+        );
+      }).pipe(
+        Effect.provideService(
+          ChildProcessSpawner.ChildProcessSpawner,
+          stdoutSpawner((_command, args) => {
+            if (args[0] === "which" && args[1] === "grok") {
+              return `${binaryPath}\n`;
+            }
+            const entry = [
+              {
+                version: "1.0.100",
+                requested_version: "latest",
+                install_path: installDir,
+                active: true,
+              },
+            ];
+            if (args[0] === "ls" && args.includes("grok")) {
+              return JSON.stringify(entry);
+            }
+            if (args[0] === "ls") {
+              return JSON.stringify({ "npm:@xai-official/grok": entry });
+            }
+            return "";
+          }),
+        ),
+      );
+    },
+  );
+
   it.effect("stays manual-only when the configured executable does not exist", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
