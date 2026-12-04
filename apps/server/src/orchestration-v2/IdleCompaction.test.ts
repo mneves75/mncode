@@ -237,6 +237,31 @@ describe("IdleCompactionService", () => {
     { mode: "beforeCacheExpires", driver: "codex", instance: "custom-codex", reads: 0 },
     { mode: "beforeCacheExpires", driver: "claudeAgent", instance: "custom-claude", reads: 1 },
     { mode: "beforeCacheExpires", unconfigured: true, reads: 1 },
+    { mode: "beforeCacheExpires", driver: "antigravity", instance: "custom-antigravity", reads: 1 },
+    {
+      mode: "beforeCacheExpires",
+      driver: "antigravity",
+      instance: "antigravity",
+      unconfigured: true,
+      reads: 0,
+    },
+    {
+      mode: "beforeCacheExpires",
+      driver: "antigravity",
+      instance: "custom-antigravity",
+      unknownExpiry: true,
+      reads: 1,
+      dispatches: 0,
+    },
+    {
+      mode: "beforeCacheExpires",
+      driver: "antigravity",
+      instance: "custom-antigravity",
+      cacheExpiresInMs: 0,
+      reads: 1,
+      dispatches: 0,
+    },
+    { mode: "off", driver: "antigravity", instance: "custom-antigravity", reads: 0 },
   ] as const)(
     "loads history only for eligible idle compaction: $mode/$override/$enabled/$projectDisabled/$instance/$unconfigured",
     (scenario) => {
@@ -252,7 +277,14 @@ describe("IdleCompactionService", () => {
           "instance" in test ? test.instance : "claudeAgent",
         );
         const driver = ProviderDriverKind.make("driver" in test ? test.driver : "claudeAgent");
-        const base = records({ cacheExpiresInMs: 2 * MINUTE_MS });
+        const base = records(
+          "unknownExpiry" in test
+            ? {}
+            : {
+                cacheExpiresInMs:
+                  "cacheExpiresInMs" in test ? test.cacheExpiresInMs : 2 * MINUTE_MS,
+              },
+        );
         const data: OrchestrationV2ThreadProjection = {
           ...base,
           thread: {
@@ -350,7 +382,7 @@ describe("IdleCompactionService", () => {
           yield* Deferred.await(done);
         }).pipe(Effect.provide(dependencies), Effect.withTracer(tracer));
         expect(historyReads).toBe(test.reads);
-        expect(dispatches).toBe(test.reads);
+        expect(dispatches).toBe("dispatches" in test ? test.dispatches : test.reads);
       });
     },
   );
