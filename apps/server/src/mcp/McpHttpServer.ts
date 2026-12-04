@@ -1598,9 +1598,10 @@ const layerToolExposure = Layer.effect(
 );
 
 /**
- * A provider session that sends `MCP_TOOL_EXPOSURE_HEADER: deferred` lists only
- * the direct tools and what its `tool_search` calls loaded. Calls are never
- * gated, and every other client lists everything but `tool_search`.
+ * Deferred sessions list the direct tools and what `tool_search` loaded. An
+ * Antigravity session carries the preference in its credential for transports
+ * that omit the header and for native subagents inheriting the same MCP setup.
+ * Tool calls keep their existing visibility rules.
  */
 const layerDeferredListing = McpServer.visibility(
   Effect.gen(function* () {
@@ -1609,11 +1610,14 @@ const layerDeferredListing = McpServer.visibility(
     return Effect.fnUntraced(function* ({ method, target, headers }: McpServer.MiddlewareOptions) {
       if (method !== "tools/list") return true;
       const scope = yield* Effect.serviceOption(McpInvocationContext.McpInvocationContext);
-      const providerSessionId = Option.getOrUndefined(scope)?.thread?.providerSessionId;
-      if (headers[MCP_TOOL_EXPOSURE_HEADER] !== "deferred" || providerSessionId === undefined) {
+      const thread = Option.getOrUndefined(scope)?.thread;
+      if (
+        thread === undefined ||
+        (thread.deferMcpTools !== true && headers[MCP_TOOL_EXPOSURE_HEADER] !== "deferred")
+      ) {
         return target !== McpToolExposure.TOOL_SEARCH;
       }
-      return exposure.isListed(providerSessionId, target);
+      return exposure.isListed(thread.providerSessionId, target);
     });
   }),
   { global: true },

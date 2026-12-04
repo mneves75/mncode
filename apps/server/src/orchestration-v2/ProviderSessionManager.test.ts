@@ -651,6 +651,7 @@ const makeProviderAdapter = Effect.fnUntraced(function* (
 
 function layerTest(input: {
   readonly state: Ref.Ref<TestProviderRuntimeState>;
+  readonly driver?: ProviderDriverKind;
   readonly idleTimeoutMs?: number;
   readonly maxIdlePinMs?: number;
   readonly failEventStream?: boolean;
@@ -741,7 +742,11 @@ function layerTest(input: {
       ...(input.eventStreamsEnded === undefined
         ? {}
         : { eventStreamsEnded: input.eventStreamsEnded }),
-    }).pipe(Effect.map(ProviderAdapterRegistry.layerSingle)),
+    }).pipe(
+      Effect.map((adapter) =>
+        ProviderAdapterRegistry.layerSingle({ ...adapter, driver: input.driver ?? adapter.driver }),
+      ),
+    ),
   );
   const layerConfiguredMcpRegistry =
     input.pauseResolve === undefined
@@ -2756,11 +2761,13 @@ it.effect(
 );
 
 it.effect.each([
-  { relationshipToParent: null, subagent: false },
-  { relationshipToParent: "subagent", subagent: true },
+  { relationshipToParent: null, driver: "codex", subagent: false, deferred: false },
+  { relationshipToParent: "subagent", driver: "codex", subagent: true, deferred: false },
+  { relationshipToParent: null, driver: "antigravity", subagent: false, deferred: true },
+  { relationshipToParent: "subagent", driver: "antigravity", subagent: true, deferred: true },
 ] as const)(
-  "ProviderSessionManagerV2 marks MCP credentials of delegated children ($relationshipToParent)",
-  ({ relationshipToParent, subagent }) =>
+  "ProviderSessionManagerV2 marks MCP credentials for $driver ($relationshipToParent)",
+  ({ relationshipToParent, driver, subagent, deferred }) =>
     Effect.gen(function* () {
       const state = yield* Ref.make(emptyState);
       const mcpConfigs = yield* Ref.make<
@@ -2800,11 +2807,15 @@ it.effect.each([
           "",
         );
         assert.isDefined(token);
-        assert.equal((yield* registry.resolve(token!))?.thread.subagent, subagent);
+        const scope = yield* registry.resolve(token!);
+        assert.equal(scope?.thread.subagent, subagent);
+        assert.equal(scope?.thread.deferMcpTools === true, deferred);
         yield* manager.close(providerSessionId);
       });
 
-      yield* effect.pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 1_000, mcpConfigs })));
+      yield* effect.pipe(
+        Effect.provide(layerTest({ state, driver: ProviderDriverKind.make(driver), mcpConfigs })),
+      );
     }),
 );
 
