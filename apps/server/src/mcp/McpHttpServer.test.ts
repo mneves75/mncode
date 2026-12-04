@@ -2256,13 +2256,17 @@ it.effect(
 it.effect("lists optional tools to a deferring client only after tool_search loads them", () =>
   Effect.scoped(
     Effect.gen(function* () {
-      const scopeFor = (token: string): McpInvocationContext.McpThreadInvocationScope => ({
+      const scopeFor = (
+        token: string,
+        deferMcpTools = false,
+      ): McpInvocationContext.McpThreadInvocationScope => ({
         environmentId,
         requestNamespace: token,
         thread: {
           threadId: ThreadId.make(`thread-${token}`),
           providerSessionId: token,
-          providerInstanceId: ProviderInstanceId.make("copilot"),
+          providerInstanceId: ProviderInstanceId.make(deferMcpTools ? "antigravity" : "copilot"),
+          ...(deferMcpTools ? { deferMcpTools: true } : {}),
         },
         client: undefined,
         capabilities: new Set(["orchestration"]),
@@ -2270,6 +2274,7 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
       });
       const scopes = new Map([
         ["deferringToken", scopeFor("deferringToken")],
+        ["antigravityToken", scopeFor("antigravityToken", true)],
         ["otherToken", scopeFor("otherToken")],
       ]);
       const tool = (name: string, description: string) =>
@@ -2364,8 +2369,10 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         });
 
       const deferring = yield* session("deferringToken", true);
+      const antigravity = yield* session("antigravityToken", false);
       const other = yield* session("otherToken", false);
       expect(yield* deferring.listed).toEqual(["delegate_task", "tool_search"]);
+      expect(yield* antigravity.listed).toEqual(["delegate_task", "tool_search"]);
       expect(yield* other.listed).toEqual(["delegate_task", "preview_open", "schedule_task"]);
       // Unlisted tools stay callable.
       expect((yield* deferring.call("schedule_task", {})).structuredContent).toEqual({});
@@ -2374,6 +2381,11 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         (yield* deferring.call("tool_search", { query: "browser" })).structuredContent,
       ).toEqual({ tools: [{ name: "preview_open", description: "Opens a browser preview." }] });
       expect(yield* deferring.listed).toEqual(["delegate_task", "preview_open", "tool_search"]);
+      expect(yield* antigravity.listed).toEqual(["delegate_task", "tool_search"]);
+      expect(
+        (yield* antigravity.call("tool_search", { query: "browser" })).structuredContent,
+      ).toEqual({ tools: [{ name: "preview_open", description: "Opens a browser preview." }] });
+      expect(yield* antigravity.listed).toEqual(["delegate_task", "preview_open", "tool_search"]);
       expect(yield* other.listed).toEqual(["delegate_task", "preview_open", "schedule_task"]);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),

@@ -663,11 +663,18 @@ export const layerWithOptions = (
                 >(["orchestration", "worktree", "pull-requests", "issues"]);
                 if (browserToolsAvailable) capabilities.add("preview");
                 if (deviceToolsAvailable) capabilities.add("device");
-                const backgroundWait = yield* registry.get(providerInstanceId).pipe(
-                  Effect.flatMap((adapter) => adapter.getCapabilities()),
-                  Effect.map((adapter) => adapter.tools.supportsBackgroundWait === true),
-                  Effect.option,
-                );
+                const adapter = yield* registry
+                  .get(providerInstanceId)
+                  .pipe(Effect.orElseSucceed(() => undefined));
+                const backgroundWait =
+                  adapter === undefined
+                    ? Option.none<boolean>()
+                    : yield* adapter.getCapabilities().pipe(
+                        Effect.map(
+                          (capabilities) => capabilities.tools.supportsBackgroundWait === true,
+                        ),
+                        Effect.option,
+                      );
                 if (Option.getOrElse(backgroundWait, () => false)) {
                   capabilities.add("background-wait");
                 }
@@ -680,6 +687,7 @@ export const layerWithOptions = (
                   Effect.orElseSucceed(() => false),
                 );
                 const initiator = subagent ? ("delegated" as const) : ("user" as const);
+                const deferMcpTools = adapter?.driver === "antigravity";
                 const inferenceServer = yield* linkedInferenceServer(providerInstanceId);
                 const existing = yield* mcpSessions.read(threadId);
                 const keepsRoute =
@@ -711,6 +719,8 @@ export const layerWithOptions = (
                     (resolved.thread.subagent === true) === subagent &&
                     (resolved.thread.initiator ?? (subagent ? "delegated" : "user")) ===
                       initiator &&
+                    (adapter === undefined ||
+                      (resolved.thread.deferMcpTools === true) === deferMcpTools) &&
                     keepsRoute
                   ) {
                     return { mcpCredentialId: existing.providerSessionId, issued: false };
@@ -725,6 +735,7 @@ export const layerWithOptions = (
                   capabilities,
                   subagent,
                   initiator,
+                  deferMcpTools,
                   ...(inferenceServer === undefined ? {} : { inferenceServer }),
                 });
                 yield* mcpSessions.set({

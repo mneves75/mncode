@@ -40,6 +40,7 @@ export interface McpThreadCaller {
   readonly initiator?: StretchInitiator | undefined;
   /** Active named agent profile on this thread, if any. */
   readonly agentProfileId?: AgentProfileId | undefined;
+  readonly deferMcpTools?: boolean;
 }
 
 export interface McpClientCaller {
