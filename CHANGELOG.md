@@ -2,6 +2,16 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.13-pr.16076.45] - 2026-12-05
+
+### Standalone `mncode` App Identity, Shared Desktop/Mobile Icon, & Upstream Sync (`56488e9a59`)
+
+- **Standalone `mncode` platform identity (`packages/shared/src/productIdentity.ts`):** Centralized neutral public product identifiers (`app.mncode`, `app.mncode.dev`, `app.mncode.preview`, `app.mncode.desktop`, `app.mncode.Desktop.desktop`, `app.mncode.Desktop` WM class) so `mncode` installs side by side with upstream T3 Code without collisions and upstream merges touch one file instead of every consumer. Personal Apple Team / iOS bundle IDs and EAS owner/project stay out of the public repo and are injected via `.env` (`MNCODE_APPLE_TEAM_ID`, `MNCODE_IOS_BUNDLE_ID`, `MNCODE_EAS_OWNER`, `MNCODE_EAS_PROJECT_ID`).
+- **Seamless upgrade compatibility:** iOS keeps the legacy keychain group (`com.t3tools.t3code*`) first so updated installs preserve saved logins; Linux removes legacy upstream `.desktop` entries only when their `Exec` points to this `mncode` binary (`DesktopLegacyLinuxEntries.ts`).
+- **Shared Icon Composer icon across desktop and mobile:** Mobile icons (`apps/mobile/assets/mncode/`) are now generated directly from the desktop Icon Composer projects (`assets/{dev,nightly,prod}/app-icon.icon`) via `vp run icons:export:mobile`; iOS uses the `.icon` bundle directly with Liquid Glass effects, while Android adaptive/splash icons use flat renders of its layers.
+- **`mncode` CLI bin & `MNCODE_*` environment aliases:** Added `"mncode": "./dist/bin.mjs"` alongside `"t3"` in `apps/server/package.json`, and wired `applyMncodeEnvAliases` at server CLI (`apps/server/src/bin.ts`) and desktop boot (`apps/desktop/src/boot.ts`) so `MNCODE_*` variables alias `T3CODE_*` (explicit `T3CODE_*` still wins).
+- **Upstream sync & startup fix:** Merged `upstream/main` (`56488e9a59`) and PR `#5` (`perf/antigravity-harnesstax`), fixed OpenConnect dialogs mounted outside `I18nProvider` in `AppRoot.tsx`/`main.tsx`, and updated `ClaudeAdapterV2.test.ts` for upstream's required `stateDir` option.
+
 ## [0.1.13-pr.16076.44] - 2026-12-02
 
 ### OpenConnect Unification, Security Hardening (`OC-01..05`), & Complete `mncode` Rebrand

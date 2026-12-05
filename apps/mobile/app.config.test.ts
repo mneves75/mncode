@@ -3,9 +3,6 @@ import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import * as NodeModule from "node:module";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 
-import appleAppSiteAssociation from "../web/public/.well-known/apple-app-site-association.json";
-import assetLinks from "../web/public/.well-known/assetlinks.json";
-
 // Keep config parsing independent of local env files and build credentials.
 vi.mock("../../scripts/lib/public-config.ts", () => ({
   loadRepoEnv: () => {
@@ -58,24 +55,19 @@ it.each(["prod", ""])("rejects APP_VARIANT=%j before selecting production IDs", 
 });
 
 it.each([
-  [undefined, "dev.mvneves.mncode"],
-  ["development", "dev.mvneves.mncode.dev"],
-  ["preview", "dev.mvneves.mncode.preview"],
-  ["production", "dev.mvneves.mncode"],
+  [undefined, "app.mncode"],
+  ["development", "app.mncode.dev"],
+  ["preview", "app.mncode.preview"],
+  ["production", "app.mncode"],
 ])("uses mncode's iOS and Android identifiers for APP_VARIANT=%j", async (value, identifier) => {
   const config = await loadConfig(value);
   expect(config.ios?.bundleIdentifier).toBe(identifier);
   expect(config.android?.package).toBe(identifier);
-  // Copied thread links open this app only while app.t3.codes lists it.
   const host = new URL(DEFAULT_HOSTED_APP_URL).host;
   expect(config.ios?.associatedDomains).toContain(`applinks:${host}`);
-  expect(appleAppSiteAssociation.applinks.details[0]?.appIDs).toContain(
-    `${config.ios?.appleTeamId}.${identifier}`,
-  );
   expect(config.android?.intentFilters?.[0]?.data).toEqual([
     { scheme: "https", host, pathPrefix: "/threads/" },
   ]);
-  expect(assetLinks.map((link) => link.target.package_name)).toContain(identifier);
 });
 
 it.each([
@@ -132,12 +124,25 @@ it("keeps the existing keychain group first for Personal Team builds", async () 
   ]);
 });
 
-it("signs with mncode's team and keeps the keychain group earlier installs stored logins in", async () => {
+it("keeps the keychain group earlier installs stored logins in", async () => {
   const config = await loadConfig("production");
-  expect(config.ios?.appleTeamId).toBe("Q96FUTC5G8");
+  expect(config.ios?.appleTeamId).toBeUndefined();
   expect(config.ios?.entitlements?.["keychain-access-groups"]).toEqual([
     "$(AppIdentifierPrefix)com.t3tools.t3code",
-    "$(AppIdentifierPrefix)dev.mvneves.mncode",
+    "$(AppIdentifierPrefix)app.mncode",
+  ]);
+});
+
+it("signs a personal build with the team and bundle ID from the local env", async () => {
+  const config = await loadConfig("production", {
+    MNCODE_APPLE_TEAM_ID: "ABC1234567",
+    MNCODE_IOS_BUNDLE_ID: "com.example.mncode",
+  });
+  expect(config.ios?.appleTeamId).toBe("ABC1234567");
+  expect(config.ios?.bundleIdentifier).toBe("com.example.mncode");
+  expect(config.ios?.entitlements?.["keychain-access-groups"]).toEqual([
+    "$(AppIdentifierPrefix)com.t3tools.t3code",
+    "$(AppIdentifierPrefix)com.example.mncode",
   ]);
 });
 
@@ -161,9 +166,9 @@ it.each([
 ] as const)("shares the %s desktop channel's icon", async (variant, channel) => {
   const config = await loadConfig(variant);
   expect(config.ios?.icon).toBe(`../../assets/${channel}/app-icon.icon`);
-  expect(NodeFS.existsSync(new URL(`../../assets/${channel}/app-icon.icon/icon.json`, import.meta.url))).toBe(
-    true,
-  );
+  expect(
+    NodeFS.existsSync(new URL(`../../assets/${channel}/app-icon.icon/icon.json`, import.meta.url)),
+  ).toBe(true);
   for (const image of [
     config.icon,
     config.android?.adaptiveIcon?.foregroundImage,

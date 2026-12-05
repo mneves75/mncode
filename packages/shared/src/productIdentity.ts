@@ -1,22 +1,20 @@
-// mncode's own platform identifiers, kept apart from upstream's so T3 Code and mncode can be
-// installed side by side and so upstream merges touch this file instead of every consumer.
-// Plain values only: apps/desktop/scripts/electron-launcher.mjs imports it with Node type stripping.
-
-export const PRODUCT_APPLE_TEAM_ID = "Q96FUTC5G8";
+// Neutral public mncode IDs kept apart from upstream so both apps coexist and merges stay localized.
+// Plain values only: electron-launcher.mjs imports this with Node type stripping.
+// Personal Apple Team / bundle IDs live in gitignored .env (MNCODE_APPLE_TEAM_ID / MNCODE_IOS_BUNDLE_ID).
 
 export const PRODUCT_MOBILE_APP_IDS = {
-  development: "dev.mvneves.mncode.dev",
-  preview: "dev.mvneves.mncode.preview",
-  production: "dev.mvneves.mncode",
+  development: "app.mncode.dev",
+  preview: "app.mncode.preview",
+  production: "app.mncode",
 } as const;
 
-export const PRODUCT_DESKTOP_APP_ID = "dev.mvneves.mncode.desktop";
-export const PRODUCT_DESKTOP_DEV_APP_ID = "dev.mvneves.mncode.desktop.dev";
+export const PRODUCT_DESKTOP_APP_ID = "app.mncode.desktop";
+export const PRODUCT_DESKTOP_DEV_APP_ID = "app.mncode.desktop.dev";
 
 /** Electron's WM_CLASS is this name without `.desktop`, so docks match the launcher to the window. */
-export const PRODUCT_LINUX_DESKTOP_ENTRY = "dev.mvneves.mncode.Desktop.desktop";
-export const PRODUCT_LINUX_DEV_DESKTOP_ENTRY = "dev.mvneves.mncode.Desktop.Development.desktop";
-export const PRODUCT_LINUX_WM_CLASS = "dev.mvneves.mncode.Desktop";
+export const PRODUCT_LINUX_DESKTOP_ENTRY = "app.mncode.Desktop.desktop";
+export const PRODUCT_LINUX_DEV_DESKTOP_ENTRY = "app.mncode.Desktop.Development.desktop";
+export const PRODUCT_LINUX_WM_CLASS = "app.mncode.Desktop";
 
 /** Launchers mncode wrote under upstream's names before it had its own. */
 export const LEGACY_LINUX_DESKTOP_ENTRIES = [
@@ -33,3 +31,15 @@ export const LEGACY_MOBILE_KEYCHAIN_GROUPS = {
   preview: "com.t3tools.t3code.preview",
   production: "com.t3tools.t3code",
 } as const;
+
+/**
+ * `MNCODE_*` variables stand in for upstream's `T3CODE_*` names, read once at process start so the
+ * rest of the code keeps upstream's names. An explicitly set `T3CODE_*` value wins.
+ */
+export function applyMncodeEnvAliases(env: Record<string, string | undefined>): void {
+  for (const [key, value] of Object.entries(env)) {
+    if (!key.startsWith("MNCODE_") || value === undefined) continue;
+    const upstreamKey = `T3CODE_${key.slice("MNCODE_".length)}`;
+    if (env[upstreamKey] === undefined) env[upstreamKey] = value;
+  }
+}

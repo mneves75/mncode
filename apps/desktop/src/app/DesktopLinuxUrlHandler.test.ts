@@ -37,7 +37,7 @@ const makeEnvironment = (path: Path.Path, overrides: Record<string, unknown> = {
     isPackaged: true,
     isDevelopment: false,
     displayName: "T3 Code (Alpha)",
-    linuxDesktopEntryName: "dev.mvneves.mncode.Desktop.desktop",
+    linuxDesktopEntryName: "app.mncode.Desktop.desktop",
     linuxApplicationsDir: "/home/alice/.local/share/applications",
     desktopLauncherPath: Option.none(),
     appImagePath: Option.some("/home/alice/Applications/T3-Code.AppImage"),
@@ -248,7 +248,7 @@ describe("DesktopLinuxUrlHandler", () => {
         assert.equal(recorded.files.length, 1);
         assert.equal(
           recorded.files[0]?.path,
-          "/home/alice/.local/share/applications/dev.mvneves.mncode.Desktop.desktop",
+          "/home/alice/.local/share/applications/app.mncode.Desktop.desktop",
         );
         assert.include(
           recorded.files[0]?.content,
@@ -262,7 +262,7 @@ describe("DesktopLinuxUrlHandler", () => {
           },
           {
             command: "xdg-mime",
-            args: ["default", "dev.mvneves.mncode.Desktop.desktop", "x-scheme-handler/t3code"],
+            args: ["default", "app.mncode.Desktop.desktop", "x-scheme-handler/t3code"],
           },
         ]);
       });
@@ -281,7 +281,7 @@ describe("DesktopLinuxUrlHandler", () => {
           displayName: "T3 Code (Alpha)",
           execTarget: process.execPath,
           scheme: "t3code",
-          iconPath: "/home/alice/.local/share/icons/dev.mvneves.mncode.Desktop.desktop.png",
+          iconPath: "/home/alice/.local/share/icons/app.mncode.Desktop.desktop.png",
         }),
       );
     });
@@ -308,7 +308,7 @@ describe("DesktopLinuxUrlHandler", () => {
           displayName: "T3 Code (Alpha)",
           execTarget: "/home/alice/Applications/T3-Code.AppImage",
           scheme: "t3code",
-          iconPath: "/home/alice/.local/share/icons/dev.mvneves.mncode.Desktop.desktop.png",
+          iconPath: "/home/alice/.local/share/icons/app.mncode.Desktop.desktop.png",
         }),
       });
 
@@ -321,7 +321,7 @@ describe("DesktopLinuxUrlHandler", () => {
         },
         {
           command: "xdg-mime",
-          args: ["default", "dev.mvneves.mncode.Desktop.desktop", "x-scheme-handler/t3code"],
+          args: ["default", "app.mncode.Desktop.desktop", "x-scheme-handler/t3code"],
         },
       ]);
     });
@@ -329,7 +329,7 @@ describe("DesktopLinuxUrlHandler", () => {
 
   it.effect("installs a persistent icon even when the desktop entry is already current", () => {
     const recorded = emptyRecording();
-    const iconPath = "/home/alice/.local/share/icons/dev.mvneves.mncode.Desktop.desktop.png";
+    const iconPath = "/home/alice/.local/share/icons/app.mncode.Desktop.desktop.png";
     return Effect.gen(function* () {
       yield* runRegister(recorded, {
         iconSource: "/tmp/.mount_T3/resources/icon.png",
@@ -376,14 +376,14 @@ describe("DesktopLinuxUrlHandler", () => {
       yield* runRegister(unpackaged, {
         environment: {
           isPackaged: false,
-          linuxDesktopEntryName: "dev.mvneves.mncode.Desktop.Development.desktop",
+          linuxDesktopEntryName: "app.mncode.Desktop.Development.desktop",
         },
       });
 
       assert.deepEqual(nonLinux.files, []);
       assert.equal(
         unpackaged.files[0]?.path,
-        "/home/alice/.local/share/applications/dev.mvneves.mncode.Desktop.Development.desktop",
+        "/home/alice/.local/share/applications/app.mncode.Desktop.Development.desktop",
       );
       assert.deepEqual(unpackaged.commands, []);
     });
@@ -403,7 +403,7 @@ describe("DesktopLinuxUrlHandler", () => {
           module: "FileSystem",
           method: "writeFileString",
           description: "read-only filesystem",
-          pathOrDescriptor: "/home/alice/.local/share/applications/dev.mvneves.mncode.Desktop.desktop",
+          pathOrDescriptor: "/home/alice/.local/share/applications/app.mncode.Desktop.desktop",
         }),
       });
 
@@ -618,17 +618,17 @@ it.layer(NodeServices.layer)("DesktopLinuxUrlHandler theme icons", (it) => {
 
       yield* registerWithRealFileSystem(run);
       assert.deepEqual([...(yield* fileSystem.readDirectory(fixture.appsDir))].sort(), [
-        "dev.mvneves.mncode.Desktop.png",
-        "dev.mvneves.mncode.desktop.png",
+        "app.mncode.Desktop.png",
+        "app.mncode.desktop.png",
       ]);
-      for (const name of ["dev.mvneves.mncode.desktop", "dev.mvneves.mncode.Desktop"]) {
+      for (const name of ["app.mncode.desktop", "app.mncode.Desktop"]) {
         const target = path.join(fixture.appsDir, `${name}.png`);
         assert.deepEqual([...(yield* fileSystem.readFile(target))], [...icon]);
         yield* fileSystem.utimes(target, fixture.pastSeconds, fixture.pastSeconds);
       }
 
       yield* registerWithRealFileSystem(run);
-      for (const name of ["dev.mvneves.mncode.desktop", "dev.mvneves.mncode.Desktop"]) {
+      for (const name of ["app.mncode.desktop", "app.mncode.Desktop"]) {
         const info = yield* fileSystem.stat(path.join(fixture.appsDir, `${name}.png`));
         assert.equal(Option.getOrThrow(info.mtime).getTime(), fixture.pastSeconds * 1000);
       }
@@ -643,8 +643,8 @@ it.layer(NodeServices.layer)("DesktopLinuxUrlHandler theme icons", (it) => {
       const path = yield* Path.Path;
       const fixture = yield* themeIconFixture(new Uint8Array([1, 2, 3]));
       yield* fixture.seedCache;
-      const lower = path.join(fixture.appsDir, "dev.mvneves.mncode.desktop.png");
-      const upper = path.join(fixture.appsDir, "dev.mvneves.mncode.Desktop.png");
+      const lower = path.join(fixture.appsDir, "app.mncode.desktop.png");
+      const upper = path.join(fixture.appsDir, "app.mncode.Desktop.png");
       yield* fileSystem.writeFile(lower, new Uint8Array([3, 2, 1]));
       yield* fileSystem.writeFile(upper, new Uint8Array([1, 2, 3]));
       for (const target of [lower, upper]) {
@@ -685,7 +685,7 @@ it.layer(NodeServices.layer)("DesktopLinuxUrlHandler theme icons", (it) => {
 
       yield* registerWithRealFileSystem(run);
 
-      assert.isTrue(yield* fileSystem.exists(path.join(fixture.appsDir, "dev.mvneves.mncode.Desktop.png")));
+      assert.isTrue(yield* fileSystem.exists(path.join(fixture.appsDir, "app.mncode.Desktop.png")));
       assert.equal(iconCacheRuns(run), 1);
     }),
   );

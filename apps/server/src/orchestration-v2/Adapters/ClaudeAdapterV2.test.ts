@@ -17997,6 +17997,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       settings: DEFAULT_CLAUDE_SETTINGS,
       environment: {},
       attachmentsDir,
+      stateDir: attachmentsDir,
       fileSystem,
       path: yield* Path.Path,
       random: yield* SecureRandom.SecureRandom,

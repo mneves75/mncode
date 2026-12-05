@@ -1,7 +1,6 @@
 import type { ExpoConfig } from "expo/config";
 import {
   LEGACY_MOBILE_KEYCHAIN_GROUPS,
-  PRODUCT_APPLE_TEAM_ID,
   PRODUCT_MOBILE_APP_IDS,
 } from "@t3tools/shared/productIdentity";
 import { resolveConfiguredRelayUrl } from "@t3tools/shared/relayUrl";
@@ -122,7 +121,7 @@ const HOSTED_APP_HOST = "app.t3.codes";
 const iosBundleIdentifier = isIosPersonalTeamBuild
   ? personalTeamBundleIdentifier!
   : (customIosBundleIdentifier ?? variant.iosBundleIdentifier);
-const appleTeamId = customAppleTeamId ?? PRODUCT_APPLE_TEAM_ID;
+const appleTeamId = customAppleTeamId;
 
 const dmSansFonts = {
   regular: "@expo-google-fonts/dm-sans/400Regular/DMSans_400Regular.ttf",

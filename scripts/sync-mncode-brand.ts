@@ -34,11 +34,16 @@ const EXTRA_FILES = [
   "apps/mobile/app.config.ts",
   "apps/desktop/resources/dmg/dmg-background-latest.svg",
   "apps/desktop/resources/dmg/dmg-background-nightly.svg",
-  "apps/desktop/resources/linux/dev.mvneves.mncode.desktop.metainfo.xml",
+  "apps/desktop/resources/linux/app.mncode.desktop.metainfo.xml",
 ] as const;
 
 const SKIP_DIRS = new Set(["translations", "node_modules", "dist", "dist-electron"]);
-const SKIP_FILES = new Set(["DesktopUserData.ts", "DesktopCliShim.ts"]);
+const SKIP_FILES = new Set([
+  "DesktopUserData.ts",
+  "DesktopCliShim.ts",
+  "DesktopLegacyLinuxEntries.ts",
+  "productIdentity.ts",
+]);
 const ALLOWED_EXTENSIONS = new Set([".ts", ".tsx", ".css", ".svg", ".xml"]);
 
 const SOURCE_REPLACEMENTS: ReadonlyArray<Replacement> = [
