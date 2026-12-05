@@ -2211,7 +2211,9 @@ const registerToolCall = Effect.fn("McpHttpServer.registerToolCall")(function* (
 /**
  * A provider session sending `MCP_TOOL_EXPOSURE_HEADER` (`deferred` or `deferred-proxy`)
  * lists only its core set (plus any tools dynamically loaded in `deferred` mode).
- * Calls are never gated, and every other client lists everything except `tool_search`/`tool_call`.
+ * An Antigravity session carries `deferred-proxy` in its credential for transports that omit the header
+ * and for native subagents inheriting the same MCP setup. Calls are never gated, and every other
+ * client lists everything except `tool_search`/`tool_call`.
  */
 const layerDeferredListing = McpServer.visibility(
   Effect.gen(function* () {
@@ -2220,12 +2222,14 @@ const layerDeferredListing = McpServer.visibility(
     return Effect.fnUntraced(function* ({ method, target, headers }: McpServer.MiddlewareOptions) {
       if (method !== "tools/list") return true;
       const scope = yield* Effect.serviceOption(McpInvocationContext.McpInvocationContext);
-      const providerSessionId = Option.getOrUndefined(scope)?.thread?.providerSessionId;
-      const mode = parseMcpToolExposureMode(headers[MCP_TOOL_EXPOSURE_HEADER]);
-      if (mode === undefined || providerSessionId === undefined) {
+      const thread = Option.getOrUndefined(scope)?.thread;
+      const mode =
+        parseMcpToolExposureMode(headers[MCP_TOOL_EXPOSURE_HEADER]) ??
+        (thread?.deferMcpTools === true ? "deferred-proxy" : undefined);
+      if (mode === undefined || thread === undefined) {
         return target !== McpToolExposure.TOOL_SEARCH && target !== McpToolExposure.TOOL_CALL;
       }
-      return exposure.isListed(providerSessionId, target, mode);
+      return exposure.isListed(thread.providerSessionId, target, mode);
     });
   }),
   { global: true },

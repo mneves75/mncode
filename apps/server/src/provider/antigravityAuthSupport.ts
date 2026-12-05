@@ -305,6 +305,7 @@ const antigravityUserConfigFiles = [
   ["GEMINI.md"],
   ["config", "AGENTS.md"],
   ["config", "GEMINI.md"],
+  ["config", "pstack-models.md"],
   ["config", "skills.json"],
   ["config", "mcp_config.json"],
 ] as const;

@@ -31,6 +31,7 @@ export interface McpCredentialRequest {
   readonly subagent?: boolean;
   readonly initiator?: StretchInitiator;
   readonly agentProfileId?: AgentProfileId;
+  readonly deferMcpTools?: boolean;
   /** Also mint a gateway credential bound to this server, revoked with the MCP one. */
   readonly inferenceServer?: PinnedInferenceServer;
 }
@@ -218,6 +219,7 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
           ...(request.agentProfileId === undefined
             ? {}
             : { agentProfileId: request.agentProfileId }),
+          ...(request.deferMcpTools === true ? { deferMcpTools: true } : {}),
         },
         client: undefined,
         capabilities: new Set<McpInvocationContext.McpCapability>([
