@@ -158,21 +158,28 @@ export function createReviewEnvironmentAtoms<R, E>(
       // A failed refresh keeps its last value, which was already checked.
       const settled = result.waiting ? undefined : latest;
       if (settled !== undefined && settled !== checked) {
-        const expected = fileFingerprint(
-          settled.sources.find((source) => source.kind === file.sourceKind),
-          file,
-        );
+        const settledSource = settled.sources.find((source) => source.kind === file.sourceKind);
+        const expected = fileFingerprint(settledSource, file);
+        const expectedDiffHash =
+          settledSource !== undefined && settledSource.diffHash.length > 0
+            ? settledSource.diffHash
+            : undefined;
         // Subscribed only while a check is due, so a pending read is checked once it settles.
         const read = get(patch);
         const readSettled = !read.waiting && read._tag !== "Initial";
-        // Wait for a pending read only when its fingerprint can still prove it fresh.
-        if (userRefreshPending || expected === undefined || readSettled) {
+        // Wait for a pending read only when its fingerprint or source diffHash can still prove it fresh.
+        if (
+          userRefreshPending ||
+          (expected === undefined && expectedDiffHash === undefined) ||
+          readSettled
+        ) {
           const fresh =
             !userRefreshPending &&
-            expected !== undefined &&
             readSettled &&
             read._tag === "Success" &&
-            fileFingerprint(read.value, file) === expected;
+            (expected !== undefined
+              ? fileFingerprint(read.value, file) === expected
+              : expectedDiffHash !== undefined && read.value.diffHash === expectedDiffHash);
           if (!fresh) revision += 1;
           checked = settled;
           userRefreshPending = false;
