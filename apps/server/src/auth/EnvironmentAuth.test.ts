@@ -1042,5 +1042,81 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
         Effect.provide(layerEnvironmentAuth({ desktopBootstrapToken: "desktop-bootstrap-token" })),
       ),
     );
+
+    it.effect(
+      "revokeConnectAuthorization revokes Connect sessions, pending Connect credentials, and device trust while preserving local pairing links",
+      () =>
+        Effect.gen(function* () {
+          const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
+          const pairingLinks = yield* PairingGrantStore.PairingGrantStore;
+          const activeDeviceKey = makeDpopKey();
+          const pendingDeviceKey = makeDpopKey();
+
+          const activeCred = yield* serverAuth.issueConnectCredential({
+            proofKeyThumbprint: activeDeviceKey.thumbprint,
+            requireApproval: false,
+          });
+          const activeToken = yield* serverAuth.exchangeBootstrapCredentialForAccessToken(
+            activeCred.credential,
+            undefined,
+            requestMetadata,
+            { proofKeyThumbprint: activeDeviceKey.thumbprint },
+          );
+
+          const pendingCred = yield* serverAuth.issueConnectCredential({
+            proofKeyThumbprint: pendingDeviceKey.thumbprint,
+            requireApproval: true,
+          });
+          const pendingIds = yield* serverAuth.connectRequestsShowingCode(
+            connectDeviceVerificationCode(pendingDeviceKey.thumbprint),
+          );
+          expect(pendingIds).toHaveLength(1);
+          yield* serverAuth.approveConnectDevice(pendingIds[0]!);
+
+          const localPairing = yield* serverAuth.issuePairingCredential({ label: "Local phone" });
+          expect(yield* serverAuth.listConnectDevices()).toHaveLength(2);
+
+          yield* serverAuth.revokeConnectAuthorization();
+
+          expect(yield* serverAuth.listConnectDevices()).toEqual([]);
+          const authedAfter = yield* Effect.flip(
+            serverAuth.authenticateHttpRequest({
+              method: "GET",
+              url: "/api/auth/session",
+              cookies: {},
+              headers: {
+                host: "192.168.1.50:3773",
+                authorization: `DPoP ${activeToken.access_token}`,
+                dpop: activeDeviceKey.sign({
+                  method: "GET",
+                  url: "http://192.168.1.50:3773/api/auth/session",
+                  token: activeToken.access_token,
+                  iat: Math.floor((yield* DateTime.now).epochMilliseconds / 1_000),
+                }),
+              },
+            } as never),
+          );
+          expect(authedAfter._tag).toBe("ServerAuthInvalidCredentialError");
+
+          const pendingAfter = yield* Effect.flip(
+            serverAuth.exchangeBootstrapCredentialForAccessToken(
+              pendingCred.credential,
+              undefined,
+              requestMetadata,
+              { proofKeyThumbprint: pendingDeviceKey.thumbprint },
+            ),
+          );
+          expect(pendingAfter._tag).toBe("ServerAuthInvalidCredentialError");
+
+          // Non-Connect local pairing links remain valid across Connect unlink.
+          const localExchange = yield* serverAuth.exchangeBootstrapCredentialForAccessToken(
+            localPairing.credential,
+            undefined,
+            requestMetadata,
+          );
+          expect(localExchange.access_token).toBeTypeOf("string");
+          expect(yield* pairingLinks.listConnectDevices()).toEqual([]);
+        }).pipe(Effect.provide(layerEnvironmentAuth())),
+    );
   },
 );

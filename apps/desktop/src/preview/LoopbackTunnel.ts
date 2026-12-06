@@ -47,31 +47,61 @@ const REPLY_ADDRESS_NOT_SUPPORTED = 8;
 
 const socksReply = (code: number) => Uint8Array.of(5, code, 0, 1, 0, 0, 0, 0, 0, 0);
 
+const unwrapIpv4Mapped = (address: NetAddress.IpAddress): NetAddress.IpAddress =>
+  NetAddress.isIpv4Address(address)
+    ? address
+    : Option.getOrElse(NetAddress.fromIpv4Mapped(address), () => address);
+
+const isLoopbackAddress = (address: NetAddress.IpAddress): boolean =>
+  NetAddress.isLoopback(unwrapIpv4Mapped(address));
+
+const isUnspecifiedOrMappedLoopbackHost = (rawHostname: string): boolean => {
+  const normalized = rawHostname.replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  return Result.match(NetAddress.ipFromString(normalized), {
+    onSuccess: (address) => {
+      const unwrapped = unwrapIpv4Mapped(address);
+      if (
+        NetAddress.isUnspecified(unwrapped) ||
+        (NetAddress.isIpv4Address(unwrapped) && NetAddress.ipv4ToOctets(unwrapped)[0] === 0)
+      ) {
+        return true;
+      }
+      // Chromium's `<-loopback>` proxy bypass rule misses IPv4-mapped IPv6 loopback literals.
+      return (
+        NetAddress.isIpv6Address(address) &&
+        NetAddress.isIpv4Mapped(address) &&
+        NetAddress.isLoopback(unwrapped)
+      );
+    },
+    onFailure: () => false,
+  });
+};
+
 // Chromium names the host as typed, so IP literals also arrive as domain names, and a fully
 // qualified `localhost.` keeps its trailing dot.
 const isLoopbackName = (typed: string) => {
-  const name = typed.replace(/\.$/, "");
+  const name = typed.replace(/^\[|\]$/g, "").replace(/\.$/, "");
   return (
     name === "localhost" ||
     name.endsWith(".localhost") ||
     Result.match(NetAddress.ipFromString(name), {
-      onSuccess: NetAddress.isLoopback,
+      onSuccess: isLoopbackAddress,
       onFailure: () => false,
     })
   );
 };
 
 // `*://` matches only http and https, so WebSocket schemes are listed separately.
-const UNSPECIFIED_ADDRESS_URLS = ["http", "https", "ws", "wss"].flatMap((scheme) => [
-  `${scheme}://0.0.0.0/*`,
-  `${scheme}://[::]/*`,
-]);
+const TUNNELLED_LOOPBACK_ALIAS_URLS = ["http://*/*", "https://*/*", "ws://*/*", "wss://*/*"];
 
 const sendUnspecifiedToLocalhost = (
   details: Electron.OnBeforeRequestListenerDetails,
   callback: (response: Electron.CallbackResponse) => void,
 ) => {
-  const url = new URL(details.url);
+  const url = URL.parse(details.url);
+  if (url === null || !isUnspecifiedOrMappedLoopbackHost(url.hostname)) {
+    return callback({});
+  }
   // A WebSocket handshake can't be redirected.
   if (url.protocol === "ws:" || url.protocol === "wss:") return callback({ cancel: true });
   url.hostname = "localhost";
@@ -92,9 +122,9 @@ const parseConnect = (data: Buffer): SocksRequest | undefined => {
   const host = data.subarray(4, 4 + hostLength);
   const loopback =
     addressType === 1
-      ? NetAddress.isLoopback(NetAddress.ipv4FromBytesUnsafe(host))
+      ? isLoopbackAddress(NetAddress.ipv4FromBytesUnsafe(host))
       : addressType === 4
-        ? NetAddress.isLoopback(NetAddress.ipv6FromBytesUnsafe(host))
+        ? isLoopbackAddress(NetAddress.ipv6FromBytesUnsafe(host))
         : isLoopbackName(host.subarray(1).toString("latin1").toLowerCase());
   return loopback ? { port: data.readUInt16BE(4 + hostLength) } : { refusal: REPLY_NOT_ALLOWED };
 };
@@ -729,11 +759,11 @@ const make = Effect.gen(function* () {
                 proxyBypassRules: "*,<-loopback>,169.254.0.0/16,fe80::/10",
               },
         );
-        // The bypass rules don't cover the unspecified address, so it would reach this machine.
+        // The bypass rules don't cover unspecified or IPv4-mapped IPv6 loopback addresses, so they would reach this machine.
         if (port === null) session.webRequest.onBeforeRequest(null);
         else {
           session.webRequest.onBeforeRequest(
-            { urls: UNSPECIFIED_ADDRESS_URLS },
+            { urls: TUNNELLED_LOOPBACK_ALIAS_URLS },
             sendUnspecifiedToLocalhost,
           );
         }

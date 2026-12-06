@@ -2824,4 +2824,163 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
       version: "0.1.13-pr.16076.44",
     });
   });
+
+  it("blocks same-site and cross-origin CSRF on cookie-authenticated device approval and logout", async () => {
+    const { env } = await createTestHarness();
+    const handler = createOpenConnectFetchHandler();
+
+    const optRes = await handler(
+      new Request("https://relay.example.com/v1/auth/passkey/signup/options", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          email: "csrf@example.com",
+          displayName: "CSRF Owner",
+          bootstrapToken: env.OPENCONNECT_BOOTSTRAP_TOKEN,
+        }),
+      }),
+      env,
+    );
+    const { signupTicket, publicKey } = (await optRes.json()) as {
+      signupTicket: string;
+      publicKey: { challenge: string };
+    };
+    const reg = await makePasskeyRegistrationPayload(
+      publicKey.challenge,
+      "https://app.example.com",
+    );
+    const verifyRes = await handler(
+      new Request("https://relay.example.com/v1/auth/passkey/signup/verify", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "https://app.example.com" },
+        body: JSON.stringify({ signupTicket, credential: reg.credential }),
+      }),
+      env,
+    );
+    expect(verifyRes.status).toBe(201);
+    const sessionCookie = (verifyRes.headers.get("set-cookie") ?? "").split(";")[0]!;
+    expect(sessionCookie).toContain("__Host-oc-session=");
+
+    const devStart = await handler(
+      new Request("https://relay.example.com/oauth/device_authorization", {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ client_id: "t3-cli" }).toString(),
+      }),
+      env,
+    );
+    const devData = (await devStart.json()) as { device_code: string; user_code: string };
+
+    // Same-site environment subdomain using text/plain simple POST must be rejected
+    const sameSiteCsrf = await handler(
+      new Request("https://relay.example.com/v1/auth/device/approve", {
+        method: "POST",
+        headers: {
+          cookie: sessionCookie,
+          origin: "https://0123456789abcdef.env.example.com",
+          "sec-fetch-site": "same-site",
+          "content-type": "text/plain",
+        },
+        body: JSON.stringify({ userCode: devData.user_code, approve: true }),
+      }),
+      env,
+    );
+    expect(sameSiteCsrf.status).toBe(403);
+    expect(await sameSiteCsrf.json()).toEqual({ error: "csrf_rejected" });
+
+    // Non-JSON content-type from issuer or cross-origin app origin must also be rejected
+    const textPlainIssuer = await handler(
+      new Request("https://relay.example.com/v1/auth/device/approve", {
+        method: "POST",
+        headers: {
+          cookie: sessionCookie,
+          origin: "https://relay.example.com",
+          "sec-fetch-site": "same-origin",
+          "content-type": "text/plain",
+        },
+        body: JSON.stringify({ userCode: devData.user_code, approve: true }),
+      }),
+      env,
+    );
+    expect(textPlainIssuer.status).toBe(403);
+
+    const otherAllowedAppOrigin = await handler(
+      new Request("https://relay.example.com/v1/auth/device/approve", {
+        method: "POST",
+        headers: {
+          cookie: sessionCookie,
+          origin: "https://app.example.com",
+          "sec-fetch-site": "same-site",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ userCode: devData.user_code, approve: true }),
+      }),
+      env,
+    );
+    expect(otherAllowedAppOrigin.status).toBe(403);
+
+    // Same-site CSRF on cookie logout must be rejected without revoking the session
+    const csrfLogout = await handler(
+      new Request("https://relay.example.com/v1/auth/logout", {
+        method: "POST",
+        headers: {
+          cookie: sessionCookie,
+          origin: "https://0123456789abcdef.env.example.com",
+          "sec-fetch-site": "same-site",
+        },
+      }),
+      env,
+    );
+    expect(csrfLogout.status).toBe(403);
+    expect(
+      (
+        await handler(
+          new Request("https://relay.example.com/v1/auth/me", {
+            headers: { cookie: sessionCookie },
+          }),
+          env,
+        )
+      ).status,
+    ).toBe(200);
+
+    // Legitimate same-origin JSON approval from relay.<domain> succeeds
+    const validApprove = await handler(
+      new Request("https://relay.example.com/v1/auth/device/approve", {
+        method: "POST",
+        headers: {
+          cookie: sessionCookie,
+          origin: "https://relay.example.com",
+          "sec-fetch-site": "same-origin",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ userCode: devData.user_code, approve: true }),
+      }),
+      env,
+    );
+    expect(validApprove.status).toBe(200);
+
+    // Legitimate logout from configured allowedAppOrigins succeeds and revokes cookie session
+    const validLogout = await handler(
+      new Request("https://relay.example.com/v1/auth/logout", {
+        method: "POST",
+        headers: {
+          cookie: sessionCookie,
+          origin: "https://app.example.com",
+          "sec-fetch-site": "same-site",
+        },
+      }),
+      env,
+    );
+    expect(validLogout.status).toBe(200);
+    expect(
+      (
+        await handler(
+          new Request("https://relay.example.com/v1/auth/me", {
+            headers: { cookie: sessionCookie },
+          }),
+          env,
+        )
+      ).status,
+    ).toBe(401);
+  });
 });

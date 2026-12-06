@@ -584,6 +584,8 @@ export class EnvironmentAuth extends Context.Service<
     readonly revokeConnectDevice: (
       proofKeyThumbprint: string,
     ) => Effect.Effect<boolean, ServerAuthInternalError>;
+    /** Revokes all OpenConnect sessions, unspent Connect credentials, and device trust. */
+    readonly revokeConnectAuthorization: () => Effect.Effect<void, ServerAuthInternalError>;
     readonly issuePairingCredential: (
       input?: AuthCreatePairingCredentialInput,
     ) => Effect.Effect<
@@ -1370,6 +1372,29 @@ export const make = Effect.gen(function* () {
     }).pipe(connectTrustLock.withPermits(1));
   });
 
+  const revokeConnectAuthorization: EnvironmentAuth["Service"]["revokeConnectAuthorization"] =
+    Effect.fn("EnvironmentAuth.revokeConnectAuthorization")(function* () {
+      return yield* Effect.gen(function* () {
+        yield* bootstrapCredentials
+          .revokeAllConnectDevices()
+          .pipe(Effect.mapError((cause) => new ServerAuthConnectDevicesError({ cause })));
+        const activeSessions = yield* sessions
+          .listActive()
+          .pipe(Effect.mapError((cause) => new ServerAuthSessionsListError({ cause })));
+        yield* Effect.forEach(
+          activeSessions.filter((session) => session.subject === CLOUD_CONNECT_SUBJECT),
+          (session) =>
+            sessions
+              .revoke(session.sessionId)
+              .pipe(Effect.mapError((cause) => new ServerAuthSessionRevocationError({ cause }))),
+          { discard: true },
+        );
+      }).pipe(
+        Effect.ensuring(Ref.update(otherSessionRevocations, (count) => count + 1)),
+        connectTrustLock.withPermits(1),
+      );
+    });
+
   const connectDevicesShowingCode: EnvironmentAuth["Service"]["connectDevicesShowingCode"] =
     Effect.fn("EnvironmentAuth.connectDevicesShowingCode")(function* (verificationCode) {
       const wanted = normalizeVerificationCode(verificationCode);
@@ -1778,6 +1803,7 @@ export const make = Effect.gen(function* () {
     connectRequestsShowingCode,
     listConnectDevices,
     revokeConnectDevice,
+    revokeConnectAuthorization,
     connectDevicesShowingCode,
     issuePairingCredential,
     issueStartupPairingCredential,
@@ -1833,7 +1859,10 @@ const revokePairedClientsThePolicyDisallows = Effect.fn(
   const remoteAllowed = ManagedLimits.allowsRemoteClients(policy);
   const disallowed = new Set<string>();
   if (!remoteAllowed) disallowed.add(LINK_PAIRED_SUBJECTS.link);
-  if (!ManagedLimits.allowsConnect(policy)) disallowed.add(LINK_PAIRED_SUBJECTS.connect);
+  if (!ManagedLimits.allowsConnect(policy)) {
+    disallowed.add(LINK_PAIRED_SUBJECTS.connect);
+    yield* stores.pairingLinks.revokeAllConnectDevices();
+  }
   if (disallowed.size === 0) return;
   const sessions = (yield* stores.sessions.listActive()).filter(
     (session) =>

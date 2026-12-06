@@ -18,6 +18,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
@@ -240,6 +241,7 @@ const postHostProof = Effect.fn("cloud.host_enrollment.post")(
     const response = yield* HttpClientRequest.post(url).pipe(
       HttpClientRequest.bodyJson({ proof }),
       Effect.flatMap(http.execute),
+      Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
       withRelayClientTracing,
       Effect.mapError(unreachable),
     );

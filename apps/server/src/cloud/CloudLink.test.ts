@@ -1,5 +1,6 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Effect's Crypto has no generateKeyPairSync.
 import * as NodeCrypto from "node:crypto";
+import * as NodeHttp from "node:http";
 import { EnvironmentId } from "@t3tools/contracts";
 import { RELAY_MINT_REQUEST_TYP, signRelayJwt } from "@t3tools/shared/relayJwt";
 import { assert, it } from "@effect/vitest";
@@ -35,6 +36,7 @@ import {
 } from "./config.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { makeRelayEnvironmentClient } from "../relay/relayEnvironmentClient.ts";
 
 const encode = (value: string) => new TextEncoder().encode(value);
 
@@ -144,6 +146,7 @@ const withService = <A, E>(
         latest: Effect.succeedNone,
       }),
       Layer.mock(EnvironmentAuth.EnvironmentAuth)({
+        revokeConnectAuthorization: () => Effect.void,
         issueConnectCredential: (input) =>
           Effect.sync(() => {
             connectCredentialRequests.push(input);
@@ -289,7 +292,9 @@ it.effect("unlinks on startup and refuses to link when the policy turns Connect 
         limits: { connect: false },
       }),
       Layer.mock(ConnectReachability.ConnectReachability)({}),
-      Layer.mock(EnvironmentAuth.EnvironmentAuth)({}),
+      Layer.mock(EnvironmentAuth.EnvironmentAuth)({
+        revokeConnectAuthorization: () => Effect.void,
+      }),
       Layer.mock(CliTokenManager.CloudCliTokenManager)({}),
       Layer.mock(HttpServer.HttpServer)({
         address: NetAddress.inetAddressFromIpStringUnsafe("127.0.0.1", 3773),
@@ -417,6 +422,120 @@ it.effect("keeps a new link retryable when the tunnel config cannot be saved", (
       assert.strictEqual(error._tag, "CloudLinkInternalError");
       assert.isTrue(stored.has(RELAY_ENVIRONMENT_CREDENTIAL_SECRET));
       assert.isFalse(stored.has(CLOUD_LINKED_USER_ID));
+    }),
+  ),
+);
+
+it.effect(
+  "commits secret and Connect authorization revocation before stopping the endpoint runtime on unlink",
+  () =>
+    Effect.gen(function* () {
+      const stored = new Map<string, Uint8Array>([
+        [RELAY_URL_SECRET, encode("https://relay.test")],
+        [RELAY_ENVIRONMENT_CREDENTIAL_SECRET, encode("credential")],
+        [CLOUD_MINT_PUBLIC_KEY, encode(cloudMintKeys.publicKey)],
+        [CLOUD_LINKED_USER_ID, encode("cloud-user-1")],
+      ]);
+      const events: Array<string> = [];
+      let secretsClearedBeforeStop = false;
+      const layerDependencies = Layer.mergeAll(
+        ServerSettings.ServerSettingsService.layerTest(),
+        Layer.mock(ServerSecretStore.ServerSecretStore)({
+          get: (name) => Effect.succeed(Option.fromNullishOr(stored.get(name))),
+          set: (name, value) => Effect.sync(() => void stored.set(name, value)),
+          create: (name, value) => Effect.sync(() => void stored.set(name, value)),
+          remove: (name) =>
+            Effect.sync(() => {
+              stored.delete(name);
+            }),
+        }),
+        Layer.mock(ServerEnvironment.ServerEnvironment)({
+          getEnvironmentId: Effect.succeed(EnvironmentId.make("environment-1")),
+        }),
+        Layer.mock(AgentAwarenessRelay.AgentAwarenessRelay)({}),
+        Layer.mock(ManagedEndpointRuntime.CloudManagedEndpointRuntime)({
+          withLinkStateLock: (effect) => effect,
+          applyConfig: () =>
+            Effect.gen(function* () {
+              events.push("applyConfig(null)");
+              secretsClearedBeforeStop =
+                !stored.has(CLOUD_LINKED_USER_ID) && !stored.has(CLOUD_MINT_PUBLIC_KEY);
+              return yield* Effect.fail(new Error("delayed shutdown failure"));
+            }) as never,
+        }),
+        ManagedPolicy.layerTest(),
+        Layer.mock(ConnectReachability.ConnectReachability)({}),
+        Layer.mock(EnvironmentAuth.EnvironmentAuth)({
+          revokeConnectAuthorization: () =>
+            Effect.sync(() => {
+              events.push("revokeConnectAuthorization");
+            }),
+        }),
+        Layer.mock(CliTokenManager.CloudCliTokenManager)({}),
+        Layer.mock(HttpServer.HttpServer)({
+          address: NetAddress.inetAddressFromIpStringUnsafe("127.0.0.1", 3773),
+        }),
+        Layer.mock(ServerConfig.ServerConfig)({} as ServerConfig.ServerConfig["Service"]),
+        Layer.succeed(
+          HttpClient.HttpClient,
+          HttpClient.make(() => Effect.die("unused")),
+        ),
+        NodeServices.layer,
+        NodePlatformCrypto.layer,
+      );
+      yield* Effect.gen(function* () {
+        const link = yield* CloudLink.CloudLink;
+        yield* Effect.flip(link.unlink());
+      }).pipe(
+        Effect.provide(
+          CloudLink.layer.pipe(
+            Layer.provide(Layer.mock(EnvironmentKeys.EnvironmentSigningKey)({ publicKey: "" })),
+            Layer.provide(layerDependencies),
+          ),
+        ),
+      );
+      assert.isTrue(secretsClearedBeforeStop);
+      assert.deepEqual(events, ["revokeConnectAuthorization", "applyConfig(null)"]);
+    }),
+);
+
+it.live("makeRelayEnvironmentClient refuses HTTP 3xx redirects", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      let followed = false;
+      const server = yield* Effect.acquireRelease(
+        Effect.promise(
+          () =>
+            new Promise<{ server: NodeHttp.Server; url: string }>((resolve) => {
+              const s = NodeHttp.createServer((req, res) => {
+                if (req.url === "/redirected-target") {
+                  followed = true;
+                  res.writeHead(200, { "content-type": "application/json" });
+                  res.end(JSON.stringify({ pending: false }));
+                  return;
+                }
+                res.writeHead(307, { location: "/redirected-target" });
+                res.end();
+              });
+              s.listen(0, "127.0.0.1", () => {
+                const address = s.address();
+                const port = typeof address === "object" && address ? address.port : 0;
+                resolve({ server: s, url: `http://127.0.0.1:${port}` });
+              });
+            }),
+        ),
+        ({ server: s }) =>
+          Effect.promise(() => new Promise<void>((resolve) => s.close(() => resolve()))),
+      );
+      const client = yield* makeRelayEnvironmentClient({
+        url: server.url,
+        environmentCredential: "env-cred-secret",
+      });
+      const result = yield* Effect.result(
+        client.server.wakeHeldHooks({ params: { environmentId: EnvironmentId.make("env_1") } }),
+      );
+      assert.strictEqual(result._tag, "Failure");
+      assert.isFalse(followed);
     }),
   ),
 );

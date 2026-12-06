@@ -445,7 +445,10 @@ export class CloudLink extends Context.Service<
       EnvironmentCloudLinkStateResult,
       CloudLinkInternalError
     >;
-    readonly unlink: () => Effect.Effect<EnvironmentCloudRelayConfigResult, CloudLinkInternalError>;
+    readonly unlink: () => Effect.Effect<
+      EnvironmentCloudRelayConfigResult,
+      CloudLinkInternalError | EnvironmentAuth.ServerAuthInternalError
+    >;
     readonly updatePreferences: (
       input: EnvironmentCloudPreferencesRequest,
     ) => Effect.Effect<
@@ -897,6 +900,7 @@ const make = Effect.gen(function* () {
         input.token === undefined ? request : HttpClientRequest.bearerToken(request, input.token),
       HttpClientRequest.bodyJson(input.payload),
       Effect.flatMap(httpClient.execute),
+      Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
       Effect.flatMap(filterRelayResponse),
       Effect.flatMap(HttpClientResponse.schemaBodyJson(input.schema)),
       Effect.timeout(input.timeout ?? "10 seconds"),
@@ -1492,23 +1496,30 @@ const make = Effect.gen(function* () {
           const hostRequest = yield* HostEnrollment.withHostRequestLock(
             HostEnrollment.removeLocalHostRequestUnlocked(),
           ).pipe(withSecrets);
-          const endpointRuntimeStatus = yield* endpointRuntime.applyConfig(null);
-          yield* Effect.all(
-            [
-              secrets.remove(CLOUD_LINKED_USER_ID),
-              secrets.remove(RELAY_URL_SECRET),
-              secrets.remove(RELAY_ISSUER_SECRET),
-              secrets.remove(RELAY_ENVIRONMENT_CREDENTIAL_SECRET),
-              secrets.remove(CLOUD_MINT_PUBLIC_KEY),
-              secrets.remove(CLOUD_ENDPOINT_RUNTIME_CONFIG),
-              secrets.remove(CLOUD_ENDPOINT_CONFIRMED_ORIGIN),
-              secrets.remove(PUBLISH_AGENT_ACTIVITY_SECRET),
-              secrets.remove(HOLD_WEBHOOKS_WHILE_OFFLINE_SECRET),
-              secrets.remove(CLOUD_LINK_REVOKED),
-            ],
-            { concurrency: 10 },
+          // Commit authorization revocation before tearing down the edge uplink so a delayed or
+          // failed shutdown never leaves a revoked environment reachable or Connect sessions active.
+          yield* environmentAuth.revokeConnectAuthorization();
+          const removeExit = yield* Effect.exit(
+            Effect.all(
+              [
+                secrets.remove(CLOUD_LINKED_USER_ID),
+                secrets.remove(RELAY_URL_SECRET),
+                secrets.remove(RELAY_ISSUER_SECRET),
+                secrets.remove(RELAY_ENVIRONMENT_CREDENTIAL_SECRET),
+                secrets.remove(CLOUD_MINT_PUBLIC_KEY),
+                secrets.remove(CLOUD_ENDPOINT_RUNTIME_CONFIG),
+                secrets.remove(CLOUD_ENDPOINT_CONFIRMED_ORIGIN),
+                secrets.remove(PUBLISH_AGENT_ACTIVITY_SECRET),
+                secrets.remove(HOLD_WEBHOOKS_WHILE_OFFLINE_SECRET),
+                secrets.remove(CLOUD_LINK_REVOKED),
+              ],
+              { concurrency: 10 },
+            ).pipe(Effect.andThen(setCliDesiredCloudLink(false).pipe(withSecrets))),
           );
-          yield* setCliDesiredCloudLink(false).pipe(withSecrets);
+          const endpointRuntimeStatus = yield* endpointRuntime.applyConfig(null);
+          if (removeExit._tag === "Failure") {
+            return yield* Effect.failCause(removeExit.cause);
+          }
           return {
             hostRequest,
             result: { ok: true, endpointRuntimeStatus } satisfies EnvironmentCloudRelayConfigResult,
