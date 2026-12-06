@@ -321,7 +321,7 @@ function ConversationCard({
               )}
               {event.reviewState ? <ReviewStateBadge state={event.reviewState} /> : null}
             </h2>
-            <PullRequestMetaLine className="mt-1 flex-wrap text-2xs text-muted-foreground">
+            <PullRequestMetaLine className="mt-1 flex-wrap text-2xs text-muted-foreground tabular-nums">
               <span>
                 <RelativeTime timestamp={event.at} />
               </span>
@@ -418,7 +418,7 @@ function ConversationGroup({
   if (first === undefined) return null;
 
   return (
-    <div className="relative mb-5 pl-12 [contain-intrinsic-block-size:48px] [content-visibility:auto]">
+    <div className="relative mb-5 pl-12 [contain-intrinsic-block-size:auto_48px] [content-visibility:auto]">
       <ActorTimelineMarker
         actors={actors}
         className="top-6"
@@ -517,7 +517,7 @@ function ReviewThreadEvent({
   const replyCount = thread.replies.length + thread.moreReplies;
 
   return (
-    <div className="group relative mb-5 pl-12 [contain-intrinsic-block-size:48px] [content-visibility:auto]">
+    <div className="group relative mb-5 pl-12 [contain-intrinsic-block-size:auto_48px] [content-visibility:auto]">
       <ActorTimelineMarker
         actors={event.actor ? [event.actor] : []}
         className="top-4"
@@ -638,7 +638,7 @@ function CommitEvent({
   return (
     <button
       type="button"
-      className="group relative mb-5 block w-full cursor-pointer rounded-sm pl-12 text-left outline-none [contain-intrinsic-block-size:48px] [content-visibility:auto] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      className="group relative mb-5 block w-full cursor-pointer rounded-sm pl-12 text-left outline-none [contain-intrinsic-block-size:auto_48px] [content-visibility:auto] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       aria-label={gt`View commit ${{ sha: event.id }}`}
       onClick={() => onOpen(event.id)}
     >
@@ -716,14 +716,14 @@ function LifecycleEvent({
           };
 
   return (
-    <div className="relative mb-5 pl-12 [contain-intrinsic-block-size:48px] [content-visibility:auto]">
+    <div className="relative mb-5 pl-12 [contain-intrinsic-block-size:auto_48px] [content-visibility:auto]">
       <IconMarker icon={presentation.icon} />
       <div className="py-1.5 text-xs">
         <div className="flex flex-wrap items-center gap-1.5">
           {event.actor ? <ActorName actor={event.actor} /> : null}
           <span className="font-semibold text-foreground">{presentation.label}</span>
         </div>
-        <div className="mt-0.5 text-2xs text-muted-foreground">
+        <div className="mt-0.5 text-2xs text-muted-foreground tabular-nums">
           <RelativeTime timestamp={event.at} />
         </div>
       </div>
@@ -774,7 +774,7 @@ function ReviewVerdictEvent({
         "group relative mb-5",
         isTarget
           ? "ml-12 rounded-lg px-2 ring-1 ring-inset ring-primary/40 outline-none"
-          : "pl-12 [contain-intrinsic-block-size:48px] [content-visibility:auto]",
+          : "pl-12 [contain-intrinsic-block-size:auto_48px] [content-visibility:auto]",
         isTarget && event.body && "pb-2",
       )}
     >

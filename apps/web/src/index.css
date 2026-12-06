@@ -1910,6 +1910,7 @@ body {
   /* Reference the theme token (not a literal stack) so the Settings ->
      Appearance runtime override of --font-sans reaches all interface text. */
   font-family: var(--font-sans);
+  font-size-adjust: from-font;
   margin: 0;
   padding: 0;
 }
@@ -1983,6 +1984,7 @@ body {
 pre,
 code {
   font-family: var(--font-mono);
+  font-size-adjust: from-font;
 }
 
 /* Code blocks in chat carry the size preference. Scoped to chat markdown

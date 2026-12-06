@@ -406,6 +406,7 @@
         color: #262626;
         font-family:
           -apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif;
+        font-size-adjust: from-font;
       }
 
       html.dark body {
@@ -502,6 +503,7 @@
       #boot-error code,
       #boot-error pre {
         font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        font-size-adjust: from-font;
         font-size: 12px;
         overflow-wrap: anywhere;
       }
@@ -696,7 +698,13 @@
     <div id="root">
       <div id="boot-shell">
         <div id="boot-shell-card" aria-label="mncode splash screen">
-          <img id="boot-shell-logo" src="/apple-touch-icon.png" alt="mncode" />
+          <img
+            id="boot-shell-logo"
+            src="/apple-touch-icon.png"
+            alt="mncode"
+            width="64"
+            height="64"
+          />
           <p id="boot-shell-progress" role="status" aria-live="polite"></p>
         </div>
       </div>

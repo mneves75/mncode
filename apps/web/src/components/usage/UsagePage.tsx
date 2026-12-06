@@ -734,7 +734,7 @@ function UsageOverview({
                 ? formatUsd(merged.costUsd, locale)
                 : formatTokens(merged.totalTokens)}
             </p>
-            <p className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+            <p className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
               <span>
                 <span className={figureClass(loadingPartial)}>
                   {gt`${plural(
@@ -826,7 +826,7 @@ function UsageOverview({
                 </dl>
                 <p
                   className={cn(
-                    "text-xs text-muted-foreground",
+                    "text-xs text-muted-foreground tabular-nums",
                     figureClass(providerLoading),
                     awaitingData && "invisible",
                   )}

@@ -51,7 +51,13 @@ function ConfiguredT3ConnectSidebarAvatar() {
         }
       >
         {account.avatarUrl ? (
-          <img alt={label} className="size-7 rounded-full object-cover" src={account.avatarUrl} />
+          <img
+            alt={label}
+            width={28}
+            height={28}
+            className="size-7 rounded-full object-cover"
+            src={account.avatarUrl}
+          />
         ) : (
           <span className="flex size-7 items-center justify-center rounded-full border bg-secondary text-xs font-medium text-foreground">
             {initials}

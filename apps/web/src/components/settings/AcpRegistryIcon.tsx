@@ -146,6 +146,8 @@ export function AcpRegistryAgentIcon({
       {source !== null && status !== "failed" ? (
         <img
           alt=""
+          width={32}
+          height={32}
           className={cn(
             "size-full object-contain",
             status !== "loaded" && "invisible absolute inset-0",
