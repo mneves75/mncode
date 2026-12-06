@@ -1,5 +1,6 @@
 import type { ModelPreferences } from "@t3tools/contracts/settings";
 import {
+  applyAgentRulesSettingsPatch,
   DEFAULT_MODEL_BY_PROVIDER,
   DEFAULT_SERVER_SETTINGS,
   DEFAULT_TEXT_GENERATION_MODEL,
@@ -519,6 +520,7 @@ export function applyServerSettingsPatch(
     backgroundActivity,
     worktreeCleanup: worktreeCleanupPatch,
     // Merged per entry below; its `null` removals must not reach deepMerge.
+    agentRules: agentRulesPatch,
     usageLimitSources: usageLimitSourcesPatch,
     inferenceServers: inferenceServersPatch,
     training: trainingPatch,
@@ -629,6 +631,9 @@ export function applyServerSettingsPatch(
   const next = deepMerge(current, patchForMerge);
   const nextWithReplacementsBase = {
     ...next,
+    ...(agentRulesPatch === undefined
+      ? {}
+      : { agentRules: applyAgentRulesSettingsPatch(current.agentRules, agentRulesPatch) }),
     favorites,
     providerModelPreferences: nextModelPreferences,
     ...(worktreeCleanupPatch === undefined

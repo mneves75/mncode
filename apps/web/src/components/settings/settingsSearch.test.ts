@@ -153,4 +153,17 @@ describe("searchSettings", () => {
       to: "/settings/keybindings",
     });
   });
+
+  it("includes Agent rules in navigation and settings search", () => {
+    const navPaths = settingsNavGroups(false, false).flatMap((group) => group.paths);
+    expect(navPaths).toContain("/settings/agent-rules");
+    expect(searchSettings("strict t3 rules")[0]).toMatchObject({
+      id: "agent-rules-strict-mode",
+      to: "/settings/agent-rules",
+    });
+    expect(searchSettings("agent rules")[0]).toMatchObject({
+      id: "agent-rules",
+      to: "/settings/agent-rules",
+    });
+  });
 });

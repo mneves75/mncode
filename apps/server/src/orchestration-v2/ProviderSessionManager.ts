@@ -3,6 +3,7 @@ import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {
   CommandId,
+  DEFAULT_AGENT_RULES_SETTINGS,
   isOrchestrationV2WorkActive,
   ModelSelection,
   type OrchestrationV2AppThread,
@@ -559,6 +560,12 @@ export const layerWithOptions = (
         : serverSettings.value.getSettings.pipe(
             Effect.map((settings) => settings.agentFeedback.mode),
             Effect.orElseSucceed(() => "off" as const),
+          );
+      const agentRulesSetting = Option.isNone(serverSettings)
+        ? Effect.succeed(DEFAULT_AGENT_RULES_SETTINGS)
+        : serverSettings.value.getSettings.pipe(
+            Effect.map((settings) => settings.agentRules),
+            Effect.orElseSucceed(() => DEFAULT_AGENT_RULES_SETTINGS),
           );
       const agentAccessSettings = Effect.fn("ProviderSessionManagerV2.agentAccessSettings")(
         function* (threadId: ThreadId) {
@@ -3140,8 +3147,10 @@ export const layerWithOptions = (
             ),
           startTurn: (input) =>
             busyTurn(input, () =>
-              agentFeedbackMode.pipe(
-                Effect.flatMap((agentFeedback) => runtime.startTurn({ ...input, agentFeedback })),
+              Effect.all([agentFeedbackMode, agentRulesSetting]).pipe(
+                Effect.flatMap(([agentFeedback, agentRules]) =>
+                  runtime.startTurn({ ...input, agentFeedback, agentRules }),
+                ),
                 turnMetrics("send", input.modelSelection.model),
               ),
             ),

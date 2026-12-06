@@ -31,6 +31,7 @@ export type SettingsPath =
   | "/settings/inference"
   | "/settings/training"
   | "/settings/control-plane"
+  | "/settings/agent-rules"
   | "/settings/tools"
   | "/settings/threads"
   | "/settings/browser"
@@ -116,6 +117,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/inference": msg("Inference"),
   "/settings/training": msg("Training"),
   "/settings/control-plane": msg("Control plane"),
+  "/settings/agent-rules": msg("Agent rules"),
   "/settings/threads": msg("Threads"),
   "/settings/browser": msg("Browser"),
   "/settings/devices": msg("Devices"),
@@ -168,6 +170,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
       "/settings/inference",
       "/settings/training",
       "/settings/control-plane",
+      "/settings/agent-rules",
       "/settings/tools",
       "/settings/threads",
       "/settings/browser",
@@ -1230,6 +1233,24 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "agent-rules",
+    title: msg("Agent rules"),
+    to: "/settings/agent-rules",
+    searchTerms: [
+      msg(
+        "system prompt instructions orchestration subagents delegate_task preview device_open mcp tool descriptions compiled preview overrides",
+      ),
+    ],
+  },
+  {
+    id: "agent-rules-strict-mode",
+    title: msg("Strict T3 rules"),
+    to: "/settings/agent-rules",
+    searchTerms: [
+      msg("agent rules curated default prompt instructions upstream strict mode reset overrides"),
+    ],
+  },
+  {
     id: "usage-providers",
     title: msg("Usage providers"),
     to: "/settings/providers",
@@ -1704,6 +1725,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/inference": null,
   "/settings/training": null,
   "/settings/control-plane": null,
+  "/settings/agent-rules": null,
   "/settings/threads": null,
   "/settings/browser": null,
   "/settings/devices": null,

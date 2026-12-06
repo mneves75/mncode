@@ -1,5 +1,6 @@
 import {
   ANTIGRAVITY_DEFAULT_MODEL,
+  DEFAULT_AGENT_RULES_SETTINGS,
   ProviderDriverKind,
   ProviderInstanceId,
   type OrchestrationV2ProviderCapabilities,
@@ -18,7 +19,7 @@ import * as Scope from "effect/Scope";
 import * as EffectAcpErrors from "effect-acp/errors";
 
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
-import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@t3tools/provider-core/server/runtimeInstructions";
+import { buildPullRequestLinkingInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
 import type { AntigravityAuth } from "../../provider/AntigravityAuth.ts";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import {
@@ -172,13 +173,18 @@ export function makeAntigravityAcpAdapterFlavor(
       const spawnedAt = yield* Clock.currentTimeMillis;
       let profileMcpChecked = profileDirectory === undefined;
       let stopProfileMcpWait: Deferred.Deferred<void> | undefined;
+      const agentRules = yield* options.host.settings.get.pipe(
+        Effect.map((settings) => settings.agentRules),
+        Effect.orElseSucceed(() => DEFAULT_AGENT_RULES_SETTINGS),
+      );
+      const sessionSystemPromptAppend = buildPullRequestLinkingInstructions(agentRules);
       const runtime = yield* options
         .withProcess(
           Scope.close(scope, Exit.void),
           options.makeRuntime({
             ...input,
             clientFileReads: true,
-            sessionSystemPromptAppend: PULL_REQUEST_LINKING_INSTRUCTIONS,
+            ...(sessionSystemPromptAppend ? { sessionSystemPromptAppend } : {}),
           }),
         )
         .pipe(Effect.provideService(Scope.Scope, scope));

@@ -14,6 +14,8 @@ import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
 import { formatReadToolLabel, formatSearchToolLabel } from "@t3tools/shared/toolActivity";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
+  getResolvedAgentRuleText,
+  isAgentRuleEnabled,
   isOrchestrationV2WorkActive,
   defaultInstanceIdForDriver,
   type ChatAttachment,
@@ -2984,6 +2986,11 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
           if (rawText.trim() === "/compress" && turnInput.message.attachments.length === 0) {
             return { message: "/compress", prompt: undefined, runtimeInstructions: undefined };
           }
+          const cursorBackgroundWait = !isAgentRuleEnabled("7.2", turnInput.agentRules)
+            ? undefined
+            : turnInput.agentRules?.overrides["7.2"]?.customText !== undefined
+              ? getResolvedAgentRuleText("7.2", turnInput.agentRules)
+              : CURSOR_BACKGROUND_WAIT_INSTRUCTIONS;
           const newText = t3OrchestrationPrompt({
             prompt: yield* providerMessageTextWithAttachmentPaths({
               text: yield* resolveCursorSkillText(
@@ -2998,8 +3005,11 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
             hasDeviceTools,
             orchestrationDelivered: delivered.orchestration,
             deviceInstructionsDelivered: delivered.device,
-            providerInstructions: CURSOR_BACKGROUND_WAIT_INSTRUCTIONS,
+            ...(cursorBackgroundWait === undefined
+              ? {}
+              : { providerInstructions: cursorBackgroundWait }),
             providerInstructionsDelivered: delivered.backgroundWait,
+            ...(turnInput.agentRules === undefined ? {} : { agentRules: turnInput.agentRules }),
           });
           const userText =
             interrupted === undefined
@@ -3042,6 +3052,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
           }
           const runtimeInstructions = buildRuntimeInstructions({
             agentFeedback: mcpServers === undefined ? "off" : (turnInput.agentFeedback ?? "off"),
+            ...(turnInput.agentRules === undefined ? {} : { agentRules: turnInput.agentRules }),
             harness: "Cursor",
             model: turnInput.modelSelection.model,
             runtimePolicy: turnInput.runtimePolicy,

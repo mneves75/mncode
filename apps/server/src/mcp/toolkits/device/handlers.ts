@@ -1,4 +1,6 @@
 import {
+  type AgentRulesSettings,
+  DEFAULT_AGENT_RULES_SETTINGS,
   type DeviceError,
   type DeviceHostId,
   type DeviceHostSummary,
@@ -7,6 +9,7 @@ import {
   type DeviceServiceState,
   type DeviceSummary,
   DeviceToolUnavailableError,
+  getResolvedAgentRuleText,
   LOCAL_DEVICE_HOST_ID,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -19,6 +22,7 @@ import * as ThreadManagementService from "../../../orchestration-v2/ThreadManage
 import { threadWorkspaceRoot } from "../../../project/threadWorkspaceRoot.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
+import * as ServerSettings from "../../../serverSettings.ts";
 import { DeviceScreenshotToolkit, DeviceStandardToolkit, DeviceToolkit } from "./tools.ts";
 
 function agentDeviceTargetArgs(device: DeviceSummary): ReadonlyArray<string> {
@@ -38,6 +42,7 @@ function agentDeviceQuickStart(
   host?:
     | { readonly kind: "eas" }
     | { readonly kind: "simlock"; readonly installDirectory?: string },
+  agentRules?: AgentRulesSettings,
 ): string {
   const executable = shellWord(command);
   const target = targetArgs.map(shellWord).join(" ");
@@ -80,7 +85,8 @@ function agentDeviceQuickStart(
     `  ${run("record start --scope device /tmp/run.mp4")}  # then record stop`,
     `  ${run("install <app> <path-to-.app-or-.apk>")}`,
     `Prefer snapshot refs over coordinates. Run ${executable} help <command> for flags and ${executable} help workflow for guides.`,
-    "Do not use simctl, idb, adb or ssh for those actions. They stay fine for builds, installs, code sync, Metro, port forwards, logs, test runners and what this command cannot do; come back to it for every UI action and screenshot so the user can watch.",
+    getResolvedAgentRuleText("8.1", agentRules) ??
+      "Use this command to interact with the mirrored device in the Device panel.",
     "Each device_open returns its own command; opening another device does not retarget this one.",
     ...(target === ""
       ? [
@@ -376,6 +382,13 @@ const handlers = {
             "The device was closed while device_open was preparing it. Call device_open again only if you still need it.",
         });
       }
+      const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
+      const agentRules = Option.isSome(serverSettings)
+        ? yield* serverSettings.value.getSettings.pipe(
+            Effect.map((s) => s.agentRules),
+            Effect.orElseSucceed(() => DEFAULT_AGENT_RULES_SETTINGS),
+          )
+        : DEFAULT_AGENT_RULES_SETTINGS;
       const command = launcher.value;
       return {
         device,
@@ -400,6 +413,7 @@ const handlers = {
               : hostKind === "eas"
                 ? { kind: "eas" }
                 : undefined,
+            agentRules,
           ),
         ].join("\n"),
       };

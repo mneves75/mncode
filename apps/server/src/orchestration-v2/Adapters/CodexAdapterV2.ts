@@ -1,6 +1,11 @@
 import { pipe } from "effect/Function";
 import { buildCodexGovernanceAdditions } from "./AdapterGovernance.ts";
-import type { AgentSafetyConfig, AgentSandboxProfile } from "@t3tools/contracts";
+import {
+  type AgentRulesSettings,
+  type AgentSafetyConfig,
+  type AgentSandboxProfile,
+  isAgentRuleEnabled,
+} from "@t3tools/contracts";
 import * as DocumentText from "../../provider/DocumentText.ts";
 import { brokenRuntimeError } from "../../provider/providerCompatibility.ts";
 import {
@@ -965,6 +970,7 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
     readonly models?: ReadonlyArray<ServerProviderModel>;
     readonly hasT3Mcp?: boolean;
     readonly agentFeedback?: AgentFeedbackMode;
+    readonly agentRules?: AgentRulesSettings | undefined;
     readonly browserToolsAvailable?: boolean;
     readonly deviceToolsAvailable?: boolean;
     readonly subscriptionSharing?: boolean;
@@ -1046,6 +1052,7 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
               model: input.modelSelection.model,
               reasoningEffort: effort ?? undefined,
               agentFeedback: input.agentFeedback ?? "off",
+              ...(input.agentRules === undefined ? {} : { agentRules: input.agentRules }),
             },
             {
               browser: input.browserToolsAvailable ?? true,
@@ -1055,7 +1062,10 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
           )
         : undefined;
     // Its own entry, so the folder list reaches the model without mncode's MCP tools too.
-    const workspaceInstructions = buildWorkspaceInstructions(input.runtimePolicy);
+    const workspaceInstructions =
+      input.agentRules !== undefined && !isAgentRuleEnabled("6.3", input.agentRules)
+        ? ""
+        : buildWorkspaceInstructions(input.runtimePolicy, input.agentRules);
     const workspaceContext =
       workspaceInstructions === ""
         ? undefined
@@ -8591,6 +8601,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               modelSelection: turnInput.modelSelection,
               hasT3Mcp: mcpSession !== undefined,
               agentFeedback: turnInput.agentFeedback ?? "off",
+              ...(turnInput.agentRules === undefined ? {} : { agentRules: turnInput.agentRules }),
               browserToolsAvailable: mcpSession?.browserToolsAvailable ?? true,
               deviceToolsAvailable: mcpSession?.capabilities?.has("device") ?? false,
               subscriptionSharing: adapterOptions.resolveRuntime !== undefined,

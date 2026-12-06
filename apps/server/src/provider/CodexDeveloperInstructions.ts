@@ -1,10 +1,14 @@
-import type { AgentFeedbackMode } from "@t3tools/contracts";
+import {
+  chunkSectionsByUtf8Bytes,
+  type AgentFeedbackMode,
+  type AgentRulesSettings,
+} from "@t3tools/contracts";
 import type { V2TurnStartParams__AdditionalContextEntry } from "effect-codex-app-server/schema";
 import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
 
 import {
-  T3_CODE_BROWSER_TOOL_INSTRUCTIONS,
-  T3_CODE_DEVICE_TOOL_INSTRUCTIONS,
+  buildBrowserToolInstructions,
+  buildDeviceToolInstructions,
   t3CodeOrchestrationSections,
 } from "@t3tools/provider-core/server/orchestrationInstructions";
 
@@ -23,16 +27,21 @@ const normalizeAvailability = (
   typeof availability === "boolean" ? { browser: availability, device: false } : availability;
 
 /** Instructions for unavailable tools would steer the model away from its remaining automation. */
-const toolInstructions = (tools: T3CodeToolAvailability): string =>
-  [
-    tools.browser ? T3_CODE_BROWSER_TOOL_INSTRUCTIONS : "",
-    tools.device ? T3_CODE_DEVICE_TOOL_INSTRUCTIONS : "",
-  ]
-    .filter(Boolean)
-    .join("\n\n");
+const toolInstructions = (
+  tools: T3CodeToolAvailability,
+  agentRules?: AgentRulesSettings,
+): ReadonlyArray<string> =>
+  chunkSectionsByUtf8Bytes(
+    [
+      tools.browser ? buildBrowserToolInstructions(agentRules) : "",
+      tools.device ? buildDeviceToolInstructions("", agentRules) : "",
+    ].filter(Boolean),
+    3_800,
+  );
 
 export interface CodexRuntimeInfo {
   readonly agentFeedback?: AgentFeedbackMode;
+  readonly agentRules?: AgentRulesSettings | undefined;
   readonly model: string;
   readonly modelName?: string | undefined;
   readonly reasoningEffort?: string | undefined;
@@ -44,19 +53,37 @@ export function buildCodexAdditionalContext(
   toolsAvailable: boolean | T3CodeToolAvailability = true,
 ): Record<string, V2TurnStartParams__AdditionalContextEntry> {
   const availability = normalizeAvailability(toolsAvailable);
-  const tools = toolInstructions(availability);
+  const tools = toolInstructions(availability, runtime.agentRules);
+  const runtimeInstructions = buildRuntimeInstructions({ harness: "Codex", ...runtime });
+  const toolEntries =
+    tools.length === 0
+      ? {}
+      : tools.length === 1
+        ? { t3_code_tools: { kind: "application" as const, value: tools[0]! } }
+        : Object.fromEntries(
+            tools.map((value, index) => [
+              `t3_code_tools_${String(index + 1).padStart(2, "0")}`,
+              { kind: "application" as const, value },
+            ]),
+          );
   // Split values to fit per-entry caps; number keys because Codex emits them in key order.
   return {
     ...Object.fromEntries(
-      t3CodeOrchestrationSections(availability.nativeSubagents).map((section, index) => [
-        `t3_code_orchestration_${String(index + 1).padStart(2, "0")}`,
-        { kind: "application" as const, value: section },
-      ]),
+      t3CodeOrchestrationSections(availability.nativeSubagents, runtime.agentRules).map(
+        (section, index) => [
+          `t3_code_orchestration_${String(index + 1).padStart(2, "0")}`,
+          { kind: "application" as const, value: section },
+        ],
+      ),
     ),
-    t3_code_runtime: {
-      kind: "application",
-      value: buildRuntimeInstructions({ harness: "Codex", ...runtime }),
-    },
-    ...(tools ? { t3_code_tools: { kind: "application", value: tools } } : {}),
+    ...(runtimeInstructions
+      ? {
+          t3_code_runtime: {
+            kind: "application" as const,
+            value: runtimeInstructions,
+          },
+        }
+      : {}),
+    ...toolEntries,
   };
 }

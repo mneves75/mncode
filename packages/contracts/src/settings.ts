@@ -1,5 +1,10 @@
 import { InferenceServerId } from "./inference.ts";
 import {
+  AgentRulesSettings,
+  AgentRulesSettingsPatch,
+  DEFAULT_AGENT_RULES_SETTINGS,
+} from "./agentRules.ts";
+import {
   AgentProfile,
   AgentProfileId,
   AgentSafetyConfig,
@@ -1519,6 +1524,9 @@ export const ServerSettings = Schema.Struct({
   agentFeedback: Schema.Struct({
     mode: AgentFeedbackMode.pipe(Schema.withDecodingDefaultKey(Effect.succeed("off" as const))),
   }).pipe(Schema.withDecodingDefault(Effect.succeed({ mode: "off" as const }))),
+  agentRules: AgentRulesSettings.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_AGENT_RULES_SETTINGS)),
+  ),
   enableProviderUpdateChecks: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   continueThreadsAfterServerUpdate: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(true)),
@@ -1817,6 +1825,7 @@ const ENCODED_DEFAULT_SERVER_SETTINGS = encodeServerSettingsJson(
 const SPARSE_NESTED_SETTINGS_KEYS: ReadonlySet<string> = new Set([
   "storageCleanup",
   "agentFeedback",
+  "agentRules",
   "cloudSpeechCredentials",
   "observability",
   "sourceControlWritingStyle",
@@ -2284,6 +2293,7 @@ export const ServerSettingsPatch = Schema.Struct({
   fastWorktreeCheckout: Schema.optionalKey(Schema.Boolean),
   responseStreamingMode: Schema.optionalKey(ResponseStreamingMode),
   agentFeedback: Schema.optionalKey(Schema.Struct({ mode: AgentFeedbackMode })),
+  agentRules: Schema.optionalKey(AgentRulesSettingsPatch),
   enableProviderUpdateChecks: Schema.optionalKey(Schema.Boolean),
   continueThreadsAfterServerUpdate: Schema.optionalKey(Schema.Boolean),
   keepAwakeWhileAgentsWork: Schema.optionalKey(Schema.Boolean),

@@ -21,7 +21,6 @@ import { relayFailureReason } from "../../cloud/relayFailureReason";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
-import { ClerkUserProfileRow } from "../clerk/ClerkUserProfilePage";
 import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
 
@@ -71,65 +70,74 @@ export function T3ConnectHostRequests() {
           const { hostName, platform, arch, version } = request.reported;
           const busy = pendingId !== null;
           return (
-            <ClerkUserProfileRow
+            <li
               key={request.requestId}
-              icon={<MonitorSmartphoneIcon className="size-4" />}
+              className="flex items-start gap-3 rounded-lg border border-border/80 bg-card/50 p-3"
             >
-              <div className="flex items-start gap-4">
-                <div className="min-w-0 flex-1 text-xs leading-4.5 text-muted-foreground">
-                  <h4 className="truncate text-sm font-medium text-foreground">{hostName}</h4>
-                  <p className="mt-1">
-                    <T>
-                      Reported: <Var>{platform}</Var> <Var>{arch}</Var>, T3 Code{" "}
-                      <Var>{version}</Var>
-                    </T>
-                  </p>
-                  {observed ? (
-                    <p>
+              <span className="mt-0.5 text-muted-foreground">
+                <MonitorSmartphoneIcon className="size-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-start gap-4">
+                  <div className="min-w-0 flex-1 text-xs leading-4.5 text-muted-foreground">
+                    <h4 className="truncate text-sm font-medium text-foreground">{hostName}</h4>
+                    <p className="mt-1">
                       <T>
-                        Seen from <Var>{observed}</Var>
+                        Reported: <Var>{platform}</Var> <Var>{arch}</Var>, mncode{" "}
+                        <Var>{version}</Var>
                       </T>
                     </p>
-                  ) : null}
-                  <p>
-                    <T>
-                      Requested <Var>{formatRelativeTimeLabel(request.createdAt, now, m)}</Var>
-                    </T>
-                  </p>
-                </div>
-                <div className="flex shrink-0 gap-2">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={busy}
-                    onClick={() => void run(request, "reject")}
-                  >
-                    <T>Reject</T>
-                  </Button>
-                  {request.status === "pending" && code ? (
-                    <Button size="sm" disabled={busy} onClick={() => void run(request, "approve")}>
-                      <T>Add machine</T>
+                    {observed ? (
+                      <p>
+                        <T>
+                          Seen from <Var>{observed}</Var>
+                        </T>
+                      </p>
+                    ) : null}
+                    <p>
+                      <T>
+                        Requested <Var>{formatRelativeTimeLabel(request.createdAt, now, m)}</Var>
+                      </T>
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 gap-2">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={() => void run(request, "reject")}
+                    >
+                      <T>Reject</T>
                     </Button>
-                  ) : null}
+                    {request.status === "pending" && code ? (
+                      <Button
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => void run(request, "approve")}
+                      >
+                        <T>Add machine</T>
+                      </Button>
+                    ) : null}
+                  </div>
                 </div>
+                {code ? (
+                  <p className="mt-2 font-mono text-sm text-foreground">{code}</p>
+                ) : (
+                  <p className="mt-2 text-xs text-destructive-foreground" role="alert">
+                    <T>This request's key does not match. Reject it.</T>
+                  </p>
+                )}
+                {code ? (
+                  <p className="text-xs text-muted-foreground" role="status">
+                    {request.status === "pending" ? (
+                      <T>Add it only if the machine shows this code.</T>
+                    ) : (
+                      <T>Waiting for the machine to connect</T>
+                    )}
+                  </p>
+                ) : null}
               </div>
-              {code ? (
-                <p className="mt-2 font-mono text-sm text-foreground">{code}</p>
-              ) : (
-                <p className="mt-2 text-xs text-destructive-foreground" role="alert">
-                  <T>This request's key does not match. Reject it.</T>
-                </p>
-              )}
-              {code ? (
-                <p className="text-xs text-muted-foreground" role="status">
-                  {request.status === "pending" ? (
-                    <T>Add it only if the machine shows this code.</T>
-                  ) : (
-                    <T>Waiting for the machine to connect</T>
-                  )}
-                </p>
-              ) : null}
-            </ClerkUserProfileRow>
+            </li>
           );
         })}
       </ul>

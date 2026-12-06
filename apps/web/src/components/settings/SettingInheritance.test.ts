@@ -77,3 +77,32 @@ describe("settingInheritanceLayers agent feedback", () => {
     ]);
   });
 });
+
+describe("settingInheritanceLayers agent rules", () => {
+  it("labels strict mode and override counts", () => {
+    const settings = {
+      ...DEFAULT_SERVER_SETTINGS,
+      agentRules: {
+        strictMode: true,
+        overrides: {
+          "1.1": { enabled: false },
+          "2.1": { customText: "Custom visual rule" },
+        },
+      },
+    };
+    const layers = settingInheritanceLayers(
+      {
+        environmentId,
+        label: "Laptop",
+        projectId: null,
+        ...resolveProjectSettings(settings, projectId),
+      },
+      settings,
+      "agentRules",
+    );
+    expect(layers.map((layer) => [layer.key, layer.value, layer.effective])).toEqual([
+      ["environment", "Strict T3 rules (2 overrides)", true],
+      ["built-in", "Curated defaults", false],
+    ]);
+  });
+});

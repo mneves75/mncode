@@ -128,6 +128,36 @@ function formatValue(
       const label = BACKGROUND_ACTIVITY_PROFILE_LABELS[value.profile];
       return label ? resolve(label) : value.profile;
     }
+    if (key === "agentRules" && "strictMode" in value && typeof value.strictMode === "boolean") {
+      const overrideCount =
+        "overrides" in value && typeof value.overrides === "object" && value.overrides !== null
+          ? Object.keys(value.overrides).length
+          : 0;
+      if (overrideCount === 0) {
+        return value.strictMode
+          ? resolve(msg("Strict T3 rules"))
+          : resolve(msg("Curated defaults"));
+      }
+      return value.strictMode
+        ? resolve(
+            msg`${plural(
+              { count: overrideCount },
+              {
+                one: part`Strict T3 rules (${{ count: overrideCount }} override)`,
+                other: part`Strict T3 rules (${{ count: overrideCount }} overrides)`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count: overrideCount },
+              {
+                one: part`Curated defaults (${{ count: overrideCount }} override)`,
+                other: part`Curated defaults (${{ count: overrideCount }} overrides)`,
+              },
+            )}`,
+          );
+    }
     if ("model" in value && typeof value.model === "string") return value.model;
     if ("mode" in value && typeof value.mode === "string") {
       if (key === "worktreeCleanup") {

@@ -1,6 +1,12 @@
 import * as DocumentText from "../../provider/DocumentText.ts";
 import { buildClaudeGovernanceAdditions } from "./AdapterGovernance.ts";
-import type { AgentSafetyConfig, AgentSandboxProfile } from "@t3tools/contracts";
+import {
+  type AgentRulesSettings,
+  type AgentSafetyConfig,
+  type AgentSandboxProfile,
+  getResolvedAgentRuleText,
+  isAgentRuleEnabled,
+} from "@t3tools/contracts";
 import {
   compactDynamicToolOutput,
   mcpToolResultOutput,
@@ -241,8 +247,8 @@ import {
 } from "../../provider/claudeUsageLimits.ts";
 import type { ManagedServerProvider } from "@t3tools/provider-core/server/snapshot";
 import {
-  T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH,
-  T3_CODE_ORCHESTRATION_INSTRUCTIONS,
+  buildDeviceToolInstructionsWithToolSearch,
+  buildOrchestrationInstructions,
 } from "@t3tools/provider-core/server/orchestrationInstructions";
 import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
 import {
@@ -2680,13 +2686,15 @@ Text you write before a tool call may reach the user only as a one-line summary.
 `;
 
 // Native subagents start from their task, not this session's system prompt.
-const subagentDeviceInstructions: HookCallback = () =>
-  Promise.resolve({
-    hookSpecificOutput: {
-      hookEventName: "SubagentStart",
-      additionalContext: T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH,
-    },
-  });
+const makeSubagentDeviceInstructions =
+  (additionalContext: string): HookCallback =>
+  () =>
+    Promise.resolve({
+      hookSpecificOutput: {
+        hookEventName: "SubagentStart",
+        additionalContext,
+      },
+    });
 
 export function makeClaudeQueryOptions(input: {
   readonly modelSelection: ModelSelection;
@@ -2705,6 +2713,7 @@ export function makeClaudeQueryOptions(input: {
   readonly environment?: NodeJS.ProcessEnv;
   readonly mcpServers?: ClaudeQueryOptions["mcpServers"];
   readonly agentFeedback?: AgentFeedbackMode;
+  readonly agentRules?: AgentRulesSettings | undefined;
   /** The thread's T3 MCP session holds the `device` capability. */
   readonly deviceToolsAvailable?: boolean;
   readonly tools?: ClaudeAgentSdkQueryTools;
@@ -2834,6 +2843,24 @@ export function makeClaudeQueryOptions(input: {
           },
         } as ClaudeSdkSettings);
   const deviceInstructions = input.mcpServers !== undefined && input.deviceToolsAvailable === true;
+  const deviceToolInstructions = deviceInstructions
+    ? buildDeviceToolInstructionsWithToolSearch(input.agentRules)
+    : "";
+  const attachSubagentDeviceHook =
+    deviceInstructions &&
+    deviceToolInstructions.length > 0 &&
+    isAgentRuleEnabled("3.2", input.agentRules);
+  const custom7_1Text =
+    input.agentRules?.overrides["7.1"]?.customText !== undefined
+      ? getResolvedAgentRuleText("7.1", input.agentRules)
+      : undefined;
+  const claudeExtra7_1 = !isAgentRuleEnabled("7.1", input.agentRules)
+    ? ""
+    : input.agentRules?.overrides["7.1"]?.customText !== undefined
+      ? custom7_1Text
+        ? `\n\n${custom7_1Text}\n`
+        : ""
+      : CLAUDE_BACKGROUND_WAIT_INSTRUCTIONS + CLAUDE_SEND_TO_USER_INSTRUCTIONS;
   const agentFeedback = input.mcpServers === undefined ? "off" : (input.agentFeedback ?? "off");
   const options: ClaudeAgentSdkQueryOptions = {
     model: compiledSelection.apiModelId,
@@ -2901,24 +2928,26 @@ export function makeClaudeQueryOptions(input: {
         buildRuntimeInstructions({
           harness: "Claude Code",
           agentFeedback,
+          ...(input.agentRules === undefined ? {} : { agentRules: input.agentRules }),
           runtimePolicy: { cwd: input.cwd, workspace: input.workspace },
         }) +
           (input.mcpServers?.[CLAUDE_T3_MCP_SERVER] === undefined
             ? ""
-            : T3_CODE_ORCHESTRATION_INSTRUCTIONS +
-              CLAUDE_BACKGROUND_WAIT_INSTRUCTIONS +
-              CLAUDE_SEND_TO_USER_INSTRUCTIONS +
-              (deviceInstructions
-                ? `\n${T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH}\n`
-                : "")),
+            : buildOrchestrationInstructions(input.agentRules) +
+              claudeExtra7_1 +
+              (deviceToolInstructions.length > 0 ? `\n${deviceToolInstructions}\n` : "")),
         ...launchAppendSystemPrompt,
       ].join("\n\n"),
     },
-    ...(deviceInstructions || input.onStop !== undefined
+    ...(attachSubagentDeviceHook || input.onStop !== undefined
       ? {
           hooks: {
-            ...(deviceInstructions
-              ? { SubagentStart: [{ hooks: [subagentDeviceInstructions] }] }
+            ...(attachSubagentDeviceHook
+              ? {
+                  SubagentStart: [
+                    { hooks: [makeSubagentDeviceInstructions(deviceToolInstructions)] },
+                  ],
+                }
               : {}),
             ...(input.onStop === undefined ? {} : { Stop: [{ hooks: [input.onStop] }] }),
           },
@@ -14990,6 +15019,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           );
           const queryOptions = makeClaudeQueryOptions({
             agentFeedback: turnInput.agentFeedback ?? "off",
+            ...(turnInput.agentRules === undefined ? {} : { agentRules: turnInput.agentRules }),
             modelSelection: turnInput.modelSelection,
             modelCatalog: catalog,
             nativeThreadId,
