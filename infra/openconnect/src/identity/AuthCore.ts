@@ -10,6 +10,7 @@ import { isAllowedOrigin } from "@t3tools/shared/originValidation";
 import * as Base64Url from "effect/encoding/Base64Url";
 
 import {
+  decodeJwtUnverifiedHeaderTyp,
   derEcdsaToP1363,
   exportEd25519Jwks,
   generateRecoveryCodes,
@@ -537,7 +538,7 @@ export async function verifyBoundRequest(
     return { ok: false, status: 401, code: "auth_invalid", reason: "invalid_bearer" };
   }
   const profileRes = await vault.fetch(
-    `https://vault.internal/internal/profile/get?userId=${encodeURIComponent(principal.userId)}`,
+    `https://vault.internal/internal/profile/get?userId=${encodeURIComponent(principal.userId)}&deletedOnly=1`,
   );
   const profileData = (await profileRes.json()) as { readonly deleted?: boolean };
   if (profileData.deleted) {
@@ -675,53 +676,60 @@ export class AuthCore {
   }
 
   async verifyAccessToken(token: string): Promise<VerifiedAccessPrincipal | null> {
-    // Try DPoP-bound access token first, then standard Bearer token
-    const dpopClaims = await verifyEd25519Jwt<{
-      readonly sub: string;
-      readonly scope?: string;
-      readonly client_id?: string;
-      readonly cnf?: { readonly jkt?: string };
-    }>({
-      publicKeyPem: this.env.OPENCONNECT_SIGNING_PUBLIC_KEY_PEM,
-      token,
-      expectedTyp: ACCESS_TOKEN_TYP,
-      expectedIssuer: this.issuer,
-      expectedAudience: this.issuer,
-    });
-    if (
-      dpopClaims &&
-      typeof dpopClaims.sub === "string" &&
-      typeof dpopClaims.cnf?.jkt === "string"
-    ) {
-      return {
-        userId: dpopClaims.sub,
-        mode: "openconnect_dpop",
+    const typ = decodeJwtUnverifiedHeaderTyp(token);
+    if (typ === ACCESS_TOKEN_TYP) {
+      const dpopClaims = await verifyEd25519Jwt<{
+        readonly sub: string;
+        readonly scope?: string;
+        readonly client_id?: string;
+        readonly cnf?: { readonly jkt?: string };
+      }>({
+        publicKeyPem: this.env.OPENCONNECT_SIGNING_PUBLIC_KEY_PEM,
         token,
-        scope: (dpopClaims.scope ?? "").split(/\s+/u).filter(Boolean),
-        ...(typeof dpopClaims.client_id === "string" ? { clientId: dpopClaims.client_id } : {}),
-        proofKeyThumbprint: dpopClaims.cnf.jkt,
-      };
+        expectedTyp: ACCESS_TOKEN_TYP,
+        expectedIssuer: this.issuer,
+        expectedAudience: this.issuer,
+      });
+      if (
+        dpopClaims &&
+        typeof dpopClaims.sub === "string" &&
+        typeof dpopClaims.cnf?.jkt === "string"
+      ) {
+        return {
+          userId: dpopClaims.sub,
+          mode: "openconnect_dpop",
+          token,
+          scope: (dpopClaims.scope ?? "").split(/\s+/u).filter(Boolean),
+          ...(typeof dpopClaims.client_id === "string" ? { clientId: dpopClaims.client_id } : {}),
+          proofKeyThumbprint: dpopClaims.cnf.jkt,
+        };
+      }
+      return null;
     }
 
-    const bearerClaims = await verifyEd25519Jwt<{
-      readonly sub: string;
-      readonly scope?: string;
-      readonly client_id?: string;
-    }>({
-      publicKeyPem: this.env.OPENCONNECT_SIGNING_PUBLIC_KEY_PEM,
-      token,
-      expectedTyp: BEARER_TOKEN_TYP,
-      expectedIssuer: this.issuer,
-      expectedAudience: this.issuer,
-    });
-    if (bearerClaims && typeof bearerClaims.sub === "string") {
-      return {
-        userId: bearerClaims.sub,
-        mode: "openconnect_bearer",
+    if (typ === BEARER_TOKEN_TYP) {
+      const bearerClaims = await verifyEd25519Jwt<{
+        readonly sub: string;
+        readonly scope?: string;
+        readonly client_id?: string;
+      }>({
+        publicKeyPem: this.env.OPENCONNECT_SIGNING_PUBLIC_KEY_PEM,
         token,
-        scope: (bearerClaims.scope ?? "").split(/\s+/u).filter(Boolean),
-        ...(typeof bearerClaims.client_id === "string" ? { clientId: bearerClaims.client_id } : {}),
-      };
+        expectedTyp: BEARER_TOKEN_TYP,
+        expectedIssuer: this.issuer,
+        expectedAudience: this.issuer,
+      });
+      if (bearerClaims && typeof bearerClaims.sub === "string") {
+        return {
+          userId: bearerClaims.sub,
+          mode: "openconnect_bearer",
+          token,
+          scope: (bearerClaims.scope ?? "").split(/\s+/u).filter(Boolean),
+          ...(typeof bearerClaims.client_id === "string"
+            ? { clientId: bearerClaims.client_id }
+            : {}),
+        };
+      }
     }
     return null;
   }
