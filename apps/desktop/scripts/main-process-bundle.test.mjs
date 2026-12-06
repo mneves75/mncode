@@ -131,7 +131,7 @@ it("loads the emitted packaged boot entry and backend cache preload", async () =
         ),
         outDir: NodePath.join(directory, "dist-electron"),
         config: false,
-        cwd: directory,
+        cwd: NodeURL.fileURLToPath(new URL("..", import.meta.url)),
         tsconfig: false,
         sourcemap: false,
         onSuccess: undefined,
@@ -139,22 +139,60 @@ it("loads the emitted packaged boot entry and backend cache preload", async () =
       });
     }
     const outputDirectory = NodePath.join(directory, "dist-electron");
-    const fixture = `console.log(require('node:module').getCompileCacheDir() ? 'cached' : 'uncached');`;
+    const bootSource = await NodeFSP.readFile(NodePath.join(outputDirectory, "boot.cjs"), "utf8");
+    const bootRequires = [...bootSource.matchAll(/require\(["']([^"']+)["']\)/g)].map(
+      (match) => match[1],
+    );
+    assert.deepEqual(
+      bootRequires.filter(
+        (specifier) =>
+          !specifier.startsWith("node:") &&
+          specifier !== "./compileCache.cjs" &&
+          specifier !== "./main.cjs",
+      ),
+      [],
+      `boot.cjs must bundle workspace/runtime dependencies instead of requiring them at runtime: ${bootRequires.join(", ")}`,
+    );
+    const fixture = `console.log(JSON.stringify({ cached: Boolean(require('node:module').getCompileCacheDir()), aliased: process.env.T3CODE_TEST_ALIAS }));`;
     await NodeFSP.writeFile(NodePath.join(outputDirectory, "main.cjs"), fixture);
     await NodeFSP.writeFile(
       NodePath.join(outputDirectory, "backend.mjs"),
       `import { getCompileCacheDir } from 'node:module'; console.log(getCompileCacheDir() ? 'cached' : 'uncached');`,
     );
     for (const disabled of [false, true]) {
-      for (const args of [
+      const bootChild = NodeChildProcess.spawnSync(
+        process.execPath,
         [NodePath.join(outputDirectory, "boot.cjs")],
+        {
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            APPIMAGE: "",
+            MNCODE_TEST_ALIAS: "from-mncode",
+            T3CODE_TEST_ALIAS: undefined,
+            NODE_COMPILE_CACHE: undefined,
+            NODE_DISABLE_COMPILE_CACHE: disabled ? "1" : undefined,
+            XDG_CACHE_HOME: directory,
+            TMPDIR: directory,
+            TEMP: directory,
+            TMP: directory,
+          },
+        },
+      );
+      assert.equal(bootChild.status, 0, bootChild.stderr);
+      assert.deepEqual(JSON.parse(bootChild.stdout.trim()), {
+        cached: !disabled,
+        aliased: "from-mncode",
+      });
+
+      const backendChild = NodeChildProcess.spawnSync(
+        process.execPath,
         [
           "--require",
           NodePath.join(outputDirectory, "compileCache.cjs"),
           NodePath.join(outputDirectory, "backend.mjs"),
         ],
-      ]) {
-        const child = NodeChildProcess.spawnSync(process.execPath, args, {
+        {
           encoding: "utf8",
           env: {
             ...process.env,
@@ -166,10 +204,10 @@ it("loads the emitted packaged boot entry and backend cache preload", async () =
             TEMP: directory,
             TMP: directory,
           },
-        });
-        assert.equal(child.status, 0, child.stderr);
-        assert.equal(child.stdout.trim(), disabled ? "uncached" : "cached");
-      }
+        },
+      );
+      assert.equal(backendChild.status, 0, backendChild.stderr);
+      assert.equal(backendChild.stdout.trim(), disabled ? "uncached" : "cached");
     }
   } finally {
     await NodeFSP.rm(directory, { recursive: true, force: true });
