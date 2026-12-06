@@ -5,7 +5,7 @@ import * as SchemaGetter from "effect/SchemaGetter";
 /**
  * Opt-in wire form: on each record (top-level array element, top-level object, or `item`), values
  * under `id`, `*Id`, and `*Ids` index the response's `ids` table. Both peers must apply this exact
- * rule; changing it needs a new opt-in (`compactIds=2`, or a new `accept*` key over WS).
+ * rule; changing it needs a new opt-in (`compactItemFields=1`, or a new `accept*` key over WS).
  */
 type JsonObject = { [key: string]: unknown };
 
@@ -162,7 +162,14 @@ function compactTurnItemObject(item: JsonObject, delta: ItemDeltaState): JsonObj
     if (out.completedAt === out.updatedAt) delete out.completedAt;
     const ms = toCanonicalIsoMs(out.updatedAt);
     if (ms !== undefined) {
-      if (delta.updatedAtMs !== undefined) {
+      if (
+        delta.updatedAtMs !== undefined &&
+        Number.isSafeInteger(ms) &&
+        Number.isSafeInteger(delta.updatedAtMs) &&
+        Number.isSafeInteger(ms - delta.updatedAtMs) &&
+        DateTime.formatIso(DateTime.makeUnsafe(delta.updatedAtMs + (ms - delta.updatedAtMs))) ===
+          out.updatedAt
+      ) {
         out.updatedAt = ms - delta.updatedAtMs;
       }
       delta.updatedAtMs = ms;

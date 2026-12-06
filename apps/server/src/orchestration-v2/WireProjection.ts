@@ -195,48 +195,32 @@ function omitCheckpointTurnItemFiles(item: OrchestrationV2TurnItem): Orchestrati
   };
 }
 
-function needsNativeItemRefOnWire(item: OrchestrationV2TurnItem): boolean {
-  const ref = item.nativeItemRef;
-  if (ref === null) return false;
-  if (item.type === "dynamic_tool" && item.toolName === "execute" && ref.driver === "opencode") {
-    return true;
-  }
-  if (ref.driver === "claudeAgent" && ref.nativeId?.startsWith("usage-limit:") === true) {
-    return true;
-  }
-  return false;
-}
-
 function compactTurnItemBodyForWire(item: OrchestrationV2TurnItem): OrchestrationV2TurnItem {
-  const base =
-    item.nativeItemRef !== null && !needsNativeItemRefOnWire(item)
-      ? { ...item, nativeItemRef: null }
-      : item;
-  switch (base.type) {
+  switch (item.type) {
     case "reasoning": {
       if (
-        base.streaming ||
-        !isSettledTurnItemStatus(base.status) ||
-        base.text.length <= COMPACT_REASONING_THRESHOLD_CHARS
+        item.streaming ||
+        !isSettledTurnItemStatus(item.status) ||
+        item.text.length <= COMPACT_REASONING_THRESHOLD_CHARS
       ) {
-        return base;
+        return item;
       }
-      const preview = compactReasoningPreview(base.text, COMPACT_REASONING_PREVIEW_CHARS);
+      const preview = compactReasoningPreview(item.text, COMPACT_REASONING_PREVIEW_CHARS);
       if (preview.length === 0) {
-        return { ...base, text: "" };
+        return { ...item, text: "" };
       }
       return {
-        ...base,
+        ...item,
         text: preview,
         textOmitted: true,
       };
     }
     case "subagent":
-      return compactSettledSubagentBodies(base);
+      return compactSettledSubagentBodies(item);
     case "checkpoint":
-      return omitCheckpointTurnItemFiles(base);
+      return omitCheckpointTurnItemFiles(item);
     default:
-      return base;
+      return item;
   }
 }
 

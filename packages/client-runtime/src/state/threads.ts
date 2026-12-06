@@ -1597,7 +1597,7 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
                     acceptDeferredWork: true as const,
                     ...(acceptDeferredTurns ? { acceptDeferredTurns: true as const } : {}),
                     acceptCompactTurnItems: true as const,
-                    acceptCompactIds: 2 as const,
+                    acceptCompactIds: true as const,
                     acceptPrunedOffWindowMessages: true as const,
                   }
                 : {}),

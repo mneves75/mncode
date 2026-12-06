@@ -34,7 +34,8 @@ export const fetchEnvironmentBoundedThreadSnapshot = Effect.fn(
     query: {
       compactTurnItems: "1",
       dedupeBodies: "1",
-      compactIds: "2",
+      compactIds: "1",
+      compactItemFields: "1",
       compactItemBodies: "1",
       pruneOffWindowMessages: "1",
       deferWork: "1",

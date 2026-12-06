@@ -233,6 +233,15 @@ export const layer = HttpApiBuilder.group(
             ),
           );
           if ("resumable" in payload) {
+            if (matchesIfNoneMatch(args.request.headers["if-none-match"], "*")) {
+              return HttpServerResponse.empty({
+                status: 304,
+                headers: {
+                  "cache-control": "private, no-cache",
+                  vary: "Accept-Encoding",
+                },
+              });
+            }
             return payload;
           }
           const json = yield* encodeShellSnapshotResponseJson(payload).pipe(
@@ -317,9 +326,9 @@ export const layer = HttpApiBuilder.group(
           const deferWork = args.query.deferWork === "1";
           const compactTurnItems = args.query.compactTurnItems === "1";
           const dedupeBodies = args.query.dedupeBodies === "1";
-          const compactIds = args.query.compactIds === "1" || args.query.compactIds === "2";
+          const compactIds = args.query.compactIds === "1";
           const compactItemBodies = args.query.compactItemBodies === "1";
-          const compactItemFields = args.query.compactIds === "2";
+          const compactItemFields = args.query.compactItemFields === "1";
           const pruneOffWindowMessages = args.query.pruneOffWindowMessages === "1";
           const snapshot = yield* loadThreadSnapshotWindow(
             args.params.threadId,
@@ -409,10 +418,10 @@ export const layer = HttpApiBuilder.group(
                   args.query.dedupeBodies === "1" ? dedupeHistoryPageBodies(compacted) : compacted;
                 return {
                   ...deduped,
-                  ...(args.query.compactIds === "1" || args.query.compactIds === "2"
-                    ? { idTable: true as const }
+                  ...(args.query.compactIds === "1" ? { idTable: true as const } : {}),
+                  ...(args.query.compactItemFields === "1"
+                    ? { compactItemFields: true as const }
                     : {}),
-                  ...(args.query.compactIds === "2" ? { compactItemFields: true as const } : {}),
                 };
               }),
               traceLocalHandlerWork,
