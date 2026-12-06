@@ -236,7 +236,7 @@ function ThreadListV2Duration(props: {
 }
 
 /** The status a row with `status` shows, or undefined when it shows none. */
-export function threadRowStatusLabel(
+function threadRowStatusLabel(
   status: ThreadListV2Status,
   options: { readonly goalActive: boolean; readonly unread: boolean },
 ): StatusLabel | undefined {
@@ -257,7 +257,7 @@ export type ThreadRowStatusValue =
     };
 
 /** A thread row's run status, shared by the thread list and the Thread rows preview. */
-export function ThreadRowStatus(props: {
+function ThreadRowStatus(props: {
   readonly environmentId: EnvironmentId;
   readonly selected: boolean;
   readonly value: ThreadRowStatusValue;
@@ -2521,7 +2521,7 @@ const isTextItem = (token: SidebarRowToken) =>
 const VISIBLE_ROW_LINES = ["top", "middle", "bottom"] as const;
 
 /** The lines of a thread card, laid out as `layout` says. */
-export function ThreadRowLines(props: {
+function ThreadRowLines(props: {
   readonly content: ThreadRowItemContent;
   readonly layout: SidebarRowLayout;
   /** A failed run's error, shown on the line under the title. */

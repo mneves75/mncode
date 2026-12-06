@@ -20,7 +20,6 @@ import type {
 import type {
   EnvironmentProject,
   EnvironmentThreadShell,
-  ThreadRuntimeSummary,
 } from "@t3tools/client-runtime/state/shell";
 import type { ThreadCheckpointSummary } from "@t3tools/client-runtime/state/thread-checkpoints";
 import { videoMimeType } from "@t3tools/shared/video";
@@ -99,7 +98,6 @@ export interface ProposedPlan {
   readonly createdAt: string;
   readonly updatedAt: string;
 }
-export type TurnDiffFileChange = ThreadCheckpointSummary["files"][number];
 export type TurnDiffSummary = ThreadCheckpointSummary;
 
 export type Project = EnvironmentProject;
@@ -107,4 +105,3 @@ export type Thread = EnvironmentThreadShell;
 export type ThreadShell = EnvironmentThreadShell;
 
 export type SidebarThreadSummary = EnvironmentThreadShell;
-export type ThreadSession = ThreadRuntimeSummary;

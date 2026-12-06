@@ -56,7 +56,7 @@ function findMarkdownReferenceDefinitions(markdown: string): string[] {
   return definitions;
 }
 
-export const ForgeMediaContext = createContext<ForgeMediaLocation | null>(null);
+const ForgeMediaContext = createContext<ForgeMediaLocation | null>(null);
 
 function useForgeMediaLocation(): ForgeMediaLocation | null {
   const explicit = useContext(ForgeMediaContext);

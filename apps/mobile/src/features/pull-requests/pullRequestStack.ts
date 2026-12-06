@@ -9,11 +9,7 @@ import { msg, select } from "gt-react-native";
 import { m, type MessageResolver } from "../../i18n/messages";
 import { changeRequestTermKind } from "../../lib/changeRequestTerm";
 
-export {
-  pullRequestLayerParams,
-  savedPullRequestStack,
-  singlePullRequestMergeAllowed,
-} from "@t3tools/client-runtime/pull-request-stack";
+export { singlePullRequestMergeAllowed } from "@t3tools/client-runtime/pull-request-stack";
 
 export function pullRequestStackMerge(
   stack: PullRequestStack,

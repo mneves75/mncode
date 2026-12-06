@@ -566,18 +566,6 @@ export function getReadyReviewCheckpoints(
   );
 }
 
-export function reviewTurnDiffsBySectionId(
-  checkpoints: ReadonlyArray<Pick<ThreadCheckpointSummary, "checkpointTurnCount">>,
-  diffByTurnCount: Readonly<Record<number, string | undefined>>,
-): Readonly<Record<string, string | undefined>> {
-  return Object.fromEntries(
-    checkpoints.map((checkpoint) => [
-      getReviewSectionIdForCheckpoint(checkpoint),
-      diffByTurnCount[checkpoint.checkpointTurnCount],
-    ]),
-  );
-}
-
 export function buildReviewSectionItems(input: {
   readonly checkpoints: ReadonlyArray<ThreadCheckpointSummary>;
   readonly gitSections: ReadonlyArray<ReviewDiffPreviewSource>;
@@ -645,9 +633,7 @@ export function buildReviewSectionItems(input: {
   return [...turnItems, ...gitItems];
 }
 
-export function getDefaultReviewSectionId(
-  sections: ReadonlyArray<ReviewSectionItem>,
-): string | null {
+function getDefaultReviewSectionId(sections: ReadonlyArray<ReviewSectionItem>): string | null {
   return (sections.find((section) => section.id === CHANGES_SECTION_ID) ?? sections[0])?.id ?? null;
 }
 
@@ -783,32 +769,4 @@ export function applyReviewDiffMetadata(
     return stat ? { ...file, additions: stat.additions, deletions: stat.deletions } : file;
   });
   return { ...previewDiff, ...totals, files, fileCount: selectedSection.files.length, notice };
-}
-
-/**
- * The files of one folder of a turn's patch. A file belongs to the deepest folder holding it,
- * and to the thread's own (the empty folder) when no repository does.
- */
-export function filterReviewParsedDiffToFolder(
-  parsedDiff: ReviewParsedDiff,
-  folder: string,
-  folders: ReadonlyArray<string>,
-): ReviewParsedDiff {
-  if (parsedDiff.kind !== "files") return parsedDiff;
-  const files = parsedDiff.files.filter((file) => {
-    let owner = "";
-    for (const candidate of folders) {
-      if (candidate.length > owner.length && file.path.startsWith(`${candidate}/`)) {
-        owner = candidate;
-      }
-    }
-    return owner === folder;
-  });
-  return {
-    ...parsedDiff,
-    files,
-    fileCount: files.length,
-    additions: files.reduce((total, file) => total + file.additions, 0),
-    deletions: files.reduce((total, file) => total + file.deletions, 0),
-  };
 }

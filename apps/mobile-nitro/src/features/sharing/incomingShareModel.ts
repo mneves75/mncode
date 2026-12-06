@@ -23,7 +23,7 @@ export function sharedTextFromPayloads(payloads: ReadonlyArray<IncomingSharePayl
 }
 
 /** Stable fingerprint across retries so an interrupted ingest never duplicates a share. */
-export function incomingShareFingerprint(payloads: ReadonlyArray<IncomingSharePayload>): string {
+function incomingShareFingerprint(payloads: ReadonlyArray<IncomingSharePayload>): string {
   return JSON.stringify(
     payloads.map((payload) => ({
       shareType: payload.shareType,

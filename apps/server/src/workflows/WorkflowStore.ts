@@ -205,7 +205,7 @@ const stepResultCut = (text: string) => {
   return `${text.slice(0, end)}…`;
 };
 /** The most runs waiting on a person the whole list holds, newest first. */
-export const WAITING_LISTED = 500;
+const WAITING_LISTED = 500;
 const DETAIL_KEPT = 2_000;
 export const detailCut = (text: string) =>
   text.length <= DETAIL_KEPT

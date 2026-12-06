@@ -1,7 +1,6 @@
 import * as Base64Url from "effect/encoding/Base64Url";
 
 const textEncoder = new TextEncoder();
-const textDecoder = new TextDecoder();
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
@@ -23,7 +22,7 @@ export function randomBase64Url(bytes = 32): string {
   return Base64Url.encode(globalThis.crypto.getRandomValues(new Uint8Array(bytes)));
 }
 
-export function randomHex(bytes = 16): string {
+function randomHex(bytes = 16): string {
   const buf = globalThis.crypto.getRandomValues(new Uint8Array(bytes));
   return Array.from(buf, (b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -218,24 +217,6 @@ export async function exportEd25519Jwks(publicKeyPem: string, kid = "openconnect
   };
 }
 
-export async function verifyEd25519Signature(input: {
-  readonly publicKeyPem: string;
-  readonly message: string | Uint8Array;
-  readonly signatureBase64Url: string;
-}): Promise<boolean> {
-  const sig = Base64Url.decode(input.signatureBase64Url);
-  if (sig._tag !== "Success") return false;
-  const key = await importEd25519Public(input.publicKeyPem);
-  const bytes =
-    typeof input.message === "string" ? textEncoder.encode(input.message) : input.message;
-  return globalThis.crypto.subtle.verify(
-    { name: "Ed25519" },
-    key,
-    toArrayBuffer(sig.success),
-    toArrayBuffer(bytes),
-  );
-}
-
 export function decodeJwtUnverifiedPayload<T>(token: string): T | null {
   const part = token.split(".")[1];
   if (!part) return null;
@@ -246,10 +227,6 @@ export function decodeJwtUnverifiedPayload<T>(token: string): T | null {
   } catch {
     return null;
   }
-}
-
-export function utf8Decode(bytes: Uint8Array): string {
-  return textDecoder.decode(bytes);
 }
 
 function parseDerPositiveInt32(

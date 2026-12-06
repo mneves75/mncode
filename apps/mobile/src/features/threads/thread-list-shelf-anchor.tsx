@@ -9,7 +9,7 @@ import {
 } from "react";
 import { View } from "react-native";
 
-export const THREAD_LIST_SHELF_SPACER_KEY = "v2-shelf-spacer";
+const THREAD_LIST_SHELF_SPACER_KEY = "v2-shelf-spacer";
 
 export interface ThreadListV2ShelfSpacerItem {
   readonly type: "v2-shelf-spacer";
@@ -38,7 +38,7 @@ export function insertThreadListShelfSpacer<T extends { readonly type: string }>
   return [...items.slice(0, firstShelfIndex), SHELF_SPACER_ITEM, ...items.slice(firstShelfIndex)];
 }
 
-export function computeThreadListShelfSpacerHeight(input: {
+function computeThreadListShelfSpacerHeight(input: {
   readonly scrollLength: number;
   readonly contentLength: number;
   readonly spacerInContent: number;

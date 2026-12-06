@@ -82,7 +82,7 @@ export const openCodeSystem = (captured: string, instructions: string, date: str
   captured.replace("{{T3_INSTRUCTIONS}}", instructions).replace("{{DATE}}", date);
 
 /** A T3 call as code for OpenCode's `execute`. */
-export const openCodeT3Code = (server: string, name: string, input: unknown) =>
+const openCodeT3Code = (server: string, name: string, input: unknown) =>
   `return await tools[${JSON.stringify(server)}].${name}(${JSON.stringify(input ?? {})});`;
 
 /** Claude-shaped prior calls in OpenCode's tools and argument shapes. */

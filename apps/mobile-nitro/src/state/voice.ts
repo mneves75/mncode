@@ -132,7 +132,7 @@ export const voiceConnectionAtom = makeVoiceConnections("voiceTranscription");
 /** The environment's prepared connection while it can proxy cloud speech transcription. */
 export const cloudVoiceConnectionAtom = makeVoiceConnections("cloudVoiceTranscription");
 
-export function runSpeech<A, E>(
+function runSpeech<A, E>(
   effect: Effect.Effect<A, E, HttpClient.HttpClient>,
   signal?: AbortSignal,
   canSend: () => boolean = () => true,

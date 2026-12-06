@@ -620,7 +620,7 @@ const blocksNativeAutolink = (character: string | undefined) =>
  * Wraps bare URLs that touch CJK text or full-width punctuation as `<url>` so md4c links them,
  * ending each where web does.
  */
-export function markdownWithNativeAutolinks(markdown: string): string {
+function markdownWithNativeAutolinks(markdown: string): string {
   if (!/[^\0-\x7f]/u.test(markdown) || !/https?:\/\//i.test(markdown)) return markdown;
   const [, source] = splitLeadingBom(markdown);
   const edits: MarkdownEdit[] = [];

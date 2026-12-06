@@ -71,7 +71,7 @@ export function hasCloudPublicConfig(): boolean {
   return Boolean(resolveCloudPublicConfig().relay.url);
 }
 
-export function resolveCloudUrlScheme(expoConfig: ExpoSchemeConfig = Constants.expoConfig): string {
+function resolveCloudUrlScheme(expoConfig: ExpoSchemeConfig = Constants.expoConfig): string {
   const scheme = expoConfig?.scheme;
   if (Array.isArray(scheme)) {
     const configured = scheme.find((entry) => typeof entry === "string" && entry.trim().length > 0);

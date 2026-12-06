@@ -31,12 +31,12 @@ import {
   type OpenConnectEnv,
 } from "../types.ts";
 
-export const SESSION_COOKIE_NAME = "__Host-oc-session";
-export const OAUTH_STATE_COOKIE_NAME = "__Host-oc-oauth-state";
-export const ACCESS_TOKEN_TYP = "t3-relay-dpop-access+jwt";
-export const BEARER_TOKEN_TYP = "openconnect-access+jwt";
-export const ACCESS_TOKEN_TTL_SECONDS = 30 * 60;
-export const REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
+const SESSION_COOKIE_NAME = "__Host-oc-session";
+const OAUTH_STATE_COOKIE_NAME = "__Host-oc-oauth-state";
+const ACCESS_TOKEN_TYP = "t3-relay-dpop-access+jwt";
+const BEARER_TOKEN_TYP = "openconnect-access+jwt";
+const ACCESS_TOKEN_TTL_SECONDS = 30 * 60;
+const REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
 const CHALLENGE_TTL_SECONDS = 5 * 60;
 const AUTH_CODE_TTL_SECONDS = 5 * 60;
 const DEVICE_CODE_TTL_SECONDS = 10 * 60;
@@ -66,7 +66,7 @@ export const REGISTERED_PUBLIC_CLIENT_IDS = new Set([
 ]);
 export const MOBILE_CLIENT_IDS = new Set(["t3-mobile", "mncode-mobile", "t3code-mobile"]);
 
-export function isRegisteredPublicClientId(clientId: unknown): clientId is string {
+function isRegisteredPublicClientId(clientId: unknown): clientId is string {
   return typeof clientId === "string" && REGISTERED_PUBLIC_CLIENT_IDS.has(clientId);
 }
 const SUPPORTED_OAUTH_SCOPES = new Set([
@@ -246,7 +246,7 @@ async function verifyAuthenticatorData(input: {
  * Native WebCrypto WebAuthn/FIDO2 verifier (P-256 ES256) compatible with Cloudflare Workers Free
  * 10 ms CPU ceiling. Can be swapped for `@simplewebauthn/server` via `AuthCore` constructor option.
  */
-export const defaultWebCryptoWebAuthnVerifier: WebAuthnVerifier = {
+const defaultWebCryptoWebAuthnVerifier: WebAuthnVerifier = {
   async verifyRegistration(input) {
     try {
       const id = typeof input.response.id === "string" ? input.response.id : "";
@@ -546,7 +546,7 @@ export async function verifyBoundRequest(
   return { ok: true };
 }
 
-export function parseRefreshTokenUserId(refreshToken: string): string {
+function parseRefreshTokenUserId(refreshToken: string): string {
   if (!refreshToken.startsWith("ocrt_")) return "";
   const dotIdx = refreshToken.indexOf(".", 5);
   return dotIdx > 5 ? refreshToken.slice(5, dotIdx) : "";

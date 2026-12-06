@@ -37,7 +37,7 @@ import {
   updateScheduledTaskEditorDraft,
 } from "./scheduledTaskDraft.ts";
 
-export const NEW_THREAD_DESTINATION_LABEL = msg("New thread each run");
+const NEW_THREAD_DESTINATION_LABEL = msg("New thread each run");
 
 const NO_THREAD_SHELL = Atom.make(null);
 const PAGE_SIZE = 100;
