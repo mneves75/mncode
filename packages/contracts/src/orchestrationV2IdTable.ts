@@ -1,3 +1,4 @@
+import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import * as SchemaGetter from "effect/SchemaGetter";
 
@@ -122,8 +123,11 @@ function makeItemDeltaState(): ItemDeltaState {
 
 function toCanonicalIsoMs(value: unknown): number | undefined {
   if (typeof value !== "string") return undefined;
-  const ms = Date.parse(value);
-  return Number.isFinite(ms) && new Date(ms).toISOString() === value ? ms : undefined;
+  const parsed = DateTime.make(value);
+  if (parsed._tag !== "Some") return undefined;
+  return DateTime.formatIso(parsed.value) === value
+    ? DateTime.toEpochMillis(parsed.value)
+    : undefined;
 }
 
 function compactTurnItemObject(item: JsonObject, delta: ItemDeltaState): JsonObject {
@@ -207,7 +211,7 @@ function expandTurnItemObject(item: JsonObject, delta: ItemDeltaState): void {
   if (typeof item.updatedAt === "number" && delta.updatedAtMs !== undefined) {
     const ms = delta.updatedAtMs + item.updatedAt;
     delta.updatedAtMs = ms;
-    item.updatedAt = new Date(ms).toISOString();
+    item.updatedAt = DateTime.formatIso(DateTime.makeUnsafe(ms));
   } else if (typeof item.updatedAt === "string") {
     const ms = toCanonicalIsoMs(item.updatedAt);
     if (ms !== undefined) delta.updatedAtMs = ms;
