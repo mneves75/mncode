@@ -1,7 +1,7 @@
 <h1 align="center">mncode</h1>
 
 <p align="center">
-  <strong>mncode</strong> (<code>v0.1.13-pr.16076.45</code>) is an unofficial fork of the MIT-licensed
+  <strong>mncode</strong> (<code>v0.1.14-pr.16076.46</code>) is an unofficial fork of the MIT-licensed
   <a href="https://github.com/pingdotgg/t3code">T3 Code</a> source code that adds the
   <strong>Agent Control Plane</strong>, <strong>Bots</strong>, <strong>OpenConnect</strong>
   (100% Cloudflare-native open-source relay &amp; Passkey/OAuth auth with zero Clerk),
@@ -31,7 +31,7 @@ Governed, observable agent operations (`Settings → Control plane`) alongside s
 
 - **Thread-tree usage observatory:** live rollup of uncached vs. cached tokens, estimated USD, and 9 derived run outcomes across root threads and delegated subagents.
 - **Provider quota pools &amp; stretch budgets:** ADR-0032 side-effect failover guards, durable cross-thread stretch budgets, stuck-loop detection, and 1-click Continue tokens.
-- **Named agent profiles:** `@explorer`, `@reviewer`, and Persona Pack with explicit provider governance capabilities and fail-closed Claude/Codex sandboxing.
+- **Named agent profiles &amp; curated/strict agent rules:** `@explorer`, `@reviewer`, Persona Pack, and configurable curated/strict agent rules across Web, Desktop, and Mobile settings with explicit provider governance capabilities and fail-closed Claude/Codex sandboxing.
 - **Fail-closed MCP governance &amp; approvals:** deterministic policy engine, SHA-256 single-use approval replay executor, and redacted audit trail (`mcp_audit`, `mcp_approvals`).
 - **Provenance-gated FTS5 memory:** secret-checked agent memory entries with 1-click Undo/Restore.
 - **Take-the-Wheel preview control:** explicit human handoff/release locking for browser preview automation.
@@ -69,7 +69,7 @@ Prerequisites: **Node.js `26.13.1`** and **pnpm `12.14.0`** (see [development ru
 ```bash
 git clone https://github.com/mneves75/mncode.git
 cd mncode
-git checkout marcus/mncode
+git checkout main
 pnpm install
 ```
 

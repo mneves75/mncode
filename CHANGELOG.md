@@ -2,6 +2,14 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.14-pr.16076.46] - 2026-12-06
+
+### Packaged Desktop Boot Fix, Configurable Agent Rules, & Upstream Sync (`80526ebf1c`)
+
+- **Packaged desktop `boot.cjs` bundling fix (`apps/desktop/vite.config.ts`):** Added `alwaysBundle` (`!id.startsWith("node:") && id !== "./main.cjs" && id !== "./compileCache.cjs"`) to the `boot.ts` / `compileCache.ts` / `serverCompileCache.ts` pack config so `@t3tools/shared/productIdentity` is inlined into `dist-electron/boot.cjs` instead of emitted as an unresolvable runtime `require(...)` inside packaged `app.asar` bundles. Hardened `apps/desktop/scripts/main-process-bundle.test.mjs` to build with `cwd: apps/desktop`, reject non-`node:` external requires in `boot.cjs`, and assert `MNCODE_*` → `T3CODE_*` env aliasing.
+- **Configurable curated/strict agent rules (`5ca2f6ea45`):** Added curated/strict agent rule profiles across Claude, Codex, and Antigravity adapters with dedicated Settings UI across Web, Desktop, and Mobile (plus localized translations across all catalogs).
+- **Upstream sync (`80526ebf1c`):** Merged `upstream/main` through `v0.1.14` / `v0.1.15-nightly.20261206.5825`, bringing launch-overhead reductions, migration 133 startup fix, workflow restart resumption, and Windows Tailscale HTTPS support for WSL-only backends.
+
 ## [0.1.13-pr.16076.45] - 2026-12-05
 
 ### Standalone `mncode` App Identity, Shared Desktop/Mobile Icon, & Upstream Sync (`56488e9a59`)
