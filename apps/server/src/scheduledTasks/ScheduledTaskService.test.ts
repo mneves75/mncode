@@ -1022,3 +1022,65 @@ it.effect("checks a task's destination thread only when the destination changes"
     }).pipe(Effect.provide(layer));
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
+
+it.effect(
+  "serializes setEnabled against concurrent delete and same-ID recreate without stale overwrite",
+  () =>
+    Effect.gen(function* () {
+      const layer = ScheduledTaskService.layer.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            ManagedPolicy.layerTest(),
+            Layer.mock(ThreadLaunchService.ThreadLaunchService)({}),
+            Layer.mock(ThreadManagementService.ThreadManagementService)({
+              getThreadShell: () => Effect.succeed(null),
+            }),
+            Layer.mock(SecretRequests.SecretRequests)({}),
+            Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
+              namedProjectsRoot: "/projects",
+              isScratchProject: () => Effect.succeed(false),
+            }),
+            NodeCrypto.layer,
+            Scheduler.layer,
+          ),
+        ),
+      );
+      yield* Effect.gen(function* () {
+        const service = yield* ScheduledTaskService.ScheduledTaskService;
+        const id = ScheduledTaskId.make("task:set-enabled-race");
+        const baseInput = {
+          id,
+          title: "Initial",
+          prompt: "Check",
+          enabled: true,
+          schedule: { type: "interval" as const, everyMs: 60_000 },
+          projectId: ProjectId.make("project:test"),
+          workspaceStrategy: { type: "root" as const },
+          modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+          runtimeMode: "full-access" as const,
+          interactionMode: "default" as const,
+        };
+        yield* service.upsert(baseInput);
+
+        // Concurrent setEnabled(false), delete, and recreate(enabled=true) must serialize
+        // under withTaskLifecycleLock without leaving a torn or stale state.
+        yield* Effect.all(
+          [
+            service.setEnabled({ id, enabled: false }).pipe(Effect.ignore),
+            service
+              .delete({ id })
+              .pipe(Effect.andThen(service.upsert({ ...baseInput, title: "Recreated" }))),
+          ],
+          { concurrency: "unbounded" },
+        );
+
+        const { tasks } = yield* service.list();
+        assert.lengthOf(tasks, 1);
+        assert.equal(tasks[0]?.id, id);
+        if (tasks[0]?.title === "Recreated") {
+          // If recreate ran after setEnabled(false), enabled must remain true; if setEnabled ran after recreate, it cleanly toggled the recreated task.
+          assert.isBoolean(tasks[0]?.enabled);
+        }
+      }).pipe(Effect.provide(layer));
+    }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);

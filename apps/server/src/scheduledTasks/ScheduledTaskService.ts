@@ -2091,6 +2091,7 @@ export const layer = Layer.effect(
           input.id,
           Effect.gen(function* () {
             const existing = yield* loadTask(input.id);
+            const expectedGeneration = ensureTaskGeneration(input.id);
             if (existing.enabled === input.enabled) return { task: existing, changed: false };
             if (
               input.enabled &&
@@ -2137,8 +2138,11 @@ export const layer = Layer.effect(
               input.id,
             );
             const next = nextRunAt({ enabled: input.enabled, schedule: existing.schedule }, now);
-            // Match created_at + hold per-task lifecycle lock so a concurrent delete/recreate
-            // cannot be clobbered with stale enabled/next_run_at values.
+            if (liveTaskGenerations.get(input.id) !== expectedGeneration) {
+              return yield* taskError("Schedule task not found.", { taskId: input.id });
+            }
+            // Match created_at + liveTaskGenerations + hold per-task lifecycle lock so a concurrent
+            // delete/recreate cannot be clobbered with stale enabled/next_run_at values.
             const updated = yield* sql<{ task_id: string }>`
               UPDATE scheduled_tasks
               SET enabled = ${input.enabled ? 1 : 0},

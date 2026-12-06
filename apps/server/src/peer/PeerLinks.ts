@@ -28,9 +28,11 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
+import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
@@ -273,6 +275,27 @@ const make = Effect.gen(function* () {
     Effect.map((bytes) => `peer-link-${Hex.encode(bytes)}`),
     Effect.orDie,
   );
+  // Serializes per-environment secret + SQLite row mutations across link and unlink so concurrent
+  // updates never orphan secrets or leave dangling secret_name references.
+  const environmentLocks = yield* Ref.make(new Map<EnvironmentId, Semaphore.Semaphore>());
+  const environmentLock = Effect.fn("PeerLinks.environmentLock")(function* (
+    environmentId: EnvironmentId,
+  ) {
+    const existing = (yield* Ref.get(environmentLocks)).get(environmentId);
+    if (existing !== undefined) return existing;
+    const created = yield* Semaphore.make(1);
+    return yield* Ref.modify(environmentLocks, (locks) => {
+      const raced = locks.get(environmentId);
+      return raced === undefined
+        ? [created, new Map(locks).set(environmentId, created)]
+        : [raced, locks];
+    });
+  });
+  const withEnvironmentLock = <A, E, R>(
+    environmentId: EnvironmentId,
+    effect: Effect.Effect<A, E, R>,
+  ): Effect.Effect<A, E, R> =>
+    environmentLock(environmentId).pipe(Effect.flatMap((lock) => lock.withPermits(1)(effect)));
 
   // Only the origin `peerOrigin` checked may receive a pairing code or token:
   // a redirect could forward them anywhere, including plain http.
@@ -582,42 +605,45 @@ const make = Effect.gen(function* () {
       lastError: null,
     };
     // The token goes under a name of its own before the row points at it,
-    // so the row and its token are replaced together.
-    const secretName = yield* newSecretName;
-    yield* secrets
-      .set(secretName, new TextEncoder().encode(issued.access_token))
-      .pipe(Effect.catch(failStorage));
-    // A token no row names could never be removed.
-    const previous = yield* Effect.gen(function* () {
-      const urlsJson = yield* encodeUrls(origins).pipe(Effect.catch(failStorage));
-      const previous = yield* readRow(peer.environmentId);
-      yield* sql`
-        INSERT INTO peer_environment_links (
-          environment_id, secret_name, label, urls_json, access, linked_at, expires_at,
-          last_reached_at, last_error, fenced
-        ) VALUES (
-          ${linked.environmentId}, ${secretName}, ${linked.label}, ${urlsJson}, ${linked.access},
-          ${DateTime.formatIso(linked.linkedAt)}, ${DateTime.formatIso(linked.expiresAt)},
-          ${DateTime.formatIso(now)}, NULL, 1
-        )
-        ON CONFLICT (environment_id) DO UPDATE SET
-          secret_name = excluded.secret_name,
-          fenced = excluded.fenced,
-          label = excluded.label,
-          urls_json = excluded.urls_json,
-          access = excluded.access,
-          linked_at = excluded.linked_at,
-          expires_at = excluded.expires_at,
-          last_reached_at = excluded.last_reached_at,
-          last_error = NULL
-      `.pipe(Effect.catch(failStorage));
-      return previous;
-    }).pipe(Effect.onError(() => secrets.remove(secretName).pipe(Effect.ignore)));
-    // Linking again replaces the old token. A racing link may leave its own
-    // behind; it is unused either way.
-    if (Option.isSome(previous) && previous.value.secret_name !== secretName) {
-      yield* secrets.remove(previous.value.secret_name).pipe(Effect.ignore);
-    }
+    // serialized per environment so concurrent link/unlink never orphans a secret.
+    yield* withEnvironmentLock(
+      peer.environmentId,
+      Effect.gen(function* () {
+        const secretName = yield* newSecretName;
+        yield* secrets
+          .set(secretName, new TextEncoder().encode(issued.access_token))
+          .pipe(Effect.catch(failStorage));
+        // A token no row names could never be removed.
+        const previous = yield* Effect.gen(function* () {
+          const urlsJson = yield* encodeUrls(origins).pipe(Effect.catch(failStorage));
+          const previous = yield* readRow(peer.environmentId);
+          yield* sql`
+            INSERT INTO peer_environment_links (
+              environment_id, secret_name, label, urls_json, access, linked_at, expires_at,
+              last_reached_at, last_error, fenced
+            ) VALUES (
+              ${linked.environmentId}, ${secretName}, ${linked.label}, ${urlsJson}, ${linked.access},
+              ${DateTime.formatIso(linked.linkedAt)}, ${DateTime.formatIso(linked.expiresAt)},
+              ${DateTime.formatIso(now)}, NULL, 1
+            )
+            ON CONFLICT (environment_id) DO UPDATE SET
+              secret_name = excluded.secret_name,
+              fenced = excluded.fenced,
+              label = excluded.label,
+              urls_json = excluded.urls_json,
+              access = excluded.access,
+              linked_at = excluded.linked_at,
+              expires_at = excluded.expires_at,
+              last_reached_at = excluded.last_reached_at,
+              last_error = NULL
+          `.pipe(Effect.catch(failStorage));
+          return previous;
+        }).pipe(Effect.onError(() => secrets.remove(secretName).pipe(Effect.ignore)));
+        if (Option.isSome(previous) && previous.value.secret_name !== secretName) {
+          yield* secrets.remove(previous.value.secret_name).pipe(Effect.ignore);
+        }
+      }),
+    );
     return { link: linked, alreadyLinked: false };
   });
 
@@ -718,32 +744,41 @@ const make = Effect.gen(function* () {
 
   const unlink: PeerLinks["Service"]["unlink"] = Effect.fn("PeerLinks.unlink")(
     function* (environmentId) {
-      const deleted = yield* sql<{ secret_name: string; urls_json: string }>`
-        DELETE FROM peer_environment_links WHERE environment_id = ${environmentId}
-        RETURNING secret_name, urls_json
-      `.pipe(Effect.catch(failStorage));
+      const revocations = yield* withEnvironmentLock(
+        environmentId,
+        Effect.gen(function* () {
+          const deleted = yield* sql<{ secret_name: string; urls_json: string }>`
+            DELETE FROM peer_environment_links WHERE environment_id = ${environmentId}
+            RETURNING secret_name, urls_json
+          `.pipe(Effect.catch(failStorage));
+          const toRevoke: Array<{ readonly urlsJson: string; readonly token: string }> = [];
+          for (const row of deleted) {
+            // Unreadable only skips the revocation; the secret is still removed below.
+            const token = yield* secrets
+              .get(row.secret_name)
+              .pipe(
+                Effect.catch((cause) =>
+                  Effect.logWarning("Could not read the unlinked peer's token", { cause }).pipe(
+                    Effect.as(Option.none()),
+                  ),
+                ),
+              );
+            yield* secrets.remove(row.secret_name).pipe(Effect.catch(failStorage));
+            if (Option.isSome(token)) {
+              toRevoke.push({
+                urlsJson: row.urls_json,
+                token: new TextDecoder().decode(token.value),
+              });
+            }
+          }
+          return { removed: deleted.length > 0, toRevoke };
+        }),
+      );
       let endedThere = false;
-      for (const row of deleted) {
-        // Unreadable only skips the revocation; the secret is still removed below.
-        const token = yield* secrets
-          .get(row.secret_name)
-          .pipe(
-            Effect.catch((cause) =>
-              Effect.logWarning("Could not read the unlinked peer's token", { cause }).pipe(
-                Effect.as(Option.none()),
-              ),
-            ),
-          );
-        yield* secrets.remove(row.secret_name).pipe(Effect.catch(failStorage));
-        if (Option.isSome(token)) {
-          endedThere = yield* revokeAtPeer(
-            environmentId,
-            row.urls_json,
-            new TextDecoder().decode(token.value),
-          );
-        }
+      for (const item of revocations.toRevoke) {
+        endedThere = yield* revokeAtPeer(environmentId, item.urlsJson, item.token);
       }
-      return { removed: deleted.length > 0, endedThere };
+      return { removed: revocations.removed, endedThere };
     },
   );
 

@@ -239,4 +239,74 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("PairingGrantStor
       }
     }).pipe(Effect.scoped, Effect.provide(layerPairingGrantStore())),
   );
+
+  it.effect(
+    "serializes approveConnectRequest against revoke so a denied request never leaves the device trusted",
+    () =>
+      Effect.gen(function* () {
+        const grants = yield* PairingGrantStore.PairingGrantStore;
+        const thumbprint = "thumbprint-approve-revoke-race";
+        const issued = yield* grants.issueOneTimeToken({
+          proofKeyThumbprint: thumbprint,
+          requiresConnectApproval: true,
+        });
+
+        const [approved, revoked] = yield* Effect.all(
+          [grants.approveConnectRequest(issued.id), grants.revoke(issued.id)],
+          { concurrency: "unbounded" },
+        );
+
+        const trusted = yield* grants.isConnectDeviceTrusted(thumbprint);
+        // Either approval won first (so revoke returned false and device is trusted)
+        // or revoke won first (so approve returned false and device is NOT trusted).
+        expect(approved).not.toBe(revoked);
+        expect(trusted).toBe(approved);
+      }).pipe(Effect.provide(layerPairingGrantStore())),
+  );
+
+  it.effect(
+    "serializes revokeConnectDevice against issueOneTimeToken so revoking leaves no active unspent token when revoke wins",
+    () =>
+      Effect.gen(function* () {
+        const grants = yield* PairingGrantStore.PairingGrantStore;
+        const thumbprint = "thumbprint-device-revoke-race";
+        yield* grants.trustConnectDevice(thumbprint, {
+          label: "Test Client",
+          deviceType: "desktop",
+        });
+        yield* grants.issueOneTimeToken({
+          proofKeyThumbprint: thumbprint,
+          requiresConnectApproval: true,
+        });
+
+        const [, newIssued] = yield* Effect.all(
+          [
+            grants.revokeConnectDevice(thumbprint),
+            grants.issueOneTimeToken({
+              proofKeyThumbprint: thumbprint,
+              requiresConnectApproval: true,
+            }),
+          ],
+          { concurrency: "unbounded" },
+        );
+
+        const trusted = yield* grants.isConnectDeviceTrusted(thumbprint);
+        const active = yield* grants.listActive();
+        // Because issueOneTimeToken and revokeConnectDevice are serialized:
+        // if issue ran before revoke, revoke invalidated it and trusted=false;
+        // if issue ran after revoke, trusted=false and consuming newIssued still requires approval.
+        expect(trusted).toBe(false);
+        if (active.every((link) => link.id !== newIssued.id)) {
+          const err = yield* Effect.flip(
+            grants.consume(newIssued.credential, { proofKeyThumbprint: thumbprint }),
+          );
+          expect(err._tag).toBe("UnavailableBootstrapCredentialError");
+        } else {
+          const err = yield* Effect.flip(
+            grants.consume(newIssued.credential, { proofKeyThumbprint: thumbprint }),
+          );
+          expect(err._tag).toBe("BootstrapCredentialConnectApprovalPendingError");
+        }
+      }).pipe(Effect.provide(layerPairingGrantStore())),
+  );
 });

@@ -749,4 +749,87 @@ describe("BotService end-to-end lifecycle, Hatch, multi-project, nested threads 
         }),
       ).pipe(Effect.provide(NodeServices.layer)),
   );
+
+  it.effect(
+    "serializes BotHandoffService.create against concurrent BotService.delete without dangling rows or FK errors",
+    () =>
+      FileSystem.FileSystem.pipe(
+        Effect.flatMap((fs) =>
+          Effect.scoped(fs.makeTempDirectoryScoped({ prefix: "bot-del-race-" })),
+        ),
+        Effect.flatMap((tempDir) => {
+          const deps = Layer.mergeAll(
+            NodeSqliteClient.layer({ filename: ":memory:" }),
+            Layer.succeed(ServerConfig.ServerConfig, {
+              stateDir: tempDir,
+              secretsDir: tempDir,
+            } as ServerConfig.ServerConfig["Service"]),
+            NodeCrypto.layer,
+            NodeServices.layer,
+            Layer.mock(ProviderRegistry.ProviderRegistry)({
+              getProviders: Effect.succeed([
+                {
+                  instanceId: ProviderInstanceId.make("codex"),
+                  status: "ready",
+                  enabled: true,
+                  models: [{ slug: "gpt-5", isDefault: true }],
+                },
+              ] as never),
+            }),
+            Layer.mock(ThreadLaunchService.ThreadLaunchService)({
+              launch: () => Effect.fail({ message: "synthetic launch failure" } as never),
+            }),
+          );
+          const base = Layer.mergeAll(BotStore.layer, BotMemoryService.layer).pipe(
+            Layer.provideMerge(deps),
+          );
+          const layer = BotHandoffService.layer.pipe(
+            Layer.provideMerge(BotService.layer.pipe(Layer.provideMerge(base))),
+          );
+
+          return Effect.gen(function* () {
+            yield* runMncodeMigrations();
+            const bots = yield* BotService.BotService;
+            const handoffs = yield* BotHandoffService.BotHandoffService;
+            const projA = ProjectId.make("proj-a");
+            const botA = yield* bots.create({
+              name: "Alpha",
+              rolePrompt: "Alpha",
+              assignedProjectIds: [projA],
+            });
+            const botB = yield* bots.create({
+              name: "Beta",
+              rolePrompt: "Beta",
+              assignedProjectIds: [projA],
+            });
+
+            const [createExit, deleteExit] = yield* Effect.all(
+              [
+                Effect.exit(
+                  handoffs.create({
+                    fromBotId: botA.id,
+                    toBotIdOrHandle: botB.handle,
+                    sourceThreadId: ThreadId.make("t-race"),
+                    prompt: "Race test",
+                  }),
+                ),
+                Effect.exit(bots.delete(botB.id)),
+              ],
+              { concurrency: "unbounded" },
+            );
+
+            if (!Exit.isSuccess(deleteExit)) {
+              assert.fail("expected bot delete to succeed");
+            }
+            assert.isTrue(deleteExit.value);
+            assert.isTrue(Exit.isFailure(createExit));
+
+            // After botB is deleted, zero handoffs may reference botB (no dangling failed rows).
+            const remaining = yield* handoffs.list({ botId: botB.id });
+            assert.equal(remaining.length, 0);
+          }).pipe(Effect.provide(layer));
+        }),
+        Effect.provide(NodeServices.layer),
+      ),
+  );
 });

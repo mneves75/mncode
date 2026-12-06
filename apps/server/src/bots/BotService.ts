@@ -152,6 +152,8 @@ export class BotService extends Context.Service<
     readonly updateSettings: (
       input: BotSettingsUpdateInput,
     ) => Effect.Effect<BotGlobalSettings, BotOperationError>;
+    readonly withWriteLock: <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
+    readonly isDeleting: (botId: BotId) => boolean;
   }
 >()("t3/bots/BotService") {}
 
@@ -1037,6 +1039,12 @@ const make = Effect.gen(function* () {
 
   const launchThread: BotService["Service"]["launchThread"] = Effect.fn("BotService.launchThread")(
     function* (input, options) {
+      if (deletingBotIds.has(input.botId)) {
+        return yield* new BotOperationError({
+          code: "not_found",
+          message: "Bot not found or archived.",
+        });
+      }
       const record = yield* store.getBot(input.botId).pipe(Effect.mapError(mapStoreError));
       if (record === null || record.archivedAt !== null) {
         return yield* new BotOperationError({
@@ -1112,6 +1120,12 @@ const make = Effect.gen(function* () {
         parentThreadId: input.parentThreadId ?? record.mainThreadId,
         createdAt: nowIso,
       };
+      if (deletingBotIds.has(record.id)) {
+        return yield* new BotOperationError({
+          code: "not_found",
+          message: "Bot not found or archived.",
+        });
+      }
       yield* store.linkThread(preLink).pipe(Effect.mapError(mapStoreError));
 
       const launched = yield* threadLaunchOpt.value
@@ -1444,6 +1458,12 @@ const make = Effect.gen(function* () {
     });
   }
 
+  const withWriteLock: BotService["Service"]["withWriteLock"] = Effect.fn(
+    "BotService.withWriteLock",
+  )(function* (effect) {
+    return yield* writeLock.withPermits(1)(effect);
+  });
+
   return BotService.of({
     list,
     subscribe,
@@ -1463,6 +1483,8 @@ const make = Effect.gen(function* () {
     runRoutineTest,
     getSettings,
     updateSettings,
+    withWriteLock,
+    isDeleting: (botId) => deletingBotIds.has(botId),
   });
 });
 

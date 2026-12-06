@@ -2105,7 +2105,7 @@ describe("EnvironmentThreads", () => {
   );
 
   // Review regression: a stream failure after a delete event keeps "deleted" and records the error.
-  it.effect("keeps a deleted thread deleted when its stream later fails", () =>
+  it.effect("keeps a deleted thread deleted with no error when its stream later fails", () =>
     Effect.gen(function* () {
       const harness = yield* makeHarness();
       yield* Queue.offer(harness.inputs, snapshot(BASE_PROJECTION));
@@ -2114,10 +2114,10 @@ describe("EnvironmentThreads", () => {
       yield* awaitThreadState(harness.observed, (value) => value.status === "deleted");
 
       yield* Queue.offer(harness.inputs, new Error("Socket closed"));
-      const settled = yield* awaitThreadState(harness.observed, (value) =>
-        Option.isSome(value.error),
-      );
+      yield* TestClock.adjust("5 seconds");
+      const settled = yield* SubscriptionRef.get(harness.threadState);
       expect(settled.status).toBe("deleted");
+      expect(Option.isNone(settled.error)).toBe(true);
     }),
   );
 

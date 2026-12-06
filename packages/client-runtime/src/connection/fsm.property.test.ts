@@ -225,6 +225,14 @@ describe("EnvironmentThreadState explicit FSM invariants", () => {
         history: EMPTY_THREAD_HISTORY_META,
         sequence: 1,
       },
+      // deleted with error
+      {
+        data: Option.none(),
+        status: "deleted",
+        error: Option.some("stale stream error"),
+        history: EMPTY_THREAD_HISTORY_META,
+        sequence: 1,
+      },
       // negative sequence
       {
         data: Option.some(SAMPLE_PROJECTION),
