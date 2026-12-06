@@ -73,7 +73,7 @@ export function GuestMessageAttachments(props: {
           <>
             <PierreEntryIcon pathValue={file.name} kind="file" theme={resolvedTheme} />
             <span className="min-w-0 truncate">{file.name}</span>
-            <span className="shrink-0 text-xs text-muted-foreground">
+            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
               {formatAttachmentSize(file.sizeBytes, messages, locale)}
             </span>
           </>

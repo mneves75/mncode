@@ -66,6 +66,8 @@ function ThemeExtensionIcon({ extension }: { extension: OpenVsxThemeExtension })
       {extension.iconUrl && !failed ? (
         <img
           alt=""
+          width={40}
+          height={40}
           className="size-full object-cover"
           loading="lazy"
           referrerPolicy="no-referrer"

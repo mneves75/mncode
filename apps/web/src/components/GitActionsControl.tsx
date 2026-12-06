@@ -1792,22 +1792,24 @@ function CheckoutGitActionsControl({
                   {changesBaseLabel}
                 </SharedTooltipTrigger>
               ) : null}
-              <span className="ml-auto flex shrink-0 items-baseline gap-2 ps-2 font-mono tabular-nums">
+              <span className="ml-auto inline-grid shrink-0 grid-cols-[minmax(4ch,auto)_minmax(4ch,auto)] items-baseline gap-2 ps-2 font-mono tabular-nums">
                 <span
-                  className={
+                  className={cn(
+                    "min-w-[4ch] text-right",
                     changesTotals.insertions
                       ? "text-diff-addition-foreground"
-                      : "text-muted-foreground"
-                  }
+                      : "text-muted-foreground",
+                  )}
                 >
                   +{formatDiffCount(changesTotals.insertions)}
                 </span>
                 <span
-                  className={
+                  className={cn(
+                    "min-w-[4ch] text-right",
                     changesTotals.deletions
                       ? "text-diff-deletion-foreground"
-                      : "text-muted-foreground"
-                  }
+                      : "text-muted-foreground",
+                  )}
                 >
                   -{formatDiffCount(changesTotals.deletions)}
                 </span>

@@ -207,6 +207,8 @@ function ProjectFaviconImage({
         <img
           src={displayedSrc}
           alt=""
+          width={14}
+          height={14}
           className={cn("size-3.5 shrink-0 rounded-[25%] object-contain", className)}
           onError={() => handleLoadError(displayedSrc)}
         />
@@ -217,6 +219,8 @@ function ProjectFaviconImage({
         <img
           src={src}
           alt=""
+          width={14}
+          height={14}
           hidden
           className="hidden"
           onLoad={() => {

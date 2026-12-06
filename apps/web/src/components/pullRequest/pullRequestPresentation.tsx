@@ -484,6 +484,8 @@ export function PullRequestActorAvatar({
     <img
       aria-hidden
       alt=""
+      width={16}
+      height={16}
       src={avatarUrl}
       loading="lazy"
       className={cn("size-4 shrink-0 rounded-full bg-muted object-cover", className)}

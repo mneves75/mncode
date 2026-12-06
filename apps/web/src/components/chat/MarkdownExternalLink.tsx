@@ -33,6 +33,8 @@ const MarkdownLinkFavicon = memo(function MarkdownLinkFavicon({ host }: { host: 
         <img
           src={faviconUrl}
           alt=""
+          width={14}
+          height={14}
           loading="lazy"
           draggable={false}
           className={cn(MARKDOWN_LINK_FAVICON_CLASS_NAME, "rounded-sm")}

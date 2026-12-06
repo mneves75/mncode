@@ -543,7 +543,7 @@ export function WorkflowRunFeed({
               </Button>
             )}
           </div>
-          <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+          <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground tabular-nums">
             <WorkflowChip name={run.workflow} />
             <span>{run.workflow}</span>
             <span aria-hidden>·</span>

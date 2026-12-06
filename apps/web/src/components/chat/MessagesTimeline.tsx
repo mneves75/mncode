@@ -183,12 +183,10 @@ const TIMELINE_LIST_FADE_HEADER = (
   <div className="h-[var(--workspace-titlebar-scroll-fade-height)]" />
 );
 function TimelineListFooter({
-  composerInset,
   onGrow,
   status,
   children,
 }: {
-  readonly composerInset: number;
   readonly onGrow: (() => void) | undefined;
   readonly status: ReactNode;
   readonly children?: ReactNode;
@@ -207,14 +205,12 @@ function TimelineListFooter({
   }, [onGrow]);
   return (
     <div>
-      <div ref={contentRef}>{children}</div>
-      <div className="relative min-h-4 overflow-clip">
-        {status === null ? null : (
+      {children ? <div ref={contentRef}>{children}</div> : null}
+      {status === null ? null : (
+        <div className="relative h-0 overflow-visible">
           <div className="pointer-events-none absolute inset-x-0 top-0">{status}</div>
-        )}
-        <div aria-hidden style={{ height: composerInset }} />
-        <div aria-hidden className="h-3 sm:h-4" />
-      </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1642,29 +1638,34 @@ const ConversationTimeline = memo(function ConversationTimeline({
     gapRowsKey,
     gapLoading: gapSeamsByRow.size > 0 && historyLoading,
   };
-  const timelineListFooter = (
-    <TimelineListFooter
-      composerInset={anchoredEndSpace ? 0 : contentInsetEndAdjustment}
-      onGrow={onFooterGrow}
-      status={footerStatus}
-    >
-      {gapControls(null)}
-      {footer}
-      {unmatchedPendingApprovals.length > 0 ? (
-        <TimelineRowCtx value={sharedState}>
-          <div className="messages-timeline-row-frame">
-            <div className="chat-content-lane overflow-x-clip" data-timeline-root="true">
-              <WorkLogBlock>
-                {unmatchedPendingApprovals.map((approval) => (
-                  <TimelinePendingApprovalRow key={approval.requestId} approval={approval} />
-                ))}
-              </WorkLogBlock>
+  const footerGapControls = gapControls(null);
+  const hasFooterContent =
+    (footerGapControls != null && footerGapControls.length > 0) ||
+    footer != null ||
+    unmatchedPendingApprovals.length > 0;
+  const timelineListFooter =
+    !hasFooterContent && footerStatus === null ? undefined : (
+      <TimelineListFooter onGrow={onFooterGrow} status={footerStatus}>
+        {footerGapControls}
+        {footer}
+        {unmatchedPendingApprovals.length > 0 ? (
+          <TimelineRowCtx value={sharedState}>
+            <div className="messages-timeline-row-frame">
+              <div className="chat-content-lane overflow-x-clip" data-timeline-root="true">
+                <WorkLogBlock>
+                  {unmatchedPendingApprovals.map((approval) => (
+                    <TimelinePendingApprovalRow key={approval.requestId} approval={approval} />
+                  ))}
+                </WorkLogBlock>
+              </div>
             </div>
-          </div>
-        </TimelineRowCtx>
-      ) : null}
-    </TimelineListFooter>
-  );
+          </TimelineRowCtx>
+        ) : null}
+      </TimelineListFooter>
+    );
+  const listContentContainerStyle = anchoredEndSpace
+    ? undefined
+    : { paddingBottom: contentInsetEndAdjustment + 16 };
 
   const forwardMinimapWheel = (event: WheelEvent) => {
     const scrollNode = listRef.current?.getScrollableNode();
@@ -1762,8 +1763,11 @@ const ConversationTimeline = memo(function ConversationTimeline({
                 "messages-timeline-scroll scrollbar-gutter-both h-full min-h-0 overflow-x-hidden overscroll-y-contain [overflow-anchor:none]",
                 topFadeEnabled && "topbar-scroll-fade",
               )}
+              {...(listContentContainerStyle
+                ? { contentContainerStyle: listContentContainerStyle }
+                : {})}
               ListHeaderComponent={listHeader}
-              ListFooterComponent={timelineListFooter}
+              {...(timelineListFooter ? { ListFooterComponent: timelineListFooter } : {})}
             />
             <TimelineMinimap
               items={minimapItems}

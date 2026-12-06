@@ -789,7 +789,7 @@ export function IssueDetailPanel({
             </PullRequestDetailTitleRow>
           )}
 
-          <PullRequestMetaLine className="mt-2 min-h-5 text-xs text-muted-foreground">
+          <PullRequestMetaLine className="mt-2 min-h-5 text-xs text-muted-foreground tabular-nums">
             <PullRequestActorLabel actor={detail.author} />
             <span>
               <T>
@@ -1047,7 +1047,9 @@ export function IssueDetailPanel({
                     sentence={issueEventSentence(item.event, messages)}
                     onOpen={openEventSource}
                   />
-                  <span>{formatRelativeTimeLabel(item.event.createdAt, undefined, messages)}</span>
+                  <span className="tabular-nums">
+                    {formatRelativeTimeLabel(item.event.createdAt, undefined, messages)}
+                  </span>
                 </PullRequestMetaLine>
               ),
             )}

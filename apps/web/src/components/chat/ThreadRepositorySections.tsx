@@ -130,10 +130,10 @@ const RepositorySection = memo(function RepositorySection(props: {
               ) : null}
               {summary.changedFiles > 0 ? (
                 <>
-                  <span className="text-diff-addition-foreground">
+                  <span className="inline-block min-w-[4ch] text-right text-diff-addition-foreground">
                     +{formatDiffCount(summary.insertions)}
                   </span>
-                  <span className="text-diff-deletion-foreground">
+                  <span className="inline-block min-w-[4ch] text-right text-diff-deletion-foreground">
                     -{formatDiffCount(summary.deletions)}
                   </span>
                 </>
