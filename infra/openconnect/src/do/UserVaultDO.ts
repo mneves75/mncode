@@ -57,8 +57,10 @@ export interface VaultEnvironmentLinkRow {
   readonly updatedAt: string;
 }
 
+const VAULT_SCHEMA_VERSION = 1;
 const DPOP_PRUNE_ALARM_DELAY_MS = 10 * 60 * 1_000;
 const DELETION_RETRY_DELAY_MS = 60 * 1_000;
+const MAX_CACHED_DPOP_JTIS = 2_048;
 
 /**
  * Per-user SQLite Durable Object (`UserVaultDO`).
@@ -69,6 +71,14 @@ export class UserVaultStore {
   private readonly sql: VaultSqlStorage;
   private readonly state: VaultStateLike;
   private readonly env: OpenConnectEnv;
+  private cachedAnyDeleted: boolean | null = null;
+  private cachedAlarmAtMs: number | null | undefined = undefined;
+  private cachedActiveLinks: ReadonlyArray<VaultEnvironmentLinkRow> | null = null;
+  private cachedProfile: {
+    readonly userId: string;
+    readonly profile: OpenConnectUserProfile | null;
+  } | null = null;
+  private readonly seenDpopJtis = new Map<string, number>();
 
   constructor(state: VaultStateLike, env: OpenConnectEnv) {
     this.state = state;
@@ -78,6 +88,10 @@ export class UserVaultStore {
   }
 
   private migrate(): void {
+    const versionRow = this.sql.exec(`PRAGMA user_version`).toArray()[0];
+    if (Number(versionRow?.user_version ?? 0) >= VAULT_SCHEMA_VERSION) {
+      return;
+    }
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS user_profile (
         user_id TEXT PRIMARY KEY,
@@ -126,6 +140,7 @@ export class UserVaultStore {
         created_at TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_refresh_family ON refresh_sessions(family_id);
+      CREATE INDEX IF NOT EXISTS idx_refresh_client ON refresh_sessions(client_id);
 
       CREATE TABLE IF NOT EXISTS environment_links (
         environment_id TEXT PRIMARY KEY,
@@ -145,6 +160,9 @@ export class UserVaultStore {
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
+      CREATE INDEX IF NOT EXISTS idx_env_links_active
+        ON environment_links(created_at DESC)
+        WHERE revoked_at IS NULL;
 
       CREATE TABLE IF NOT EXISTS mobile_devices (
         device_id TEXT PRIMARY KEY,
@@ -176,6 +194,8 @@ export class UserVaultStore {
         expires_at INTEGER NOT NULL,
         created_at TEXT NOT NULL
       );
+      CREATE INDEX IF NOT EXISTS idx_webauthn_challenges_expires
+        ON webauthn_challenges(expires_at);
 
       CREATE TABLE IF NOT EXISTS dpop_replay_markers (
         thumbprint TEXT NOT NULL,
@@ -183,6 +203,8 @@ export class UserVaultStore {
         expires_at INTEGER NOT NULL,
         PRIMARY KEY (thumbprint, jti)
       );
+      CREATE INDEX IF NOT EXISTS idx_dpop_replay_expires
+        ON dpop_replay_markers(expires_at);
 
       CREATE TABLE IF NOT EXISTS deletion_outbox (
         id TEXT PRIMARY KEY,
@@ -192,14 +214,21 @@ export class UserVaultStore {
         completed_at TEXT,
         created_at TEXT NOT NULL
       );
+      CREATE INDEX IF NOT EXISTS idx_deletion_outbox_pending
+        ON deletion_outbox(created_at)
+        WHERE completed_at IS NULL;
     `);
+    this.sql.exec(`PRAGMA user_version = ${VAULT_SCHEMA_VERSION}`);
   }
 
   private async scheduleAlarmAt(atMs: number): Promise<void> {
     // Always called outside SQLite transactions (Cloudflare SQLite DO invariant).
-    const current = await this.state.storage.getAlarm();
-    if (current === null || current > atMs) {
+    if (this.cachedAlarmAtMs === undefined) {
+      this.cachedAlarmAtMs = await this.state.storage.getAlarm();
+    }
+    if (this.cachedAlarmAtMs === null || this.cachedAlarmAtMs > atMs) {
       await this.state.storage.setAlarm(atMs);
+      this.cachedAlarmAtMs = atMs;
     }
   }
 
@@ -242,18 +271,25 @@ export class UserVaultStore {
         input.nowIso,
       );
     }
+    this.cachedProfile = null;
     return this.getProfile(input.userId)!;
   }
 
   getProfile(userId: string): OpenConnectUserProfile | null {
+    if (this.cachedProfile && this.cachedProfile.userId === userId) {
+      return this.cachedProfile.profile;
+    }
     const row = this.sql.exec(`SELECT * FROM user_profile WHERE user_id = ?`, userId).toArray()[0];
-    if (!row || row.deleted_at) return null;
+    if (!row || row.deleted_at) {
+      this.cachedProfile = { userId, profile: null };
+      return null;
+    }
     const passkeys = this.sql.exec(`SELECT COUNT(*) AS cnt FROM passkey_credentials`).toArray()[0];
     const providers = this.sql
       .exec(`SELECT DISTINCT provider FROM oauth_identities`)
       .toArray()
       .map((r) => r.provider as OpenConnectOAuthProvider);
-    return {
+    const profile: OpenConnectUserProfile = {
       id: String(row.user_id),
       email: typeof row.email === "string" ? row.email : null,
       displayName: typeof row.display_name === "string" ? row.display_name : null,
@@ -262,9 +298,12 @@ export class UserVaultStore {
       passkeyCount: Number(passkeys?.cnt ?? 0),
       linkedProviders: providers,
     };
+    this.cachedProfile = { userId, profile };
+    return profile;
   }
 
   isDeleted(userId: string): boolean {
+    if (this.cachedAnyDeleted === false) return false;
     const row = this.sql
       .exec(`SELECT deleted_at FROM user_profile WHERE user_id = ?`, userId)
       .toArray()[0];
@@ -272,10 +311,14 @@ export class UserVaultStore {
   }
 
   private isAnyProfileDeleted(): boolean {
+    if (this.cachedAnyDeleted !== null) {
+      return this.cachedAnyDeleted;
+    }
     const row = this.sql
       .exec(`SELECT 1 FROM user_profile WHERE deleted_at IS NOT NULL LIMIT 1`)
       .toArray()[0];
-    return Boolean(row);
+    this.cachedAnyDeleted = Boolean(row);
+    return this.cachedAnyDeleted;
   }
 
   private assertNotDeleted(): void {
@@ -339,6 +382,7 @@ export class UserVaultStore {
       input.createdAt,
       input.lastUsedAt,
     );
+    this.cachedProfile = null;
   }
 
   getPasskey(credentialId: string): StoredPasskeyRow | null {
@@ -393,6 +437,7 @@ export class UserVaultStore {
     const existing = this.getPasskey(credentialId);
     if (!existing) return false;
     this.sql.exec(`DELETE FROM passkey_credentials WHERE credential_id = ?`, credentialId);
+    this.cachedProfile = null;
     return true;
   }
 
@@ -411,6 +456,7 @@ export class UserVaultStore {
       input.email,
       input.nowIso,
     );
+    this.cachedProfile = null;
   }
 
   storeRecoveryCodeHashes(hashes: ReadonlyArray<string>, nowIso: string): void {
@@ -602,6 +648,12 @@ export class UserVaultStore {
     readonly nowMs: number;
   }): Promise<boolean> {
     this.assertNotDeleted();
+    const cacheKey = `${input.thumbprint}\0${input.jti}`;
+    const nowSeconds = Math.floor(input.nowMs / 1_000);
+    const cachedExp = this.seenDpopJtis.get(cacheKey);
+    if (cachedExp !== undefined && cachedExp > nowSeconds) {
+      return false;
+    }
     const existing = this.sql
       .exec(
         `SELECT jti FROM dpop_replay_markers WHERE thumbprint = ? AND jti = ?`,
@@ -609,19 +661,30 @@ export class UserVaultStore {
         input.jti,
       )
       .toArray()[0];
-    if (existing) return false;
+    if (existing) {
+      if (this.seenDpopJtis.size >= MAX_CACHED_DPOP_JTIS) {
+        this.seenDpopJtis.clear();
+      }
+      this.seenDpopJtis.set(cacheKey, input.expiresAtSeconds);
+      return false;
+    }
     this.sql.exec(
       `INSERT INTO dpop_replay_markers (thumbprint, jti, expires_at) VALUES (?, ?, ?)`,
       input.thumbprint,
       input.jti,
       input.expiresAtSeconds,
     );
+    if (this.seenDpopJtis.size >= MAX_CACHED_DPOP_JTIS) {
+      this.seenDpopJtis.clear();
+    }
+    this.seenDpopJtis.set(cacheKey, input.expiresAtSeconds);
     await this.scheduleAlarmAt(input.nowMs + DPOP_PRUNE_ALARM_DELAY_MS);
     return true;
   }
 
   upsertEnvironmentLink(input: VaultEnvironmentLinkRow): void {
     this.assertNotDeleted();
+    this.cachedActiveLinks = null;
     this.sql.exec(
       `INSERT INTO environment_links (
         environment_id, label, environment_public_key, endpoint_key,
@@ -664,25 +727,27 @@ export class UserVaultStore {
   }
 
   getActiveEnvironmentLink(environmentId: string): VaultEnvironmentLinkRow | null {
-    const row = this.sql
-      .exec(
-        `SELECT * FROM environment_links WHERE environment_id = ? AND revoked_at IS NULL`,
-        environmentId,
-      )
-      .toArray()[0];
-    return row ? this.mapLinkRow(row) : null;
+    return (
+      this.listActiveEnvironmentLinks().find((link) => link.environmentId === environmentId) ?? null
+    );
   }
 
   listActiveEnvironmentLinks(): ReadonlyArray<VaultEnvironmentLinkRow> {
-    return this.sql
+    if (this.cachedActiveLinks !== null) {
+      return this.cachedActiveLinks;
+    }
+    const rows = this.sql
       .exec(`SELECT * FROM environment_links WHERE revoked_at IS NULL ORDER BY created_at DESC`)
       .toArray()
       .map((row) => this.mapLinkRow(row));
+    this.cachedActiveLinks = rows;
+    return rows;
   }
 
   revokeEnvironmentLink(environmentId: string, nowIso: string): VaultEnvironmentLinkRow | null {
     const link = this.getActiveEnvironmentLink(environmentId);
     if (!link) return null;
+    this.cachedActiveLinks = null;
     this.sql.exec(
       `UPDATE environment_links SET revoked_at = ?, updated_at = ? WHERE environment_id = ?`,
       nowIso,
@@ -802,6 +867,9 @@ export class UserVaultStore {
    * Preserves `(environmentId, environmentPublicKey)` last-link checks inside each EnvironmentEdgeDO.
    */
   async requestAccountDeletion(userId: string, nowIso: string, nowMs: number): Promise<void> {
+    this.cachedAnyDeleted = true;
+    this.cachedActiveLinks = null;
+    this.cachedProfile = null;
     this.sql.exec(
       `UPDATE user_profile SET deleted_at = COALESCE(deleted_at, ?), updated_at = ? WHERE user_id = ?`,
       nowIso,
@@ -914,6 +982,12 @@ export class UserVaultStore {
   async runAlarm(nowMs: number): Promise<void> {
     const nowSeconds = Math.floor(nowMs / 1_000);
     const nowIso = new Date(nowMs).toISOString();
+    this.cachedAlarmAtMs = null;
+    for (const [key, exp] of this.seenDpopJtis) {
+      if (exp <= nowSeconds) {
+        this.seenDpopJtis.delete(key);
+      }
+    }
     this.sql.exec(`DELETE FROM dpop_replay_markers WHERE expires_at <= ?`, nowSeconds);
     this.sql.exec(`DELETE FROM webauthn_challenges WHERE expires_at <= ?`, nowSeconds);
     const { pending } = await this.processDeletionOutbox(nowIso, nowMs);
@@ -1003,11 +1077,20 @@ export class UserVaultDO implements DurableObject {
               nowIso,
             }),
           );
-        case "/internal/profile/get":
+        case "/internal/profile/get": {
+          const userId = String(url.searchParams.get("userId") ?? "");
+          if (url.searchParams.get("deletedOnly") === "1") {
+            return Response.json({
+              profile: null,
+              deleted: this.store.isDeleted(userId),
+            });
+          }
+          const profile = this.store.getProfile(userId);
           return Response.json({
-            profile: this.store.getProfile(String(url.searchParams.get("userId") ?? "")),
-            deleted: this.store.isDeleted(String(url.searchParams.get("userId") ?? "")),
+            profile,
+            deleted: profile ? false : this.store.isDeleted(userId),
           });
+        }
         case "/internal/challenge/save":
           this.store.saveChallenge({
             challenge: String(body.challenge),

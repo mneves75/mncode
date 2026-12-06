@@ -49,12 +49,22 @@ const CLIENT_RPC_ALLOWED_FRAMES = new Set<number>([
 const CLIENT_PREVIEW_ALLOWED_FRAMES = new Set<number>([EdgeMuxFrameType.TCP_DATA]);
 const CLIENT_GUEST_ALLOWED_FRAMES = new Set<number>();
 const v1Utf8Decoder = new TextDecoder("utf-8", { fatal: true });
+const utf8Encoder = new TextEncoder();
 
+const EDGE_SCHEMA_VERSION = 1;
 const HTTP_HEAD_TIMEOUT_MS = 15_000;
 const HOOK_MAX_HELD_ROWS = 200;
 const HOOK_RETRY_BASE_MS = 30_000;
 const HOOK_RETRY_MAX_MS = 15 * 60_000;
 const HOOK_TTL_MS = 24 * 60 * 60_000;
+
+interface CachedPresenceState {
+  readonly checkedAt: string;
+  readonly descriptor: Record<string, unknown> | null;
+  readonly lanHints: ReadonlyArray<string>;
+  readonly e2eeSupported: boolean;
+  readonly uplinkGeneration: number;
+}
 
 export interface EdgeStateLike {
   readonly storage: {
@@ -78,6 +88,11 @@ export class EnvironmentEdgeCore {
   private nextChannelId = 1;
   private aggregateBufferedBytes = 0;
   private cachedUplinkGeneration: number | null = null;
+  private cachedPresence: CachedPresenceState | null = null;
+  private cachedUplinkSocket: WebSocket | null = null;
+  private cachedWebhookHoldAny: boolean | null = null;
+  private readonly webhookHoldByEndpoint = new Map<string, boolean>();
+  private readonly attachmentCache = new WeakMap<WebSocket, EdgeSocketAttachment>();
   private readonly pendingHttp = new Map<number, PendingHttpStream>();
   private readonly v1ChannelChains = new Map<number, Promise<void>>();
 
@@ -95,6 +110,10 @@ export class EnvironmentEdgeCore {
   }
 
   private migrate(): void {
+    const versionRow = this.sql.exec(`PRAGMA user_version`).toArray()[0];
+    if (Number(versionRow?.user_version ?? 0) >= EDGE_SCHEMA_VERSION) {
+      return;
+    }
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS env_credentials (
         credential_hash TEXT PRIMARY KEY,
@@ -103,6 +122,9 @@ export class EnvironmentEdgeCore {
         revoked_at TEXT,
         created_at TEXT NOT NULL
       );
+      CREATE INDEX IF NOT EXISTS idx_env_credentials_active_key
+        ON env_credentials(environment_public_key)
+        WHERE revoked_at IS NULL;
 
       CREATE TABLE IF NOT EXISTS linked_accounts (
         user_id TEXT NOT NULL,
@@ -113,6 +135,12 @@ export class EnvironmentEdgeCore {
         updated_at TEXT NOT NULL,
         PRIMARY KEY (user_id, environment_public_key)
       );
+      CREATE INDEX IF NOT EXISTS idx_linked_accounts_active_key
+        ON linked_accounts(environment_public_key)
+        WHERE revoked_at IS NULL;
+      CREATE INDEX IF NOT EXISTS idx_linked_accounts_endpoint
+        ON linked_accounts(endpoint_key)
+        WHERE revoked_at IS NULL;
 
       CREATE TABLE IF NOT EXISTS presence_state (
         id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -135,6 +163,10 @@ export class EnvironmentEdgeCore {
         expires_at_ms INTEGER NOT NULL,
         created_at TEXT NOT NULL
       );
+      CREATE INDEX IF NOT EXISTS idx_held_hooks_next_due
+        ON held_hooks(next_due_ms, created_at);
+      CREATE INDEX IF NOT EXISTS idx_held_hooks_expires
+        ON held_hooks(expires_at_ms);
     `);
     const presenceCols = this.sql.exec(`PRAGMA table_info(presence_state)`).toArray();
     if (!presenceCols.some((c) => c.name === "uplink_generation")) {
@@ -147,21 +179,43 @@ export class EnvironmentEdgeCore {
         `ALTER TABLE presence_state ADD COLUMN e2ee_supported INTEGER NOT NULL DEFAULT 0`,
       );
     }
+    this.sql.exec(`PRAGMA user_version = ${EDGE_SCHEMA_VERSION}`);
+  }
+
+  private loadPresenceState(): CachedPresenceState | null {
+    if (this.cachedPresence !== null) {
+      return this.cachedPresence;
+    }
+    const row = this.sql.exec(`SELECT * FROM presence_state WHERE id = 1`).toArray()[0];
+    if (!row) {
+      this.cachedUplinkGeneration = 0;
+      return null;
+    }
+    const uplinkGeneration =
+      typeof row.uplink_generation === "number"
+        ? row.uplink_generation
+        : Number(row.uplink_generation ?? 0);
+    const loaded: CachedPresenceState = {
+      checkedAt: String(row.checked_at),
+      descriptor: row.descriptor_json
+        ? (JSON.parse(String(row.descriptor_json)) as Record<string, unknown>)
+        : null,
+      lanHints: row.lan_hints_json
+        ? (JSON.parse(String(row.lan_hints_json)) as ReadonlyArray<string>)
+        : [],
+      e2eeSupported: Number(row.e2ee_supported ?? 0) === 1,
+      uplinkGeneration,
+    };
+    this.cachedPresence = loaded;
+    this.cachedUplinkGeneration = uplinkGeneration;
+    return loaded;
   }
 
   private getCurrentUplinkGeneration(): number {
     if (this.cachedUplinkGeneration !== null) {
       return this.cachedUplinkGeneration;
     }
-    const row = this.sql
-      .exec(`SELECT uplink_generation FROM presence_state WHERE id = 1`)
-      .toArray()[0];
-    const generation =
-      typeof row?.uplink_generation === "number"
-        ? row.uplink_generation
-        : Number(row?.uplink_generation ?? 0);
-    this.cachedUplinkGeneration = generation;
-    return generation;
+    return this.loadPresenceState()?.uplinkGeneration ?? 0;
   }
 
   private allocateChannelId(): number {
@@ -178,13 +232,21 @@ export class EnvironmentEdgeCore {
 
   private getUplinkSocket(): WebSocket | null {
     const currentGen = this.getCurrentUplinkGeneration();
+    if (
+      this.cachedUplinkSocket &&
+      this.cachedUplinkSocket.readyState === 1 &&
+      (this.readAttachment(this.cachedUplinkSocket)?.uplinkGeneration ?? 0) === currentGen
+    ) {
+      return this.cachedUplinkSocket;
+    }
     const sockets = this.state.getWebSockets("uplink");
-    return (
+    const active =
       sockets.find(
         (ws) =>
           ws.readyState === 1 && (this.readAttachment(ws)?.uplinkGeneration ?? 0) === currentGen,
-      ) ?? null
-    );
+      ) ?? null;
+    this.cachedUplinkSocket = active;
+    return active;
   }
 
   private findClientSocketByChannel(channelId: number): WebSocket | null {
@@ -192,14 +254,19 @@ export class EnvironmentEdgeCore {
   }
 
   private readAttachment(ws: WebSocket): EdgeSocketAttachment | null {
+    const cached = this.attachmentCache.get(ws);
+    if (cached) return cached;
     const fn = (ws as unknown as { deserializeAttachment?: () => unknown }).deserializeAttachment;
     if (typeof fn !== "function") return null;
     const raw = fn.call(ws);
     if (!raw || typeof raw !== "object") return null;
-    return raw as EdgeSocketAttachment;
+    const att = raw as EdgeSocketAttachment;
+    this.attachmentCache.set(ws, att);
+    return att;
   }
 
   private writeAttachment(ws: WebSocket, att: EdgeSocketAttachment): void {
+    this.attachmentCache.set(ws, att);
     const fn = (ws as unknown as { serializeAttachment?: (v: unknown) => void })
       .serializeAttachment;
     if (typeof fn === "function") fn.call(ws, att);
@@ -261,6 +328,8 @@ export class EnvironmentEdgeCore {
       input.holdWebhooksWhileOffline ? 1 : 0,
       input.nowIso,
     );
+    this.cachedWebhookHoldAny = null;
+    this.webhookHoldByEndpoint.clear();
     return { ok: true };
   }
 
@@ -300,18 +369,19 @@ export class EnvironmentEdgeCore {
       input.userId,
       input.environmentPublicKey,
     );
-    const remainingForKey = this.sql
+    this.cachedWebhookHoldAny = null;
+    this.webhookHoldByEndpoint.clear();
+    const countsRow = this.sql
       .exec(
-        `SELECT COUNT(*) AS cnt FROM linked_accounts
-         WHERE environment_public_key = ? AND revoked_at IS NULL`,
+        `SELECT COUNT(*) AS total_remaining,
+                SUM(CASE WHEN environment_public_key = ? THEN 1 ELSE 0 END) AS key_remaining
+         FROM linked_accounts
+         WHERE revoked_at IS NULL`,
         input.environmentPublicKey,
       )
       .toArray()[0];
-    const remainingForKeyCount = Number(remainingForKey?.cnt ?? 0);
-    const totalRemaining = this.sql
-      .exec(`SELECT COUNT(*) AS cnt FROM linked_accounts WHERE revoked_at IS NULL`)
-      .toArray()[0];
-    const totalRemainingCount = Number(totalRemaining?.cnt ?? 0);
+    const remainingForKeyCount = Number(countsRow?.key_remaining ?? 0);
+    const totalRemainingCount = Number(countsRow?.total_remaining ?? 0);
 
     let revokedCredential = false;
     if (remainingForKeyCount === 0) {
@@ -325,6 +395,7 @@ export class EnvironmentEdgeCore {
     }
     if (totalRemainingCount === 0) {
       this.sql.exec(`DELETE FROM held_hooks`);
+      this.cachedUplinkSocket = null;
       for (const ws of this.state.getWebSockets("uplink")) {
         try {
           ws.close(4403, "unlinked");
@@ -365,31 +436,13 @@ export class EnvironmentEdgeCore {
     readonly e2eeSupported: boolean;
   } {
     const uplink = this.getUplinkSocket();
-    const row = this.sql.exec(`SELECT * FROM presence_state WHERE id = 1`).toArray()[0];
-    const e2eeSupported = Number(row?.e2ee_supported ?? 0) === 1;
-    if (!uplink) {
-      return {
-        status: "offline",
-        checkedAt: row ? String(row.checked_at) : new Date().toISOString(),
-        descriptor: row?.descriptor_json
-          ? (JSON.parse(String(row.descriptor_json)) as Record<string, unknown>)
-          : null,
-        lanHints: row?.lan_hints_json
-          ? (JSON.parse(String(row.lan_hints_json)) as ReadonlyArray<string>)
-          : [],
-        e2eeSupported,
-      };
-    }
+    const cached = this.loadPresenceState();
     return {
-      status: "online",
-      checkedAt: row ? String(row.checked_at) : new Date().toISOString(),
-      descriptor: row?.descriptor_json
-        ? (JSON.parse(String(row.descriptor_json)) as Record<string, unknown>)
-        : null,
-      lanHints: row?.lan_hints_json
-        ? (JSON.parse(String(row.lan_hints_json)) as ReadonlyArray<string>)
-        : [],
-      e2eeSupported,
+      status: uplink ? "online" : "offline",
+      checkedAt: cached ? cached.checkedAt : new Date().toISOString(),
+      descriptor: cached ? cached.descriptor : null,
+      lanHints: cached ? cached.lanHints : [],
+      e2eeSupported: cached ? cached.e2eeSupported : false,
     };
   }
 
@@ -401,6 +454,7 @@ export class EnvironmentEdgeCore {
     readonly uplinkGeneration?: number;
     readonly nowIso: string;
   }): void {
+    const prev = this.cachedPresence;
     const e2eeSupportedValue =
       input.e2eeSupported === undefined ? null : input.e2eeSupported ? 1 : 0;
     this.sql.exec(
@@ -422,6 +476,16 @@ export class EnvironmentEdgeCore {
       e2eeSupportedValue,
       input.uplinkGeneration ?? null,
     );
+    const nextGen =
+      input.uplinkGeneration ?? prev?.uplinkGeneration ?? this.cachedUplinkGeneration ?? 0;
+    this.cachedUplinkGeneration = nextGen;
+    this.cachedPresence = {
+      checkedAt: input.nowIso,
+      descriptor: input.descriptor ?? prev?.descriptor ?? null,
+      lanHints: input.lanHints,
+      e2eeSupported: input.e2eeSupported ?? prev?.e2eeSupported ?? false,
+      uplinkGeneration: nextGen,
+    };
   }
 
   attachUplink(serverWs: WebSocket): number {
@@ -459,6 +523,7 @@ export class EnvironmentEdgeCore {
       authenticated: true,
       uplinkGeneration: nextGeneration,
     });
+    this.cachedUplinkSocket = serverWs;
     return nextGeneration;
   }
 
@@ -1014,7 +1079,7 @@ export class EnvironmentEdgeCore {
         flags: EdgeMuxFlags.NONE,
         channelId: att.channelId,
         seq: 0,
-        payload: new TextEncoder().encode(message),
+        payload: utf8Encoder.encode(message),
       });
       uplink.send(wrapped);
       return;
@@ -1053,6 +1118,7 @@ export class EnvironmentEdgeCore {
       if ((att.uplinkGeneration ?? 0) !== this.getCurrentUplinkGeneration()) {
         return;
       }
+      this.cachedUplinkSocket = null;
       this.updatePresence({
         status: "offline",
         descriptor: null,
@@ -1089,6 +1155,37 @@ export class EnvironmentEdgeCore {
     }
   }
 
+  private isWebhookHoldAllowed(endpointKey?: string): boolean {
+    if (endpointKey) {
+      const cached = this.webhookHoldByEndpoint.get(endpointKey);
+      if (cached !== undefined) return cached;
+      const row = this.sql
+        .exec(
+          `SELECT 1 FROM linked_accounts
+           WHERE endpoint_key = ? AND revoked_at IS NULL AND hold_webhooks_while_offline = 1
+           LIMIT 1`,
+          endpointKey,
+        )
+        .toArray()[0];
+      const allowed = Boolean(row);
+      this.webhookHoldByEndpoint.set(endpointKey, allowed);
+      return allowed;
+    }
+    if (this.cachedWebhookHoldAny !== null) {
+      return this.cachedWebhookHoldAny;
+    }
+    const row = this.sql
+      .exec(
+        `SELECT 1 FROM linked_accounts
+         WHERE revoked_at IS NULL AND hold_webhooks_while_offline = 1
+         LIMIT 1`,
+      )
+      .toArray()[0];
+    const allowed = Boolean(row);
+    this.cachedWebhookHoldAny = allowed;
+    return allowed;
+  }
+
   async holdWebhook(input: {
     readonly id: string;
     readonly endpointKey?: string;
@@ -1098,23 +1195,7 @@ export class EnvironmentEdgeCore {
     readonly bodyBase64: string;
     readonly nowMs: number;
   }): Promise<boolean> {
-    const allowedRow = input.endpointKey
-      ? this.sql
-          .exec(
-            `SELECT 1 FROM linked_accounts
-             WHERE endpoint_key = ? AND revoked_at IS NULL AND hold_webhooks_while_offline = 1
-             LIMIT 1`,
-            input.endpointKey,
-          )
-          .toArray()[0]
-      : this.sql
-          .exec(
-            `SELECT 1 FROM linked_accounts
-             WHERE revoked_at IS NULL AND hold_webhooks_while_offline = 1
-             LIMIT 1`,
-          )
-          .toArray()[0];
-    if (!allowedRow) {
+    if (!this.isWebhookHoldAllowed(input.endpointKey)) {
       return false;
     }
     const countRow = this.sql.exec(`SELECT COUNT(*) AS cnt FROM held_hooks`).toArray()[0];
@@ -1146,6 +1227,36 @@ export class EnvironmentEdgeCore {
     nowMs: number,
   ): Promise<{ readonly delivered: number; readonly remaining: number }> {
     this.sql.exec(`DELETE FROM held_hooks WHERE expires_at_ms <= ?`, nowMs);
+    if (!this.getUplinkSocket()) {
+      const dueIds = this.sql
+        .exec(
+          `SELECT id FROM held_hooks WHERE next_due_ms <= ? ORDER BY created_at ASC LIMIT 25`,
+          nowMs,
+        )
+        .toArray();
+      if (dueIds.length > 0) {
+        const placeholders = dueIds.map(() => "?").join(", ");
+        this.sql.exec(
+          `UPDATE held_hooks
+           SET attempts = attempts + 1,
+               next_due_ms = ? + MIN(?, ? * (1 << MIN(attempts + 1, 6)))
+           WHERE id IN (${placeholders})`,
+          nowMs,
+          HOOK_RETRY_MAX_MS,
+          HOOK_RETRY_BASE_MS,
+          ...dueIds.map((r) => String(r.id)),
+        );
+      }
+      const summary = this.sql
+        .exec(`SELECT MIN(next_due_ms) AS next_due, COUNT(*) AS cnt FROM held_hooks`)
+        .toArray()[0];
+      const nextDue = typeof summary?.next_due === "number" ? summary.next_due : null;
+      if (nextDue !== null) {
+        await this.state.storage.setAlarm(Math.max(nowMs + 5_000, nextDue));
+      }
+      return { delivered: 0, remaining: Number(summary?.cnt ?? 0) };
+    }
+
     const due = this.sql
       .exec(
         `SELECT * FROM held_hooks WHERE next_due_ms <= ? ORDER BY created_at ASC LIMIT 25`,
@@ -1155,20 +1266,6 @@ export class EnvironmentEdgeCore {
     let delivered = 0;
     for (const row of due) {
       const id = String(row.id);
-      if (!this.getUplinkSocket()) {
-        const attempts = Number(row.attempts) + 1;
-        const backoff = Math.min(
-          HOOK_RETRY_MAX_MS,
-          HOOK_RETRY_BASE_MS * 2 ** Math.min(attempts, 6),
-        );
-        this.sql.exec(
-          `UPDATE held_hooks SET attempts = ?, next_due_ms = ? WHERE id = ?`,
-          attempts,
-          nowMs + backoff,
-          id,
-        );
-        continue;
-      }
       const method = String(row.method).toUpperCase();
       let res: Response;
       try {
@@ -1205,15 +1302,14 @@ export class EnvironmentEdgeCore {
         );
       }
     }
-    const nextRow = this.sql
-      .exec(`SELECT MIN(next_due_ms) AS next_due FROM held_hooks`)
+    const summary = this.sql
+      .exec(`SELECT MIN(next_due_ms) AS next_due, COUNT(*) AS cnt FROM held_hooks`)
       .toArray()[0];
-    const remainingRow = this.sql.exec(`SELECT COUNT(*) AS cnt FROM held_hooks`).toArray()[0];
-    const nextDue = typeof nextRow?.next_due === "number" ? nextRow.next_due : null;
+    const nextDue = typeof summary?.next_due === "number" ? summary.next_due : null;
     if (nextDue !== null) {
       await this.state.storage.setAlarm(Math.max(nowMs + 5_000, nextDue));
     }
-    return { delivered, remaining: Number(remainingRow?.cnt ?? 0) };
+    return { delivered, remaining: Number(summary?.cnt ?? 0) };
   }
 }
 

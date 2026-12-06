@@ -7,8 +7,10 @@ const root = path.resolve(__dirname, "../..");
 
 const INERT = [
   /^docs\//,
+  /^specs\/tla\//,
   /^\.(agents|cursor|vscode|devcontainer|macroscope|repos)\//,
-  /^\.github\/workflows\/(issue-|pr-|stale-|publish-aur|mobile-showcase-screenshots|agent-context-budget|thread-transfer-report)/,
+  /^\.github\/(ISSUE_TEMPLATE\/|pull_request_template\.md$|SECURITY\.md$|VOUCHED\.td$|TRIAGE_EXEMPTIONS\.td$|readme\/|triage\/)/,
+  /^\.github\/workflows\/(issue-|pr-|stale-|publish-aur|mobile-showcase-screenshots|agent-context-budget|thread-transfer-report|deploy-relay\.yml$|desktop-macos-preview(-publish)?\.yml$|mobile-android-apk\.yml$|mobile-dev-client\.yml$|mobile-eas-.*\.yml$|mobile-fingerprint-(check|label)\.yml$|mobile-nitro-cd\.yml$|release\.yml$|web-preview\.yml$|windows-tests\.yml$)/,
   /^[^/]+\.md$/,
   /^LICENSE$/,
 ];
@@ -28,6 +30,11 @@ const EXTRA_OWNERS = [
   [/^native\/browser-secret\//, ["@t3tools/desktop"]],
   [/^native\/kde-snap-shot\//, ["@t3tools/desktop"]],
   [/^native\/libghostty-vt\//, ["@t3tools/web", "@t3tools/mobile-nitro"]],
+  // Release/preview workflow tests live under scripts/ and .github/scripts/.
+  [
+    /^\.github\/workflows\/(desktop-macos-preview-publish|mobile-eas-.*|mobile-nitro-cd|release|web-preview)\.yml$/,
+    ["@t3tools/scripts"],
+  ],
   // apps/server/src/cloud/ConnectReachability.test.ts checks the guide's headings.
   [/^docs\/user\/t3-connect-troubleshooting\.md$/, ["t3"]],
   // apps/mobile-nitro imports/bundles/symlinks shared catalogs, assets, browser streams, and native sources from apps/mobile.
@@ -204,6 +211,8 @@ function decide(files, packages, full) {
     affected: [...affected].sort(),
     outputs: {
       typecheck: affected.size > 0,
+      // Empty means every workspace package.
+      typecheck_packages: everything ? "" : [...affected].sort().join(" "),
       build: has("@t3tools/desktop") || has("t3") || has("@t3tools/web") || desktopLaunch,
       desktop_launch: desktopLaunch,
       test: tested.length > 0,

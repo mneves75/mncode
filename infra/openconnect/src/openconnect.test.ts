@@ -2823,5 +2823,207 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
       engine: "openconnect-cf",
       version: "0.1.13-pr.16076.44",
     });
+
+    const protectedRes = await passthroughHandler(
+      new Request("https://relay.example.com/.well-known/oauth-protected-resource"),
+      env,
+    );
+    expect(protectedRes.status).toBe(200);
+    expect(protectedRes.headers.get("cache-control")).toBe("public, max-age=300");
+  });
+
+  it("guards DO migrations with user_version, caches hot-path DO reads, and batches offline webhook retries", async () => {
+    class CountingSql extends MemorySqliteStorage {
+      execCalls = 0;
+      ddlOrPragmaTableInfoCalls = 0;
+      override exec(query: string, ...bindings: unknown[]) {
+        this.execCalls += 1;
+        const upper = query.trim().toUpperCase();
+        if (
+          upper.includes("CREATE TABLE") ||
+          upper.includes("CREATE INDEX") ||
+          upper.includes("ALTER TABLE") ||
+          upper.includes("PRAGMA TABLE_INFO")
+        ) {
+          this.ddlOrPragmaTableInfoCalls += 1;
+        }
+        return super.exec(query, ...bindings);
+      }
+      reset() {
+        this.execCalls = 0;
+        this.ddlOrPragmaTableInfoCalls = 0;
+      }
+    }
+
+    const edgeSql = new CountingSql();
+    const edgeSockets = new Map<string, FakeWebSocket[]>();
+    let edgeAlarm: number | null = null;
+    const makeEdgeState = (): EdgeStateLike => ({
+      storage: {
+        sql: edgeSql,
+        getAlarm: async () => edgeAlarm,
+        setAlarm: async (t: number) => {
+          edgeAlarm = t;
+        },
+        deleteAlarm: async () => {
+          edgeAlarm = null;
+        },
+      },
+      acceptWebSocket(ws, tags = []) {
+        for (const tag of tags) {
+          const list = edgeSockets.get(tag) ?? [];
+          list.push(ws as unknown as FakeWebSocket);
+          edgeSockets.set(tag, list);
+        }
+      },
+      getWebSockets(tag) {
+        if (!tag) {
+          const all = new Set<FakeWebSocket>();
+          for (const list of edgeSockets.values()) for (const ws of list) all.add(ws);
+          return [...all].filter((w) => !w.closed) as unknown as WebSocket[];
+        }
+        return (edgeSockets.get(tag) ?? []).filter((w) => !w.closed) as unknown as WebSocket[];
+      },
+    });
+
+    let edge = new EnvironmentEdgeCore(makeEdgeState());
+    expect(Number(edgeSql.exec(`PRAGMA user_version`).toArray()[0]?.user_version)).toBe(1);
+    const edgeIndexes = edgeSql
+      .exec(`SELECT name FROM sqlite_master WHERE type = 'index'`)
+      .toArray()
+      .map((r) => String(r.name));
+    expect(edgeIndexes).toContain("idx_held_hooks_next_due");
+    expect(edgeIndexes).toContain("idx_held_hooks_expires");
+    expect(edgeIndexes).toContain("idx_linked_accounts_endpoint");
+
+    await edge.registerLinkAndCredential({
+      userId: "usr_perf",
+      environmentId: "env_perf",
+      environmentPublicKey: "pk_perf",
+      endpointKey: "0123456789abcdef",
+      rawCredential: "cred_perf",
+      holdWebhooksWhileOffline: true,
+      nowIso: TEST_NOW_ISO,
+    });
+    const uplink = new FakeWebSocket();
+    edge.attachUplink(uplink as unknown as WebSocket);
+
+    // Warm DO wake-up runs only PRAGMA user_version (1 exec, 0 DDL/table_info)
+    edgeSql.reset();
+    edge = new EnvironmentEdgeCore(makeEdgeState());
+    expect(edgeSql.execCalls).toBe(1);
+    expect(edgeSql.ddlOrPragmaTableInfoCalls).toBe(0);
+
+    // Warm getPresence() caches presence row after first load (1 SQLite exec across 20 calls)
+    edgeSql.reset();
+    for (let i = 0; i < 20; i++) {
+      expect(edge.getPresence().status).toBe("online");
+    }
+    expect(edgeSql.execCalls).toBe(1);
+
+    // Offline hold + drain batches all due retries into 1 UPDATE
+    uplink.close();
+    edge.handleWebSocketClose(uplink as unknown as WebSocket);
+    for (let i = 0; i < 10; i++) {
+      await edge.holdWebhook({
+        id: `hook_${i}`,
+        endpointKey: "0123456789abcdef",
+        method: "POST",
+        pathWithSearch: "/api/hooks/h1/t1",
+        headers: { "content-type": "application/json" },
+        bodyBase64: "e30=",
+        nowMs: TEST_NOW_MS + i,
+      });
+    }
+    edgeSql.reset();
+    const drainRes = await edge.drainDueWebhooks(TEST_NOW_MS + 60_000);
+    expect(drainRes).toEqual({ delivered: 0, remaining: 10 });
+    expect(edgeSql.execCalls).toBe(4);
+
+    // UserVaultStore warm wake-up + DPoP/link caching
+    const vaultSql = new CountingSql();
+    let vaultAlarm: number | null = null;
+    let vaultGetAlarmCalls = 0;
+    const makeVaultState = (): VaultStateLike => ({
+      storage: {
+        sql: vaultSql,
+        getAlarm: async () => {
+          vaultGetAlarmCalls += 1;
+          return vaultAlarm;
+        },
+        setAlarm: async (t: number) => {
+          vaultAlarm = t;
+        },
+        deleteAlarm: async () => {
+          vaultAlarm = null;
+        },
+      },
+    });
+    const fakeEnv = {} as OpenConnectEnv;
+    let vault = new UserVaultStore(makeVaultState(), fakeEnv);
+    expect(Number(vaultSql.exec(`PRAGMA user_version`).toArray()[0]?.user_version)).toBe(1);
+    const vaultIndexes = vaultSql
+      .exec(`SELECT name FROM sqlite_master WHERE type = 'index'`)
+      .toArray()
+      .map((r) => String(r.name));
+    expect(vaultIndexes).toContain("idx_dpop_replay_expires");
+    expect(vaultIndexes).toContain("idx_webauthn_challenges_expires");
+    expect(vaultIndexes).toContain("idx_env_links_active");
+
+    vault.ensureProfile({
+      userId: "usr_perf",
+      email: "perf@example.com",
+      displayName: "Perf",
+      avatarUrl: null,
+      nowIso: TEST_NOW_ISO,
+    });
+    vault.upsertEnvironmentLink({
+      environmentId: "env_perf",
+      label: "Laptop",
+      environmentPublicKey: "pk_perf",
+      endpointKey: "0123456789abcdef",
+      endpointHttpBaseUrl: "https://0123456789abcdef.env.example.com/",
+      endpointWsBaseUrl: "wss://0123456789abcdef.env.example.com/ws",
+      endpointProviderKind: "t3_relay",
+      e2eeSupported: true,
+      notificationsEnabled: true,
+      liveActivitiesEnabled: false,
+      managedTunnelsEnabled: true,
+      holdWebhooksWhileOffline: true,
+      lanHints: [],
+      linkedAt: TEST_NOW_ISO,
+      updatedAt: TEST_NOW_ISO,
+    });
+
+    vaultSql.reset();
+    vault = new UserVaultStore(makeVaultState(), fakeEnv);
+    expect(vaultSql.execCalls).toBe(1);
+    expect(vaultSql.ddlOrPragmaTableInfoCalls).toBe(0);
+
+    vaultSql.reset();
+    vaultGetAlarmCalls = 0;
+    for (let i = 0; i < 10; i++) {
+      expect(
+        await vault.consumeDpopJti({
+          thumbprint: "jkt_1",
+          jti: `jti_${i}`,
+          expiresAtSeconds: TEST_NOW_SEC + 300,
+          nowMs: TEST_NOW_MS + i * 10,
+        }),
+      ).toBe(true);
+      expect(vault.getActiveEnvironmentLink("env_perf")?.environmentId).toBe("env_perf");
+    }
+    // Replay of already-seen JTI rejects in memory with 0 SQLite queries
+    expect(
+      await vault.consumeDpopJti({
+        thumbprint: "jkt_1",
+        jti: "jti_0",
+        expiresAtSeconds: TEST_NOW_SEC + 300,
+        nowMs: TEST_NOW_MS + 200,
+      }),
+    ).toBe(false);
+    // 10 unique JTIs: 1 initial deleted check + 10*(SELECT+INSERT) + 1 initial link load = 22 execs, 1 getAlarm
+    expect(vaultSql.execCalls).toBe(22);
+    expect(vaultGetAlarmCalls).toBe(1);
   });
 });

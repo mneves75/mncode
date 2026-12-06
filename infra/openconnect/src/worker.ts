@@ -199,13 +199,16 @@ export function createOpenConnectFetchHandler(options?: {
     // Protected Resource metadata
     if (request.method === "GET" && url.pathname === "/.well-known/oauth-protected-resource") {
       return withHeaders(
-        Response.json({
-          resource: auth.issuer,
-          authorization_servers: [auth.issuer],
-          scopes_supported: ["environment:connect", "environment:status", "mobile:registration"],
-          dpop_bound_access_tokens_required: true,
-          dpop_signing_alg_values_supported: ["ES256"],
-        }),
+        Response.json(
+          {
+            resource: auth.issuer,
+            authorization_servers: [auth.issuer],
+            scopes_supported: ["environment:connect", "environment:status", "mobile:registration"],
+            dpop_bound_access_tokens_required: true,
+            dpop_signing_alg_values_supported: ["ES256"],
+          },
+          { headers: { "cache-control": "public, max-age=300" } },
+        ),
         cors,
       );
     }

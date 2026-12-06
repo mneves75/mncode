@@ -204,18 +204,45 @@ export async function verifyEd25519Jwt<T extends Record<string, unknown>>(input:
 }
 
 export async function exportEd25519Jwks(publicKeyPem: string, kid = "openconnect-1") {
+  const cacheKey = `${publicKeyPem}\0${kid}`;
+  const cached = jwksCache.get(cacheKey);
+  if (cached) return cached;
   const key = await importEd25519Public(publicKeyPem);
   const jwk = await globalThis.crypto.subtle.exportKey("jwk", key);
-  return {
+  const doc = {
     keys: [
       {
         ...jwk,
         kid,
-        alg: "EdDSA",
-        use: "sig",
+        alg: "EdDSA" as const,
+        use: "sig" as const,
       },
     ],
   };
+  jwksCache.set(cacheKey, doc);
+  return doc;
+}
+
+const jwksCache = new Map<
+  string,
+  {
+    readonly keys: ReadonlyArray<
+      JsonWebKey & { readonly kid: string; readonly alg: "EdDSA"; readonly use: "sig" }
+    >;
+  }
+>();
+
+export function decodeJwtUnverifiedHeaderTyp(token: string): string | null {
+  const dotIdx = token.indexOf(".");
+  if (dotIdx <= 0) return null;
+  const decoded = Base64Url.decodeString(token.slice(0, dotIdx));
+  if (decoded._tag !== "Success") return null;
+  try {
+    const header = JSON.parse(decoded.success) as { readonly typ?: unknown };
+    return typeof header.typ === "string" ? header.typ : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function verifyEd25519Signature(input: {
