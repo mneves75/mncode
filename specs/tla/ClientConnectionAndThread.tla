@@ -208,13 +208,15 @@ ThreadSnapshotLoaded ==
   /\ threadStatus' = IF hasThreadError THEN "cached" ELSE "live"
   /\ UNCHANGED <<desired, network, connPhase, connStage, attempt, connGen, hasFailure, hasRetryAt, refusedCount, hasThreadError>>
 
-\* Models the intended deleted-guard on setStreamError: deleted threads never acquire a stream error.
+\* Models the deleted-guard on setStreamError: deleted threads ignore late stream errors.
 ThreadSyncStreamError ==
   /\ connPhase = "connected"
-  /\ threadStatus /= "deleted"
-  /\ hasThreadError' = TRUE
-  /\ threadStatus' = StatusWithoutLive(hasData)
-  /\ threadSeq' = IF StatusWithoutLive(hasData) = "empty" THEN 0 ELSE threadSeq
+  /\ IF threadStatus = "deleted"
+     THEN UNCHANGED <<threadStatus, hasThreadError, threadSeq>>
+     ELSE
+       /\ hasThreadError' = TRUE
+       /\ threadStatus' = StatusWithoutLive(hasData)
+       /\ threadSeq' = IF StatusWithoutLive(hasData) = "empty" THEN 0 ELSE threadSeq
   /\ UNCHANGED <<desired, network, connPhase, connStage, attempt, connGen, hasFailure, hasRetryAt, refusedCount, hasData>>
 
 ThreadDeleted ==

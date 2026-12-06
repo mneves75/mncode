@@ -5,6 +5,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import {
   BOT_MAX_HANDOFF_DEPTH,
@@ -42,6 +43,9 @@ import {
   validateEnvironmentThreadState,
   type EnvironmentThreadState,
 } from "../../../../packages/client-runtime/src/state/threadState.ts";
+import * as PairingGrantStore from "../auth/PairingGrantStore.ts";
+import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as ServerConfig from "../config.ts";
 import {
   transitionBotHandoff,
   transitionBotLifecycle,
@@ -117,6 +121,17 @@ function runConform(
 
   const tmpDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), `t3-tla-${specName}-`));
   try {
+    const tlaPath = NodePath.join(TLA_DIR, `${specName}.tla`);
+    let cfgPath = NodePath.join(TLA_DIR, `${specName}.cfg`);
+    if (!NodeFS.existsSync(cfgPath)) {
+      const source = NodeFS.readFileSync(tlaPath, "utf8");
+      const match = /\(\*\s*TLC_CFG\r?\n([\s\S]*?)\r?\n\*\)/.exec(source);
+      if (!match?.[1]) {
+        throw new Error(`Missing config for ${specName}: ${cfgPath}`);
+      }
+      cfgPath = NodePath.join(tmpDir, `${specName}.cfg`);
+      NodeFS.writeFileSync(cfgPath, `${match[1].trim()}\n`, "utf8");
+    }
     const tracePath = NodePath.join(tmpDir, `${specName}.jsonl`);
     const lines = trace.map((entry) => JSON.stringify(entry)).join("\n") + "\n";
     NodeFS.writeFileSync(tracePath, lines, "utf8");
@@ -126,10 +141,10 @@ function runConform(
       "-json",
       ...(options.hidden !== undefined ? ["-hidden", String(options.hidden)] : []),
       "-config",
-      NodePath.join(TLA_DIR, `${specName}.cfg`),
+      cfgPath,
       "-trace",
       tracePath,
-      NodePath.join(TLA_DIR, `${specName}.tla`),
+      tlaPath,
     ];
     const result = NodeChildProcess.spawnSync(binary, args, {
       cwd: REPO_ROOT,
@@ -195,6 +210,7 @@ describe("TLA+ runtime trace conformance", () => {
           observations.push({
             state: {
               dbExists: false,
+              dbEnabled: false,
               dbRunStatus: "none",
               liveGen: 0,
               deletedGens: [],
@@ -221,6 +237,41 @@ describe("TLA+ runtime trace conformance", () => {
           observations.push({
             state: {
               dbExists: true,
+              dbEnabled: true,
+              dbRunStatus: "never",
+              liveGen: 1,
+              nextGen: 1,
+              deletedGens: [],
+              upsertPhase: "idle",
+              runPhase: "idle",
+            },
+          });
+
+          // 1b. Toggle enabled off & back on via SetEnabled
+          const disabled = yield* service.setEnabled({ id: taskId, enabled: false });
+          assert.equal(disabled.task.enabled, false);
+          observations.push({
+            action: "SetEnabled",
+            params: [false],
+            state: {
+              dbExists: true,
+              dbEnabled: false,
+              dbRunStatus: "never",
+              liveGen: 1,
+              nextGen: 1,
+              deletedGens: [],
+              upsertPhase: "idle",
+              runPhase: "idle",
+            },
+          });
+          const reenabled = yield* service.setEnabled({ id: taskId, enabled: true });
+          assert.equal(reenabled.task.enabled, true);
+          observations.push({
+            action: "SetEnabled",
+            params: [true],
+            state: {
+              dbExists: true,
+              dbEnabled: true,
               dbRunStatus: "never",
               liveGen: 1,
               nextGen: 1,
@@ -239,6 +290,7 @@ describe("TLA+ runtime trace conformance", () => {
           observations.push({
             state: {
               dbExists: true,
+              dbEnabled: true,
               dbRunStatus: "succeeded",
               liveGen: 1,
               nextGen: 1,
@@ -265,6 +317,7 @@ describe("TLA+ runtime trace conformance", () => {
           observations.push({
             state: {
               dbExists: true,
+              dbEnabled: true,
               dbRunStatus: "succeeded",
               liveGen: 1,
               nextGen: 1,
@@ -281,6 +334,7 @@ describe("TLA+ runtime trace conformance", () => {
             action: "DeleteTask",
             state: {
               dbExists: false,
+              dbEnabled: false,
               dbRunStatus: "none",
               liveGen: 0,
               nextGen: 1,
@@ -307,6 +361,7 @@ describe("TLA+ runtime trace conformance", () => {
           observations.push({
             state: {
               dbExists: true,
+              dbEnabled: true,
               dbRunStatus: "never",
               liveGen: 2,
               nextGen: 2,
@@ -346,6 +401,7 @@ describe("TLA+ runtime trace conformance", () => {
       "1": { status: "unused", fromBot: "b1", toBot: "b1", depth: 0 },
       "2": { status: "unused", fromBot: "b1", toBot: "b1", depth: 0 },
     };
+    let creatingSlot = 0;
 
     const snapshot = (action?: string, params?: TraceObservation["params"]): TraceObservation => ({
       ...(action !== undefined ? { action } : {}),
@@ -354,6 +410,7 @@ describe("TLA+ runtime trace conformance", () => {
         botLifecycle: { ...botLifecycle },
         botSchedules: { ...botSchedules },
         handoffs: { "1": { ...handoffs["1"] }, "2": { ...handoffs["2"] } },
+        creatingSlot,
       },
     });
 
@@ -372,15 +429,18 @@ describe("TLA+ runtime trace conformance", () => {
     });
     assert.isTrue(Result.isSuccess(check1));
     handoffs["1"] = { status: "pending", fromBot: "b1", toBot: "b2", depth: 1 };
-    trace.push(snapshot("CreateHandoff", [1, "b1", "b2", 1]));
+    creatingSlot = 1;
+    trace.push(snapshot("CreateHandoffBegin", [1, "b1", "b2", 1]));
 
-    // Start handoff 1 via real transitionBotHandoff
+    // Start handoff 1 launch via real transitionBotHandoff
     const started1 = transitionBotHandoff(handoffs["1"].status as BotHandoffStatus, {
       type: "start",
     });
     if (Result.isFailure(started1)) assert.fail("expected start transition to succeed");
     handoffs["1"].status = started1.success;
-    trace.push(snapshot("StartHandoff", [1]));
+    trace.push(snapshot("CreateHandoffStartLaunch"));
+    creatingSlot = 0;
+    trace.push(snapshot("CreateHandoffSucceed"));
 
     // Chained handoff b2 -> b3 (depth BOT_MAX_HANDOFF_DEPTH)
     const check2 = validateHandoffCreation({
@@ -402,7 +462,12 @@ describe("TLA+ runtime trace conformance", () => {
     });
     assert.isTrue(Result.isFailure(cycleCheck));
     handoffs["2"] = { status: "pending", fromBot: "b2", toBot: "b3", depth: BOT_MAX_HANDOFF_DEPTH };
-    trace.push(snapshot("CreateHandoff", [2, "b2", "b3", BOT_MAX_HANDOFF_DEPTH]));
+    creatingSlot = 2;
+    trace.push(snapshot("CreateHandoffBegin", [2, "b2", "b3", BOT_MAX_HANDOFF_DEPTH]));
+    handoffs["2"].status = "working";
+    trace.push(snapshot("CreateHandoffStartLaunch"));
+    creatingSlot = 0;
+    trace.push(snapshot("CreateHandoffSucceed"));
 
     // Complete handoff 1
     const completed1 = transitionBotHandoff(handoffs["1"].status as BotHandoffStatus, {
@@ -760,6 +825,34 @@ describe("TLA+ runtime trace conformance", () => {
     thread = createEnvironmentThreadState({ ...thread, status: "cached" });
     push(trace, "ConnectBlocked");
 
+    // Reconnect and reach connected, then delete and observe late stream error no-op
+    conn = {
+      ...conn,
+      desired: false,
+      phase: "available",
+      stage: null,
+      lastFailure: null,
+      retryAt: null,
+    };
+    push(trace, "DisconnectRequested");
+    connGen = 2;
+    conn = {
+      ...conn,
+      desired: true,
+      phase: "connecting",
+      stage: "preparing",
+      attempt: 1,
+      generation: connGen,
+    };
+    thread = createEnvironmentThreadState({ ...thread, status: "synchronizing" });
+    push(trace, "ConnectRequested");
+    conn = { ...conn, stage: "opening" };
+    push(trace, "AdvanceStage");
+    conn = { ...conn, stage: "synchronizing" };
+    push(trace, "AdvanceStage");
+    conn = { ...conn, phase: "connected", stage: null, lastFailure: null, retryAt: null };
+    push(trace, "ConnectSucceeded");
+
     thread = createEnvironmentThreadState({
       data: Option.none(),
       status: "deleted",
@@ -768,6 +861,8 @@ describe("TLA+ runtime trace conformance", () => {
       sequence: thread.sequence,
     });
     push(trace, "ThreadDeleted");
+
+    push(trace, "ThreadSyncStreamError");
 
     runConform("ClientConnectionAndThread", trace);
   });
@@ -954,4 +1049,272 @@ describe("TLA+ runtime trace conformance", () => {
     ];
     runConform("RunAndProviderSession", invalidTrace, { expectStatus: 20 });
   });
+
+  it("7. OpenConnectEdgeAndE2ee conforms to capability, uplink, and single-init E2EE channel pinning", () => {
+    const state = {
+      vaultLink: { u1: "none", u2: "none" },
+      vaultKey: { u1: "none", u2: "none" },
+      issuedCap: { u1: false, u2: false },
+      edgeCapProof: { u1: false, u2: false },
+      edgeReg: { u1: false, u2: false },
+      edgeRegKey: { u1: "none", u2: "none" },
+      edgeKey: "none",
+      credActive: false,
+      uplinkActive: false,
+      heldHooks: 0,
+      uplinkTeardownReason: "none",
+      chanState: "none",
+      localSocket: "closed",
+      e2eeSession: "none",
+      e2eePinCount: 0,
+    };
+    const snap = (action?: string, params?: TraceObservation["params"]): TraceObservation => ({
+      ...(action !== undefined ? { action } : {}),
+      ...(params !== undefined ? { params } : {}),
+      state: structuredClone(state),
+    });
+
+    const trace: Array<TraceObservation> = [snap()];
+
+    // Manual link on u2 must not touch managed edge state
+    state.vaultLink.u2 = "manual";
+    state.vaultKey.u2 = "k2";
+    trace.push(snap("LinkManual", ["u2", "k2"]));
+
+    // Issue signed capability and provision managed link on u1
+    state.issuedCap.u1 = true;
+    trace.push(snap("IssueSignedCap", ["u1"]));
+
+    state.vaultLink.u1 = "managed";
+    state.vaultKey.u1 = "k1";
+    state.edgeCapProof.u1 = true;
+    state.edgeReg.u1 = true;
+    state.edgeRegKey.u1 = "k1";
+    state.edgeKey = "k1";
+    state.credActive = true;
+    trace.push(snap("ProvisionManaged", ["u1", "k1"]));
+
+    // Attach uplink -> open v2 RPC channel -> first E2EE_INIT -> repeat E2EE_INIT closes channel
+    state.uplinkActive = true;
+    trace.push(snap("AttachUplink"));
+
+    state.chanState = "awaiting_e2ee";
+    trace.push(snap("OpenV2RpcChannel"));
+
+    state.chanState = "e2ee_ready";
+    state.localSocket = "open";
+    state.e2eeSession = "s1";
+    state.e2eePinCount = 1;
+    trace.push(snap("ClientE2eeInitFirst"));
+
+    state.chanState = "closed";
+    state.localSocket = "closed";
+    trace.push(snap("ClientE2eeInitRepeat"));
+
+    runConform("OpenConnectEdgeAndE2ee", trace);
+  });
+
+  it.effect("8. PairingGrantLifecycle conforms to real PairingGrantStore SQLite execution", () =>
+    Effect.gen(function* () {
+      const layer = PairingGrantStore.layer.pipe(
+        Layer.provide(SqlitePersistence.layerMemory),
+        Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-tla-pairing-conform-" })),
+        Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+      );
+
+      const trace = yield* Effect.gen(function* () {
+        const grants = yield* PairingGrantStore.PairingGrantStore;
+        const observations: Array<TraceObservation> = [];
+        const thumbprint = "thumbprint-formal-1";
+
+        observations.push({
+          state: {
+            nextGrant: 0,
+            grantStatus: { "1": "unused", "2": "unused" },
+            grantDenied: { "1": false, "2": false },
+            deviceTrusted: false,
+            approvePhase: "idle",
+            revokeDevicePhase: "idle",
+            grantLockHeld: false,
+          },
+        });
+
+        // 1. Issue grant 1 requiring connect approval -> deny via revoke
+        const g1 = yield* grants.issueOneTimeToken({
+          proofKeyThumbprint: thumbprint,
+          requiresConnectApproval: true,
+        });
+        observations.push({
+          action: "IssueConnectGrant",
+          state: {
+            nextGrant: 1,
+            grantStatus: { "1": "active", "2": "unused" },
+            grantDenied: { "1": false, "2": false },
+            deviceTrusted: false,
+            approvePhase: "idle",
+            revokeDevicePhase: "idle",
+            grantLockHeld: false,
+          },
+        });
+
+        assert.isTrue(yield* grants.revoke(g1.id));
+        observations.push({
+          action: "RevokeGrant",
+          params: [1],
+          state: {
+            nextGrant: 1,
+            grantStatus: { "1": "revoked", "2": "unused" },
+            grantDenied: { "1": true, "2": false },
+            deviceTrusted: false,
+            approvePhase: "idle",
+            revokeDevicePhase: "idle",
+            grantLockHeld: false,
+          },
+        });
+
+        // Subsequent approval of denied grant must fail cleanly without trusting device
+        assert.isFalse(yield* grants.approveConnectRequest(g1.id));
+        assert.isFalse(yield* grants.isConnectDeviceTrusted(thumbprint));
+
+        // 2. Issue grant 2 -> approve -> consume -> revokeConnectDevice
+        const g2 = yield* grants.issueOneTimeToken({
+          proofKeyThumbprint: thumbprint,
+          requiresConnectApproval: true,
+        });
+        observations.push({
+          action: "IssueConnectGrant",
+          state: {
+            nextGrant: 2,
+            grantStatus: { "1": "revoked", "2": "active" },
+            grantDenied: { "1": true, "2": false },
+            deviceTrusted: false,
+            approvePhase: "idle",
+            revokeDevicePhase: "idle",
+            grantLockHeld: false,
+          },
+        });
+
+        assert.isTrue(yield* grants.approveConnectRequest(g2.id));
+        assert.isTrue(yield* grants.isConnectDeviceTrusted(thumbprint));
+        observations.push({
+          state: {
+            nextGrant: 2,
+            grantStatus: { "1": "revoked", "2": "active" },
+            grantDenied: { "1": true, "2": false },
+            deviceTrusted: true,
+            approvePhase: "idle",
+            revokeDevicePhase: "idle",
+            grantLockHeld: false,
+          },
+        });
+
+        yield* grants.consume(g2.credential, { proofKeyThumbprint: thumbprint });
+        observations.push({
+          action: "ConsumeGrant",
+          params: [2],
+          state: {
+            nextGrant: 2,
+            grantStatus: { "1": "revoked", "2": "consumed" },
+            grantDenied: { "1": true, "2": false },
+            deviceTrusted: true,
+            approvePhase: "idle",
+            revokeDevicePhase: "idle",
+            grantLockHeld: false,
+          },
+        });
+
+        assert.isTrue(yield* grants.revokeConnectDevice(thumbprint));
+        assert.isFalse(yield* grants.isConnectDeviceTrusted(thumbprint));
+        observations.push({
+          state: {
+            nextGrant: 2,
+            grantStatus: { "1": "revoked", "2": "consumed" },
+            grantDenied: { "1": true, "2": false },
+            deviceTrusted: false,
+            approvePhase: "idle",
+            revokeDevicePhase: "idle",
+            grantLockHeld: false,
+          },
+        });
+
+        return observations;
+      }).pipe(Effect.provide(layer));
+
+      runConform("PairingGrantLifecycle", trace, { hidden: 2 });
+    }),
+  );
+
+  it.effect(
+    "9. PeerLinkLifecycle conforms to real ServerSecretStore + SQLite peer_environment_links",
+    () =>
+      Effect.gen(function* () {
+        const layer = Layer.mergeAll(
+          SqlitePersistence.layerMemory,
+          ServerSecretStore.layer.pipe(
+            Layer.provide(
+              ServerConfig.layerTest(process.cwd(), { prefix: "t3-tla-peer-secrets-" }),
+            ),
+            Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+          ),
+        );
+
+        const trace = yield* Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const secrets = yield* ServerSecretStore.ServerSecretStore;
+          const envId = "peer-env-1";
+          const observations: Array<TraceObservation> = [];
+
+          const readState = Effect.gen(function* () {
+            const rows = yield* sql<{ readonly secret_name: string }>`
+              SELECT secret_name FROM peer_environment_links WHERE environment_id = ${envId}
+            `;
+            const s1 = yield* secrets.get("s1");
+            const s2 = yield* secrets.get("s2");
+            const s3 = yield* secrets.get("s3");
+            return {
+              rowSecret: rows[0]?.secret_name ?? "none",
+              secretExists: {
+                s1: Option.isSome(s1),
+                s2: Option.isSome(s2),
+                s3: Option.isSome(s3),
+              },
+              envLockOwner: "none",
+            };
+          });
+
+          observations.push({ state: yield* readState });
+
+          // Link s1
+          yield* secrets.set("s1", new TextEncoder().encode("tok-1"));
+          yield* sql`
+            INSERT INTO peer_environment_links (
+              environment_id, secret_name, label, urls_json, access, linked_at, expires_at,
+              last_reached_at, last_error, fenced
+            ) VALUES (
+              ${envId}, 's1', 'Peer', '["https://peer.local"]', 'auto',
+              '2026-12-06T00:00:00.000Z', '2026-12-07T00:00:00.000Z',
+              '2026-12-06T00:00:00.000Z', NULL, 1
+            )
+          `;
+          observations.push({ state: yield* readState });
+
+          // Re-link s2 replacing s1
+          yield* secrets.set("s2", new TextEncoder().encode("tok-2"));
+          yield* sql`
+            UPDATE peer_environment_links SET secret_name = 's2' WHERE environment_id = ${envId}
+          `;
+          yield* secrets.remove("s1");
+          observations.push({ state: yield* readState });
+
+          // Unlink deleting row and removing s2
+          yield* sql`DELETE FROM peer_environment_links WHERE environment_id = ${envId}`;
+          yield* secrets.remove("s2");
+          observations.push({ state: yield* readState });
+
+          return observations;
+        }).pipe(Effect.provide(layer));
+
+        runConform("PeerLinkLifecycle", trace, { hidden: 3 });
+      }),
+  );
 });

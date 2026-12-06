@@ -17,6 +17,7 @@ CONSTANTS MaxEpoch, MaxGen
 VARIABLES
   clock,
   dbExists,
+  dbEnabled,
   dbCreatedAt,
   dbRunStatus,
   dbRunStartedAt,
@@ -36,7 +37,7 @@ VARIABLES
   resurrectedViaUpdate
 
 vars == <<
-  clock, dbExists, dbCreatedAt, dbRunStatus, dbRunStartedAt,
+  clock, dbExists, dbEnabled, dbCreatedAt, dbRunStatus, dbRunStartedAt,
   nextGen, liveGen,
   upsertPhase, upsertSnapExists, upsertSnapCreatedAt, upsertSnapGen,
   runPhase, runSnapCreatedAt, runSnapGen, runStartedAt,
@@ -46,6 +47,7 @@ vars == <<
 Init ==
   /\ clock = 1
   /\ dbExists = FALSE
+  /\ dbEnabled = FALSE
   /\ dbCreatedAt = 0
   /\ dbRunStatus = "none"
   /\ dbRunStartedAt = 0
@@ -69,7 +71,7 @@ ClockTick ==
   /\ clock < MaxEpoch
   /\ clock' = clock + 1
   /\ UNCHANGED <<
-       dbExists, dbCreatedAt, dbRunStatus, dbRunStartedAt,
+       dbExists, dbEnabled, dbCreatedAt, dbRunStatus, dbRunStartedAt,
        nextGen, liveGen,
        upsertPhase, upsertSnapExists, upsertSnapCreatedAt, upsertSnapGen,
        runPhase, runSnapCreatedAt, runSnapGen, runStartedAt,
@@ -97,7 +99,7 @@ UpsertBegin ==
        /\ upsertSnapGen' = 0
   /\ upsertPhase' = "computed"
   /\ UNCHANGED <<
-       clock, dbExists, dbCreatedAt, dbRunStatus, dbRunStartedAt,
+       clock, dbExists, dbEnabled, dbCreatedAt, dbRunStatus, dbRunStartedAt,
        runPhase, runSnapCreatedAt, runSnapGen, runStartedAt,
        deletedGens, checkedStaleDispatch, stampedStaleRow, resurrectedViaUpdate
      >>
@@ -108,6 +110,7 @@ UpsertSaveCreate ==
   /\ ~upsertSnapExists
   /\ nextGen < MaxGen
   /\ dbExists' = TRUE
+  /\ dbEnabled' = IF dbExists THEN dbEnabled ELSE TRUE
   /\ dbCreatedAt' = IF dbExists THEN dbCreatedAt ELSE clock
   /\ dbRunStatus' = IF dbExists THEN dbRunStatus ELSE "never"
   /\ dbRunStartedAt' = IF dbExists THEN dbRunStartedAt ELSE 0
@@ -139,9 +142,25 @@ UpsertSaveUpdate ==
   /\ upsertSnapCreatedAt' = 0
   /\ upsertSnapGen' = 0
   /\ UNCHANGED <<
-       clock, dbCreatedAt, dbRunStatus, dbRunStartedAt, nextGen, liveGen,
+       clock, dbEnabled, dbCreatedAt, dbRunStatus, dbRunStartedAt, nextGen, liveGen,
        runPhase, runSnapCreatedAt, runSnapGen, runStartedAt,
        deletedGens, checkedStaleDispatch, stampedStaleRow
+     >>
+
+\* SetEnabled (under withTaskLifecycleLock): toggles enabled guarded by liveTaskGenerations + createdAt.
+SetEnabled(target) ==
+  /\ dbExists
+  /\ dbEnabled /= target
+  /\ (liveGen = 0 => nextGen < MaxGen)
+  /\ LET assignedGen == IF liveGen > 0 THEN liveGen ELSE nextGen + 1
+     IN /\ nextGen' = IF liveGen > 0 THEN nextGen ELSE nextGen + 1
+        /\ liveGen' = assignedGen
+        /\ dbEnabled' = target
+  /\ UNCHANGED <<
+       clock, dbExists, dbCreatedAt, dbRunStatus, dbRunStartedAt,
+       upsertPhase, upsertSnapExists, upsertSnapCreatedAt, upsertSnapGen,
+       runPhase, runSnapCreatedAt, runSnapGen, runStartedAt,
+       deletedGens, checkedStaleDispatch, stampedStaleRow, resurrectedViaUpdate
      >>
 
 \* RunTask step 1 (under withTaskLifecycleLock; serialized per task by activeRuns).
@@ -157,7 +176,7 @@ RunPreRead ==
   /\ runPhase' = "pre_read"
   /\ runStartedAt' = 0
   /\ UNCHANGED <<
-       clock, dbExists, dbCreatedAt, dbRunStatus, dbRunStartedAt,
+       clock, dbExists, dbEnabled, dbCreatedAt, dbRunStatus, dbRunStartedAt,
        upsertPhase, upsertSnapExists, upsertSnapCreatedAt, upsertSnapGen,
        deletedGens, checkedStaleDispatch, stampedStaleRow, resurrectedViaUpdate
      >>
@@ -181,7 +200,7 @@ RunMarkRunning ==
        /\ runSnapCreatedAt' = 0
        /\ runSnapGen' = 0
   /\ UNCHANGED <<
-       clock, dbExists, dbCreatedAt, nextGen, liveGen,
+       clock, dbExists, dbEnabled, dbCreatedAt, nextGen, liveGen,
        upsertPhase, upsertSnapExists, upsertSnapCreatedAt, upsertSnapGen,
        deletedGens, checkedStaleDispatch, stampedStaleRow, resurrectedViaUpdate
      >>
@@ -203,7 +222,7 @@ RunPrepareDispatch ==
        /\ runSnapGen' = 0
        /\ runStartedAt' = 0
   /\ UNCHANGED <<
-       clock, dbExists, dbCreatedAt, dbRunStatus, dbRunStartedAt, nextGen, liveGen,
+       clock, dbExists, dbEnabled, dbCreatedAt, dbRunStatus, dbRunStartedAt, nextGen, liveGen,
        upsertPhase, upsertSnapExists, upsertSnapCreatedAt, upsertSnapGen,
        deletedGens, stampedStaleRow, resurrectedViaUpdate
      >>
@@ -223,7 +242,7 @@ RunDispatchAndComplete ==
   /\ runSnapGen' = 0
   /\ runStartedAt' = 0
   /\ UNCHANGED <<
-       clock, dbExists, dbCreatedAt, dbRunStartedAt, nextGen, liveGen,
+       clock, dbExists, dbEnabled, dbCreatedAt, dbRunStartedAt, nextGen, liveGen,
        upsertPhase, upsertSnapExists, upsertSnapCreatedAt, upsertSnapGen,
        deletedGens, checkedStaleDispatch, resurrectedViaUpdate
      >>
@@ -232,6 +251,7 @@ RunDispatchAndComplete ==
 DeleteTask ==
   /\ dbExists
   /\ dbExists' = FALSE
+  /\ dbEnabled' = FALSE
   /\ dbCreatedAt' = 0
   /\ dbRunStatus' = "none"
   /\ dbRunStartedAt' = 0
@@ -257,6 +277,8 @@ Next ==
   \/ UpsertBegin
   \/ UpsertSaveCreate
   \/ UpsertSaveUpdate
+  \/ SetEnabled(TRUE)
+  \/ SetEnabled(FALSE)
   \/ RunPreRead
   \/ RunMarkRunning
   \/ RunPrepareDispatch
@@ -276,6 +298,7 @@ Spec ==
 TypeOK ==
   /\ clock \in 1..MaxEpoch
   /\ dbExists \in BOOLEAN
+  /\ dbEnabled \in BOOLEAN
   /\ dbCreatedAt \in 0..MaxEpoch
   /\ dbRunStatus \in {"none", "never", "running", "succeeded", "failed"}
   /\ dbRunStartedAt \in 0..MaxEpoch
@@ -295,7 +318,7 @@ TypeOK ==
   /\ resurrectedViaUpdate \in BOOLEAN
 
 NoZombieGeneration ==
-  /\ (~dbExists => (liveGen = 0 /\ dbCreatedAt = 0 /\ dbRunStatus = "none"))
+  /\ (~dbExists => (liveGen = 0 /\ dbCreatedAt = 0 /\ dbRunStatus = "none" /\ ~dbEnabled))
   /\ (dbExists => (liveGen \notin deletedGens /\ dbCreatedAt > 0))
 
 NoStaleDispatch == ~checkedStaleDispatch

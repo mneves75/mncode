@@ -561,3 +561,65 @@ it.effect(
       }),
     ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
+
+it.effect(
+  "serializes concurrent link mutations per environment so old secrets are never orphaned",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const b = yield* serveB(box);
+        const liveSecrets = new Set<string>();
+        const trackedSecrets = Layer.effect(
+          ServerSecretStore.ServerSecretStore,
+          Effect.gen(function* () {
+            const inner = yield* ServerSecretStore.ServerSecretStore;
+            return ServerSecretStore.ServerSecretStore.of({
+              ...inner,
+              set: (key, value) =>
+                inner.set(key, value).pipe(
+                  Effect.tap(() =>
+                    Effect.sync(() => {
+                      liveSecrets.add(key);
+                    }),
+                  ),
+                ),
+              remove: (key) =>
+                inner.remove(key).pipe(
+                  Effect.tap(() =>
+                    Effect.sync(() => {
+                      liveSecrets.delete(key);
+                    }),
+                  ),
+                ),
+            });
+          }),
+        ).pipe(Layer.provide(ServerSecretStore.layer));
+
+        const env = yield* Layer.build(layerLinkingEnvironment(laptop, trackedSecrets));
+        const links = Context.get(env, PeerLinks.PeerLinks);
+        const sql = Context.get(env, SqlClient.SqlClient);
+
+        const [p1, p2] = yield* Effect.all([
+          b.auth.issuePairingCredential(),
+          b.auth.issuePairingCredential(),
+        ]);
+
+        yield* Effect.all(
+          [
+            links.link({ url: b.url, pairingCode: p1.credential, access: "auto" }),
+            links.link({ url: b.url, pairingCode: p2.credential, access: "auto" }),
+          ],
+          { concurrency: "unbounded" },
+        );
+
+        const rows = yield* sql<{ readonly secret_name: string }>`
+          SELECT secret_name FROM peer_environment_links WHERE environment_id = ${box.environmentId}
+        `;
+        expect(rows.length).toBe(1);
+        expect(Array.from(liveSecrets)).toEqual([rows[0]!.secret_name]);
+
+        yield* links.unlink(box.environmentId);
+        expect(Array.from(liveSecrets)).toEqual([]);
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);

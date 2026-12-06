@@ -14,9 +14,10 @@ CONSTANTS Bots, Slots, MaxDepth
 VARIABLES
   botLifecycle,
   botSchedules,
-  handoffs
+  handoffs,
+  creatingSlot
 
-vars == <<botLifecycle, botSchedules, handoffs>>
+vars == <<botLifecycle, botSchedules, handoffs, creatingSlot>>
 
 HandoffStatuses == {"unused", "pending", "working", "completed", "failed", "cancelled"}
 ActiveHandoffStatuses == {"pending", "working"}
@@ -41,30 +42,35 @@ Init ==
   /\ botLifecycle = [b \in Bots |-> "active"]
   /\ botSchedules = [b \in Bots |-> 0]
   /\ handoffs = [s \in Slots |-> EmptyHandoff]
+  /\ creatingSlot = 0
 
 LinkSchedule(b) ==
   /\ botLifecycle[b] = "active"
   /\ botSchedules[b] < 1
   /\ botSchedules' = [botSchedules EXCEPT ![b] = @ + 1]
-  /\ UNCHANGED <<botLifecycle, handoffs>>
+  /\ UNCHANGED <<botLifecycle, handoffs, creatingSlot>>
 
 UnlinkSchedule(b) ==
   /\ botSchedules[b] > 0
   /\ botSchedules' = [botSchedules EXCEPT ![b] = @ - 1]
-  /\ UNCHANGED <<botLifecycle, handoffs>>
+  /\ UNCHANGED <<botLifecycle, handoffs, creatingSlot>>
 
 ArchiveBot(b) ==
+  /\ creatingSlot = 0
   /\ botLifecycle[b] = "active"
   /\ botLifecycle' = [botLifecycle EXCEPT ![b] = "archived"]
-  /\ UNCHANGED <<botSchedules, handoffs>>
+  /\ UNCHANGED <<botSchedules, handoffs, creatingSlot>>
 
 RestoreBot(b) ==
+  /\ creatingSlot = 0
   /\ botLifecycle[b] = "archived"
   /\ botLifecycle' = [botLifecycle EXCEPT ![b] = "active"]
-  /\ UNCHANGED <<botSchedules, handoffs>>
+  /\ UNCHANGED <<botSchedules, handoffs, creatingSlot>>
 
-\* Models BotService.delete: deletes linked scheduled tasks and cascades bot_handoffs.
+\* Models BotService.delete: holds BotService.writeLock (serialized against BotHandoffService.create),
+\* deletes linked scheduled tasks, and cascades bot_handoffs.
 DeleteBot(b) ==
+  /\ creatingSlot = 0
   /\ botLifecycle[b] /= "deleted"
   /\ botLifecycle' = [botLifecycle EXCEPT ![b] = "deleted"]
   /\ botSchedules' = [botSchedules EXCEPT ![b] = 0]
@@ -72,10 +78,11 @@ DeleteBot(b) ==
        IF handoffs[s].status /= "unused" /\ (handoffs[s].fromBot = b \/ handoffs[s].toBot = b)
        THEN EmptyHandoff
        ELSE handoffs[s]]
+  /\ UNCHANGED creatingSlot
 
-\* Models BotHandoffService.create + validateHandoffCreation.
-\* Tests root (depth=1) and boundary (depth=MaxDepth=4); allocates lowest free slot to avoid symmetric permutations.
-CreateHandoff(s, fromB, toB, d) ==
+\* Models BotHandoffService.create phase 1 (under BotService.writeLock): validate + insert pending.
+CreateHandoffBegin(s, fromB, toB, d) ==
+  /\ creatingSlot = 0
   /\ handoffs[s].status = "unused"
   /\ \A prev \in Slots : prev < s => handoffs[prev].status /= "unused"
   /\ botLifecycle[fromB] = "active"
@@ -84,34 +91,64 @@ CreateHandoff(s, fromB, toB, d) ==
   /\ d \in {1, MaxDepth}
   /\ ~Reachable(toB, fromB)
   /\ handoffs' = [handoffs EXCEPT ![s] = [status |-> "pending", fromBot |-> fromB, toBot |-> toB, depth |-> d]]
+  /\ creatingSlot' = s
   /\ UNCHANGED <<botLifecycle, botSchedules>>
 
-\* Models transitionBotHandoff("pending", { type: "start" }).
+\* Models BotHandoffService.create phase 2 (under writeLock): transition to working before launchThread.
+CreateHandoffStartLaunch ==
+  /\ creatingSlot \in Slots
+  /\ handoffs[creatingSlot].status = "pending"
+  /\ handoffs' = [handoffs EXCEPT ![creatingSlot].status = "working"]
+  /\ UNCHANGED <<botLifecycle, botSchedules, creatingSlot>>
+
+\* Models BotHandoffService.create phase 3a: launchThread succeeds; release writeLock.
+CreateHandoffSucceed ==
+  /\ creatingSlot \in Slots
+  /\ handoffs[creatingSlot].status = "working"
+  /\ creatingSlot' = 0
+  /\ UNCHANGED <<botLifecycle, botSchedules, handoffs>>
+
+\* Models BotHandoffService.create phase 3b: launchThread fails; guarded updateHandoff + release writeLock.
+CreateHandoffFail ==
+  /\ creatingSlot \in Slots
+  /\ handoffs[creatingSlot].status = "working"
+  /\ botLifecycle[handoffs[creatingSlot].fromBot] /= "deleted"
+  /\ botLifecycle[handoffs[creatingSlot].toBot] /= "deleted"
+  /\ handoffs' = [handoffs EXCEPT ![creatingSlot].status = "failed"]
+  /\ creatingSlot' = 0
+  /\ UNCHANGED <<botLifecycle, botSchedules>>
+
+\* Models transitionBotHandoff("pending", { type: "start" }) under writeLock.
 StartHandoff(s) ==
+  /\ creatingSlot = 0
   /\ handoffs[s].status = "pending"
   /\ botLifecycle[handoffs[s].toBot] = "active"
   /\ handoffs' = [handoffs EXCEPT ![s].status = "working"]
-  /\ UNCHANGED <<botLifecycle, botSchedules>>
+  /\ UNCHANGED <<botLifecycle, botSchedules, creatingSlot>>
 
-\* Models transitionBotHandoff("working", { type: "complete" }).
+\* Models transitionBotHandoff("working", { type: "complete" }) under writeLock.
 CompleteHandoff(s) ==
+  /\ creatingSlot = 0
   /\ handoffs[s].status = "working"
   /\ handoffs' = [handoffs EXCEPT ![s].status = "completed"]
-  /\ UNCHANGED <<botLifecycle, botSchedules>>
+  /\ UNCHANGED <<botLifecycle, botSchedules, creatingSlot>>
 
-\* Models transitionBotHandoff(pending|working, { type: "fail" }).
+\* Models transitionBotHandoff(pending|working, { type: "fail" }) under writeLock.
 FailHandoff(s) ==
+  /\ creatingSlot = 0
   /\ handoffs[s].status \in ActiveHandoffStatuses
   /\ handoffs' = [handoffs EXCEPT ![s].status = "failed"]
-  /\ UNCHANGED <<botLifecycle, botSchedules>>
+  /\ UNCHANGED <<botLifecycle, botSchedules, creatingSlot>>
 
-\* Models transitionBotHandoff(pending|working, { type: "cancel" }).
+\* Models transitionBotHandoff(pending|working, { type: "cancel" }) under writeLock.
 CancelHandoff(s) ==
+  /\ creatingSlot = 0
   /\ handoffs[s].status \in ActiveHandoffStatuses
   /\ handoffs' = [handoffs EXCEPT ![s].status = "cancelled"]
-  /\ UNCHANGED <<botLifecycle, botSchedules>>
+  /\ UNCHANGED <<botLifecycle, botSchedules, creatingSlot>>
 
 AllDeletedStutter ==
+  /\ creatingSlot = 0
   /\ \A b \in Bots : botLifecycle[b] = "deleted"
   /\ UNCHANGED vars
 
@@ -119,7 +156,10 @@ Next ==
   \/ \E b \in Bots :
        LinkSchedule(b) \/ UnlinkSchedule(b) \/ ArchiveBot(b) \/ RestoreBot(b) \/ DeleteBot(b)
   \/ \E s \in Slots, fromB \in Bots, toB \in Bots, d \in 1..MaxDepth :
-       CreateHandoff(s, fromB, toB, d)
+       CreateHandoffBegin(s, fromB, toB, d)
+  \/ CreateHandoffStartLaunch
+  \/ CreateHandoffSucceed
+  \/ CreateHandoffFail
   \/ \E s \in Slots :
        StartHandoff(s) \/ CompleteHandoff(s) \/ FailHandoff(s) \/ CancelHandoff(s)
   \/ AllDeletedStutter
@@ -127,11 +167,13 @@ Next ==
 Spec ==
   /\ Init
   /\ [][Next]_vars
+  /\ WF_vars(CreateHandoffStartLaunch \/ CreateHandoffSucceed \/ CreateHandoffFail)
   /\ \A s \in Slots : WF_vars(CompleteHandoff(s) \/ FailHandoff(s) \/ CancelHandoff(s))
 
 TypeOK ==
   /\ botLifecycle \in [Bots -> BotStatuses]
   /\ botSchedules \in [Bots -> 0..1]
+  /\ creatingSlot \in (Slots \cup {0})
   /\ \A s \in Slots :
        /\ handoffs[s].status \in HandoffStatuses
        /\ handoffs[s].fromBot \in Bots

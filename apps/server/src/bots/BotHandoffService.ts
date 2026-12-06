@@ -77,245 +77,271 @@ const make = Effect.gen(function* () {
 
   const create: BotHandoffService["Service"]["create"] = Effect.fn("BotHandoffService.create")(
     function* (input) {
-      return yield* lock.withPermits(1)(
-        Effect.gen(function* () {
-          const fromBot = yield* store.getBot(input.fromBotId).pipe(Effect.mapError(mapStoreError));
-          if (fromBot === null || fromBot.archivedAt !== null) {
-            return yield* new BotOperationError({
-              code: "not_found",
-              message: "Source bot does not exist or is archived.",
-            });
-          }
-
-          const rawTarget = input.toBotIdOrHandle.trim().replace(/^@/, "");
-          const toBot =
-            (yield* store.getBot(rawTarget as BotId).pipe(Effect.mapError(mapStoreError))) ??
-            (yield* store.getBotByHandle(rawTarget).pipe(Effect.mapError(mapStoreError)));
-          if (toBot === null || toBot.archivedAt !== null) {
-            return yield* new BotOperationError({
-              code: "not_found",
-              message: `Target bot "${input.toBotIdOrHandle}" was not found.`,
-            });
-          }
-
-          let depth = 1;
-          let rootHandoffId: BotHandoffId | null = null;
-          let resolvedParentId = input.parentHandoffId;
-          if (resolvedParentId === undefined) {
-            const activeParent = yield* store
-              .findActiveHandoffByTargetThread(input.sourceThreadId)
-              .pipe(Effect.mapError(mapStoreError));
-            if (activeParent !== null) {
-              resolvedParentId = activeParent.id;
-            }
-          }
-          if (resolvedParentId !== undefined) {
-            const parent = yield* store
-              .getHandoff(resolvedParentId)
-              .pipe(Effect.mapError(mapStoreError));
-            if (parent === null) {
+      return yield* botService.withWriteLock(
+        lock.withPermits(1)(
+          Effect.gen(function* () {
+            if (botService.isDeleting(input.fromBotId)) {
               return yield* new BotOperationError({
                 code: "not_found",
-                message: "Parent handoff does not exist.",
+                message: "Source bot does not exist or is archived.",
               });
             }
-            depth = parent.depth + 1;
-            rootHandoffId = parent.rootHandoffId ?? parent.id;
-          }
+            const fromBot = yield* store
+              .getBot(input.fromBotId)
+              .pipe(Effect.mapError(mapStoreError));
+            if (fromBot === null || fromBot.archivedAt !== null) {
+              return yield* new BotOperationError({
+                code: "not_found",
+                message: "Source bot does not exist or is archived.",
+              });
+            }
 
-          const activeHandoffs = yield* store
-            .listAllActiveHandoffs()
-            .pipe(Effect.mapError(mapStoreError));
+            const rawTarget = input.toBotIdOrHandle.trim().replace(/^@/, "");
+            const toBot =
+              (yield* store.getBot(rawTarget as BotId).pipe(Effect.mapError(mapStoreError))) ??
+              (yield* store.getBotByHandle(rawTarget).pipe(Effect.mapError(mapStoreError)));
+            if (toBot === null || toBot.archivedAt !== null || botService.isDeleting(toBot.id)) {
+              return yield* new BotOperationError({
+                code: "not_found",
+                message: `Target bot "${input.toBotIdOrHandle}" was not found.`,
+              });
+            }
 
-          const graphCheck = validateHandoffCreation({
-            fromBotId: fromBot.id,
-            toBotId: toBot.id,
-            depth,
-            existingHandoffs: activeHandoffs,
-          });
-          if (Result.isFailure(graphCheck)) {
-            const reason = graphCheck.failure;
-            if (reason.reason === "self_handoff") {
+            let depth = 1;
+            let rootHandoffId: BotHandoffId | null = null;
+            let resolvedParentId = input.parentHandoffId;
+            if (resolvedParentId === undefined) {
+              const activeParent = yield* store
+                .findActiveHandoffByTargetThread(input.sourceThreadId)
+                .pipe(Effect.mapError(mapStoreError));
+              if (activeParent !== null) {
+                resolvedParentId = activeParent.id;
+              }
+            }
+            if (resolvedParentId !== undefined) {
+              const parent = yield* store
+                .getHandoff(resolvedParentId)
+                .pipe(Effect.mapError(mapStoreError));
+              if (parent === null) {
+                return yield* new BotOperationError({
+                  code: "not_found",
+                  message: "Parent handoff does not exist.",
+                });
+              }
+              depth = parent.depth + 1;
+              rootHandoffId = parent.rootHandoffId ?? parent.id;
+            }
+
+            const activeHandoffs = yield* store
+              .listAllActiveHandoffs()
+              .pipe(Effect.mapError(mapStoreError));
+
+            const graphCheck = validateHandoffCreation({
+              fromBotId: fromBot.id,
+              toBotId: toBot.id,
+              depth,
+              existingHandoffs: activeHandoffs,
+            });
+            if (Result.isFailure(graphCheck)) {
+              const reason = graphCheck.failure;
+              if (reason.reason === "self_handoff") {
+                return yield* new BotOperationError({
+                  code: "invalid_request",
+                  message: "A bot cannot hand off work to itself.",
+                });
+              }
+              if (reason.reason === "depth_exceeded") {
+                return yield* new BotOperationError({
+                  code: "policy_denied",
+                  message: `Handoff depth ${reason.depth} exceeds maximum allowed depth (${reason.maxDepth}).`,
+                });
+              }
+              return yield* new BotOperationError({
+                code: "conflict",
+                message: "That handoff would create an active bot handoff cycle.",
+              });
+            }
+
+            const sourceShell = Option.isSome(orchestratorOpt)
+              ? yield* orchestratorOpt.value
+                  .getThreadShell(input.sourceThreadId)
+                  .pipe(Effect.orElseSucceed(() => null))
+              : null;
+            const sourceProjectId = sourceShell?.projectId;
+            const projectId =
+              sourceProjectId !== undefined &&
+              (toBot.assignedProjectIds.length === 0 ||
+                toBot.assignedProjectIds.includes(sourceProjectId))
+                ? sourceProjectId
+                : (toBot.assignedProjectIds[0] ??
+                  (toBot.assignedProjectIds.length === 0
+                    ? fromBot.assignedProjectIds[0]
+                    : undefined));
+            if (projectId === undefined) {
               return yield* new BotOperationError({
                 code: "invalid_request",
-                message: "A bot cannot hand off work to itself.",
+                message: `Pick a project or assign one to bot "@${toBot.handle}" before creating a handoff.`,
               });
             }
-            if (reason.reason === "depth_exceeded") {
-              return yield* new BotOperationError({
-                code: "policy_denied",
-                message: `Handoff depth ${reason.depth} exceeds maximum allowed depth (${reason.maxDepth}).`,
-              });
-            }
-            return yield* new BotOperationError({
-              code: "conflict",
-              message: "That handoff would create an active bot handoff cycle.",
-            });
-          }
 
-          const sourceShell = Option.isSome(orchestratorOpt)
-            ? yield* orchestratorOpt.value
-                .getThreadShell(input.sourceThreadId)
-                .pipe(Effect.orElseSucceed(() => null))
-            : null;
-          const sourceProjectId = sourceShell?.projectId;
-          const projectId =
-            sourceProjectId !== undefined &&
-            (toBot.assignedProjectIds.length === 0 ||
-              toBot.assignedProjectIds.includes(sourceProjectId))
-              ? sourceProjectId
-              : (toBot.assignedProjectIds[0] ??
-                (toBot.assignedProjectIds.length === 0
-                  ? fromBot.assignedProjectIds[0]
-                  : undefined));
-          if (projectId === undefined) {
-            return yield* new BotOperationError({
-              code: "invalid_request",
-              message: `Pick a project or assign one to bot "@${toBot.handle}" before creating a handoff.`,
-            });
-          }
-
-          // Enforce per-bot hourly autonomous run cap.
-          const now = yield* DateTime.now;
-          const nowIso = DateTime.formatIso(now);
-          const sinceIso = DateTime.formatIso(DateTime.subtract(now, { hours: 1 }));
-          const [settings, runsInPastHour] = yield* Effect.all([
-            store.getGlobalSettings().pipe(Effect.mapError(mapStoreError)),
-            store
-              .countAutonomousRunsSince({ botId: toBot.id, sinceIso })
-              .pipe(Effect.mapError(mapStoreError)),
-          ]);
-          yield* checkAutonomousRunBudget({
-            botId: toBot.id,
-            runsInPastHour,
-            maxRunsPerHour: settings.maxAutonomousRunsPerHour,
-          });
-
-          const id = BotHandoffId.make(`bh_${yield* random.uuidV4()}`);
-          const handoff: BotHandoff = {
-            id,
-            fromBotId: fromBot.id,
-            toBotId: toBot.id,
-            sourceThreadId: input.sourceThreadId,
-            targetThreadId: null,
-            rootHandoffId,
-            status: "pending",
-            depth,
-            prompt: redactBotSummaryText(input.prompt),
-            summary: null,
-            targetMessageId: null,
-            targetRunId: null,
-            createdAt: nowIso,
-            updatedAt: nowIso,
-            completedAt: null,
-          };
-
-          yield* store.upsertHandoff(handoff).pipe(Effect.mapError(mapStoreError));
-          yield* store
-            .recordAutonomousRun({
-              id: `ar_${yield* random.uuidV4()}`,
+            // Enforce per-bot hourly autonomous run cap.
+            const now = yield* DateTime.now;
+            const nowIso = DateTime.formatIso(now);
+            const sinceIso = DateTime.formatIso(DateTime.subtract(now, { hours: 1 }));
+            const [settings, runsInPastHour] = yield* Effect.all([
+              store.getGlobalSettings().pipe(Effect.mapError(mapStoreError)),
+              store
+                .countAutonomousRunsSince({ botId: toBot.id, sinceIso })
+                .pipe(Effect.mapError(mapStoreError)),
+            ]);
+            yield* checkAutonomousRunBudget({
               botId: toBot.id,
-              source: "handoff",
-              createdAt: nowIso,
-            })
-            .pipe(Effect.mapError(mapStoreError));
-
-          const candidateTargetThreadId = ThreadId.make(`thread_${yield* random.uuidV4()}`);
-          const workingStatus = transitionBotHandoff(handoff.status, { type: "start" });
-          if (Result.isFailure(workingStatus)) {
-            return yield* new BotOperationError({
-              code: "conflict",
-              message: `Cannot start handoff from status "${handoff.status}".`,
+              runsInPastHour,
+              maxRunsPerHour: settings.maxAutonomousRunsPerHour,
             });
-          }
-          const workingHandoff: BotHandoff = {
-            ...handoff,
-            status: workingStatus.success,
-            targetThreadId: candidateTargetThreadId,
-            updatedAt: nowIso,
-          };
-          yield* store.upsertHandoff(workingHandoff).pipe(Effect.mapError(mapStoreError));
 
-          const launchedResult = yield* Effect.result(
-            botService.launchThread(
-              {
-                botId: toBot.id,
-                projectId,
-                kind: "handoff",
-                parentThreadId: input.sourceThreadId,
-                title: `Handoff from @${fromBot.handle}`,
-                prompt: input.prompt,
-              },
-              {
-                skipRateLimit: true,
-                threadId: candidateTargetThreadId,
-              },
-            ),
-          );
-          if (Result.isFailure(launchedResult)) {
-            // Direct UPDATE is a safe no-op if a concurrent bot delete already cascaded the handoff row.
-            const failNowIso = DateTime.formatIso(yield* DateTime.now);
-            const failedStatus = transitionBotHandoff(workingHandoff.status, { type: "fail" });
-            const failedHandoff: BotHandoff = {
-              ...workingHandoff,
-              status: Result.isSuccess(failedStatus) ? failedStatus.success : "failed",
+            const id = BotHandoffId.make(`bh_${yield* random.uuidV4()}`);
+            const handoff: BotHandoff = {
+              id,
+              fromBotId: fromBot.id,
+              toBotId: toBot.id,
+              sourceThreadId: input.sourceThreadId,
               targetThreadId: null,
-              summary: redactBotSummaryText(launchedResult.failure.message).slice(0, 400),
-              updatedAt: failNowIso,
-              completedAt: failNowIso,
+              rootHandoffId,
+              status: "pending",
+              depth,
+              prompt: redactBotSummaryText(input.prompt),
+              summary: null,
+              targetMessageId: null,
+              targetRunId: null,
+              createdAt: nowIso,
+              updatedAt: nowIso,
+              completedAt: null,
             };
-            yield* store.updateHandoff(failedHandoff).pipe(Effect.mapError(mapStoreError));
-            return yield* launchedResult.failure;
-          }
 
-          if (launchedResult.success.threadId !== candidateTargetThreadId) {
-            const finalHandoff: BotHandoff = {
-              ...workingHandoff,
-              targetThreadId: launchedResult.success.threadId,
-              updatedAt: DateTime.formatIso(yield* DateTime.now),
+            yield* store.upsertHandoff(handoff).pipe(Effect.mapError(mapStoreError));
+            yield* store
+              .recordAutonomousRun({
+                id: `ar_${yield* random.uuidV4()}`,
+                botId: toBot.id,
+                source: "handoff",
+                createdAt: nowIso,
+              })
+              .pipe(Effect.mapError(mapStoreError));
+
+            const candidateTargetThreadId = ThreadId.make(`thread_${yield* random.uuidV4()}`);
+            const workingStatus = transitionBotHandoff(handoff.status, { type: "start" });
+            if (Result.isFailure(workingStatus)) {
+              return yield* new BotOperationError({
+                code: "conflict",
+                message: `Cannot start handoff from status "${handoff.status}".`,
+              });
+            }
+            const workingHandoff: BotHandoff = {
+              ...handoff,
+              status: workingStatus.success,
+              targetThreadId: candidateTargetThreadId,
+              updatedAt: nowIso,
             };
-            yield* store.updateHandoff(finalHandoff).pipe(Effect.mapError(mapStoreError));
-            return finalHandoff;
-          }
+            yield* store.upsertHandoff(workingHandoff).pipe(Effect.mapError(mapStoreError));
 
-          return workingHandoff;
-        }),
+            const launchedResult = yield* Effect.result(
+              botService.launchThread(
+                {
+                  botId: toBot.id,
+                  projectId,
+                  kind: "handoff",
+                  parentThreadId: input.sourceThreadId,
+                  title: `Handoff from @${fromBot.handle}`,
+                  prompt: input.prompt,
+                },
+                {
+                  skipRateLimit: true,
+                  threadId: candidateTargetThreadId,
+                },
+              ),
+            );
+            if (Result.isFailure(launchedResult)) {
+              // Skip failure write if either bot is being deleted or already gone, and use a plain
+              // UPDATE so a cascaded row is never re-inserted with a dangling to_bot_id.
+              const [fromStillExists, toStillExists] =
+                botService.isDeleting(fromBot.id) || botService.isDeleting(toBot.id)
+                  ? [null, null]
+                  : yield* Effect.all([
+                      store.getBot(fromBot.id).pipe(Effect.orElseSucceed(() => null)),
+                      store.getBot(toBot.id).pipe(Effect.orElseSucceed(() => null)),
+                    ]);
+              if (fromStillExists !== null && toStillExists !== null) {
+                const failNowIso = DateTime.formatIso(yield* DateTime.now);
+                const failedStatus = transitionBotHandoff(workingHandoff.status, { type: "fail" });
+                const failedHandoff: BotHandoff = {
+                  ...workingHandoff,
+                  status: Result.isSuccess(failedStatus) ? failedStatus.success : "failed",
+                  targetThreadId: null,
+                  summary: redactBotSummaryText(launchedResult.failure.message).slice(0, 400),
+                  updatedAt: failNowIso,
+                  completedAt: failNowIso,
+                };
+                yield* store.updateHandoff(failedHandoff).pipe(Effect.mapError(mapStoreError));
+              }
+              return yield* launchedResult.failure;
+            }
+
+            if (launchedResult.success.threadId !== candidateTargetThreadId) {
+              const finalHandoff: BotHandoff = {
+                ...workingHandoff,
+                targetThreadId: launchedResult.success.threadId,
+                updatedAt: DateTime.formatIso(yield* DateTime.now),
+              };
+              yield* store.updateHandoff(finalHandoff).pipe(Effect.mapError(mapStoreError));
+              return finalHandoff;
+            }
+
+            return workingHandoff;
+          }),
+        ),
       );
     },
   );
 
   const start: BotHandoffService["Service"]["start"] = Effect.fn("BotHandoffService.start")(
     function* (input) {
-      return yield* lock.withPermits(1)(
-        Effect.gen(function* () {
-          const existing = yield* store
-            .getHandoff(input.handoffId)
-            .pipe(Effect.mapError(mapStoreError));
-          if (existing === null) {
-            return yield* new BotOperationError({
-              code: "not_found",
-              message: "Bot handoff not found.",
-            });
-          }
-          const next = transitionBotHandoff(existing.status, { type: "start" });
-          if (Result.isFailure(next)) {
-            return yield* new BotOperationError({
-              code: "conflict",
-              message: `Cannot start handoff from status "${existing.status}".`,
-            });
-          }
-          const nowIso = DateTime.formatIso(yield* DateTime.now);
-          const updated: BotHandoff = {
-            ...existing,
-            status: next.success,
-            targetThreadId: input.targetThreadId,
-            targetMessageId: input.targetMessageId ?? existing.targetMessageId,
-            targetRunId: input.targetRunId ?? existing.targetRunId,
-            updatedAt: nowIso,
-          };
-          yield* store.upsertHandoff(updated).pipe(Effect.mapError(mapStoreError));
-          return updated;
-        }),
+      return yield* botService.withWriteLock(
+        lock.withPermits(1)(
+          Effect.gen(function* () {
+            const existing = yield* store
+              .getHandoff(input.handoffId)
+              .pipe(Effect.mapError(mapStoreError));
+            if (
+              existing === null ||
+              botService.isDeleting(existing.fromBotId) ||
+              botService.isDeleting(existing.toBotId)
+            ) {
+              return yield* new BotOperationError({
+                code: "not_found",
+                message: "Bot handoff not found.",
+              });
+            }
+            const next = transitionBotHandoff(existing.status, { type: "start" });
+            if (Result.isFailure(next)) {
+              return yield* new BotOperationError({
+                code: "conflict",
+                message: `Cannot start handoff from status "${existing.status}".`,
+              });
+            }
+            const nowIso = DateTime.formatIso(yield* DateTime.now);
+            const updated: BotHandoff = {
+              ...existing,
+              status: next.success,
+              targetThreadId: input.targetThreadId,
+              targetMessageId: input.targetMessageId ?? existing.targetMessageId,
+              targetRunId: input.targetRunId ?? existing.targetRunId,
+              updatedAt: nowIso,
+            };
+            yield* store.updateHandoff(updated).pipe(Effect.mapError(mapStoreError));
+            return updated;
+          }),
+        ),
       );
     },
   );
@@ -325,43 +351,49 @@ const make = Effect.gen(function* () {
     readonly event: "complete" | "fail" | "cancel";
     readonly summary?: string | null | undefined;
   }) {
-    return yield* lock.withPermits(1)(
-      Effect.gen(function* () {
-        const existing = yield* store
-          .getHandoff(input.handoffId)
-          .pipe(Effect.mapError(mapStoreError));
-        if (existing === null) {
-          return yield* new BotOperationError({
-            code: "not_found",
-            message: "Bot handoff not found.",
-          });
-        }
-        const next = transitionBotHandoff(existing.status, { type: input.event });
-        if (Result.isFailure(next)) {
-          return yield* new BotOperationError({
-            code: "conflict",
-            message: `Cannot ${input.event} handoff from status "${existing.status}".`,
-          });
-        }
-        const nowIso = DateTime.formatIso(yield* DateTime.now);
-        const safeSummary =
-          input.summary !== undefined && input.summary !== null
-            ? redactBotSummaryText(input.summary)
-            : existing.summary;
-        const updated: BotHandoff = {
-          ...existing,
-          status: next.success,
-          summary: safeSummary,
-          updatedAt: nowIso,
-          completedAt: nowIso,
-        };
-        yield* store.upsertHandoff(updated).pipe(Effect.mapError(mapStoreError));
-        const rootId = updated.rootHandoffId ?? updated.id;
-        const openCount = yield* store
-          .countOpenHandoffsForRoot(rootId)
-          .pipe(Effect.mapError(mapStoreError));
-        return { handoff: updated, rootSettled: openCount === 0 };
-      }),
+    return yield* botService.withWriteLock(
+      lock.withPermits(1)(
+        Effect.gen(function* () {
+          const existing = yield* store
+            .getHandoff(input.handoffId)
+            .pipe(Effect.mapError(mapStoreError));
+          if (
+            existing === null ||
+            botService.isDeleting(existing.fromBotId) ||
+            botService.isDeleting(existing.toBotId)
+          ) {
+            return yield* new BotOperationError({
+              code: "not_found",
+              message: "Bot handoff not found.",
+            });
+          }
+          const next = transitionBotHandoff(existing.status, { type: input.event });
+          if (Result.isFailure(next)) {
+            return yield* new BotOperationError({
+              code: "conflict",
+              message: `Cannot ${input.event} handoff from status "${existing.status}".`,
+            });
+          }
+          const nowIso = DateTime.formatIso(yield* DateTime.now);
+          const safeSummary =
+            input.summary !== undefined && input.summary !== null
+              ? redactBotSummaryText(input.summary)
+              : existing.summary;
+          const updated: BotHandoff = {
+            ...existing,
+            status: next.success,
+            summary: safeSummary,
+            updatedAt: nowIso,
+            completedAt: nowIso,
+          };
+          yield* store.updateHandoff(updated).pipe(Effect.mapError(mapStoreError));
+          const rootId = updated.rootHandoffId ?? updated.id;
+          const openCount = yield* store
+            .countOpenHandoffsForRoot(rootId)
+            .pipe(Effect.mapError(mapStoreError));
+          return { handoff: updated, rootSettled: openCount === 0 };
+        }),
+      ),
     );
   });
 

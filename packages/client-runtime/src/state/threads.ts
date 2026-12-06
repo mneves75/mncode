@@ -466,8 +466,8 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
     Ref.set(awaitingCompletion, false).pipe(
       Effect.andThen(
         SubscriptionRef.update(state, (current) => {
-          const nextStatus =
-            current.status === "deleted" ? current.status : statusWithoutLiveData(current.data);
+          if (current.status === "deleted") return current;
+          const nextStatus = statusWithoutLiveData(current.data);
           return assertValidEnvironmentThreadState({
             ...current,
             status: nextStatus,
