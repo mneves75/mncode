@@ -2841,7 +2841,7 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
     expect(protectedRes.headers.get("cache-control")).toBe("public, max-age=300");
   });
 
-  it("guards DO migrations with user_version, caches hot-path DO reads, and batches offline webhook retries", async () => {
+  it("guards DO migrations with schema_meta, caches hot-path DO reads, and batches offline webhook retries", async () => {
     class CountingSql extends MemorySqliteStorage {
       execCalls = 0;
       ddlOrPragmaTableInfoCalls = 0;
@@ -2896,7 +2896,9 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
     });
 
     let edge = new EnvironmentEdgeCore(makeEdgeState());
-    expect(Number(edgeSql.exec(`PRAGMA user_version`).toArray()[0]?.user_version)).toBe(1);
+    expect(
+      Number(edgeSql.exec(`SELECT version FROM schema_meta WHERE id = 1`).toArray()[0]?.version),
+    ).toBe(1);
     const edgeIndexes = edgeSql
       .exec(`SELECT name FROM sqlite_master WHERE type = 'index'`)
       .toArray()
@@ -2917,7 +2919,7 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
     const uplink = new FakeWebSocket();
     edge.attachUplink(uplink as unknown as WebSocket);
 
-    // Warm DO wake-up runs only PRAGMA user_version (1 exec, 0 DDL/table_info)
+    // Warm DO wake-up runs only SELECT version FROM schema_meta (1 exec, 0 DDL/table_info)
     edgeSql.reset();
     edge = new EnvironmentEdgeCore(makeEdgeState());
     expect(edgeSql.execCalls).toBe(1);
@@ -2970,7 +2972,9 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
     });
     const fakeEnv = {} as OpenConnectEnv;
     let vault = new UserVaultStore(makeVaultState(), fakeEnv);
-    expect(Number(vaultSql.exec(`PRAGMA user_version`).toArray()[0]?.user_version)).toBe(1);
+    expect(
+      Number(vaultSql.exec(`SELECT version FROM schema_meta WHERE id = 1`).toArray()[0]?.version),
+    ).toBe(1);
     const vaultIndexes = vaultSql
       .exec(`SELECT name FROM sqlite_master WHERE type = 'index'`)
       .toArray()

@@ -88,11 +88,22 @@ export class UserVaultStore {
   }
 
   private migrate(): void {
-    const versionRow = this.sql.exec(`PRAGMA user_version`).toArray()[0];
-    if (Number(versionRow?.user_version ?? 0) >= VAULT_SCHEMA_VERSION) {
+    let currentVersion = 0;
+    try {
+      const row = this.sql.exec(`SELECT version FROM schema_meta WHERE id = 1`).toArray()[0];
+      currentVersion = Number(row?.version ?? 0);
+    } catch {
+      currentVersion = 0;
+    }
+    if (currentVersion >= VAULT_SCHEMA_VERSION) {
       return;
     }
     this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS schema_meta (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        version INTEGER NOT NULL
+      );
+
       CREATE TABLE IF NOT EXISTS user_profile (
         user_id TEXT PRIMARY KEY,
         email TEXT,
@@ -218,7 +229,11 @@ export class UserVaultStore {
         ON deletion_outbox(created_at)
         WHERE completed_at IS NULL;
     `);
-    this.sql.exec(`PRAGMA user_version = ${VAULT_SCHEMA_VERSION}`);
+    this.sql.exec(
+      `INSERT INTO schema_meta (id, version) VALUES (1, ?)
+       ON CONFLICT(id) DO UPDATE SET version = excluded.version`,
+      VAULT_SCHEMA_VERSION,
+    );
   }
 
   private async scheduleAlarmAt(atMs: number): Promise<void> {
@@ -878,6 +893,7 @@ export class UserVaultStore {
     );
     this.sql.exec(`UPDATE refresh_sessions SET revoked_at = COALESCE(revoked_at, ?)`, nowIso);
     const links = this.listActiveEnvironmentLinks();
+    this.cachedActiveLinks = [];
     for (const link of links) {
       this.sql.exec(
         `UPDATE environment_links SET revoked_at = ?, updated_at = ? WHERE environment_id = ?`,

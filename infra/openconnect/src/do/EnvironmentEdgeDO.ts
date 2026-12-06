@@ -110,11 +110,22 @@ export class EnvironmentEdgeCore {
   }
 
   private migrate(): void {
-    const versionRow = this.sql.exec(`PRAGMA user_version`).toArray()[0];
-    if (Number(versionRow?.user_version ?? 0) >= EDGE_SCHEMA_VERSION) {
+    let currentVersion = 0;
+    try {
+      const row = this.sql.exec(`SELECT version FROM schema_meta WHERE id = 1`).toArray()[0];
+      currentVersion = Number(row?.version ?? 0);
+    } catch {
+      currentVersion = 0;
+    }
+    if (currentVersion >= EDGE_SCHEMA_VERSION) {
       return;
     }
     this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS schema_meta (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        version INTEGER NOT NULL
+      );
+
       CREATE TABLE IF NOT EXISTS env_credentials (
         credential_hash TEXT PRIMARY KEY,
         environment_id TEXT NOT NULL,
@@ -179,7 +190,11 @@ export class EnvironmentEdgeCore {
         `ALTER TABLE presence_state ADD COLUMN e2ee_supported INTEGER NOT NULL DEFAULT 0`,
       );
     }
-    this.sql.exec(`PRAGMA user_version = ${EDGE_SCHEMA_VERSION}`);
+    this.sql.exec(
+      `INSERT INTO schema_meta (id, version) VALUES (1, ?)
+       ON CONFLICT(id) DO UPDATE SET version = excluded.version`,
+      EDGE_SCHEMA_VERSION,
+    );
   }
 
   private loadPresenceState(): CachedPresenceState | null {
