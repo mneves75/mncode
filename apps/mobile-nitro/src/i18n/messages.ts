@@ -6,7 +6,7 @@ import gtConfig from "../../../mobile/gt.config.json" with { type: "json" };
 
 export type MessageResolver = M;
 
-export const DEFAULT_LOCALE = gtConfig.defaultLocale;
+const DEFAULT_LOCALE = gtConfig.defaultLocale;
 export const SUPPORTED_LOCALES: ReadonlyArray<string> = [DEFAULT_LOCALE, ...gtConfig.locales];
 
 // apps/mobile's committed catalogs: apps/mobile's gt.config.json scans this app too, so one

@@ -68,7 +68,7 @@ export function buildOrchestrationInstructions(
   return sections.length === 0 ? "" : `\n\n${sections.join("\n\n")}\n`;
 }
 
-export function buildLeanOrchestrationInstructions(
+function buildLeanOrchestrationInstructions(
   agentRules: AgentRulesSettings = DEFAULT_AGENT_RULES_SETTINGS,
 ): string {
   const sections = t3CodeOrchestrationSections(true, agentRules).filter(
@@ -111,10 +111,6 @@ export const T3_CODE_ORCHESTRATION_INSTRUCTIONS = buildOrchestrationInstructions
 
 /** The lean tool profile has no HTML render or preview tools, so it skips the visuals section. */
 export const T3_CODE_LEAN_ORCHESTRATION_INSTRUCTIONS = buildLeanOrchestrationInstructions(
-  DEFAULT_AGENT_RULES_SETTINGS,
-);
-
-export const T3_CODE_BROWSER_TOOL_INSTRUCTIONS = buildBrowserToolInstructions(
   DEFAULT_AGENT_RULES_SETTINGS,
 );
 

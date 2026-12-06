@@ -6,7 +6,7 @@
  */
 import { T3_CODE_ORCHESTRATION_INSTRUCTIONS } from "@t3tools/provider-core/server/orchestrationInstructions";
 
-export const OPENAI_COMPATIBLE_PREFIX = "openai-compatible:";
+const OPENAI_COMPATIBLE_PREFIX = "openai-compatible:";
 export type OpenAiCompatibleModel = `openai-compatible:${string}`;
 export const isOpenAiCompatible = (model: string): model is OpenAiCompatibleModel =>
   model.startsWith(OPENAI_COMPATIBLE_PREFIX);

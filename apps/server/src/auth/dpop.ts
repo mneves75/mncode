@@ -72,9 +72,7 @@ function parseForwardedHost(raw: string | undefined): string | null {
   return value;
 }
 
-export function resolveDpopRequestUrl(
-  request: HttpServerRequest.HttpServerRequest,
-): Option.Option<URL> {
+function resolveDpopRequestUrl(request: HttpServerRequest.HttpServerRequest): Option.Option<URL> {
   const base = requestUrl(request);
   if (Option.isNone(base)) {
     return base;

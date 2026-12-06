@@ -420,7 +420,7 @@ export function armLiveActivityForLocalWork(input: {
 }
 
 /** Registers (again) now, or after the registration already running; resolves when done. */
-export function refreshPushRegistration(): Promise<void> {
+function refreshPushRegistration(): Promise<void> {
   if (running !== null) {
     rerun = true;
     return running;

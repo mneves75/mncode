@@ -22,7 +22,7 @@ export interface SummaryEvent {
   }[];
 }
 
-export function summarize(value: unknown): SummaryEvent["tasks"] {
+function summarize(value: unknown): SummaryEvent["tasks"] {
   if (!value || typeof value !== "object" || !("tasks" in value) || !Array.isArray(value.tasks))
     return [];
   return value.tasks.flatMap((task: unknown) => {
