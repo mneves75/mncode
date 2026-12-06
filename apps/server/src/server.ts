@@ -439,7 +439,11 @@ const layerHttpServer = Layer.unwrap(
         // window is shared across frames — that also makes small frames cheap
         // to compress, so no size threshold is set (ws only honors
         // `threshold` when context takeover is disabled).
-        websocket: { perMessageDeflate: true },
+        websocket: {
+          perMessageDeflate: {
+            zlibDeflateOptions: { level: 9, memLevel: 9 },
+          },
+        },
       },
     ).pipe(Layer.merge(layerSpawner), Layer.merge(layerFileSystem));
   }),

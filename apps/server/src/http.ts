@@ -470,8 +470,8 @@ export const layerApiBodyLimit = HttpRouter.middleware(
 export const layerHttpCompression = HttpRouter.middleware(
   HttpMiddleware.compression({
     algorithms: ["zstd", "br", "gzip", "deflate"],
-    levels: { zstd: 5, br: 5, gzip: 6 },
-    minSize: 512,
+    levels: { zstd: 12, br: 6, gzip: 7 },
+    minSize: 256,
   }),
   { global: true },
 );
