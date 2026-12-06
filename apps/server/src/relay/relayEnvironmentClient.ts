@@ -11,7 +11,16 @@ export const makeRelayEnvironmentClient = (connection: {
 }) =>
   HttpApiClient.make(RelayApi, {
     baseUrl: connection.url,
-    transformClient: HttpClient.mapRequest(
-      HttpClientRequest.setHeader("authorization", `Bearer ${connection.environmentCredential}`),
-    ),
+    transformClient: (client) =>
+      HttpClient.transform(
+        HttpClient.mapRequest(
+          client,
+          HttpClientRequest.setHeader(
+            "authorization",
+            `Bearer ${connection.environmentCredential}`,
+          ),
+        ),
+        (response) =>
+          Effect.provideService(response, FetchHttpClient.RequestInit, { redirect: "error" }),
+      ),
   }).pipe(Effect.provide(FetchHttpClient.layer));

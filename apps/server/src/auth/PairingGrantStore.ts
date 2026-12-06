@@ -287,6 +287,7 @@ export class PairingGrantStore extends Context.Service<
     readonly revokeConnectDevice: (
       proofKeyThumbprint: string,
     ) => Effect.Effect<boolean, BootstrapCredentialInternalError>;
+    readonly revokeAllConnectDevices: () => Effect.Effect<number, BootstrapCredentialInternalError>;
     readonly revokeConnectDevicesExcept: (
       keepProofKeyThumbprint: string | null,
     ) => Effect.Effect<number, BootstrapCredentialInternalError>;
@@ -882,6 +883,20 @@ const make = Effect.gen(function* () {
     );
   });
 
+  const revokeAllConnectDevices: PairingGrantStore["Service"]["revokeAllConnectDevices"] =
+    Effect.fn("PairingGrantStore.revokeAllConnectDevices")(function* () {
+      yield* revokeUnspentLinks({
+        proofKeyThumbprint: null,
+        keepProofKeyThumbprint: null,
+        includeUnbound: false,
+      });
+      const removed = yield* connectDevices
+        .removeAllExcept(null)
+        .pipe(Effect.mapError((cause) => new ConnectDevicesError({ operation: "revoke", cause })));
+      if (removed > 0) yield* emitConnectDevicesChanged;
+      return removed;
+    });
+
   const revokeConnectDevicesExcept: PairingGrantStore["Service"]["revokeConnectDevicesExcept"] =
     Effect.fn("PairingGrantStore.revokeConnectDevicesExcept")(function* (keepProofKeyThumbprint) {
       return yield* grantLock.withPermits(1)(
@@ -912,6 +927,7 @@ const make = Effect.gen(function* () {
     trustConnectDevice,
     listConnectDevices,
     revokeConnectDevice,
+    revokeAllConnectDevices,
     revokeConnectDevicesExcept,
     listActive,
     get streamChanges() {

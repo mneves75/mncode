@@ -584,6 +584,8 @@ export class EnvironmentAuth extends Context.Service<
     readonly revokeConnectDevice: (
       proofKeyThumbprint: string,
     ) => Effect.Effect<boolean, ServerAuthInternalError>;
+    /** Revokes all OpenConnect sessions, unspent Connect credentials, and device trust. */
+    readonly revokeConnectAuthorization: () => Effect.Effect<void, ServerAuthInternalError>;
     readonly issuePairingCredential: (
       input?: AuthCreatePairingCredentialInput,
     ) => Effect.Effect<
@@ -1142,69 +1144,72 @@ export const make = Effect.gen(function* () {
 
   const exchangeBootstrapCredentialForAccessToken: EnvironmentAuth["Service"]["exchangeBootstrapCredentialForAccessToken"] =
     (credential, requestedScopes, requestMetadata, input) => {
-      const exchangeSince = (revocationsAtStart: number) =>
-        resolveBootstrapGrant(credential, {
-          ...input,
-          requestMetadata,
-          ...(requestedScopes !== undefined ? { requestedScopes } : {}),
-        }).pipe(
+      const exchangeSince = (revocationsAtStart: number) => {
+        const exchange = Effect.gen(function* () {
+          if (input?.proofKeyThumbprint) {
+            const currentRevocations = yield* Ref.get(otherSessionRevocations);
+            if (currentRevocations !== revocationsAtStart) {
+              return yield* new ServerAuthInvalidCredentialError({
+                diagnostic: "All other sessions were revoked before this one was issued.",
+              });
+            }
+          }
+          const grant = yield* resolveBootstrapGrant(credential, {
+            ...input,
+            requestMetadata,
+            ...(requestedScopes !== undefined ? { requestedScopes } : {}),
+          });
           // Every OpenConnect key that gets in is remembered, so turning approval on later
           // keeps the devices already in use and lists them for review.
-          Effect.tap((grant) =>
-            grant.subject === CLOUD_CONNECT_SUBJECT && input?.proofKeyThumbprint
-              ? bootstrapCredentials
-                  .trustConnectDevice(input.proofKeyThumbprint, requestMetadata)
-                  .pipe(Effect.mapError((cause) => new ServerAuthConnectDevicesError({ cause })))
-              : Effect.void,
-          ),
-          Effect.flatMap((grant) =>
-            Effect.gen(function* () {
-              const grantedScopes =
-                requestedScopes === undefined
-                  ? grant.scopes
-                  : [...new Set(requestedScopes)].filter((scope) => grant.scopes.includes(scope));
-              if (grantedScopes.length === 0) {
-                return yield* new ServerAuthScopeNotGrantedError({});
-              }
-              // Only plain pairing links renew. OpenConnect, CLI, desktop and peer sessions keep
-              // their own lifetimes, so unlinking Connect or rotating a credential still cuts off.
-              const renewable =
-                input?.proofKeyThumbprint !== undefined &&
-                grant.method === "one-time-token" &&
-                grant.subject === PAIRING_LINK_SUBJECT;
-              const issue = sessions
-                .issue({
-                  method: input?.proofKeyThumbprint ? "dpop-access-token" : "bearer-access-token",
-                  subject: grant.subject,
-                  scopes: grantedScopes,
-                  ...(input?.proofKeyThumbprint
-                    ? {
-                        proofKeyThumbprint: input.proofKeyThumbprint,
-                        ttl: renewable ? RENEWABLE_ACCESS_TOKEN_TTL : Duration.hours(1),
-                      }
-                    : {}),
-                  ...(renewable ? { renewalWindow: RENEWABLE_SESSION_WINDOW } : {}),
-                  replaceActiveForSubjectAndMethod: grant.method === "desktop-bootstrap",
-                  client: {
-                    ...requestMetadata,
-                    ...(grant.label ? { label: grant.label } : {}),
-                  },
-                })
-                .pipe(
-                  Effect.mapError(
-                    (cause) => new ServerAuthAuthenticatedAccessTokenIssueError({ cause }),
-                  ),
-                );
-              // A proof-key exchange holds the lock from before it spends its credential.
-              return yield* input?.proofKeyThumbprint
-                ? issue
-                : issueUnlessOthersRevokedSince(revocationsAtStart, issue);
-            }),
-          ),
-          Effect.flatMap(toAccessTokenResult),
-          (exchange) =>
-            input?.proofKeyThumbprint ? connectTrustLock.withPermits(1)(exchange) : exchange,
-        );
+          if (grant.subject === CLOUD_CONNECT_SUBJECT && input?.proofKeyThumbprint) {
+            yield* bootstrapCredentials
+              .trustConnectDevice(input.proofKeyThumbprint, requestMetadata)
+              .pipe(Effect.mapError((cause) => new ServerAuthConnectDevicesError({ cause })));
+          }
+          const grantedScopes =
+            requestedScopes === undefined
+              ? grant.scopes
+              : [...new Set(requestedScopes)].filter((scope) => grant.scopes.includes(scope));
+          if (grantedScopes.length === 0) {
+            return yield* new ServerAuthScopeNotGrantedError({});
+          }
+          // Only plain pairing links renew. OpenConnect, CLI, desktop and peer sessions keep
+          // their own lifetimes, so unlinking Connect or rotating a credential still cuts off.
+          const renewable =
+            input?.proofKeyThumbprint !== undefined &&
+            grant.method === "one-time-token" &&
+            grant.subject === PAIRING_LINK_SUBJECT;
+          const issue = sessions
+            .issue({
+              method: input?.proofKeyThumbprint ? "dpop-access-token" : "bearer-access-token",
+              subject: grant.subject,
+              scopes: grantedScopes,
+              ...(input?.proofKeyThumbprint
+                ? {
+                    proofKeyThumbprint: input.proofKeyThumbprint,
+                    ttl: renewable ? RENEWABLE_ACCESS_TOKEN_TTL : Duration.hours(1),
+                  }
+                : {}),
+              ...(renewable ? { renewalWindow: RENEWABLE_SESSION_WINDOW } : {}),
+              replaceActiveForSubjectAndMethod: grant.method === "desktop-bootstrap",
+              client: {
+                ...requestMetadata,
+                ...(grant.label ? { label: grant.label } : {}),
+              },
+            })
+            .pipe(
+              Effect.mapError(
+                (cause) => new ServerAuthAuthenticatedAccessTokenIssueError({ cause }),
+              ),
+            );
+          // A proof-key exchange holds the lock from before it spends its credential.
+          const issued = yield* input?.proofKeyThumbprint
+            ? issue
+            : issueUnlessOthersRevokedSince(revocationsAtStart, issue);
+          return yield* toAccessTokenResult(issued);
+        });
+        return input?.proofKeyThumbprint ? connectTrustLock.withPermits(1)(exchange) : exchange;
+      };
       return Ref.get(otherSessionRevocations).pipe(
         Effect.flatMap(exchangeSince),
         Effect.withSpan("EnvironmentAuth.exchangeBootstrapCredentialForAccessToken"),
@@ -1218,7 +1223,7 @@ export const make = Effect.gen(function* () {
     expiresAt: issued.expiresAt,
   });
 
-  const issuePairingLink = Effect.fn("EnvironmentAuth.issuePairingLink")(
+  const issuePairingLinkUnlocked = Effect.fnUntraced(
     function* (input: Parameters<EnvironmentAuth["Service"]["createPairingLink"]>[0]) {
       const createdAt = yield* DateTime.now;
       const issued = yield* bootstrapCredentials.issueOneTimeToken({
@@ -1244,9 +1249,9 @@ export const make = Effect.gen(function* () {
     Effect.mapError((cause) => new ServerAuthPairingLinkCreationError({ cause })),
   );
 
-  const createPairingLink: EnvironmentAuth["Service"]["createPairingLink"] = Effect.fn(
-    "EnvironmentAuth.createPairingLink",
-  )(function* (input) {
+  const createPairingLinkUnlocked = Effect.fnUntraced(function* (
+    input: Parameters<EnvironmentAuth["Service"]["createPairingLink"]>[0],
+  ) {
     // The startup link is for a browser on this machine; every other link lets a device pair.
     if (input?.purpose !== "startup" && !ManagedLimits.allowsRemoteClients(managedPolicy)) {
       return yield* ManagedLimits.refuseRemoteClients(
@@ -1254,7 +1259,13 @@ export const make = Effect.gen(function* () {
         "so this server cannot create pairing links",
       );
     }
-    return yield* issuePairingLink(input);
+    return yield* issuePairingLinkUnlocked(input);
+  });
+
+  const createPairingLink: EnvironmentAuth["Service"]["createPairingLink"] = Effect.fn(
+    "EnvironmentAuth.createPairingLink",
+  )(function* (input) {
+    return yield* createPairingLinkUnlocked(input).pipe(connectTrustLock.withPermits(1));
   });
 
   const listPairingLinks: EnvironmentAuth["Service"]["listPairingLinks"] = (input) =>
@@ -1316,7 +1327,7 @@ export const make = Effect.gen(function* () {
         return { credential: pending.value.credential, expiresAt: pending.value.expiresAt };
       }
     }
-    const issued = yield* createPairingLink({
+    const issued = yield* createPairingLinkUnlocked({
       scopes: AuthStandardClientScopes,
       subject: CLOUD_CONNECT_SUBJECT,
       // Long enough for someone to notice the request and approve it.
@@ -1333,6 +1344,7 @@ export const make = Effect.gen(function* () {
   ) =>
     bootstrapCredentials.approveConnectRequest(pairingLinkId).pipe(
       Effect.mapError((cause) => new ServerAuthConnectDevicesError({ cause })),
+      connectTrustLock.withPermits(1),
       Effect.withSpan("EnvironmentAuth.approveConnectDevice"),
     );
 
@@ -1369,6 +1381,29 @@ export const make = Effect.gen(function* () {
       return removed || revokedSessions > 0;
     }).pipe(connectTrustLock.withPermits(1));
   });
+
+  const revokeConnectAuthorization: EnvironmentAuth["Service"]["revokeConnectAuthorization"] =
+    Effect.fn("EnvironmentAuth.revokeConnectAuthorization")(function* () {
+      return yield* Effect.gen(function* () {
+        yield* bootstrapCredentials
+          .revokeAllConnectDevices()
+          .pipe(Effect.mapError((cause) => new ServerAuthConnectDevicesError({ cause })));
+        const activeSessions = yield* sessions
+          .listActive()
+          .pipe(Effect.mapError((cause) => new ServerAuthSessionsListError({ cause })));
+        yield* Effect.forEach(
+          activeSessions.filter((session) => session.subject === CLOUD_CONNECT_SUBJECT),
+          (session) =>
+            sessions
+              .revoke(session.sessionId)
+              .pipe(Effect.mapError((cause) => new ServerAuthSessionRevocationError({ cause }))),
+          { discard: true },
+        );
+      }).pipe(
+        Effect.ensuring(Ref.update(otherSessionRevocations, (count) => count + 1)),
+        connectTrustLock.withPermits(1),
+      );
+    });
 
   const connectDevicesShowingCode: EnvironmentAuth["Service"]["connectDevicesShowingCode"] =
     Effect.fn("EnvironmentAuth.connectDevicesShowingCode")(function* (verificationCode) {
@@ -1449,11 +1484,11 @@ export const make = Effect.gen(function* () {
   const issueStartupPairingCredential: EnvironmentAuth["Service"]["issueStartupPairingCredential"] =
     () => {
       // Unguarded: startup already refused auth policies the managed policy leaves out.
-      const fallback = issuePairingLink({
+      const fallback = issuePairingLinkUnlocked({
         scopes: AuthAdministrativeClientScopes,
         subject: INTERNAL_ADMINISTRATIVE_BOOTSTRAP_SUBJECT,
         purpose: "startup",
-      }).pipe(Effect.map(toPairingCredential));
+      }).pipe(Effect.map(toPairingCredential), connectTrustLock.withPermits(1));
       if (!devAuth) {
         return fallback.pipe(Effect.withSpan("EnvironmentAuth.issueStartupPairingCredential"));
       }
@@ -1778,6 +1813,7 @@ export const make = Effect.gen(function* () {
     connectRequestsShowingCode,
     listConnectDevices,
     revokeConnectDevice,
+    revokeConnectAuthorization,
     connectDevicesShowingCode,
     issuePairingCredential,
     issueStartupPairingCredential,
@@ -1833,7 +1869,10 @@ const revokePairedClientsThePolicyDisallows = Effect.fn(
   const remoteAllowed = ManagedLimits.allowsRemoteClients(policy);
   const disallowed = new Set<string>();
   if (!remoteAllowed) disallowed.add(LINK_PAIRED_SUBJECTS.link);
-  if (!ManagedLimits.allowsConnect(policy)) disallowed.add(LINK_PAIRED_SUBJECTS.connect);
+  if (!ManagedLimits.allowsConnect(policy)) {
+    disallowed.add(LINK_PAIRED_SUBJECTS.connect);
+    yield* stores.pairingLinks.revokeAllConnectDevices();
+  }
   if (disallowed.size === 0) return;
   const sessions = (yield* stores.sessions.listActive()).filter(
     (session) =>

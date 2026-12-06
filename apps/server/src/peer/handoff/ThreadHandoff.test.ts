@@ -1,3 +1,5 @@
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- Loopback redirect fixture server for FetchHttpClient.
+import * as NodeHttp from "node:http";
 import { NodeHttpServer } from "@effect/platform-node";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -1073,4 +1075,124 @@ it.live(
         expect((yield* Ref.get(turns)).at(-1)?.text).toContain("SELF_HANDOFF_CONTINUE");
       }),
     ).pipe(Effect.provide(layerTestHost)),
+);
+
+it.live("upload refuses 3xx redirects from a linked peer", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      let followed = false;
+      const server = yield* Effect.acquireRelease(
+        Effect.promise(
+          () =>
+            new Promise<{ server: NodeHttp.Server; url: string }>((resolve) => {
+              const s = NodeHttp.createServer((req, res) => {
+                if (req.url === "/redirected-target") {
+                  followed = true;
+                  res.writeHead(204);
+                  res.end();
+                  return;
+                }
+                res.writeHead(307, { location: "/redirected-target" });
+                res.end();
+              });
+              s.listen(0, "127.0.0.1", () => {
+                const address = s.address();
+                const port = typeof address === "object" && address ? address.port : 0;
+                resolve({ server: s, url: `http://127.0.0.1:${port}` });
+              });
+            }),
+        ),
+        ({ server: s }) =>
+          Effect.promise(() => new Promise<void>((resolve) => s.close(() => resolve()))),
+      );
+      const { root, laptopRepo } = yield* makeRepos;
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const bundlePath = path.join(root, "test.bundle");
+      yield* fileSystem.writeFile(bundlePath, new Uint8Array([1, 2, 3]));
+      const captured = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+      const core = yield* layerOrchestration("laptop", laptopRepo, captured).pipe(
+        Layer.provideMerge(
+          ServerSecretStore.layer.pipe(
+            Layer.provideMerge(
+              ServerConfig.layerTest(process.cwd(), { prefix: "t3-handoff-redirect-" }),
+            ),
+          ),
+        ),
+        Layer.provideMerge(NodeServices.layer),
+        Layer.build,
+      );
+      const layerHere = ThreadHandoff.layer.pipe(
+        Layer.provide(
+          Layer.mock(PeerForwarding.PeerForwarding)({
+            call: (_scope, tool) =>
+              tool.name === "t3_attachment_prepare_upload"
+                ? Effect.succeed({
+                    attachmentId: "att_1",
+                    relativeUrl: "/upload",
+                  })
+                : Effect.die(`unexpected tool: ${tool.name}`),
+          }),
+        ),
+        Layer.provide(
+          Layer.mock(HandoffGit.HandoffGit)({
+            pack: () =>
+              Effect.succeed({
+                bundlePath,
+                bundleBytes: 3,
+                snapshot: "abcdef123456",
+                branch: "main",
+                baseBranch: null,
+                headOid: "0123456789abcdef",
+                dirty: false,
+              } as never),
+          }),
+        ),
+        Layer.provide(
+          Layer.mock(ProjectService.ProjectService)({
+            getById: () => Effect.succeedNone,
+          } as unknown as ProjectService.ProjectService["Service"]),
+        ),
+        Layer.provide(RepositoryIdentityResolver.layer),
+        Layer.provide(
+          Layer.succeed(ServerEnvironment.ServerEnvironment, {
+            getEnvironmentId: Effect.succeed(laptop.environmentId),
+            getDescriptor: Effect.succeed(laptop),
+          }),
+        ),
+        Layer.provide(
+          Layer.mock(PeerLinks.PeerLinks)({
+            list: Effect.succeed([{ environmentId: box.environmentId, label: box.label }] as never),
+            resolve: () => Effect.succeed({ url: server.url } as never),
+          }),
+        ),
+        Layer.provide(Layer.succeedContext(core)),
+        Layer.provide(VcsProcess.layer),
+        Layer.provide(NodeCrypto.layer),
+        Layer.provide(FetchHttpClient.layer),
+        Layer.provideMerge(NodeServices.layer),
+        Layer.fresh,
+      );
+      const here = yield* Layer.build(layerHere);
+      const handoff = Context.get(here, ThreadHandoff.ThreadHandoff);
+      yield* createThread(
+        {
+          links: null as never,
+          orchestrator: Context.get(core, Orchestrator.OrchestratorV2),
+          threads: Context.get(core, ThreadManagement.ThreadManagementService),
+          handoff,
+        },
+        laptopRepo,
+      );
+      const result = yield* Effect.result(
+        handoff.start({
+          threadId,
+          environmentId: box.environmentId,
+          projectId: ProjectId.make("project:box"),
+        }),
+      );
+      expect(result._tag).toBe("Failure");
+      expect(followed).toBe(false);
+    }),
+  ).pipe(Effect.provide(layerTestHost)),
 );

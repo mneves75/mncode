@@ -642,3 +642,76 @@ it.effect.each([{ case: "the environment reports nothing on the probe port", ref
       }
     }),
 );
+
+it.effect.each(["::ffff:127.0.0.1", "[::ffff:7f00:1]"])(
+  "routes IPv4-mapped IPv6 loopback CONNECT for %s over the tunnel WebSocket, not locally",
+  (host) =>
+    Effect.gen(function* () {
+      const decoy = yield* listenDecoy;
+      const endpoint = yield* listenEndpoint;
+      const proxyPort = yield* routeThroughTunnel(
+        `ws://127.0.0.1:${addressPort(endpoint.server)}/api/preview/tunnel?wsTicket=t`,
+      );
+      const { socket, reply } = yield* socksConnect(proxyPort, host, addressPort(decoy.server));
+      expect(reply[1]).toBe(0);
+      const echoed = yield* Effect.promise(
+        () =>
+          new Promise<number[]>((resolve) => {
+            socket.once("data", (chunk) => resolve([...chunk]));
+            socket.write(Uint8Array.of(9, 8));
+          }),
+      );
+      expect(echoed).toEqual([0xee, 9, 8]);
+      expect(decoy.connections()).toBe(0);
+    }),
+);
+
+it.effect("intercepts unspecified and IPv4-mapped IPv6 loopback URLs on tunnelled sessions", () =>
+  Effect.gen(function* () {
+    const tunnel = yield* makeTunnel("ws://127.0.0.1:4000/api/preview/tunnel");
+    let beforeRequest:
+      | ((
+          details: Electron.OnBeforeRequestListenerDetails,
+          callback: (response: Electron.CallbackResponse) => void,
+        ) => void)
+      | null = null;
+    const session = {
+      setProxy: async () => undefined,
+      closeAllConnections: async () => undefined,
+      webRequest: {
+        onBeforeRequest: (
+          _filter: Electron.WebRequestFilter,
+          listener: (
+            details: Electron.OnBeforeRequestListenerDetails,
+            callback: (response: Electron.CallbackResponse) => void,
+          ) => void,
+        ) => {
+          beforeRequest = listener;
+        },
+      },
+    };
+    yield* tunnel.route({
+      environmentId: "remote",
+      session: session as unknown as Electron.Session,
+      tunnelled: true,
+    });
+    expect(beforeRequest).not.toBeNull();
+    const invoke = (url: string) =>
+      new Promise<Electron.CallbackResponse>((resolve) =>
+        beforeRequest!({ url } as Electron.OnBeforeRequestListenerDetails, resolve),
+      );
+    expect(yield* Effect.promise(() => invoke("http://[::ffff:7f00:1]:3773/secret"))).toEqual({
+      redirectURL: "http://localhost:3773/secret",
+    });
+    expect(yield* Effect.promise(() => invoke("http://[::ffff:0:0]:3773/secret"))).toEqual({
+      redirectURL: "http://localhost:3773/secret",
+    });
+    expect(yield* Effect.promise(() => invoke("http://0.0.0.0:3773/secret"))).toEqual({
+      redirectURL: "http://localhost:3773/secret",
+    });
+    expect(yield* Effect.promise(() => invoke("ws://[::ffff:7f00:1]:3773/ws"))).toEqual({
+      cancel: true,
+    });
+    expect(yield* Effect.promise(() => invoke("https://example.com/page"))).toEqual({});
+  }),
+);

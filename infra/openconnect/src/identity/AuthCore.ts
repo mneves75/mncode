@@ -1603,6 +1603,16 @@ export class AuthCore {
       if (authResult.status !== "ok") {
         return Response.json({ error: "unauthorized" }, { status: 401 });
       }
+      if (
+        authResult.mode === "cookie" &&
+        !this.isAllowedCookieMutationRequest(request, {
+          allowedOrigins: [this.issuer],
+          requireJsonContentType: true,
+          requireSameOriginFetchSite: true,
+        })
+      ) {
+        return Response.json({ error: "csrf_rejected" }, { status: 403 });
+      }
       if (!this.isAccountManagementAuthorized(authResult)) {
         return Response.json({ error: "invalid_scope" }, { status: 403 });
       }
@@ -1791,6 +1801,14 @@ export class AuthCore {
           },
         );
       }
+      if (
+        authResult.mode === "cookie" &&
+        !this.isAllowedCookieMutationRequest(request, {
+          allowedOrigins: [this.issuer, ...this.allowedAppOrigins],
+        })
+      ) {
+        return Response.json({ error: "csrf_rejected" }, { status: 403 });
+      }
       if (!this.isAccountManagementAuthorized(authResult)) {
         return Response.json({ error: "invalid_scope" }, { status: 403 });
       }
@@ -1814,11 +1832,19 @@ export class AuthCore {
 
     if (method === "POST" && path === "/v1/auth/logout") {
       // Targeted host-only cookie expiry — NEVER `Clear-Site-Data: "cookies"`, which wipes sibling guest cookies!
+      const cookieUser = await this.readSessionCookieUser(request, hint);
+      if (
+        cookieUser &&
+        !this.isAllowedCookieMutationRequest(request, {
+          allowedOrigins: [this.issuer, ...this.allowedAppOrigins],
+        })
+      ) {
+        return Response.json({ error: "csrf_rejected" }, { status: 403 });
+      }
       const body = (await request.json().catch(() => ({}))) as {
         readonly refresh_token?: string;
         readonly client_id?: string;
       };
-      const cookieUser = await this.readSessionCookieUser(request, hint);
       if (cookieUser && cookieUser.familyId) {
         const vault = getUserVaultStub(this.env, cookieUser.userId, hint);
         await vault.fetch("https://vault.internal/internal/refresh/revoke-family", {
@@ -1881,6 +1907,14 @@ export class AuthCore {
           },
         );
       }
+      if (
+        authResult.mode === "cookie" &&
+        !this.isAllowedCookieMutationRequest(request, {
+          allowedOrigins: [this.issuer, ...this.allowedAppOrigins],
+        })
+      ) {
+        return Response.json({ error: "csrf_rejected" }, { status: 403 });
+      }
       if (!this.isAccountManagementAuthorized(authResult)) {
         return Response.json({ error: "invalid_scope" }, { status: 403 });
       }
@@ -1908,6 +1942,38 @@ export class AuthCore {
     }
 
     return null;
+  }
+
+  private isAllowedCookieMutationRequest(
+    request: Request,
+    options: {
+      readonly allowedOrigins: ReadonlyArray<string>;
+      readonly requireJsonContentType?: boolean;
+      readonly requireSameOriginFetchSite?: boolean;
+    },
+  ): boolean {
+    if (options.requireJsonContentType) {
+      const contentType = (request.headers.get("content-type") ?? "")
+        .split(";", 1)[0]
+        ?.trim()
+        .toLowerCase();
+      if (contentType !== "application/json") {
+        return false;
+      }
+    }
+    const secFetchSite = request.headers.get("sec-fetch-site")?.trim().toLowerCase();
+    if (
+      options.requireSameOriginFetchSite &&
+      secFetchSite !== undefined &&
+      secFetchSite !== "same-origin"
+    ) {
+      return false;
+    }
+    const origin = request.headers.get("origin");
+    if (origin !== null) {
+      return isAllowedOrigin(origin, options.allowedOrigins);
+    }
+    return secFetchSite === "same-origin";
   }
 
   private isAccountManagementAuthorized(authResult: {
