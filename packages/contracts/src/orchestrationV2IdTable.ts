@@ -87,10 +87,122 @@ const ParsedJson = Schema.declare((_: unknown): _ is unknown => true, {
   toCodecJson: () => undefined,
 });
 
+const STREAMING_ITEM_TYPES = new Set(["reasoning", "assistant_message", "proposed_plan"]);
+const NULLABLE_BASE_ITEM_KEYS = [
+  "runId",
+  "nodeId",
+  "providerThreadId",
+  "providerTurnId",
+  "nativeItemRef",
+  "parentItemId",
+  "title",
+] as const;
+
+function compactTurnItemObject(item: JsonObject): JsonObject {
+  const out: JsonObject = { ...item };
+  for (const key of NULLABLE_BASE_ITEM_KEYS) {
+    if (out[key] === null) delete out[key];
+  }
+  if (out.status === "completed") delete out.status;
+  if (typeof out.updatedAt === "string") {
+    if (out.startedAt === out.updatedAt) delete out.startedAt;
+    if (out.completedAt === out.updatedAt) delete out.completedAt;
+  }
+  if (
+    typeof out.type === "string" &&
+    STREAMING_ITEM_TYPES.has(out.type) &&
+    out.streaming === false
+  ) {
+    delete out.streaming;
+  }
+  if (
+    out.type === "user_message" &&
+    Array.isArray(out.attachments) &&
+    out.attachments.length === 0
+  ) {
+    delete out.attachments;
+  }
+  return out;
+}
+
+function expandTurnItemObject(item: JsonObject): void {
+  for (const key of NULLABLE_BASE_ITEM_KEYS) {
+    if (!(key in item)) item[key] = null;
+  }
+  if (!("status" in item)) item.status = "completed";
+  if (typeof item.updatedAt === "string") {
+    if (!("startedAt" in item)) item.startedAt = item.updatedAt;
+    if (!("completedAt" in item)) item.completedAt = item.updatedAt;
+  }
+  if (
+    typeof item.type === "string" &&
+    STREAMING_ITEM_TYPES.has(item.type) &&
+    !("streaming" in item)
+  ) {
+    item.streaming = false;
+  }
+  if (item.type === "user_message" && !("attachments" in item)) {
+    item.attachments = [];
+  }
+}
+
+function compactProjectedRow(row: JsonObject): JsonObject {
+  const rawItem = row.item;
+  if (!isObject(rawItem)) return row;
+  const item = compactTurnItemObject(rawItem);
+  const out: JsonObject = { ...row, item };
+  if (out.visibility === "local") delete out.visibility;
+  if (out.sourceThreadId === item.threadId) delete out.sourceThreadId;
+  if (out.sourceItemId === item.id) delete out.sourceItemId;
+  return out;
+}
+
+function expandProjectedRow(row: JsonObject): void {
+  const rawItem = row.item;
+  if (!isObject(rawItem)) return;
+  expandTurnItemObject(rawItem);
+  if (!("visibility" in row)) row.visibility = "local";
+  if (!("sourceThreadId" in row)) row.sourceThreadId = rawItem.threadId;
+  if (!("sourceItemId" in row)) row.sourceItemId = rawItem.id;
+}
+
+function compactContainerItemFields(container: JsonObject): JsonObject {
+  let changed = false;
+  const out: JsonObject = { ...container };
+  for (const arrayKey of ["items", "visibleTurnItems"] as const) {
+    const arr = out[arrayKey];
+    if (Array.isArray(arr) && arr.length > 0) {
+      out[arrayKey] = arr.map((row) => (isObject(row) ? compactProjectedRow(row) : row));
+      changed = true;
+    }
+  }
+  if (Array.isArray(out.turnItems) && out.turnItems.length > 0) {
+    out.turnItems = out.turnItems.map((item) =>
+      isObject(item) ? compactTurnItemObject(item) : item,
+    );
+    changed = true;
+  }
+  return changed ? out : container;
+}
+
+function expandContainerItemFields(container: JsonObject): void {
+  for (const arrayKey of ["items", "visibleTurnItems"] as const) {
+    const arr = container[arrayKey];
+    if (Array.isArray(arr)) {
+      for (const row of arr) if (isObject(row)) expandProjectedRow(row);
+    }
+  }
+  if (Array.isArray(container.turnItems)) {
+    for (const item of container.turnItems) {
+      if (isObject(item)) expandTurnItemObject(item);
+    }
+  }
+}
+
 /**
- * Adds the optional ID table to a snapshot-shaped schema. `container` returns the
- * key whose value holds the records, `null` when records sit at the top level, or
- * `undefined` when the value has no records (other stream item kinds).
+ * Adds the optional ID table and optional lossless turn-item field compaction to a snapshot-shaped
+ * schema. `container` returns the key whose value holds the records, `null` when records sit at the
+ * top level, or `undefined` when the value has no records (other stream item kinds).
  */
 export const withRecordIdTable = <S extends Schema.Top>(
   schema: S,
@@ -101,24 +213,46 @@ export const withRecordIdTable = <S extends Schema.Top>(
   return ParsedJson.pipe(
     Schema.decodeTo(codec, {
       decode: SchemaGetter.transform((raw: unknown): Encoded => {
-        if (!isObject(raw) || !Array.isArray(raw.ids)) return raw as Encoded;
-        // Consumed on the parsed object itself, so decoding it again is a no-op.
-        const ids: ReadonlyArray<unknown> = raw.ids;
-        delete raw.ids;
+        if (!isObject(raw)) return raw as Encoded;
+        const hasIds = Array.isArray(raw.ids);
+        const hasCompactItems = raw.compactItemFields === true;
+        if (!hasIds && !hasCompactItems) return raw as Encoded;
+        const ids: ReadonlyArray<unknown> | undefined = hasIds
+          ? (raw.ids as ReadonlyArray<unknown>)
+          : undefined;
+        if (hasIds) delete raw.ids;
+        if (hasCompactItems) delete raw.compactItemFields;
         const key = container(raw);
         const target = key === null ? raw : key === undefined ? undefined : raw[key];
-        if (isObject(target)) expandRecordIds(target, ids);
+        if (isObject(target)) {
+          // Expand compact item fields BEFORE ID expansion so omitted sourceThreadId/sourceItemId
+          // inherit the interned ID index and get expanded together with item.threadId/item.id.
+          if (hasCompactItems) expandContainerItemFields(target);
+          if (ids !== undefined) expandRecordIds(target, ids);
+        }
         return raw as Encoded;
       }),
       encode: SchemaGetter.transform((encoded: Encoded): unknown => {
-        if (!isObject(encoded) || encoded.idTable !== true) return encoded;
-        const { idTable: _idTable, ...rest } = encoded;
+        if (!isObject(encoded)) return encoded;
+        const wantIds = encoded.idTable === true;
+        const wantCompactItems = encoded.compactItemFields === true;
+        if (!wantIds && !wantCompactItems) return encoded;
+        const { idTable: _idTable, compactItemFields: _compactItemFields, ...rest } = encoded;
         const key = container(rest);
+        if (key === undefined) return rest;
+        const target = key === null ? rest : rest[key];
+        if (!isObject(target)) return rest;
         const ids: Array<string | number> = [];
-        if (key === null) return { ...internRecordIds(rest, ids), ids };
-        const target = key === undefined ? undefined : rest[key];
-        if (key === undefined || !isObject(target)) return rest;
-        return { ...rest, [key]: internRecordIds(target, ids), ids };
+        let nextTarget = wantIds ? internRecordIds(target, ids) : target;
+        if (wantCompactItems) {
+          nextTarget = compactContainerItemFields(nextTarget);
+        }
+        const markers = {
+          ...(wantIds ? { ids } : {}),
+          ...(wantCompactItems ? { compactItemFields: true as const } : {}),
+        };
+        if (key === null) return { ...nextTarget, ...markers };
+        return { ...rest, [key]: nextTarget, ...markers };
       }),
     }),
   );

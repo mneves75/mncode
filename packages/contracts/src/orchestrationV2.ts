@@ -4791,7 +4791,7 @@ export const OrchestrationV2SubscribeThreadInput = Schema.Struct({
   acceptCompactTurnItems: Schema.optionalKey(Schema.Boolean),
   /** The client restores `*Omitted` bodies from records it already holds. */
   acceptDedupedBodies: Schema.optionalKey(Schema.Boolean),
-  acceptCompactIds: Schema.optionalKey(Schema.Boolean),
+  acceptCompactIds: Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Literal(2)])),
   /** The client applies incremental text-delta items for streaming text, reasoning, and plans. */
   acceptTextDeltas: Schema.optionalKey(Schema.Boolean),
   /** The client accepts preview-only collapsed reasoning, settled subagent, and checkpoint turn items and fetches full bodies via `getTurnItem`. */
@@ -4826,6 +4826,7 @@ export const OrchestrationV2ThreadBoundedSnapshot = withRecordIdTable(
      */
     turnItemsOmitLocalVisible: Schema.optionalKey(Schema.Literal(true)),
     idTable: IdTableMarker,
+    compactItemFields: IdTableMarker,
   }),
   () => "projection",
 );
@@ -4854,6 +4855,7 @@ export const OrchestrationV2ThreadHistoryPage = withRecordIdTable(
     /** True when the page lacks a human user turn and an earlier human user message (or human user turn, if the page already includes a human steer) exists before `nextCursor`. */
     hasEarlierUserMessage: Schema.optionalKey(Schema.Literal(true)),
     idTable: IdTableMarker,
+    compactItemFields: IdTableMarker,
   }),
   () => null,
 );
@@ -4956,6 +4958,7 @@ export const OrchestrationV2ThreadStreamItem = withRecordIdTable(
       latestLocalTurnOrdinal: Schema.optionalKey(Schema.NullOr(NonNegativeInt)),
       turnItemsOmitLocalVisible: Schema.optionalKey(Schema.Literal(true)),
       idTable: IdTableMarker,
+      compactItemFields: IdTableMarker,
     }),
     Schema.Struct({
       kind: Schema.Literal("event"),

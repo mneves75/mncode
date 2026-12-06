@@ -144,7 +144,7 @@ describe("boundedThreadSnapshotLoader", () => {
       const loader = yield* ThreadSnapshotLoader.ThreadSnapshotLoader;
       const result = yield* loader.load(PREPARED, THREAD_ID);
       expect(new URL(urls[0]!).searchParams.get("compactTurnItems")).toBe("1");
-      expect(new URL(urls[0]!).searchParams.get("compactIds")).toBe("1");
+      expect(new URL(urls[0]!).searchParams.get("compactIds")).toBe("2");
       expect(new URL(urls[0]!).searchParams.get("compactItemBodies")).toBe("1");
       expect(new URL(urls[0]!).searchParams.get("pruneOffWindowMessages")).toBe("1");
       expect(new URL(urls[0]!).searchParams.get("deferWork")).toBe("1");

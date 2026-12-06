@@ -317,8 +317,9 @@ export const layer = HttpApiBuilder.group(
           const deferWork = args.query.deferWork === "1";
           const compactTurnItems = args.query.compactTurnItems === "1";
           const dedupeBodies = args.query.dedupeBodies === "1";
-          const compactIds = args.query.compactIds === "1";
+          const compactIds = args.query.compactIds === "1" || args.query.compactIds === "2";
           const compactItemBodies = args.query.compactItemBodies === "1";
+          const compactItemFields = args.query.compactIds === "2";
           const pruneOffWindowMessages = args.query.pruneOffWindowMessages === "1";
           const snapshot = yield* loadThreadSnapshotWindow(
             args.params.threadId,
@@ -340,6 +341,7 @@ export const layer = HttpApiBuilder.group(
               dedupeBodies,
               compactIds,
               compactItemBodies,
+              compactItemFields,
             }),
           };
           const json = yield* encodeBoundedThreadSnapshotJson(payload).pipe(
@@ -405,9 +407,13 @@ export const layer = HttpApiBuilder.group(
                   args.query.compactItemBodies === "1" ? compactHistoryPageForWire(page) : page;
                 const deduped =
                   args.query.dedupeBodies === "1" ? dedupeHistoryPageBodies(compacted) : compacted;
-                return args.query.compactIds === "1"
-                  ? { ...deduped, idTable: true as const }
-                  : deduped;
+                return {
+                  ...deduped,
+                  ...(args.query.compactIds === "1" || args.query.compactIds === "2"
+                    ? { idTable: true as const }
+                    : {}),
+                  ...(args.query.compactIds === "2" ? { compactItemFields: true as const } : {}),
+                };
               }),
               traceLocalHandlerWork,
               Effect.catch(
