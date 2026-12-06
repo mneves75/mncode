@@ -88,25 +88,81 @@ const ParsedJson = Schema.declare((_: unknown): _ is unknown => true, {
 });
 
 const STREAMING_ITEM_TYPES = new Set(["reasoning", "assistant_message", "proposed_plan"]);
-const NULLABLE_BASE_ITEM_KEYS = [
+const NULLABLE_NON_INHERITED_ITEM_KEYS = ["nativeItemRef", "parentItemId", "title"] as const;
+const INHERITED_NULLABLE_ITEM_KEYS = [
   "runId",
   "nodeId",
   "providerThreadId",
   "providerTurnId",
-  "nativeItemRef",
-  "parentItemId",
-  "title",
 ] as const;
 
-function compactTurnItemObject(item: JsonObject): JsonObject {
+interface ItemDeltaState {
+  position: number;
+  ordinal: number;
+  threadId: unknown;
+  runId: unknown;
+  nodeId: unknown;
+  providerThreadId: unknown;
+  providerTurnId: unknown;
+  updatedAtMs: number | undefined;
+}
+
+function makeItemDeltaState(): ItemDeltaState {
+  return {
+    position: -1,
+    ordinal: -1,
+    threadId: undefined,
+    runId: null,
+    nodeId: null,
+    providerThreadId: null,
+    providerTurnId: null,
+    updatedAtMs: undefined,
+  };
+}
+
+function toCanonicalIsoMs(value: unknown): number | undefined {
+  if (typeof value !== "string") return undefined;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) && new Date(ms).toISOString() === value ? ms : undefined;
+}
+
+function compactTurnItemObject(item: JsonObject, delta: ItemDeltaState): JsonObject {
   const out: JsonObject = { ...item };
-  for (const key of NULLABLE_BASE_ITEM_KEYS) {
+  for (const key of NULLABLE_NON_INHERITED_ITEM_KEYS) {
     if (out[key] === null) delete out[key];
+  }
+  if (out.threadId !== undefined && out.threadId === delta.threadId) {
+    delete out.threadId;
+  } else if (out.threadId !== undefined) {
+    delta.threadId = out.threadId;
+  }
+  for (const key of INHERITED_NULLABLE_ITEM_KEYS) {
+    if (key in out) {
+      if (out[key] === delta[key]) {
+        delete out[key];
+      } else {
+        delta[key] = out[key];
+      }
+    }
+  }
+  if (typeof out.ordinal === "number") {
+    const ordinal = out.ordinal;
+    if (ordinal === delta.ordinal + 1) {
+      delete out.ordinal;
+    }
+    delta.ordinal = ordinal;
   }
   if (out.status === "completed") delete out.status;
   if (typeof out.updatedAt === "string") {
     if (out.startedAt === out.updatedAt) delete out.startedAt;
     if (out.completedAt === out.updatedAt) delete out.completedAt;
+    const ms = toCanonicalIsoMs(out.updatedAt);
+    if (ms !== undefined) {
+      if (delta.updatedAtMs !== undefined) {
+        out.updatedAt = ms - delta.updatedAtMs;
+      }
+      delta.updatedAtMs = ms;
+    }
   }
   if (
     typeof out.type === "string" &&
@@ -125,11 +181,37 @@ function compactTurnItemObject(item: JsonObject): JsonObject {
   return out;
 }
 
-function expandTurnItemObject(item: JsonObject): void {
-  for (const key of NULLABLE_BASE_ITEM_KEYS) {
+function expandTurnItemObject(item: JsonObject, delta: ItemDeltaState): void {
+  for (const key of NULLABLE_NON_INHERITED_ITEM_KEYS) {
     if (!(key in item)) item[key] = null;
   }
+  if (!("threadId" in item) && delta.threadId !== undefined) {
+    item.threadId = delta.threadId;
+  } else if ("threadId" in item) {
+    delta.threadId = item.threadId;
+  }
+  for (const key of INHERITED_NULLABLE_ITEM_KEYS) {
+    if (!(key in item)) {
+      item[key] = delta[key];
+    } else {
+      delta[key] = item[key];
+    }
+  }
+  if (!("ordinal" in item)) {
+    delta.ordinal += 1;
+    item.ordinal = delta.ordinal;
+  } else if (typeof item.ordinal === "number") {
+    delta.ordinal = item.ordinal;
+  }
   if (!("status" in item)) item.status = "completed";
+  if (typeof item.updatedAt === "number" && delta.updatedAtMs !== undefined) {
+    const ms = delta.updatedAtMs + item.updatedAt;
+    delta.updatedAtMs = ms;
+    item.updatedAt = new Date(ms).toISOString();
+  } else if (typeof item.updatedAt === "string") {
+    const ms = toCanonicalIsoMs(item.updatedAt);
+    if (ms !== undefined) delta.updatedAtMs = ms;
+  }
   if (typeof item.updatedAt === "string") {
     if (!("startedAt" in item)) item.startedAt = item.updatedAt;
     if (!("completedAt" in item)) item.completedAt = item.updatedAt;
@@ -146,21 +228,34 @@ function expandTurnItemObject(item: JsonObject): void {
   }
 }
 
-function compactProjectedRow(row: JsonObject): JsonObject {
+function compactProjectedRow(row: JsonObject, delta: ItemDeltaState): JsonObject {
   const rawItem = row.item;
   if (!isObject(rawItem)) return row;
-  const item = compactTurnItemObject(rawItem);
+  const item = compactTurnItemObject(rawItem, delta);
   const out: JsonObject = { ...row, item };
+  if (typeof out.position === "number") {
+    const pos = out.position;
+    if (pos === delta.position + 1) {
+      delete out.position;
+    }
+    delta.position = pos;
+  }
   if (out.visibility === "local") delete out.visibility;
-  if (out.sourceThreadId === item.threadId) delete out.sourceThreadId;
-  if (out.sourceItemId === item.id) delete out.sourceItemId;
+  if (out.sourceThreadId === rawItem.threadId) delete out.sourceThreadId;
+  if (out.sourceItemId === rawItem.id) delete out.sourceItemId;
   return out;
 }
 
-function expandProjectedRow(row: JsonObject): void {
+function expandProjectedRow(row: JsonObject, delta: ItemDeltaState): void {
   const rawItem = row.item;
   if (!isObject(rawItem)) return;
-  expandTurnItemObject(rawItem);
+  expandTurnItemObject(rawItem, delta);
+  if (!("position" in row)) {
+    delta.position += 1;
+    row.position = delta.position;
+  } else if (typeof row.position === "number") {
+    delta.position = row.position;
+  }
   if (!("visibility" in row)) row.visibility = "local";
   if (!("sourceThreadId" in row)) row.sourceThreadId = rawItem.threadId;
   if (!("sourceItemId" in row)) row.sourceItemId = rawItem.id;
@@ -172,13 +267,15 @@ function compactContainerItemFields(container: JsonObject): JsonObject {
   for (const arrayKey of ["items", "visibleTurnItems"] as const) {
     const arr = out[arrayKey];
     if (Array.isArray(arr) && arr.length > 0) {
-      out[arrayKey] = arr.map((row) => (isObject(row) ? compactProjectedRow(row) : row));
+      const delta = makeItemDeltaState();
+      out[arrayKey] = arr.map((row) => (isObject(row) ? compactProjectedRow(row, delta) : row));
       changed = true;
     }
   }
   if (Array.isArray(out.turnItems) && out.turnItems.length > 0) {
+    const delta = makeItemDeltaState();
     out.turnItems = out.turnItems.map((item) =>
-      isObject(item) ? compactTurnItemObject(item) : item,
+      isObject(item) ? compactTurnItemObject(item, delta) : item,
     );
     changed = true;
   }
@@ -189,12 +286,14 @@ function expandContainerItemFields(container: JsonObject): void {
   for (const arrayKey of ["items", "visibleTurnItems"] as const) {
     const arr = container[arrayKey];
     if (Array.isArray(arr)) {
-      for (const row of arr) if (isObject(row)) expandProjectedRow(row);
+      const delta = makeItemDeltaState();
+      for (const row of arr) if (isObject(row)) expandProjectedRow(row, delta);
     }
   }
   if (Array.isArray(container.turnItems)) {
+    const delta = makeItemDeltaState();
     for (const item of container.turnItems) {
-      if (isObject(item)) expandTurnItemObject(item);
+      if (isObject(item)) expandTurnItemObject(item, delta);
     }
   }
 }
