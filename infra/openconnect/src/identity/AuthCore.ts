@@ -1827,7 +1827,6 @@ export class AuthCore {
       const cookieUser = await this.readSessionCookieUser(request, hint);
       if (
         cookieUser &&
-        !parseAuthorizationHeader(request) &&
         !this.isAllowedCookieMutationRequest(request, {
           allowedOrigins: [this.issuer, ...this.allowedAppOrigins],
         })
@@ -1958,8 +1957,7 @@ export class AuthCore {
     if (
       options.requireSameOriginFetchSite &&
       secFetchSite !== undefined &&
-      secFetchSite !== "same-origin" &&
-      secFetchSite !== "none"
+      secFetchSite !== "same-origin"
     ) {
       return false;
     }
@@ -1967,10 +1965,7 @@ export class AuthCore {
     if (origin !== null) {
       return isAllowedOrigin(origin, options.allowedOrigins);
     }
-    if (secFetchSite !== undefined && secFetchSite !== "same-origin" && secFetchSite !== "none") {
-      return false;
-    }
-    return true;
+    return secFetchSite === "same-origin";
   }
 
   private isAccountManagementAuthorized(authResult: {

@@ -1498,7 +1498,7 @@ const make = Effect.gen(function* () {
           ).pipe(withSecrets);
           // Commit authorization revocation before tearing down the edge uplink so a delayed or
           // failed shutdown never leaves a revoked environment reachable or Connect sessions active.
-          yield* environmentAuth.revokeConnectAuthorization();
+          const revokeExit = yield* Effect.exit(environmentAuth.revokeConnectAuthorization());
           const removeExit = yield* Effect.exit(
             Effect.all(
               [
@@ -1517,6 +1517,9 @@ const make = Effect.gen(function* () {
             ).pipe(Effect.andThen(setCliDesiredCloudLink(false).pipe(withSecrets))),
           );
           const endpointRuntimeStatus = yield* endpointRuntime.applyConfig(null);
+          if (revokeExit._tag === "Failure") {
+            return yield* Effect.failCause(revokeExit.cause);
+          }
           if (removeExit._tag === "Failure") {
             return yield* Effect.failCause(removeExit.cause);
           }
@@ -1750,105 +1753,109 @@ const make = Effect.gen(function* () {
 
   const mintCredential = Effect.fn("environment.cloud.mintCredential")(
     function* (request: RelayCloudMintCredentialRequest) {
-      const cloudMintPublicKey = yield* secrets
-        .get(CLOUD_MINT_PUBLIC_KEY)
-        .pipe(
-          Effect.flatMap((bytes) =>
-            Option.isSome(bytes)
-              ? Effect.succeed(bytesToString(bytes.value))
-              : Effect.fail(new EnvironmentAuth.ServerAuthCloudMintPublicKeyMissingError({})),
-          ),
-        );
-      const relayIssuer = yield* secrets
-        .get(RELAY_ISSUER_SECRET)
-        .pipe(
-          Effect.flatMap((bytes) =>
-            Option.isSome(bytes)
-              ? Effect.succeed(bytesToString(bytes.value))
-              : secrets
-                  .get(RELAY_URL_SECRET)
-                  .pipe(
-                    Effect.flatMap((fallbackBytes) =>
-                      Option.isSome(fallbackBytes)
-                        ? Effect.succeed(bytesToString(fallbackBytes.value))
-                        : Effect.fail(
-                            new EnvironmentAuth.ServerAuthCloudRelayIssuerMissingError({}),
-                          ),
-                    ),
-                  ),
-          ),
-        );
-      const environmentId = yield* environment.getEnvironmentId;
-      const linkedCloudUserId = yield* readInstalledCloudUserId;
-      const now = yield* DateTime.now;
-      const nowSeconds = Math.floor(now.epochMilliseconds / 1_000);
-      const proofOption = yield* verifyRelayJwt(RelayCloudMintCredentialProofPayload, {
-        publicKey: cloudMintPublicKey,
-        token: request.proof,
-        typ: RELAY_MINT_REQUEST_TYP,
-        issuer: normalizeRelayIssuer(relayIssuer),
-        audience: `t3-env:${environmentId}`,
-      }).pipe(Effect.provideService(Signature.Signature, signature), Effect.option);
-      if (
-        Option.isNone(proofOption) ||
-        proofOption.value.environmentId !== environmentId ||
-        proofOption.value.sub !== linkedCloudUserId ||
-        proofOption.value.cnf.jkt !== proofOption.value.clientProofKeyThumbprint ||
-        !hasBoundedCloudProofLifetime({ ...proofOption.value, nowSeconds }) ||
-        !hasExactScope({ scopes: proofOption.value.scope, expected: "environment:connect" })
-      ) {
-        return yield* new CloudLinkProofRejectedError({ request: "mint" });
-      }
-      const proof = proofOption.value;
+      return yield* endpointRuntime.withLinkStateLock(
+        Effect.gen(function* () {
+          const cloudMintPublicKey = yield* secrets
+            .get(CLOUD_MINT_PUBLIC_KEY)
+            .pipe(
+              Effect.flatMap((bytes) =>
+                Option.isSome(bytes)
+                  ? Effect.succeed(bytesToString(bytes.value))
+                  : Effect.fail(new EnvironmentAuth.ServerAuthCloudMintPublicKeyMissingError({})),
+              ),
+            );
+          const relayIssuer = yield* secrets
+            .get(RELAY_ISSUER_SECRET)
+            .pipe(
+              Effect.flatMap((bytes) =>
+                Option.isSome(bytes)
+                  ? Effect.succeed(bytesToString(bytes.value))
+                  : secrets
+                      .get(RELAY_URL_SECRET)
+                      .pipe(
+                        Effect.flatMap((fallbackBytes) =>
+                          Option.isSome(fallbackBytes)
+                            ? Effect.succeed(bytesToString(fallbackBytes.value))
+                            : Effect.fail(
+                                new EnvironmentAuth.ServerAuthCloudRelayIssuerMissingError({}),
+                              ),
+                        ),
+                      ),
+              ),
+            );
+          const environmentId = yield* environment.getEnvironmentId;
+          const linkedCloudUserId = yield* readInstalledCloudUserId;
+          const now = yield* DateTime.now;
+          const nowSeconds = Math.floor(now.epochMilliseconds / 1_000);
+          const proofOption = yield* verifyRelayJwt(RelayCloudMintCredentialProofPayload, {
+            publicKey: cloudMintPublicKey,
+            token: request.proof,
+            typ: RELAY_MINT_REQUEST_TYP,
+            issuer: normalizeRelayIssuer(relayIssuer),
+            audience: `t3-env:${environmentId}`,
+          }).pipe(Effect.provideService(Signature.Signature, signature), Effect.option);
+          if (
+            Option.isNone(proofOption) ||
+            proofOption.value.environmentId !== environmentId ||
+            proofOption.value.sub !== linkedCloudUserId ||
+            proofOption.value.cnf.jkt !== proofOption.value.clientProofKeyThumbprint ||
+            !hasBoundedCloudProofLifetime({ ...proofOption.value, nowSeconds }) ||
+            !hasExactScope({ scopes: proofOption.value.scope, expected: "environment:connect" })
+          ) {
+            return yield* new CloudLinkProofRejectedError({ request: "mint" });
+          }
+          const proof = proofOption.value;
 
-      const jtiSecretName = yield* replayMarkerName(CLOUD_MINT_JTI_PREFIX, proof.jti);
-      const nonceSecretName = yield* replayMarkerName(CLOUD_MINT_NONCE_PREFIX, proof.nonce);
-      const consumedReplayGuards = yield* consumeCloudReplayGuards({
-        secrets,
-        names: [jtiSecretName, nonceSecretName],
-        value: stringToBytes(DateTime.formatIso(now)),
-      });
-      if (!consumedReplayGuards) {
-        return yield* new CloudLinkProofReplayedError({ request: "mint" });
-      }
+          const jtiSecretName = yield* replayMarkerName(CLOUD_MINT_JTI_PREFIX, proof.jti);
+          const nonceSecretName = yield* replayMarkerName(CLOUD_MINT_NONCE_PREFIX, proof.nonce);
+          const consumedReplayGuards = yield* consumeCloudReplayGuards({
+            secrets,
+            names: [jtiSecretName, nonceSecretName],
+            value: stringToBytes(DateTime.formatIso(now)),
+          });
+          if (!consumedReplayGuards) {
+            return yield* new CloudLinkProofReplayedError({ request: "mint" });
+          }
 
-      const settings = yield* serverSettings.getSettings.pipe(
-        Effect.catch(internalError("issue-credential")),
+          const settings = yield* serverSettings.getSettings.pipe(
+            Effect.catch(internalError("issue-credential")),
+          );
+          const issued = yield* environmentAuth.issueConnectCredential({
+            proofKeyThumbprint: proof.clientProofKeyThumbprint,
+            requireApproval: settings.requireConnectDeviceApproval,
+          });
+          const responsePayload = {
+            iss: `t3-env:${environmentId}`,
+            aud: normalizeRelayIssuer(relayIssuer),
+            sub: environmentId,
+            jti: yield* random.uuidV4(),
+            iat: nowSeconds,
+            exp: Math.floor(issued.expiresAt.epochMilliseconds / 1_000),
+            environmentId,
+            clientProofKeyThumbprint: proof.clientProofKeyThumbprint,
+            requestNonce: proof.nonce,
+            credential: issued.credential,
+          } satisfies RelayEnvironmentMintResponseProofPayload;
+          const responseProof = yield* signingKey
+            .sign({
+              typ: RELAY_MINT_RESPONSE_TYP,
+              payload: responsePayload,
+            })
+            .pipe(
+              Effect.mapError(
+                (cause) =>
+                  new EnvironmentAuth.ServerAuthCloudMintJwtSigningError({
+                    cause,
+                  }),
+              ),
+            );
+          return {
+            credential: issued.credential,
+            expiresAt: DateTime.formatIso(issued.expiresAt),
+            proof: responseProof,
+          } satisfies RelayEnvironmentMintResponse;
+        }),
       );
-      const issued = yield* environmentAuth.issueConnectCredential({
-        proofKeyThumbprint: proof.clientProofKeyThumbprint,
-        requireApproval: settings.requireConnectDeviceApproval,
-      });
-      const responsePayload = {
-        iss: `t3-env:${environmentId}`,
-        aud: normalizeRelayIssuer(relayIssuer),
-        sub: environmentId,
-        jti: yield* random.uuidV4(),
-        iat: nowSeconds,
-        exp: Math.floor(issued.expiresAt.epochMilliseconds / 1_000),
-        environmentId,
-        clientProofKeyThumbprint: proof.clientProofKeyThumbprint,
-        requestNonce: proof.nonce,
-        credential: issued.credential,
-      } satisfies RelayEnvironmentMintResponseProofPayload;
-      const responseProof = yield* signingKey
-        .sign({
-          typ: RELAY_MINT_RESPONSE_TYP,
-          payload: responsePayload,
-        })
-        .pipe(
-          Effect.mapError(
-            (cause) =>
-              new EnvironmentAuth.ServerAuthCloudMintJwtSigningError({
-                cause,
-              }),
-          ),
-        );
-      return {
-        credential: issued.credential,
-        expiresAt: DateTime.formatIso(issued.expiresAt),
-        proof: responseProof,
-      } satisfies RelayEnvironmentMintResponse;
     },
     Effect.catchIf(ServerSecretStore.isSecretStoreError, internalError("issue-credential")),
   );

@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import * as NodeHttp from "node:http";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import {
   EnvironmentId,
@@ -162,6 +163,8 @@ describe("startup agent activity", () => {
 const makeTestRelay = Effect.fnUntraced(function* (
   options: {
     readonly respond?: (attempt: number) => Response;
+    readonly fetch?: typeof globalThis.fetch;
+    readonly relayUrl?: string;
     readonly failSecretRead?: (name: string) => boolean;
     readonly linked?: boolean;
     readonly readShell?: (threadId: ThreadId) => Effect.Effect<OrchestrationV2ThreadShell | null>;
@@ -169,13 +172,14 @@ const makeTestRelay = Effect.fnUntraced(function* (
     readonly catchUpThreads?: ReadonlyArray<OrchestrationV2ThreadShell>;
   } = {},
 ) {
+  const relayUrl = options.relayUrl ?? "https://relay.example.test";
   const values = new Map<string, Uint8Array>(
     options.linked === false
       ? []
       : [
           [PUBLISH_AGENT_ACTIVITY_SECRET, new TextEncoder().encode("true")],
-          [RELAY_URL_SECRET, new TextEncoder().encode("https://relay.example.test")],
-          [RELAY_ISSUER_SECRET, new TextEncoder().encode("https://relay.example.test")],
+          [RELAY_URL_SECRET, new TextEncoder().encode(relayUrl)],
+          [RELAY_ISSUER_SECRET, new TextEncoder().encode(relayUrl)],
           [RELAY_ENVIRONMENT_CREDENTIAL_SECRET, new TextEncoder().encode("credential-1")],
         ],
   );
@@ -269,9 +273,10 @@ const makeTestRelay = Effect.fnUntraced(function* (
   const publications: Array<{
     readonly url: string;
     readonly authorization: string | null;
+    readonly redirect: RequestInit["redirect"] | undefined;
     readonly state: RelayAgentActivityState | null;
   }> = [];
-  const fetch: typeof globalThis.fetch = Object.assign(
+  const defaultFetch: typeof globalThis.fetch = Object.assign(
     (
       input: Parameters<typeof globalThis.fetch>[0],
       init?: Parameters<typeof globalThis.fetch>[1],
@@ -286,6 +291,7 @@ const makeTestRelay = Effect.fnUntraced(function* (
       publications.push({
         url: String(input),
         authorization: new Headers(init?.headers).get("authorization"),
+        redirect: init?.redirect,
         state: payload.state,
       });
       try {
@@ -330,7 +336,7 @@ const makeTestRelay = Effect.fnUntraced(function* (
       topologyRevision: Effect.succeed(0),
       getById: () => Effect.succeedSome(project),
     }),
-    Effect.provideService(FetchHttpClient.Fetch, fetch),
+    Effect.provideService(FetchHttpClient.Fetch, options.fetch ?? defaultFetch),
     Effect.provide(NodeCrypto.layer),
   );
   return { relay, secrets, secretReads, currentShell, shellReads, publications, catchUp };
@@ -685,4 +691,57 @@ it.effect("catches up after startup without polling after success", () =>
     assert.equal(publications.length, 2);
     assert.equal(publications[1]?.state?.threadId, THREAD_ID);
   }),
+);
+
+it.live("refuses HTTP 3xx redirects when publishing agent activity", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      let followed = false;
+      let requestCount = 0;
+      const server = yield* Effect.acquireRelease(
+        Effect.promise(
+          () =>
+            new Promise<{ server: NodeHttp.Server; url: string }>((resolve) => {
+              const s = NodeHttp.createServer((req, res) => {
+                if (req.url === "/redirected-target") {
+                  followed = true;
+                  res.writeHead(200, { "content-type": "application/json" });
+                  res.end(JSON.stringify({ ok: true, deliveries: [] }));
+                  return;
+                }
+                requestCount += 1;
+                res.writeHead(307, { location: "/redirected-target" });
+                res.end();
+              });
+              s.listen(0, "127.0.0.1", () => {
+                const address = s.address();
+                const port = typeof address === "object" && address ? address.port : 0;
+                resolve({ server: s, url: `http://127.0.0.1:${port}` });
+              });
+            }),
+        ),
+        ({ server: s }) =>
+          Effect.promise(() => new Promise<void>((resolve) => s.close(() => resolve()))),
+      );
+      let seenRedirectMode: RequestInit["redirect"] | undefined;
+      const trackedFetch: typeof globalThis.fetch = Object.assign(
+        (
+          input: Parameters<typeof globalThis.fetch>[0],
+          init?: Parameters<typeof globalThis.fetch>[1],
+        ) => {
+          seenRedirectMode = init?.redirect;
+          return globalThis.fetch(input, init);
+        },
+        { preconnect: () => {} },
+      );
+      const { relay } = yield* makeTestRelay({
+        relayUrl: server.url,
+        fetch: trackedFetch,
+      });
+      yield* relay.publishThread(THREAD_ID);
+      assert.strictEqual(seenRedirectMode, "error");
+      assert.strictEqual(requestCount, 1);
+      assert.isFalse(followed);
+    }),
+  ),
 );

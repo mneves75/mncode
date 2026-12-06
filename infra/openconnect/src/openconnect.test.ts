@@ -728,7 +728,12 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
     const approveRes = await handler(
       new Request("https://relay.example.com/v1/auth/device/approve", {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: ghCookie },
+        headers: {
+          "content-type": "application/json",
+          cookie: ghCookie,
+          origin: "https://relay.example.com",
+          "sec-fetch-site": "same-origin",
+        },
         body: JSON.stringify({ userCode: devData.user_code }),
       }),
       env,
@@ -1660,7 +1665,11 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
     const logoutCookieRes = await handler(
       new Request("https://relay.example.com/v1/auth/logout", {
         method: "POST",
-        headers: { cookie: sessionCookie },
+        headers: {
+          cookie: sessionCookie,
+          origin: "https://app.example.com",
+          "sec-fetch-site": "same-site",
+        },
       }),
       env,
     );
@@ -2932,6 +2941,47 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
       env,
     );
     expect(csrfLogout.status).toBe(403);
+    expect(await csrfLogout.json()).toEqual({ error: "csrf_rejected" });
+
+    // Missing both Origin and Sec-Fetch-Site on cookie-authenticated mutations must be rejected
+    const missingProvenanceApprove = await handler(
+      new Request("https://relay.example.com/v1/auth/device/approve", {
+        method: "POST",
+        headers: {
+          cookie: sessionCookie,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ userCode: devData.user_code, approve: true }),
+      }),
+      env,
+    );
+    expect(missingProvenanceApprove.status).toBe(403);
+    expect(await missingProvenanceApprove.json()).toEqual({ error: "csrf_rejected" });
+
+    const missingProvenanceLogout = await handler(
+      new Request("https://relay.example.com/v1/auth/logout", {
+        method: "POST",
+        headers: { cookie: sessionCookie },
+      }),
+      env,
+    );
+    expect(missingProvenanceLogout.status).toBe(403);
+    expect(await missingProvenanceLogout.json()).toEqual({ error: "csrf_rejected" });
+
+    // Forged/unverified Authorization header must not bypass cookie CSRF checks on logout
+    const forgedAuthLogout = await handler(
+      new Request("https://relay.example.com/v1/auth/logout", {
+        method: "POST",
+        headers: {
+          cookie: sessionCookie,
+          authorization: "Bearer fake",
+        },
+      }),
+      env,
+    );
+    expect(forgedAuthLogout.status).toBe(403);
+    expect(await forgedAuthLogout.json()).toEqual({ error: "csrf_rejected" });
+
     expect(
       (
         await handler(

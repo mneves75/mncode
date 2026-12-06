@@ -499,6 +499,88 @@ it.effect(
     }),
 );
 
+it.effect(
+  "still stops the endpoint runtime on unlink even when revokeConnectAuthorization fails",
+  () =>
+    Effect.gen(function* () {
+      const stored = new Map<string, Uint8Array>([
+        [RELAY_URL_SECRET, encode("https://relay.test")],
+        [RELAY_ENVIRONMENT_CREDENTIAL_SECRET, encode("credential")],
+        [CLOUD_MINT_PUBLIC_KEY, encode(cloudMintKeys.publicKey)],
+        [CLOUD_LINKED_USER_ID, encode("cloud-user-1")],
+      ]);
+      const events: Array<string> = [];
+      let secretsClearedBeforeStop = false;
+      const layerDependencies = Layer.mergeAll(
+        ServerSettings.ServerSettingsService.layerTest(),
+        Layer.mock(ServerSecretStore.ServerSecretStore)({
+          get: (name) => Effect.succeed(Option.fromNullishOr(stored.get(name))),
+          set: (name, value) => Effect.sync(() => void stored.set(name, value)),
+          create: (name, value) => Effect.sync(() => void stored.set(name, value)),
+          remove: (name) =>
+            Effect.sync(() => {
+              stored.delete(name);
+            }),
+        }),
+        Layer.mock(ServerEnvironment.ServerEnvironment)({
+          getEnvironmentId: Effect.succeed(EnvironmentId.make("environment-1")),
+        }),
+        Layer.mock(AgentAwarenessRelay.AgentAwarenessRelay)({}),
+        Layer.mock(ManagedEndpointRuntime.CloudManagedEndpointRuntime)({
+          withLinkStateLock: (effect) => effect,
+          applyConfig: () =>
+            Effect.sync(() => {
+              events.push("applyConfig(null)");
+              secretsClearedBeforeStop =
+                !stored.has(CLOUD_LINKED_USER_ID) && !stored.has(CLOUD_MINT_PUBLIC_KEY);
+              return { status: "idle" } as never;
+            }),
+        }),
+        ManagedPolicy.layerTest(),
+        Layer.mock(ConnectReachability.ConnectReachability)({}),
+        Layer.mock(EnvironmentAuth.EnvironmentAuth)({
+          revokeConnectAuthorization: () =>
+            Effect.sync(() => {
+              events.push("revokeConnectAuthorization");
+            }).pipe(
+              Effect.andThen(
+                Effect.fail(
+                  new EnvironmentAuth.ServerAuthConnectDevicesError({
+                    cause: new Error("revocation store unavailable"),
+                  }),
+                ),
+              ),
+            ),
+        }),
+        Layer.mock(CliTokenManager.CloudCliTokenManager)({}),
+        Layer.mock(HttpServer.HttpServer)({
+          address: NetAddress.inetAddressFromIpStringUnsafe("127.0.0.1", 3773),
+        }),
+        Layer.mock(ServerConfig.ServerConfig)({} as ServerConfig.ServerConfig["Service"]),
+        Layer.succeed(
+          HttpClient.HttpClient,
+          HttpClient.make(() => Effect.die("unused")),
+        ),
+        NodeServices.layer,
+        NodePlatformCrypto.layer,
+      );
+      const error = yield* Effect.gen(function* () {
+        const link = yield* CloudLink.CloudLink;
+        return yield* Effect.flip(link.unlink());
+      }).pipe(
+        Effect.provide(
+          CloudLink.layer.pipe(
+            Layer.provide(Layer.mock(EnvironmentKeys.EnvironmentSigningKey)({ publicKey: "" })),
+            Layer.provide(layerDependencies),
+          ),
+        ),
+      );
+      assert.strictEqual(error._tag, "ServerAuthConnectDevicesError");
+      assert.isTrue(secretsClearedBeforeStop);
+      assert.deepEqual(events, ["revokeConnectAuthorization", "applyConfig(null)"]);
+    }),
+);
+
 it.live("makeRelayEnvironmentClient refuses HTTP 3xx redirects", () =>
   Effect.scoped(
     Effect.gen(function* () {

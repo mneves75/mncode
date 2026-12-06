@@ -3,7 +3,9 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { AuthAdministrativeClientScopes, connectDeviceVerificationCode } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as TestClock from "effect/testing/TestClock";
@@ -1116,6 +1118,79 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
           );
           expect(localExchange.access_token).toBeTypeOf("string");
           expect(yield* pairingLinks.listConnectDevices()).toEqual([]);
+        }).pipe(Effect.provide(layerEnvironmentAuth())),
+    );
+
+    it.effect(
+      "serializes Connect credential minting and approval with revokeConnectAuthorization under connectTrustLock",
+      () =>
+        Effect.gen(function* () {
+          const pairingLinks = yield* PairingGrantStore.PairingGrantStore;
+          const sessions = yield* SessionStore.SessionStore;
+          const mintHook = yield* Deferred.make<void>();
+          const releaseMint = yield* Deferred.make<void>();
+          let interceptFirstMint = true;
+
+          const serverAuth = yield* EnvironmentAuth.make.pipe(
+            Effect.provideService(PairingGrantStore.PairingGrantStore, {
+              ...pairingLinks,
+              issueOneTimeToken: (input) =>
+                pairingLinks.issueOneTimeToken(input).pipe(
+                  Effect.tap(() =>
+                    Effect.gen(function* () {
+                      if (
+                        interceptFirstMint &&
+                        input?.subject === EnvironmentAuth.CLOUD_CONNECT_SUBJECT
+                      ) {
+                        interceptFirstMint = false;
+                        yield* Deferred.succeed(mintHook, undefined);
+                        yield* Deferred.await(releaseMint);
+                      }
+                    }),
+                  ),
+                ),
+            }),
+            Effect.provide(
+              Layer.merge(
+                ManagedPolicy.layerTest(),
+                ServerSecretStore.layer.pipe(Layer.provideMerge(layerServerConfig())),
+              ),
+            ),
+          );
+
+          const deviceKey = makeDpopKey();
+          const mintFiber = yield* serverAuth
+            .createPairingLink({
+              subject: EnvironmentAuth.CLOUD_CONNECT_SUBJECT,
+              proofKeyThumbprint: deviceKey.thumbprint,
+            })
+            .pipe(Effect.forkChild);
+
+          yield* Deferred.await(mintHook);
+          const revokeFiber = yield* serverAuth.revokeConnectAuthorization().pipe(Effect.forkChild);
+          yield* Effect.yieldNow;
+          yield* Deferred.succeed(releaseMint, undefined);
+
+          const minted = yield* Fiber.join(mintFiber);
+          yield* Fiber.join(revokeFiber);
+
+          // Because revokeConnectAuthorization acquired connectTrustLock after the in-flight mint,
+          // the minted Connect credential must have been revoked by the sweep.
+          const postRevokeExchange = yield* Effect.flip(
+            serverAuth.exchangeBootstrapCredentialForAccessToken(
+              minted.credential,
+              undefined,
+              requestMetadata,
+              { proofKeyThumbprint: deviceKey.thumbprint },
+            ),
+          );
+          expect(postRevokeExchange._tag).toBe("ServerAuthInvalidCredentialError");
+          expect(yield* serverAuth.listConnectDevices()).toEqual([]);
+          expect(
+            (yield* sessions.listActive()).filter(
+              (s) => s.subject === EnvironmentAuth.CLOUD_CONNECT_SUBJECT,
+            ),
+          ).toEqual([]);
         }).pipe(Effect.provide(layerEnvironmentAuth())),
     );
   },
