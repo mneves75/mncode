@@ -4826,6 +4826,7 @@ export const OrchestrationV2ThreadBoundedSnapshot = withRecordIdTable(
      */
     turnItemsOmitLocalVisible: Schema.optionalKey(Schema.Literal(true)),
     idTable: IdTableMarker,
+    compactItemFields: IdTableMarker,
   }),
   () => "projection",
 );
@@ -4854,6 +4855,7 @@ export const OrchestrationV2ThreadHistoryPage = withRecordIdTable(
     /** True when the page lacks a human user turn and an earlier human user message (or human user turn, if the page already includes a human steer) exists before `nextCursor`. */
     hasEarlierUserMessage: Schema.optionalKey(Schema.Literal(true)),
     idTable: IdTableMarker,
+    compactItemFields: IdTableMarker,
   }),
   () => null,
 );
@@ -4956,6 +4958,7 @@ export const OrchestrationV2ThreadStreamItem = withRecordIdTable(
       latestLocalTurnOrdinal: Schema.optionalKey(Schema.NullOr(NonNegativeInt)),
       turnItemsOmitLocalVisible: Schema.optionalKey(Schema.Literal(true)),
       idTable: IdTableMarker,
+      compactItemFields: IdTableMarker,
     }),
     Schema.Struct({
       kind: Schema.Literal("event"),

@@ -887,4 +887,49 @@ describe("compactItemBodies wire projection", () => {
     expect(clientItem.result).toBe(clientSettled.result);
     expect(clientItem.resultOmitted).toBe(true);
   });
+
+  it("preserves nativeItemRef when compacting turn item bodies for the wire", () => {
+    const nativeItemRef = {
+      driver: ProviderDriverKind.make("codex"),
+      nativeId: "native-reasoning-1",
+      strength: "strong" as const,
+    };
+    const reasoningItem: OrchestrationV2TurnItem = {
+      ...base,
+      id: TurnItemId.make("reasoning-native-ref"),
+      type: "reasoning" as const,
+      nativeItemRef,
+      title: null,
+      text: "Long settled reasoning trace. ".repeat(30),
+      streaming: false,
+    };
+    const compactedStream = compactThreadStreamItemForWire({
+      kind: "event",
+      sequence: 1,
+      event: {
+        id: EventId.make("evt-native-ref"),
+        threadId: base.threadId,
+        occurredAt: base.updatedAt,
+        type: "turn-item.updated",
+        payload: reasoningItem,
+      },
+    });
+    expect(compactedStream.kind).toBe("event");
+    if (compactedStream.kind === "event" && compactedStream.event.type === "turn-item.updated") {
+      expect(compactedStream.event.payload.nativeItemRef).toEqual(nativeItemRef);
+    }
+
+    const compactedPage = compactHistoryPageForWire({
+      items: [
+        {
+          position: 0,
+          visibility: "local" as const,
+          sourceThreadId: base.threadId,
+          sourceItemId: reasoningItem.id,
+          item: reasoningItem,
+        },
+      ],
+    });
+    expect(compactedPage.items[0]?.item.nativeItemRef).toEqual(nativeItemRef);
+  });
 });

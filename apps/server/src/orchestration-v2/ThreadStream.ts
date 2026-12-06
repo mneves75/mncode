@@ -63,6 +63,7 @@ export function boundedSnapshotResponseFields(input: {
   readonly dedupeBodies: boolean;
   readonly compactIds: boolean;
   readonly compactItemBodies?: boolean;
+  readonly compactItemFields?: boolean;
 }) {
   const { bounded } = input;
   const capped = capProjectionCheckpointFilesForWire(bounded.projection);
@@ -78,6 +79,7 @@ export function boundedSnapshotResponseFields(input: {
     latestLocalTurnOrdinal: bounded.latestLocalTurnOrdinal,
     ...(compactProjection === null ? {} : { turnItemsOmitLocalVisible: true as const }),
     ...(input.compactIds ? { idTable: true as const } : {}),
+    ...(input.compactItemFields ? { compactItemFields: true as const } : {}),
   };
 }
 
@@ -88,6 +90,7 @@ export function buildBoundedThreadStreamSnapshot(input: {
   readonly dedupeBodies?: boolean;
   readonly compactIds?: boolean;
   readonly compactItemBodies?: boolean;
+  readonly compactItemFields?: boolean;
   readonly pruneOffWindowMessages?: boolean;
 }): ThreadSnapshotStreamItem {
   const bounded = buildBoundedThreadProjection({
@@ -104,6 +107,7 @@ export function buildBoundedThreadStreamSnapshot(input: {
       dedupeBodies: input.dedupeBodies === true,
       compactIds: input.compactIds === true,
       compactItemBodies: input.compactItemBodies === true,
+      compactItemFields: input.compactItemFields === true,
     }),
   };
 }

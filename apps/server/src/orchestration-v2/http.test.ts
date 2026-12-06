@@ -530,6 +530,55 @@ it.effect("leaves older settled threads out of the HTTP shell only when asked", 
   }),
 );
 
+it.effect(
+  "returns weak ETag and 304 Not Modified for unchanged shell snapshots and If-None-Match: * on resumable responses",
+  () =>
+    Effect.gen(function* () {
+      const { handler } = yield* serveOrchestrationHttp(() => true);
+      const readShell = (query: string, headers?: Record<string, string>) =>
+        Effect.promise(() =>
+          handler(
+            new Request(`http://localhost/api/orchestration/shell${query}`, {
+              headers: {
+                [ORCHESTRATION_PROTOCOL_HEADER]: ORCHESTRATION_PROTOCOL_VERSION_TEXT,
+                ...headers,
+              },
+            }),
+          ),
+        );
+
+      const initial = yield* readShell("");
+      expect(initial.status).toBe(200);
+      const etag = initial.headers.get("etag");
+      expect(etag).toMatch(/^W\/"ss-[0-9a-f]{32}"$/);
+      const initialBody = (yield* Effect.promise(() => initial.json())) as {
+        readonly snapshotSequence: number;
+      };
+
+      const notModified = yield* readShell("", {
+        "if-none-match": etag!,
+      });
+      expect(notModified.status).toBe(304);
+      expect(notModified.headers.get("etag")).toBe(etag);
+      expect(yield* Effect.promise(() => notModified.text())).toBe("");
+
+      const resumableWithWildcard = yield* readShell(
+        `?resumeFrom=${initialBody.snapshotSequence}`,
+        { "if-none-match": "*" },
+      );
+      expect(resumableWithWildcard.status).toBe(304);
+      expect(resumableWithWildcard.headers.get("cache-control")).toBe("private, no-cache");
+      expect(resumableWithWildcard.headers.get("vary")).toBe("Accept-Encoding");
+      expect(yield* Effect.promise(() => resumableWithWildcard.text())).toBe("");
+
+      const resumableWithEtag = yield* readShell(`?resumeFrom=${initialBody.snapshotSequence}`, {
+        "if-none-match": etag!,
+      });
+      expect(resumableWithEtag.status).toBe(200);
+      expect(yield* Effect.promise(() => resumableWithEtag.json())).toEqual({ resumable: true });
+    }),
+);
+
 const decodeBoundedThreadSnapshot = Schema.decodeUnknownSync(
   Schema.toCodecJson(OrchestrationV2ThreadBoundedSnapshot),
 );

@@ -2,6 +2,8 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import {
   AuthOrchestrationReadScope,
   EnvironmentHttpApi,
+  OrchestrationV2ShellHttpSnapshot,
+  OrchestrationV2ShellResumable,
   OrchestrationV2ThreadBoundedSnapshot,
   type OrchestrationProjectShell,
 } from "@t3tools/contracts";
@@ -57,6 +59,14 @@ const isThreadTranscriptTooLargeError = Schema.is(
 
 const encodeBoundedThreadSnapshotJson = Schema.encodeEffect(
   Schema.fromJsonString(Schema.toCodecJson(OrchestrationV2ThreadBoundedSnapshot)),
+);
+
+const encodeShellSnapshotResponseJson = Schema.encodeEffect(
+  Schema.fromJsonString(
+    Schema.toCodecJson(
+      Schema.Union([OrchestrationV2ShellHttpSnapshot, OrchestrationV2ShellResumable]),
+    ),
+  ),
 );
 
 function isThreadNotFound(error: unknown): boolean {
@@ -216,12 +226,46 @@ export const layer = HttpApiBuilder.group(
         Effect.fn("environment.orchestration.shellSnapshot")(function* (args) {
           yield* annotateEnvironmentRequest(args.endpoint.name);
           yield* requireEnvironmentScope(AuthOrchestrationReadScope);
-          return yield* answerShellSnapshot(args.query).pipe(
+          const payload = yield* answerShellSnapshot(args.query).pipe(
             traceLocalHandlerWork,
             Effect.catch((cause) =>
               failEnvironmentInternal("orchestration_snapshot_failed", cause),
             ),
           );
+          if ("resumable" in payload) {
+            if (matchesIfNoneMatch(args.request.headers["if-none-match"], "*")) {
+              return HttpServerResponse.empty({
+                status: 304,
+                headers: {
+                  "cache-control": "private, no-cache",
+                  vary: "Accept-Encoding",
+                },
+              });
+            }
+            return payload;
+          }
+          const json = yield* encodeShellSnapshotResponseJson(payload).pipe(
+            Effect.catch((cause) => Effect.die(new HttpApiSchemaError({ kind: "Body", cause }))),
+          );
+          const hash = yield* digest.digestHex(Digest.sha256, new TextEncoder().encode(json));
+          const etag = `W/"ss-${hash.slice(0, 32)}"`;
+          if (matchesIfNoneMatch(args.request.headers["if-none-match"], etag)) {
+            return HttpServerResponse.empty({
+              status: 304,
+              headers: {
+                etag,
+                "cache-control": "private, no-cache",
+                vary: "Accept-Encoding",
+              },
+            });
+          }
+          return HttpServerResponse.text(json, {
+            contentType: "application/json",
+            headers: {
+              etag,
+              "cache-control": "private, no-cache",
+            },
+          });
         }),
       )
       .handle(
@@ -284,6 +328,7 @@ export const layer = HttpApiBuilder.group(
           const dedupeBodies = args.query.dedupeBodies === "1";
           const compactIds = args.query.compactIds === "1";
           const compactItemBodies = args.query.compactItemBodies === "1";
+          const compactItemFields = args.query.compactItemFields === "1";
           const pruneOffWindowMessages = args.query.pruneOffWindowMessages === "1";
           const snapshot = yield* loadThreadSnapshotWindow(
             args.params.threadId,
@@ -305,6 +350,7 @@ export const layer = HttpApiBuilder.group(
               dedupeBodies,
               compactIds,
               compactItemBodies,
+              compactItemFields,
             }),
           };
           const json = yield* encodeBoundedThreadSnapshotJson(payload).pipe(
@@ -370,9 +416,13 @@ export const layer = HttpApiBuilder.group(
                   args.query.compactItemBodies === "1" ? compactHistoryPageForWire(page) : page;
                 const deduped =
                   args.query.dedupeBodies === "1" ? dedupeHistoryPageBodies(compacted) : compacted;
-                return args.query.compactIds === "1"
-                  ? { ...deduped, idTable: true as const }
-                  : deduped;
+                return {
+                  ...deduped,
+                  ...(args.query.compactIds === "1" ? { idTable: true as const } : {}),
+                  ...(args.query.compactItemFields === "1"
+                    ? { compactItemFields: true as const }
+                    : {}),
+                };
               }),
               traceLocalHandlerWork,
               Effect.catch(
