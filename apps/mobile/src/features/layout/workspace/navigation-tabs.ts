@@ -4,10 +4,8 @@ import { AsyncResult } from "effect/reactivity";
 import { Platform } from "react-native";
 import {
   NAVIGATION_TAB_LABELS,
-  navigationCustomizationAvailable,
-  resolveHiddenNavigationTabs,
+  effectiveHiddenNavigationTabs,
   enabledNavigationTabs,
-  sharedSlotAbsentee,
   type NavigationTab,
 } from "./navigation-tab-order";
 import type { AppSymbolName } from "../../../components/ui/AppSymbol";
@@ -50,11 +48,8 @@ export function useHiddenNavigationTabs() {
   const selected = useWorkspaceTabsSelector((state) => state.selectedTab) ?? "threads";
   const saved = AsyncResult.isSuccess(preferences) ? preferences.value : undefined;
   return [
-    ...(navigationCustomizationAvailable()
-      ? resolveHiddenNavigationTabs(saved?.hiddenNavigationTabs)
-      : []),
+    ...effectiveHiddenNavigationTabs(saved?.hiddenNavigationTabs, selected, saved?.sharedSlotTab),
     ...(anyBotsEnabled ? [] : (["bots"] as const)),
-    sharedSlotAbsentee(selected, saved?.sharedSlotTab),
   ];
 }
 

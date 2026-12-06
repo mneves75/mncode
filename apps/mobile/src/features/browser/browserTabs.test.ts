@@ -25,7 +25,6 @@ describe("loopbackUrlForDevice", () => {
     expect(loopbackUrlForDevice("")).toBeNull();
   });
 });
-
 describe("localPreviewUrlForDevice", () => {
   it("loads http and https addresses and nothing else", () => {
     expect(localPreviewUrlForDevice("http://0.0.0.0:3000/")).toBe("http://localhost:3000/");

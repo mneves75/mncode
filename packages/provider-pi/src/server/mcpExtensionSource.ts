@@ -24,9 +24,10 @@ export const PI_FILE_CHANGE_TOOLS = ["edit", "write"] as const;
 export const PI_T3_MCP_EXTENSION_SOURCE = `\
 import { stripFrontmatter, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import * as NodeCrypto from "node:crypto";
-import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
+import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import * as NodeURL from "node:url";
 import { Type } from "typebox";
 
 const URL_ENV = ${JSON.stringify(T3_MCP_URL_ENV)};
@@ -94,46 +95,13 @@ function extractFileChangePath(input: unknown): string | undefined {
   for (const key of ["path", "file_path", "filePath"]) {
     const value = record[key];
     if (value === undefined || value === null) continue;
-    const checked = checkableFilePath(value);
-    if (checked === undefined || (found !== undefined && found !== checked)) return undefined;
-    found = checked;
+    if (typeof value !== "string" || value.trim().length === 0 || value.includes("\\0")) {
+      return undefined;
+    }
+    if (found !== undefined && found !== value) return undefined;
+    found = value;
   }
   return found;
-}
-
-function resolveContainmentPath(targetPath: string, cwd: string): string {
-  if (NodePath.isAbsolute(targetPath)) return targetPath;
-  return cwd + (cwd.endsWith(NodePath.sep) ? "" : NodePath.sep) + targetPath;
-}
-
-// Canonicalize existing ancestors via realpathSync.native; fail closed on dangling symlinks and I/O errors.
-function canonicalPathForContainment(targetPath: string): string | undefined {
-  let candidate = targetPath;
-  const missingSuffix: string[] = [];
-
-  while (true) {
-    try {
-      return NodePath.resolve(NodeFS.realpathSync.native(candidate), ...missingSuffix);
-    } catch (cause) {
-      if ((cause as NodeJS.ErrnoException | undefined)?.code !== "ENOENT") {
-        return undefined;
-      }
-    }
-
-    try {
-      NodeFS.lstatSync(candidate);
-      return undefined;
-    } catch (cause) {
-      if ((cause as NodeJS.ErrnoException | undefined)?.code !== "ENOENT") {
-        return undefined;
-      }
-    }
-
-    const parent = NodePath.dirname(candidate);
-    if (parent === candidate) return undefined;
-    missingSuffix.unshift(NodePath.basename(candidate));
-    candidate = parent;
-  }
 }
 
 function allowedExtraRoots(): string[] {
@@ -149,33 +117,84 @@ function allowedExtraRoots(): string[] {
   }
 }
 
-function pathIsWithinAllowedRoot(canonicalPath: string, canonicalRoot: string): boolean {
-  const relative = NodePath.relative(canonicalRoot, canonicalPath);
-  if (
-    relative === "" ||
-    relative === ".." ||
-    relative.startsWith(".." + NodePath.sep) ||
-    NodePath.isAbsolute(relative)
-  ) {
-    return false;
-  }
-  return !relative.split(/[\\\\/]+/).some((segment) => segment.toLowerCase() === ".git");
+function hasGitSegment(rootPath: string, targetPath: string): boolean {
+  const relative = NodePath.relative(rootPath, targetPath);
+  return relative.split(/[\\\\/]+/).some((segment) => segment.toLowerCase() === ".git");
 }
 
-function canAutoAcceptFileChange(input: unknown, cwd: unknown): boolean {
-  const checkedCwd = checkableFilePath(cwd);
-  const rawTarget = extractFileChangePath(input);
-  if (checkedCwd === undefined || rawTarget === undefined) return false;
-  const canonicalCwd = canonicalPathForContainment(checkedCwd);
-  if (canonicalCwd === undefined) return false;
-  const roots = [canonicalCwd];
-  for (const extraRoot of allowedExtraRoots()) {
-    const canonicalRoot = canonicalPathForContainment(resolveContainmentPath(extraRoot, checkedCwd));
-    if (canonicalRoot !== undefined) roots.push(canonicalRoot);
+function isInside(root: string, target: string): boolean {
+  return target.startsWith(root.endsWith(NodePath.sep) ? root : root + NodePath.sep) &&
+    target !== root;
+}
+
+// Pi's built-in edit/write normalize these forms before resolving against cwd.
+// Leave Windows shell aliases, device paths, and ambiguous names for confirmation.
+function resolveEditPath(input: string, cwd: string): string | undefined {
+  let path = input.replace(/[\\u00A0\\u2000-\\u200A\\u202F\\u205F\\u3000]/g, " ");
+  if (path.startsWith("@")) path = path.slice(1);
+  if (path === "~") path = NodeOS.homedir();
+  else if (path.startsWith("~/") || (process.platform === "win32" && path.startsWith("~\\\\"))) {
+    path = NodePath.join(NodeOS.homedir(), path.slice(2));
   }
-  const canonicalTarget = canonicalPathForContainment(resolveContainmentPath(rawTarget, checkedCwd));
-  if (canonicalTarget === undefined) return false;
-  return roots.some((root) => pathIsWithinAllowedRoot(canonicalTarget, root));
+  if (path.startsWith("file://")) path = NodeURL.fileURLToPath(path);
+  if (path.length === 0 || path.includes("\\0")) return;
+  if (process.platform === "win32") {
+    if (path.startsWith("/") || path.startsWith("\\\\") || /^[a-z]:(?![\\\\/])/i.test(path)) return;
+    const segments = path.replace(/^[a-z]:/i, "").split(/[\\\\/]/);
+    if (segments.some((segment) => segment !== "." && segment !== ".." &&
+      (/[. ]$/.test(segment) || /[:<>"|?*]/.test(segment) ||
+        /^(con|conin\\$|conout\\$|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]) *(?:\\.|$)/i.test(segment)))) return;
+  }
+  return NodePath.resolve(cwd, path);
+}
+
+async function isWorkspaceEdit(toolName: string, input: unknown, cwd: unknown): Promise<boolean> {
+  const rawPath = extractFileChangePath(input);
+  if (rawPath === undefined || typeof cwd !== "string" || !NodePath.isAbsolute(cwd)) return false;
+  try {
+    const launchCwd = process.cwd();
+    const root = await NodeFSP.realpath(launchCwd);
+    if (cwd !== launchCwd && await NodeFSP.realpath(cwd) !== root) return false;
+    const target = resolveEditPath(rawPath, cwd);
+    if (target === undefined) return false;
+    const allowedRoots = [root];
+    for (const extraRoot of allowedExtraRoots()) {
+      const resolved = NodePath.isAbsolute(extraRoot) ? extraRoot : NodePath.resolve(root, extraRoot);
+      const realExtra = await NodeFSP.realpath(resolved).catch(() => undefined);
+      if (realExtra !== undefined) allowedRoots.push(realExtra);
+    }
+    const inCwd = isInside(cwd, target) && !hasGitSegment(cwd, target);
+    const inAllowedRoot = allowedRoots.some((r) => isInside(r, target) && !hasGitSegment(r, target));
+    if (!inCwd && !inAllowedRoot) return false;
+    let candidate = target;
+    for (;;) {
+      const real = await NodeFSP.realpath(candidate).catch((error: NodeJS.ErrnoException) => {
+        if (toolName === "write" && error.code === "ENOENT") return undefined;
+        throw error;
+      });
+      if (real !== undefined) {
+        if (candidate === target) {
+          if (!allowedRoots.some((r) => isInside(r, real) && !hasGitSegment(r, real))) return false;
+          const file = await NodeFSP.stat(real);
+          return file.isFile() && file.nlink === 1;
+        }
+        return (
+          allowedRoots.some((r) => (real === r || isInside(r, real)) && !hasGitSegment(r, real)) &&
+          (await NodeFSP.stat(real)).isDirectory()
+        );
+      }
+      // A dangling symlink is an existing entry even though realpath returned ENOENT.
+      const exists = await NodeFSP.lstat(candidate).then(() => true, (error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT") return false;
+        throw error;
+      });
+      const parent = NodePath.dirname(candidate);
+      if (exists || parent === candidate) return false;
+      candidate = parent;
+    }
+  } catch {
+    return false;
+  }
 }
 
 // T3 keys "Always allow this session" on this text, so a cut summary ends with the
@@ -505,6 +524,9 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
   const hasBuiltinToolSearch = () =>
     typeof pi.getAllTools === "function" &&
     pi.getAllTools().some((tool) => tool.name === "tool_search" && BUILTIN_TOOL_SEARCH_PATHS.has(tool.sourceInfo?.path ?? ""));
+  const isBuiltinTool = (name: string) =>
+    (pi.getAllTools?.() ?? []).some((tool) => tool.name === name && tool.sourceInfo?.source === "builtin" &&
+      (tool.sourceInfo.path === "builtin:" + name || tool.sourceInfo.path === "<builtin:" + name + ">"));
 
   const readOnlyMcpTools = new Set<string>();
   const isReadOnlyMcpTool = (name: string) => {
@@ -520,13 +542,15 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
   pi.on("tool_call", async (event, ctx) => {
     const mode = runtimeMode();
     if (mode === "full-access") return;
-    if ((event.toolName === "tool_search" ? hasBuiltinToolSearch() : READ_ONLY_TOOLS.has(event.toolName)) || isReadOnlyMcpTool(event.toolName)) {
-      return;
-    }
+    const { toolName, input } = event;
+    if (toolName === "tool_search" && hasBuiltinToolSearch()) return;
+    if (READ_ONLY_TOOLS.has(toolName) && isBuiltinTool(toolName)) return;
+    if (isReadOnlyMcpTool(toolName)) return;
     if (
       mode === "auto-accept-edits" &&
-      FILE_CHANGE_TOOLS.has(event.toolName) &&
-      canAutoAcceptFileChange(event.input, ctx.cwd)
+      FILE_CHANGE_TOOLS.has(toolName) &&
+      isBuiltinTool(toolName) &&
+      (await isWorkspaceEdit(toolName, input, ctx.cwd))
     ) {
       return;
     }

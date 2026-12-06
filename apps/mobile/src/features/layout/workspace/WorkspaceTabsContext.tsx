@@ -7,9 +7,7 @@ import { mobilePreferencesAtom, saveMobilePreferences } from "../../../state/pre
 import { useAtomCommand } from "../../../state/use-atom-command";
 import {
   isSharedSlotTab,
-  sharedSlotAbsentee,
-  navigationCustomizationAvailable,
-  resolveHiddenNavigationTabs,
+  effectiveHiddenNavigationTabs,
   resolveSelectedNavigationTab,
 } from "./navigation-tab-order";
 import {
@@ -70,11 +68,12 @@ function resolveWorkspaceTabsSelection(
   const saved = AsyncResult.isSuccess(preferences) ? preferences.value : undefined;
   const order = resolveWorkspaceTabOrder(saved?.navigationTabOrder);
   const hidden = [
-    ...(navigationCustomizationAvailable()
-      ? resolveHiddenNavigationTabs(saved?.hiddenNavigationTabs)
-      : []),
+    ...effectiveHiddenNavigationTabs(
+      saved?.hiddenNavigationTabs,
+      state.selectedTab,
+      saved?.sharedSlotTab,
+    ),
     ...(anyBotsEnabled ? [] : (["bots"] as const)),
-    sharedSlotAbsentee(state.selectedTab, saved?.sharedSlotTab),
   ];
   const selected = resolveSelectedNavigationTab(order, hidden, state.selectedTab);
   return selected && selected !== state.selectedTab

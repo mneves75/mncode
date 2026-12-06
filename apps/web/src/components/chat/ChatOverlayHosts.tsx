@@ -1,5 +1,4 @@
 import type {
-  DeviceServiceState,
   EnvironmentId,
   MessageId,
   OrchestrationV2ThreadProjection,
@@ -27,7 +26,8 @@ import {
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { WizardHeader, WizardPopup } from "../ui/wizard";
-import { findRevertCheckpoint } from "../../session-logic";
+import { findRevertCheckpoint } from "@t3tools/client-runtime/state/thread-checkpoints";
+import { useDeviceState } from "../../state/device";
 import { filesystemEnvironment } from "../../state/filesystem";
 import { useEnvironmentQuery } from "../../state/query";
 import { registerThreadOverlay } from "./threadOverlayRetention";
@@ -113,10 +113,23 @@ export function openDeviceSetupDialog(threadKey: string): void {
   appAtomRegistry.set(deviceSetupDialogAtom, { threadKey, value: true });
 }
 
+function DeviceSetupDialogContent(props: { readonly threadRef: ScopedThreadRef }) {
+  const { state } = useDeviceState(props.threadRef.environmentId);
+  return (
+    <DeviceSetup
+      environmentId={props.threadRef.environmentId}
+      state={state}
+      onComplete={() => {
+        useRightPanelStore.getState().open(props.threadRef, "device");
+        closeThreadOverlay(deviceSetupDialogAtom);
+      }}
+    />
+  );
+}
+
 export function DeviceSetupDialogHost(props: {
   readonly threadKey: string | null;
   readonly threadRef: ScopedThreadRef | null;
-  readonly state: DeviceServiceState;
 }) {
   const gt = useGT();
   const open = useThreadOverlay(deviceSetupDialogAtom, props.threadKey) !== null;
@@ -129,16 +142,9 @@ export function DeviceSetupDialogHost(props: {
       }}
     >
       <WizardPopup>
-        {threadRef ? (
+        {open && threadRef ? (
           <Suspense fallback={<WizardHeader title={gt`Set up devices`} />}>
-            <DeviceSetup
-              environmentId={threadRef.environmentId}
-              state={props.state}
-              onComplete={() => {
-                useRightPanelStore.getState().open(threadRef, "device");
-                closeThreadOverlay(deviceSetupDialogAtom);
-              }}
-            />
+            <DeviceSetupDialogContent threadRef={threadRef} />
           </Suspense>
         ) : null}
       </WizardPopup>

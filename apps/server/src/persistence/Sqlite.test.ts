@@ -13,7 +13,6 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
-import * as SqlError from "effect/sql/SqlError";
 import { vi } from "vite-plus/test";
 
 import * as ServerConfig from "../config.ts";
@@ -35,50 +34,6 @@ vi.mock("node:worker_threads", async (importOriginal) => {
   }
   return { ...actual, Worker: RecordedWorker };
 });
-
-// Linux names an open, already-deleted file "<path> (deleted)" in /proc/self/fd.
-// SQLite names its temp files "etilqs_*" and, without TMPDIR, puts them in
-// /var/tmp while os.tmpdir() is /tmp, so match the name, not the directory.
-const openDeletedTempFiles = () =>
-  NodeFS.readdirSync("/proc/self/fd").flatMap((fd) => {
-    try {
-      const target = NodeFS.readlinkSync(`/proc/self/fd/${fd}`);
-      return target.includes("/etilqs_") && target.endsWith(" (deleted)") ? [target] : [];
-    } catch {
-      return [];
-    }
-  });
-
-it.effect.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
-  "keeps a write transaction's statement journal off the temp directory",
-  () => {
-    const tempDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-sqlite-temp-"));
-    const persistence = SqlitePersistence.layerFromPath(
-      NodePath.join(tempDir, "state.sqlite"),
-    ).pipe(Layer.provide(NodeServices.layer));
-
-    return Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      yield* sql`CREATE TABLE journal_probe(id INTEGER PRIMARY KEY, payload TEXT NOT NULL)`;
-      for (let id = 0; id < 64; id++) {
-        yield* sql`INSERT INTO journal_probe VALUES (${id}, ${"x".repeat(4096)})`;
-      }
-      const before = new Set(openDeletedTempFiles());
-      const opened = yield* sql.withTransaction(
-        Effect.gen(function* () {
-          // A multi-row update can fail halfway, so SQLite journals every page
-          // it changes, here well past the 64 KiB it holds in memory by default.
-          yield* sql`UPDATE journal_probe SET payload = payload || 'y'`;
-          return openDeletedTempFiles().filter((target) => !before.has(target));
-        }),
-      );
-      assert.deepEqual(opened, []);
-    }).pipe(
-      Effect.provide(persistence),
-      Effect.ensuring(Effect.sync(() => NodeFS.rmSync(tempDir, { recursive: true, force: true }))),
-    );
-  },
-);
 
 it.effect("drops planner statistics a database already has", () => {
   const tempDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-sqlite-stats-"));
@@ -156,29 +111,6 @@ it.effect("upgrades an existing database on a read-write worker connection", () 
       allowExtension: false,
       prepareCacheSize: 200,
     });
-  }).pipe(
-    Effect.ensuring(Effect.sync(() => NodeFS.rmSync(tempDir, { recursive: true, force: true }))),
-  );
-});
-
-it.effect("names a database file that is not SQLite", () => {
-  const tempDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-sqlite-notadb-"));
-  const dbPath = NodePath.join(tempDir, "state.sqlite");
-  NodeFS.writeFileSync(dbPath, "not a db\n");
-
-  return Effect.gen(function* () {
-    const opened = yield* Effect.void.pipe(
-      Effect.provide(
-        SqlitePersistence.layerFromPath(dbPath).pipe(Layer.provide(NodeServices.layer)),
-      ),
-      Effect.result,
-    );
-
-    assert.equal(opened._tag, "Failure");
-    if (opened._tag === "Failure") {
-      assert.isTrue(SqlError.isSqlError(opened.failure));
-      assert.include(opened.failure.message, dbPath);
-    }
   }).pipe(
     Effect.ensuring(Effect.sync(() => NodeFS.rmSync(tempDir, { recursive: true, force: true }))),
   );

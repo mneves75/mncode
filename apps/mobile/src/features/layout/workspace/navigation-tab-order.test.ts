@@ -1,15 +1,16 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
   NAVIGATION_TAB_ORDER,
-  navigationCustomizationAvailable,
-  moveNavigationTab,
-  overflowNavigationTabs,
+  effectiveHiddenNavigationTabs,
   enabledNavigationTabs,
+  moveNavigationTab,
+  navigationCustomizationAvailable,
+  overflowNavigationTabs,
+  resolveNavigationTabOrder,
+  resolveSelectedNavigationTab,
+  selectedNavigationTab,
   sharedSlotAbsentee,
   toggleNavigationTabVisibility,
-  resolveSelectedNavigationTab,
-  resolveNavigationTabOrder,
-  selectedNavigationTab,
   visibleNavigationTabs,
 } from "./navigation-tab-order";
 
@@ -82,8 +83,30 @@ describe("navigation tab order", () => {
     );
     expect(resolveSelectedNavigationTab(undefined, ["bots"], "bots")).toBe("threads");
     expect(resolveSelectedNavigationTab(undefined, ["threads"], "usage")).toBe("usage");
+  });
+
+  it("keeps the other shared entry available when its remembered holder is hidden", () => {
+    const hidden = effectiveHiddenNavigationTabs(
+      ["usage", "pullRequests"],
+      "threads",
+      "pullRequests",
+    );
+    expect(visibleNavigationTabs(undefined, hidden)).toEqual(["threads", "bots", "issues"]);
+    const activeHidden = effectiveHiddenNavigationTabs(["issues"], "issues", "issues");
+    expect(visibleNavigationTabs(undefined, activeHidden)).toEqual([
+      "threads",
+      "bots",
+      "pullRequests",
+      "usage",
+    ]);
     expect(
-      resolveSelectedNavigationTab(undefined, NAVIGATION_TAB_ORDER, "threads"),
-    ).toBeUndefined();
+      visibleNavigationTabs(
+        undefined,
+        effectiveHiddenNavigationTabs(["issues", "pullRequests"], "threads", "issues"),
+      ),
+    ).toEqual(["threads", "bots", "usage"]);
+    expect(
+      visibleNavigationTabs(undefined, effectiveHiddenNavigationTabs([], "threads", "issues")),
+    ).toEqual(["threads", "bots", "issues", "usage"]);
   });
 });

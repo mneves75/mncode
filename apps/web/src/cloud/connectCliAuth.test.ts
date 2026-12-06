@@ -27,7 +27,6 @@ describe("connectCliAuth", () => {
     expect(url.searchParams.get("code_challenge")).toBe("challenge-1");
     expect(url.searchParams.get("code_challenge_method")).toBe("S256");
   });
-
   it("sends the sign-in redirect to the authorize endpoint, not back to /connect", () => {
     vi.stubEnv("VITE_T3CODE_RELAY_URL", "https://relay.example.test");
 

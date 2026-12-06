@@ -105,7 +105,6 @@ describe("cloudAccountService", () => {
     // Already signed in on the first emission, so this is not a fresh sign-in.
     expect(vi.mocked(requestConnectOnboarding)).not.toHaveBeenCalled();
   });
-
   it("retries an activation whose draft restore failed on the next emission", async () => {
     const { source, emit } = fakeOpenConnectAuth();
     using _detach = { [Symbol.dispose]: cloudAccountService.attach(source) };

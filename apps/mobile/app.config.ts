@@ -243,7 +243,7 @@ const config: ExpoConfig = {
   slug: "mncode",
   platforms: ["ios", "android"],
   scheme: [...variant.schemes],
-  version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.4.1",
+  version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.5.0",
   runtimeVersion: {
     // Skip costly fingerprinting on dev launches; preview and production OTAs require matching native projects.
     policy: runtimeVersionPolicy,
@@ -408,7 +408,7 @@ const config: ExpoConfig = {
       {
         microphonePermission: "Allow mncode to use your microphone for voice input.",
         recordAudioAndroid: true,
-        enableBackgroundPlayback: false,
+        enableBackgroundPlayback: true,
         enableBackgroundRecording: false,
       },
     ],
@@ -432,13 +432,9 @@ const config: ExpoConfig = {
     [
       "expo-splash-screen",
       {
-        image: appIcon,
-        resizeMode: "contain",
-        backgroundColor: iconBackgroundColor,
-        imageWidth: 220,
-        android: {
-          image: MOBILE_ICON_MARK,
-          imageWidth: 288,
+        backgroundColor: "#ffffff",
+        dark: {
+          backgroundColor: "#0a0a0a",
         },
       },
     ],
