@@ -207,6 +207,20 @@ import * as VcsProvisioningService from "../src/vcs/VcsProvisioningService.ts";
 import * as VcsStatusBroadcaster from "../src/vcs/VcsStatusBroadcaster.ts";
 import * as WorkflowRuntime from "../src/workflows/WorkflowRuntime.ts";
 import * as Workflows from "../src/workflows/Workflows.ts";
+import * as BotConnectedAppsService from "../src/bots/BotConnectedAppsService.ts";
+import * as BotEventRouter from "../src/bots/BotEventRouter.ts";
+import * as BotHandoffService from "../src/bots/BotHandoffService.ts";
+import * as BotMemoryService from "../src/bots/BotMemoryService.ts";
+import * as BotService from "../src/bots/BotService.ts";
+import * as BotStore from "../src/bots/BotStore.ts";
+import * as ControlPlaneLayer from "../src/controlPlane/ControlPlaneLayer.ts";
+import * as InferenceDiscovery from "../src/inference/InferenceDiscovery.ts";
+import * as InferenceImageChecks from "../src/inference/InferenceImageChecks.ts";
+import * as InferenceServerRegistry from "../src/inference/InferenceServerRegistry.ts";
+import * as InferenceStops from "../src/inference/InferenceStops.ts";
+import * as InferenceRequests from "../src/persistence/InferenceRequests.ts";
+import * as TrainingService from "../src/training/TrainingService.ts";
+import * as KnownWorkspaces from "../src/workspace/KnownWorkspaces.ts";
 // oxlint-disable-next-line t3code/no-layout-command-approval-writes -- Test harness mounts Ws.layer which requires LayoutCommandApprovalWrites.
 import * as LayoutCommandApprovalWrites from "../src/workspace/LayoutCommandApprovalWrites.ts";
 import { ThreadWorktreeRestore } from "../src/workspace/restoreMissingWorktree.ts";
@@ -1403,6 +1417,27 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
               entries: WORKSPACE_ENTRIES_FIXTURE,
               truncated: false,
             }),
+        }),
+        Layer.mock(InferenceServerRegistry.InferenceServerRegistry)({
+          current: Effect.succeed([]),
+          streamChanges: Stream.make([]),
+        }),
+        Layer.mock(InferenceDiscovery.InferenceDiscovery)({}),
+        Layer.mock(InferenceStops.InferenceStops)({}),
+        Layer.mock(InferenceImageChecks.InferenceImageChecks)({}),
+        Layer.mock(InferenceRequests.InferenceRequestLog)({}),
+        Layer.mock(TrainingService.TrainingService)({}),
+        ControlPlaneLayer.layerMock,
+        Layer.mock(BotService.BotService)({}),
+        Layer.mock(BotStore.BotStore)({}),
+        Layer.mock(BotMemoryService.BotMemoryService)({}),
+        Layer.mock(BotHandoffService.BotHandoffService)({}),
+        Layer.mock(BotConnectedAppsService.BotConnectedAppsService)({}),
+        Layer.mock(BotEventRouter.BotEventRouter)({}),
+        Layer.mock(KnownWorkspaces.KnownWorkspaces)({
+          contains: () => Effect.succeed(true),
+          containsPath: () => Effect.succeed(true),
+          assertContains: () => Effect.void,
         }),
         Layer.mock(WorkspaceFolders.WorkspaceFolders)({}),
         Layer.mock(TaskFolders.TaskFolders)({}),
