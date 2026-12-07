@@ -117,6 +117,11 @@ export class BotStore extends Context.Service<
       readonly status?: BotInboxItemStatus | undefined;
       readonly limit?: number | undefined;
     }) => Effect.Effect<ReadonlyArray<BotInboxItem>, BotStoreError>;
+    readonly listPendingUserQuestionInboxItems: (input?: {
+      readonly afterCreatedAt?: string | null | undefined;
+      readonly afterId?: BotInboxItemId | null | undefined;
+      readonly limit?: number | undefined;
+    }) => Effect.Effect<ReadonlyArray<BotInboxItem>, BotStoreError>;
     readonly findInboxByRuntimeRequest: (input: {
       readonly botId: BotId;
       readonly threadId: ThreadId;
@@ -631,6 +636,29 @@ const make = Effect.gen(function* () {
     );
   });
 
+  const listPendingUserQuestionInboxItems: BotStore["Service"]["listPendingUserQuestionInboxItems"] =
+    Effect.fn("BotStore.listPendingUserQuestionInboxItems")(function* (input) {
+      const limit = clampLimit(input?.limit, 200);
+      const afterCreatedAt = input?.afterCreatedAt ?? null;
+      const afterId = input?.afterId ?? null;
+      const rows = yield* sql<{ readonly payload_json: string }>`
+        SELECT payload_json FROM bot_inbox_items
+        WHERE status = 'pending'
+          AND kind = 'user_question'
+          AND runtime_request_id IS NOT NULL
+          AND (
+            ${afterCreatedAt} IS NULL
+            OR created_at > ${afterCreatedAt}
+            OR (created_at = ${afterCreatedAt} AND id > ${afterId})
+          )
+        ORDER BY created_at ASC, id ASC
+        LIMIT ${limit}
+      `.pipe(Effect.mapError(storeError("listPendingUserQuestionInboxItems")));
+      return yield* Effect.forEach(rows, (row) => decodeBotInboxItem(row.payload_json)).pipe(
+        Effect.mapError(storeError("listPendingUserQuestionInboxItems.decode")),
+      );
+    });
+
   const upsertHandoff: BotStore["Service"]["upsertHandoff"] = Effect.fn("BotStore.upsertHandoff")(
     function* (handoff) {
       const payloadJson = yield* encodeBotHandoff(handoff).pipe(
@@ -899,6 +927,7 @@ const make = Effect.gen(function* () {
     upsertInboxItem,
     getInboxItem,
     listInboxItems,
+    listPendingUserQuestionInboxItems,
     findInboxByRuntimeRequest,
     upsertHandoff,
     updateHandoff,

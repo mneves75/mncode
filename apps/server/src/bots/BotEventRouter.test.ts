@@ -668,22 +668,42 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
                     type: "user_input_request",
                     status: "in_progress",
                     requestId,
-                    questions: [
-                      {
-                        id: "deploy_target",
-                        header: "Deploy Target",
-                        question: "Which target should receive the release?",
-                        multiSelect: false,
-                        required: true,
-                        options: [
-                          {
-                            label: `Staging-${"long-option-".repeat(16)}exact-tail`,
-                            description: "Deploy to staging first",
-                          },
-                          { label: "Production", description: "Deploy directly" },
-                        ],
-                      },
-                    ],
+                    questions:
+                      requestId === "req-q-legacy-multi"
+                        ? [
+                            {
+                              id: "deploy_target",
+                              header: "Deploy Target",
+                              question: "Which target should receive the release?",
+                              multiSelect: false,
+                              required: true,
+                              options: [{ label: "Production", description: "Deploy directly" }],
+                            },
+                            {
+                              id: "rollout_window",
+                              header: "Rollout Window",
+                              question: "Which rollout window should be used?",
+                              multiSelect: false,
+                              required: true,
+                              options: [{ label: "Immediate", description: "Start right away" }],
+                            },
+                          ]
+                        : [
+                            {
+                              id: "deploy_target",
+                              header: "Deploy Target",
+                              question: "Which target should receive the release?",
+                              multiSelect: false,
+                              required: true,
+                              options: [
+                                {
+                                  label: `Staging-${"long-option-".repeat(16)}exact-tail`,
+                                  description: "Deploy to staging first",
+                                },
+                                { label: "Production", description: "Deploy directly" },
+                              ],
+                            },
+                          ],
                   },
                 } as never),
             }),
@@ -809,7 +829,9 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
               assert.deepEqual(dispatched[1].answers, { deploy_target: "Production" });
             }
 
-            const legacyBackfillId = BotInboxItemId.make("bi_legacy_backfill");
+            // Insert >200 newer pending approvals + projected user_questions so a global 200-row
+            // query would miss the legacy multi-question item across the batch boundary.
+            const legacyBackfillId = BotInboxItemId.make("bi_legacy_backfill_multi");
             yield* store.upsertInboxItem({
               id: legacyBackfillId,
               botId: bot.id,
@@ -817,15 +839,72 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
               status: "pending",
               threadId,
               projectId: null,
-              runtimeRequestId: "req-q-legacy-2",
+              runtimeRequestId: "req-q-legacy-multi",
               runId: null,
               turnItemId: null,
               handoffId: null,
               title: "Bot question awaiting your answer",
               summary: null,
               payloadJson: JSON.stringify({ kind: "user_input", requestKind: "user_input" }),
-              createdAt: nowIso,
-              updatedAt: nowIso,
+              createdAt: "2026-12-07T00:00:00.000Z",
+              updatedAt: "2026-12-07T00:00:00.000Z",
+              resolvedAt: null,
+            });
+            for (let i = 0; i < 205; i += 1) {
+              const ts = `2026-12-07T01:${String(Math.floor(i / 60)).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}.000Z`;
+              yield* store.upsertInboxItem({
+                id: BotInboxItemId.make(`bi_newer_q_${String(i).padStart(3, "0")}`),
+                botId: bot.id,
+                kind: i < 10 ? "permission_approval" : "user_question",
+                status: "pending",
+                threadId,
+                projectId: null,
+                runtimeRequestId: `req-newer-${i}`,
+                runId: null,
+                turnItemId: null,
+                handoffId: null,
+                title: `Newer pending item ${i}`,
+                summary: null,
+                payloadJson:
+                  i < 10
+                    ? JSON.stringify({ kind: "permission_approval" })
+                    : JSON.stringify({
+                        kind: "user_input",
+                        questions: [
+                          {
+                            id: `q_${i}`,
+                            header: "Projected",
+                            question: "Already projected",
+                            multiSelect: false,
+                            required: true,
+                            options: [],
+                          },
+                        ],
+                      }),
+                createdAt: ts,
+                updatedAt: ts,
+                resolvedAt: null,
+              });
+            }
+            // Place a second legacy multi-question item AFTER the 200+ projected questions so
+            // keyset pagination across >1 batch is also exercised.
+            const legacyLateBackfillId = BotInboxItemId.make("bi_legacy_backfill_late");
+            yield* store.upsertInboxItem({
+              id: legacyLateBackfillId,
+              botId: bot.id,
+              kind: "user_question",
+              status: "pending",
+              threadId,
+              projectId: null,
+              runtimeRequestId: "req-q-legacy-multi-late",
+              runId: null,
+              turnItemId: null,
+              handoffId: null,
+              title: "Bot question awaiting your answer",
+              summary: null,
+              payloadJson: JSON.stringify({ kind: "user_input", requestKind: "user_input" }),
+              createdAt: "2026-12-07T05:00:00.000Z",
+              updatedAt: "2026-12-07T05:00:00.000Z",
               resolvedAt: null,
             });
             yield* Effect.scoped(router.start());
@@ -833,7 +912,15 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
             const backfilledPayload = JSON.parse(backfilled?.payloadJson ?? "{}") as {
               readonly questions?: ReadonlyArray<{ readonly id: string }>;
             };
-            assert.equal(backfilledPayload.questions?.[0]?.id, "deploy_target");
+            assert.deepEqual(
+              backfilledPayload.questions?.map((q) => q.id),
+              ["deploy_target", "rollout_window"],
+            );
+            const lateBackfilled = yield* store.getInboxItem(legacyLateBackfillId);
+            const latePayload = JSON.parse(lateBackfilled?.payloadJson ?? "{}") as {
+              readonly questions?: ReadonlyArray<{ readonly id: string }>;
+            };
+            assert.equal(latePayload.questions?.[0]?.id, "deploy_target");
 
             // thread.deleted unlinks bot_thread_links and clears mainThreadId.
             yield* router.handleEvent({
