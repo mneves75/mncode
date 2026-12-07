@@ -618,51 +618,120 @@ const make = Effect.fn("AgentMemoryService.make")(function* (options?: AgentMemo
 
     if (input.includeRetracted === true) {
       const searchTokens = extractSearchTokens(input.query).map((token) => token.toLowerCase());
-      const escapeLikePattern = (token: string): string => `%${token.replace(/[\\%_]/g, "\\$&")}%`;
-      const tokenPredicates = searchTokens.map((token) => {
-        const pattern = escapeLikePattern(token);
-        return sql`(LOWER(e.title) LIKE ${pattern} ESCAPE '\\' OR LOWER(e.body) LIKE ${pattern} ESCAPE '\\')`;
-      });
-      const tokenWhere = sql.or(tokenPredicates);
-      const rows = yield* sql<MemoryEntryRow>`
-        SELECT
-          e.entry_id,
-          e.agent_profile_id,
-          e.project_id,
-          e.kind,
-          e.trust,
-          e.title,
-          e.body,
-          e.source_thread_id,
-          e.source_run_id,
-          e.created_at,
-          e.retracted_at,
-          e.superseded_by
-        FROM agent_memory_entries AS e
-        WHERE e.superseded_by IS NULL
-          AND (
-            (${profileMode} = 'any' AND (e.trust != 'untrusted' OR e.agent_profile_id IS NULL))
-            OR (${profileMode} = 'null' AND e.agent_profile_id IS NULL)
-            OR (${profileMode} = 'match' AND (e.agent_profile_id IS NULL OR e.agent_profile_id = ${input.agentProfileId ?? null}))
-          )
-          AND (
-            ${projectMode} = 'any'
-            OR (${projectMode} = 'null' AND e.project_id IS NULL)
-            OR (${projectMode} = 'match' AND (e.project_id IS NULL OR e.project_id = ${input.projectId ?? null}))
-          )
-          AND (${tokenWhere})
-        ORDER BY e.created_at DESC, e.entry_id ASC
-        LIMIT ${limit}
-      `.pipe(
-        Effect.mapError(
-          (cause) =>
-            new AgentMemoryStorageError({
-              operation: "searchEntries",
-              cause,
-            }),
-        ),
-      );
-      return rows.map(rowToEntry);
+      const allAscii = searchTokens.every((token) => /^[\x20-\x7e]+$/.test(token));
+      if (allAscii) {
+        const escapeLikePattern = (token: string): string =>
+          `%${token.replace(/[\\%_]/g, "\\$&")}%`;
+        const tokenPredicates = searchTokens.map((token) => {
+          const pattern = escapeLikePattern(token);
+          return sql`(LOWER(e.title) LIKE ${pattern} ESCAPE '\\' OR LOWER(e.body) LIKE ${pattern} ESCAPE '\\')`;
+        });
+        const tokenWhere = sql.or(tokenPredicates);
+        const rows = yield* sql<MemoryEntryRow>`
+          SELECT
+            e.entry_id,
+            e.agent_profile_id,
+            e.project_id,
+            e.kind,
+            e.trust,
+            e.title,
+            e.body,
+            e.source_thread_id,
+            e.source_run_id,
+            e.created_at,
+            e.retracted_at,
+            e.superseded_by
+          FROM agent_memory_entries AS e
+          WHERE e.superseded_by IS NULL
+            AND (
+              (${profileMode} = 'any' AND (e.trust != 'untrusted' OR e.agent_profile_id IS NULL))
+              OR (${profileMode} = 'null' AND e.agent_profile_id IS NULL)
+              OR (${profileMode} = 'match' AND (e.agent_profile_id IS NULL OR e.agent_profile_id = ${input.agentProfileId ?? null}))
+            )
+            AND (
+              ${projectMode} = 'any'
+              OR (${projectMode} = 'null' AND e.project_id IS NULL)
+              OR (${projectMode} = 'match' AND (e.project_id IS NULL OR e.project_id = ${input.projectId ?? null}))
+            )
+            AND (${tokenWhere})
+          ORDER BY e.created_at DESC, e.entry_id ASC
+          LIMIT ${limit}
+        `.pipe(
+          Effect.mapError(
+            (cause) =>
+              new AgentMemoryStorageError({
+                operation: "searchEntries",
+                cause,
+              }),
+          ),
+        );
+        return rows.map(rowToEntry);
+      }
+
+      // SQLite LOWER() is ASCII-only; keyset-paginate bounded batches so Unicode queries
+      // (e.g. "ação" vs "AÇÃO") case-fold accurately without materializing the full table.
+      const batchSize = 200;
+      const matched: Array<AgentMemoryEntry> = [];
+      let cursorCreatedAt: string | null = null;
+      let cursorEntryId: string | null = null;
+      while (matched.length < limit) {
+        const page = yield* sql<MemoryEntryRow>`
+          SELECT
+            e.entry_id,
+            e.agent_profile_id,
+            e.project_id,
+            e.kind,
+            e.trust,
+            e.title,
+            e.body,
+            e.source_thread_id,
+            e.source_run_id,
+            e.created_at,
+            e.retracted_at,
+            e.superseded_by
+          FROM agent_memory_entries AS e
+          WHERE e.superseded_by IS NULL
+            AND (
+              (${profileMode} = 'any' AND (e.trust != 'untrusted' OR e.agent_profile_id IS NULL))
+              OR (${profileMode} = 'null' AND e.agent_profile_id IS NULL)
+              OR (${profileMode} = 'match' AND (e.agent_profile_id IS NULL OR e.agent_profile_id = ${input.agentProfileId ?? null}))
+            )
+            AND (
+              ${projectMode} = 'any'
+              OR (${projectMode} = 'null' AND e.project_id IS NULL)
+              OR (${projectMode} = 'match' AND (e.project_id IS NULL OR e.project_id = ${input.projectId ?? null}))
+            )
+            AND (
+              ${cursorCreatedAt} IS NULL
+              OR e.created_at < ${cursorCreatedAt}
+              OR (e.created_at = ${cursorCreatedAt} AND e.entry_id > ${cursorEntryId})
+            )
+          ORDER BY e.created_at DESC, e.entry_id ASC
+          LIMIT ${batchSize}
+        `.pipe(
+          Effect.mapError(
+            (cause) =>
+              new AgentMemoryStorageError({
+                operation: "searchEntries",
+                cause,
+              }),
+          ),
+        );
+        if (page.length === 0) break;
+        for (const row of page) {
+          const titleLower = row.title.toLowerCase();
+          const bodyLower = row.body.toLowerCase();
+          if (searchTokens.some((tok) => titleLower.includes(tok) || bodyLower.includes(tok))) {
+            matched.push(rowToEntry(row));
+            if (matched.length >= limit) break;
+          }
+        }
+        if (page.length < batchSize) break;
+        const last = page[page.length - 1]!;
+        cursorCreatedAt = last.created_at;
+        cursorEntryId = last.entry_id;
+      }
+      return matched;
     }
 
     const rows = yield* sql<MemoryEntryRow>`

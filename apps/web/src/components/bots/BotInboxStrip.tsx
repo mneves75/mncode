@@ -358,7 +358,11 @@ export function BotInboxStrip({
                                     : gt`Type an answer...`
                                 }
                                 onChange={(event) =>
-                                  updateQuestionAnswer(item.id, question.id, event.target.value)
+                                  updateQuestionAnswer(
+                                    item.id,
+                                    question.id,
+                                    event.target.value.replaceAll("\u001f", ""),
+                                  )
                                 }
                                 onKeyDown={(event) => handleAnswerKeyDown(event, item, questions)}
                               />

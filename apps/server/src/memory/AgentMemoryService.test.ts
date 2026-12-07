@@ -296,6 +296,24 @@ describe("AgentMemoryService", () => {
       });
       assert.strictEqual(multiWordRetracted.length, 1);
       assert.strictEqual(multiWordRetracted[0]?.entryId, entry.entryId);
+
+      // Unicode case-folding works for retracted notes (SQLite LOWER() is ASCII-only).
+      const unicodeEntry = yield* memory.writeEntry({
+        agentProfileId: null,
+        projectId,
+        kind: "fact",
+        trust: "owner",
+        title: "AÇÃO imediata",
+        body: "Plano de revisão concluído.",
+      });
+      yield* memory.retractEntry(unicodeEntry.entryId);
+      const unicodeRetracted = yield* memory.searchEntries({
+        query: "ação",
+        projectId,
+        includeRetracted: true,
+      });
+      assert.strictEqual(unicodeRetracted.length, 1);
+      assert.strictEqual(unicodeRetracted[0]?.entryId, unicodeEntry.entryId);
       const briefWhileRetracted = yield* memory.buildTurnBrief({ query: "vitest", projectId });
       assert.strictEqual(briefWhileRetracted, "");
 

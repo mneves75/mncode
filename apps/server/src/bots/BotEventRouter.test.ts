@@ -745,12 +745,13 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
             assert.equal(rejected._tag, "Failure");
             assert.equal((yield* store.getInboxItem(item.id))?.status, "pending");
 
-            // When Orchestrator accepts, option token resolves to original unmodified label and item resolves.
+            // When Orchestrator accepts, Unit-Separator option token resolves to original unmodified
+            // label while literal typed strings like "__opt_0" pass through untouched.
             rejectNextDispatch = false;
             const resolved = yield* router.respondToInboxItem({
               botId: bot.id,
               itemId: item.id,
-              answers: { deploy_target: "__opt_0" },
+              answers: { deploy_target: "\u001fopt:0", literal_note: "__opt_0" },
             });
             assert.equal(resolved.status, "resolved");
             assert.equal(dispatched.length, 1);
@@ -759,6 +760,7 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
               assert.equal(dispatched[0].requestId, "req-q1");
               assert.deepEqual(dispatched[0].answers, {
                 deploy_target: `Staging-${"long-option-".repeat(16)}exact-tail`,
+                literal_note: "__opt_0",
               });
             }
 

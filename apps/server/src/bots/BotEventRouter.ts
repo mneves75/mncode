@@ -135,7 +135,8 @@ function mapRuntimeRespondError(error: Orchestrator.OrchestratorV2Error): BotOpe
   });
 }
 
-const INBOX_OPTION_TOKEN_RE = /^__opt_(\d+)$/;
+const INBOX_OPTION_TOKEN_PREFIX = "\u001fopt:";
+const INBOX_OPTION_TOKEN_RE = /^\u001fopt:(\d+)$/;
 
 function resolveInboxOptionTokens(
   rawValue: string,
@@ -146,7 +147,7 @@ function resolveInboxOptionTokens(
     const idx = Number.parseInt(singleMatch[1]!, 10);
     return options[idx]?.label ?? rawValue;
   }
-  if (!rawValue.includes("__opt_")) {
+  if (!rawValue.includes(INBOX_OPTION_TOKEN_PREFIX)) {
     return rawValue;
   }
   const parts = rawValue.split(",").map((part) => part.trim());
@@ -193,7 +194,7 @@ function buildRuntimeRequestInboxDetails(
         multiSelect: question.multiSelect === true,
         required: question.required !== false,
         options: question.options.map((opt, index) => ({
-          id: `__opt_${index}`,
+          id: `${INBOX_OPTION_TOKEN_PREFIX}${index}`,
           label: redactBotSummaryText(opt.label).slice(0, 160),
           description: redactBotSummaryText(opt.description).slice(0, 300),
         })),

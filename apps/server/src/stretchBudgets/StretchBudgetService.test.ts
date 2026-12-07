@@ -635,8 +635,8 @@ describe("StretchBudgetService", () => {
           expect(afterReconcile.snapshot.liveDelegates).toBe(2);
         }
 
-        // Persisted task_id -> stretch_id binding settles idempotently across restarts.
-        yield* service.bindDelegateLease("sub-live-app", `stretch:${thread}`);
+        // reconcileLiveDelegates auto-bound the pre-existing live subagent (sub-live-app),
+        // so post-restart terminal settlement releases its slot idempotently without manual bind.
         const firstRelease = yield* service.releaseDelegateLeaseByTask("sub-live-app");
         expect(firstRelease).toBe(true);
         const duplicateRelease = yield* service.releaseDelegateLeaseByTask("sub-live-app");
