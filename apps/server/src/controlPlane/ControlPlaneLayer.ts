@@ -35,7 +35,6 @@ export const layerMock = Layer.mergeAll(
   Layer.mock(ProviderQuotaPoolService.ProviderQuotaPoolService)({}),
   Layer.mock(StretchBudgetService.StretchBudgetService)({
     resolveActiveStretchId: (rootThreadId) => Effect.succeed(`stretch:${rootThreadId}`),
-    bindDelegateLease: () => Effect.void,
     releaseDelegateLeaseByTask: () => Effect.succeed(false),
     reconcileLiveDelegates: () => Effect.succeed({ reconciledRows: 0, releasedSlots: 0 }),
   }),

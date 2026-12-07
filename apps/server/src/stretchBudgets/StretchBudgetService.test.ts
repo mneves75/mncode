@@ -579,6 +579,7 @@ describe("StretchBudgetService", () => {
           initiator: "user",
           depth: 0,
           limits,
+          taskId: "sub-live-app",
         });
         yield* service.acquireDelegateLease({
           stretchId: `stretch:${thread}`,
@@ -586,6 +587,7 @@ describe("StretchBudgetService", () => {
           initiator: "user",
           depth: 0,
           limits,
+          taskId: "sub-done-app",
         });
 
         // Exhausted before recovery: 2/2 live slots held.
@@ -598,7 +600,8 @@ describe("StretchBudgetService", () => {
         });
         expect(blocked.status).toBe("refused");
 
-        // Seed actual subagent projection: 1 live app_owned, 1 completed app_owned, 1 live provider_native.
+        // Seed actual subagent projection: 1 bound live MCP task, 1 bound completed MCP task,
+        // 1 unbound user-started app_owned task (must NOT steal or hold a lease), and 1 provider_native.
         const now = "2026-12-07T00:00:00.000Z";
         yield* sql`
           INSERT INTO orchestration_v2_projection_threads (
@@ -614,6 +617,7 @@ describe("StretchBudgetService", () => {
             subagent_id, thread_id, run_id, parent_node_id, provider, provider_thread_id,
             child_thread_id, origin, status, started_at, completed_at, updated_at, payload_json
           ) VALUES
+            ('sub-user-unbound', ${thread}, 'run-0', 'node-0', 'codex', NULL, 'child-0', 'app_owned', 'running', '2026-12-06T23:59:00.000Z', NULL, ${now}, '{}'),
             ('sub-live-app', ${thread}, 'run-1', 'node-1', 'codex', NULL, 'child-1', 'app_owned', 'running', ${now}, NULL, ${now}, '{}'),
             ('sub-done-app', ${thread}, 'run-1', 'node-1', 'codex', NULL, 'child-2', 'app_owned', 'completed', ${now}, ${now}, ${now}, '{}'),
             ('sub-live-native', ${thread}, 'run-1', 'node-1', 'codex', NULL, NULL, 'provider_native', 'running', ${now}, NULL, ${now}, '{}')
@@ -622,6 +626,10 @@ describe("StretchBudgetService", () => {
         const summary = yield* service.reconcileLiveDelegates();
         expect(summary).toEqual({ reconciledRows: 1, releasedSlots: 1 });
 
+        // Unbound user-started task MUST NOT own or release an MCP stretch lease.
+        const unboundRelease = yield* service.releaseDelegateLeaseByTask("sub-user-unbound");
+        expect(unboundRelease).toBe(false);
+
         // Reclaimed 1 slot -> next acquire succeeds (liveDelegates becomes 2).
         const afterReconcile = yield* service.acquireDelegateLease({
           stretchId: `stretch:${thread}`,
@@ -629,14 +637,14 @@ describe("StretchBudgetService", () => {
           initiator: "user",
           depth: 0,
           limits,
+          taskId: "sub-new-app",
         });
         expect(afterReconcile.status).toBe("acquired");
         if (afterReconcile.status === "acquired") {
           expect(afterReconcile.snapshot.liveDelegates).toBe(2);
         }
 
-        // reconcileLiveDelegates auto-bound the pre-existing live subagent (sub-live-app),
-        // so post-restart terminal settlement releases its slot idempotently without manual bind.
+        // Bound active task settles its exact stretch idempotently across restarts.
         const firstRelease = yield* service.releaseDelegateLeaseByTask("sub-live-app");
         expect(firstRelease).toBe(true);
         const duplicateRelease = yield* service.releaseDelegateLeaseByTask("sub-live-app");

@@ -617,65 +617,16 @@ const make = Effect.fn("AgentMemoryService.make")(function* (options?: AgentMemo
     if (ftsQuery === null) return [] as ReadonlyArray<AgentMemoryEntry>;
 
     if (input.includeRetracted === true) {
+      // SQLite LOWER() is ASCII-only (misses Unicode case-folding like "ação"/"AÇÃO" and
+      // "kestrel"/"Kestrel"); keyset-paginate bounded batches so every query matches with
+      // full JS Unicode toLowerCase() without materializing the entire table.
       const searchTokens = extractSearchTokens(input.query).map((token) => token.toLowerCase());
-      const allAscii = searchTokens.every((token) => /^[\x20-\x7e]+$/.test(token));
-      if (allAscii) {
-        const escapeLikePattern = (token: string): string =>
-          `%${token.replace(/[\\%_]/g, "\\$&")}%`;
-        const tokenPredicates = searchTokens.map((token) => {
-          const pattern = escapeLikePattern(token);
-          return sql`(LOWER(e.title) LIKE ${pattern} ESCAPE '\\' OR LOWER(e.body) LIKE ${pattern} ESCAPE '\\')`;
-        });
-        const tokenWhere = sql.or(tokenPredicates);
-        const rows = yield* sql<MemoryEntryRow>`
-          SELECT
-            e.entry_id,
-            e.agent_profile_id,
-            e.project_id,
-            e.kind,
-            e.trust,
-            e.title,
-            e.body,
-            e.source_thread_id,
-            e.source_run_id,
-            e.created_at,
-            e.retracted_at,
-            e.superseded_by
-          FROM agent_memory_entries AS e
-          WHERE e.superseded_by IS NULL
-            AND (
-              (${profileMode} = 'any' AND (e.trust != 'untrusted' OR e.agent_profile_id IS NULL))
-              OR (${profileMode} = 'null' AND e.agent_profile_id IS NULL)
-              OR (${profileMode} = 'match' AND (e.agent_profile_id IS NULL OR e.agent_profile_id = ${input.agentProfileId ?? null}))
-            )
-            AND (
-              ${projectMode} = 'any'
-              OR (${projectMode} = 'null' AND e.project_id IS NULL)
-              OR (${projectMode} = 'match' AND (e.project_id IS NULL OR e.project_id = ${input.projectId ?? null}))
-            )
-            AND (${tokenWhere})
-          ORDER BY e.created_at DESC, e.entry_id ASC
-          LIMIT ${limit}
-        `.pipe(
-          Effect.mapError(
-            (cause) =>
-              new AgentMemoryStorageError({
-                operation: "searchEntries",
-                cause,
-              }),
-          ),
-        );
-        return rows.map(rowToEntry);
-      }
-
-      // SQLite LOWER() is ASCII-only; keyset-paginate bounded batches so Unicode queries
-      // (e.g. "ação" vs "AÇÃO") case-fold accurately without materializing the full table.
       const batchSize = 200;
       const matched: Array<AgentMemoryEntry> = [];
       let cursorCreatedAt: string | null = null;
       let cursorEntryId: string | null = null;
       while (matched.length < limit) {
-        const page = yield* sql<MemoryEntryRow>`
+        const page: ReadonlyArray<MemoryEntryRow> = yield* sql<MemoryEntryRow>`
           SELECT
             e.entry_id,
             e.agent_profile_id,
@@ -727,7 +678,7 @@ const make = Effect.fn("AgentMemoryService.make")(function* (options?: AgentMemo
           }
         }
         if (page.length < batchSize) break;
-        const last = page[page.length - 1]!;
+        const last: MemoryEntryRow = page[page.length - 1]!;
         cursorCreatedAt = last.created_at;
         cursorEntryId = last.entry_id;
       }

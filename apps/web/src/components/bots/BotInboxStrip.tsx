@@ -315,7 +315,9 @@ export function BotInboxStrip({
                           {question.options.length > 0 ? (
                             <div className="flex flex-wrap gap-1.5">
                               {question.options.map((opt, optIndex) => {
-                                const optionValue = opt.id ?? opt.label;
+                                const optionValue = opt.id?.startsWith("\u001fopt:")
+                                  ? opt.id
+                                  : opt.label;
                                 const isSelected = question.multiSelect
                                   ? selectedList.includes(optionValue)
                                   : textVal === optionValue;

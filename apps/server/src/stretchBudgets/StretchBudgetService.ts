@@ -74,6 +74,7 @@ export interface AcquireDelegateLeaseInput {
     AgentSafetyConfig,
     "maxDepth" | "maxLiveDelegatesPerStretch" | "maxTotalDelegatesPerStretch"
   >;
+  readonly taskId?: string;
 }
 
 export type AcquireLeaseResult =
@@ -214,10 +215,6 @@ export class StretchBudgetService extends Context.Service<
       input: AcquireDelegateLeaseInput,
     ) => Effect.Effect<AcquireLeaseResult, StretchBudgetError>;
     readonly releaseDelegateLease: (stretchId: string) => Effect.Effect<void, StretchBudgetError>;
-    readonly bindDelegateLease: (
-      taskId: string,
-      stretchId: string,
-    ) => Effect.Effect<void, StretchBudgetError>;
     readonly releaseDelegateLeaseByTask: (
       taskId: string,
     ) => Effect.Effect<boolean, StretchBudgetError>;
@@ -436,65 +433,104 @@ const make = Effect.gen(function* () {
     }
 
     const now = yield* nowIso();
-    yield* insertStretchIfAbsent(
-      {
-        stretchId: input.stretchId,
-        rootThreadId: input.rootThreadId,
-        initiator: input.initiator,
-      },
-      now,
-      "acquireDelegateLease",
-    );
+    return yield* sql
+      .withTransaction(
+        Effect.gen(function* () {
+          yield* insertStretchIfAbsent(
+            {
+              stretchId: input.stretchId,
+              rootThreadId: input.rootThreadId,
+              initiator: input.initiator,
+            },
+            now,
+            "acquireDelegateLease",
+          );
 
-    const updatedRows = yield* sql<StretchBudgetRow>`
-      UPDATE orchestration_v2_stretch_budgets
-      SET
-        live_delegates = live_delegates + 1,
-        total_delegates = total_delegates + 1,
-        updated_at = ${now}
-      WHERE stretch_id = ${input.stretchId}
-        AND paused_at IS NULL
-        AND live_delegates < ${input.limits.maxLiveDelegatesPerStretch}
-        AND total_delegates < ${input.limits.maxTotalDelegatesPerStretch}
-      RETURNING
-        stretch_id,
-        root_thread_id,
-        initiator,
-        live_delegates,
-        total_delegates,
-        runs_count,
-        uncached_tokens_used,
-        estimated_cost_micro_usd,
-        paused_at,
-        pause_reason,
-        pause_token,
-        created_at,
-        updated_at
-    `.pipe(Effect.mapError(toBudgetError("acquireDelegateLease", input.stretchId)));
+          if (input.taskId !== undefined) {
+            const existingOpen = yield* sql<{ readonly stretch_id: string }>`
+              SELECT stretch_id
+              FROM orchestration_v2_stretch_delegate_leases
+              WHERE task_id = ${input.taskId}
+                AND released_at IS NULL
+              LIMIT 1
+            `.pipe(Effect.mapError(toBudgetError("acquireDelegateLease", input.stretchId)));
+            if (existingOpen[0] !== undefined) {
+              const existingStretch = yield* readStretchRow(
+                existingOpen[0].stretch_id,
+                "acquireDelegateLease",
+              );
+              const snapshot = yield* decodeRow(existingStretch, "acquireDelegateLease");
+              return { status: "acquired" as const, snapshot };
+            }
+          }
 
-    if (updatedRows[0] !== undefined) {
-      const snapshot = yield* decodeRow(updatedRows[0], "acquireDelegateLease");
-      return { status: "acquired", snapshot };
-    }
+          const updatedRows = yield* sql<StretchBudgetRow>`
+            UPDATE orchestration_v2_stretch_budgets
+            SET
+              live_delegates = live_delegates + 1,
+              total_delegates = total_delegates + 1,
+              updated_at = ${now}
+            WHERE stretch_id = ${input.stretchId}
+              AND paused_at IS NULL
+              AND live_delegates < ${input.limits.maxLiveDelegatesPerStretch}
+              AND total_delegates < ${input.limits.maxTotalDelegatesPerStretch}
+            RETURNING
+              stretch_id,
+              root_thread_id,
+              initiator,
+              live_delegates,
+              total_delegates,
+              runs_count,
+              uncached_tokens_used,
+              estimated_cost_micro_usd,
+              paused_at,
+              pause_reason,
+              pause_token,
+              created_at,
+              updated_at
+          `.pipe(Effect.mapError(toBudgetError("acquireDelegateLease", input.stretchId)));
 
-    const current = yield* readStretchRow(input.stretchId, "acquireDelegateLease");
-    if (current.paused_at !== null) {
-      const snapshot = yield* decodeRow(current, "acquireDelegateLease");
-      return { status: "paused", snapshot };
-    }
+          if (updatedRows[0] !== undefined) {
+            if (input.taskId !== undefined) {
+              yield* sql`
+                INSERT INTO orchestration_v2_stretch_delegate_leases (
+                  task_id,
+                  stretch_id,
+                  acquired_at,
+                  released_at
+                )
+                VALUES (${input.taskId}, ${input.stretchId}, ${now}, NULL)
+                ON CONFLICT(task_id) DO UPDATE SET
+                  stretch_id = excluded.stretch_id,
+                  acquired_at = excluded.acquired_at,
+                  released_at = NULL
+              `.pipe(Effect.mapError(toBudgetError("acquireDelegateLease", input.stretchId)));
+            }
+            const snapshot = yield* decodeRow(updatedRows[0], "acquireDelegateLease");
+            return { status: "acquired" as const, snapshot };
+          }
 
-    if (current.total_delegates >= input.limits.maxTotalDelegatesPerStretch) {
-      const snapshot = yield* pauseStretchCas(
-        input.stretchId,
-        "max_total_delegates",
-        now,
-        "acquireDelegateLease",
-      );
-      return { status: "paused", snapshot };
-    }
+          const current = yield* readStretchRow(input.stretchId, "acquireDelegateLease");
+          if (current.paused_at !== null) {
+            const snapshot = yield* decodeRow(current, "acquireDelegateLease");
+            return { status: "paused" as const, snapshot };
+          }
 
-    const snapshot = yield* decodeRow(current, "acquireDelegateLease");
-    return { status: "refused", reason: "max_live_delegates", snapshot };
+          if (current.total_delegates >= input.limits.maxTotalDelegatesPerStretch) {
+            const snapshot = yield* pauseStretchCas(
+              input.stretchId,
+              "max_total_delegates",
+              now,
+              "acquireDelegateLease",
+            );
+            return { status: "paused" as const, snapshot };
+          }
+
+          const snapshot = yield* decodeRow(current, "acquireDelegateLease");
+          return { status: "refused" as const, reason: "max_live_delegates" as const, snapshot };
+        }),
+      )
+      .pipe(Effect.mapError(toBudgetError("acquireDelegateLease", input.stretchId)));
   });
 
   const releaseDelegateLease = Effect.fn("StretchBudgetService.releaseDelegateLease")(function* (
@@ -508,21 +544,6 @@ const make = Effect.gen(function* () {
         updated_at = ${now}
       WHERE stretch_id = ${stretchId}
     `.pipe(Effect.mapError(toBudgetError("releaseDelegateLease", stretchId)));
-  });
-
-  const bindDelegateLease = Effect.fn("StretchBudgetService.bindDelegateLease")(function* (
-    taskId: string,
-    stretchId: string,
-  ) {
-    const now = yield* nowIso();
-    yield* sql`
-      INSERT OR IGNORE INTO orchestration_v2_stretch_delegate_leases (
-        task_id,
-        stretch_id,
-        acquired_at
-      )
-      VALUES (${taskId}, ${stretchId}, ${now})
-    `.pipe(Effect.mapError(toBudgetError("bindDelegateLease", stretchId)));
   });
 
   const releaseDelegateLeaseByTask = Effect.fn("StretchBudgetService.releaseDelegateLeaseByTask")(
@@ -843,95 +864,14 @@ const make = Effect.gen(function* () {
               return { reconciledRows: 0, releasedSlots: 0 };
             }
 
-            const latestStretchRowByRoot = new Map<
-              string,
-              { readonly stretch_id: string; readonly live_delegates: number }
-            >();
-            for (const row of nonZeroStretches) {
-              if (!latestStretchRowByRoot.has(row.root_thread_id)) {
-                latestStretchRowByRoot.set(row.root_thread_id, {
-                  stretch_id: row.stretch_id,
-                  live_delegates: row.live_delegates,
-                });
-              }
-            }
-
-            if (hasLeaseTable) {
-              // Backfill any live app-owned subagents that survived a crash before bindDelegateLease
-              // (or pre-date migration 9) onto their root's latest non-zero stretch so terminal
-              // settlement can always release every preserved slot idempotently.
-              const unboundLiveSubagents = yield* sql<{
-                readonly subagent_id: string;
-                readonly root_thread_id: string;
-              }>`
-                SELECT
-                  s.subagent_id,
-                  COALESCE(json_extract(t.payload_json, '$.lineage.rootThreadId'), s.thread_id) AS root_thread_id
-                FROM orchestration_v2_projection_subagents AS s
-                LEFT JOIN orchestration_v2_projection_threads AS t
-                  ON t.thread_id = s.thread_id
-                WHERE s.origin = 'app_owned'
-                  AND s.status NOT IN ('completed', 'failed', 'cancelled', 'interrupted')
-                  AND NOT EXISTS (
-                    SELECT 1
-                    FROM orchestration_v2_stretch_delegate_leases AS l
-                    WHERE l.task_id = s.subagent_id
-                  )
-                ORDER BY COALESCE(s.started_at, s.updated_at) ASC, s.subagent_id ASC
-              `.pipe(Effect.mapError(toBudgetError("reconcileLiveDelegates")));
-
-              for (const subagent of unboundLiveSubagents) {
-                const targetStretch = latestStretchRowByRoot.get(subagent.root_thread_id);
-                if (targetStretch === undefined) continue;
-                const currentBound = openLeasesByStretch.get(targetStretch.stretch_id) ?? 0;
-                if (currentBound >= targetStretch.live_delegates) continue;
-                yield* sql`
-                  INSERT OR IGNORE INTO orchestration_v2_stretch_delegate_leases (
-                    task_id,
-                    stretch_id,
-                    acquired_at
-                  )
-                  VALUES (${subagent.subagent_id}, ${targetStretch.stretch_id}, ${now})
-                `.pipe(
-                  Effect.mapError(
-                    toBudgetError("reconcileLiveDelegates", targetStretch.stretch_id),
-                  ),
-                );
-                openLeasesByStretch.set(targetStretch.stretch_id, currentBound + 1);
-              }
-            }
-
-            const liveByRoot = new Map<string, number>();
-            if (!hasLeaseTable) {
-              const liveCounts = yield* sql<{
-                readonly root_thread_id: string;
-                readonly live_count: number;
-              }>`
-                SELECT
-                  COALESCE(json_extract(t.payload_json, '$.lineage.rootThreadId'), s.thread_id) AS root_thread_id,
-                  COUNT(*) AS live_count
-                FROM orchestration_v2_projection_subagents AS s
-                LEFT JOIN orchestration_v2_projection_threads AS t
-                  ON t.thread_id = s.thread_id
-                WHERE s.origin = 'app_owned'
-                  AND s.status NOT IN ('completed', 'failed', 'cancelled', 'interrupted')
-                GROUP BY root_thread_id
-              `.pipe(Effect.mapError(toBudgetError("reconcileLiveDelegates")));
-              for (const row of liveCounts) {
-                liveByRoot.set(row.root_thread_id, Math.max(0, Number(row.live_count) || 0));
-              }
-            }
-
+            // Never heuristically bind unbound app_owned subagents (e.g. user-started tasks that
+            // never acquired a stretch lease); only preserve explicitly bound active leases.
             let reconciledRows = 0;
             let releasedSlots = 0;
             for (const row of nonZeroStretches) {
-              const isLatestForRoot =
-                latestStretchRowByRoot.get(row.root_thread_id)?.stretch_id === row.stretch_id;
               const activeForStretch = hasLeaseTable
                 ? (openLeasesByStretch.get(row.stretch_id) ?? 0)
-                : isLatestForRoot
-                  ? (liveByRoot.get(row.root_thread_id) ?? 0)
-                  : 0;
+                : 0;
               const targetLive = Math.min(row.live_delegates, activeForStretch);
               if (targetLive >= row.live_delegates) continue;
               yield* sql`
@@ -955,7 +895,6 @@ const make = Effect.gen(function* () {
     ensureStretch,
     acquireDelegateLease,
     releaseDelegateLease,
-    bindDelegateLease,
     releaseDelegateLeaseByTask,
     recordTurnUsage,
     continuePausedStretch,
