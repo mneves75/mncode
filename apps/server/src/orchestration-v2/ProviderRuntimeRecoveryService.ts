@@ -24,6 +24,7 @@ import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as StretchBudgetService from "../stretchBudgets/StretchBudgetService.ts";
 import {
   restartContinuationBlocked,
   restartContinuationRun,
@@ -175,6 +176,7 @@ const cancelledItem = (
 
 export const make = Effect.gen(function* () {
   const settings = yield* ServerSettings.ServerSettingsService;
+  const stretchBudgetsOpt = yield* Effect.serviceOption(StretchBudgetService.StretchBudgetService);
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const eventSink = yield* EventSink.EventSinkV2;
   const ids = yield* IdAllocator.IdAllocatorV2;
@@ -1186,6 +1188,23 @@ export const make = Effect.gen(function* () {
             (cause) => new ProviderRuntimeRecoveryError({ operation: "reconcile", cause }),
           ),
         );
+    }
+    if (trigger === "startup" && Option.isSome(stretchBudgetsOpt)) {
+      yield* stretchBudgetsOpt.value.reconcileLiveDelegates().pipe(
+        Effect.tap((reconciled) =>
+          reconciled.releasedSlots > 0
+            ? Effect.logInfo(
+                "Reconciled leaked stretch live delegate slots on startup.",
+                reconciled,
+              )
+            : Effect.void,
+        ),
+        Effect.catch((cause) =>
+          Effect.logWarning("Failed to reconcile stretch live delegate slots on startup.", {
+            cause,
+          }),
+        ),
+      );
     }
     return {
       terminalizedRuns,

@@ -53,6 +53,7 @@ import * as ProviderTurnControlService from "./ProviderTurnControlService.ts";
 import * as ProviderTurnStartService from "./ProviderTurnStartService.ts";
 import { layerThreadWorktreeRestore } from "../workspace/restoreMissingWorktree.ts";
 import * as RunExecutionService from "./RunExecutionService.ts";
+import * as StuckRunDetector from "./StuckRunDetector.ts";
 import * as RunFinalizationService from "./RunFinalizationService.ts";
 import * as ResourceCleanupService from "./ResourceCleanupService.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
@@ -478,6 +479,7 @@ export const layerProduction = Layer.mergeAll(
   StretchBudgetService.layerUsageReactor.pipe(
     Layer.provide(Layer.mergeAll(ProjectionStore.layer, layerOrchestratorProvided)),
   ),
+  StuckRunDetector.layerDiagnosticReactor.pipe(Layer.provide(layerOrchestratorProvided)),
   layerProviderContinuationWorkerProvided,
   layerAgentSessionScannerProvided,
   layerAgentSessionImporterProvided,

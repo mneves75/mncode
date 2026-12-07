@@ -1,6 +1,8 @@
 import {
   BotInboxItemId,
   BotOperationError,
+  CommandId,
+  RuntimeRequestId,
   type BotInboxDismissInput,
   type BotInboxItem,
   type BotInboxRespondInput,
@@ -25,12 +27,18 @@ import * as Stream from "effect/Stream";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as EventStore from "../orchestration-v2/EventStore.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
+import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
+import { userFacingDispatchErrorMessage } from "../orchestration-v2/UserFacingErrors.ts";
 import * as BotHandoffService from "./BotHandoffService.ts";
 import * as BotMemoryService from "./BotMemoryService.ts";
 import { redactBotSummaryText } from "./BotMemoryService.ts";
 import { extractBotMentions } from "./BotMentionParser.ts";
 import * as BotService from "./BotService.ts";
-import { isSilentBotReply, transitionBotInboxItem } from "./BotStateMachines.ts";
+import {
+  isSilentBotReply,
+  stripQuietBotMarker,
+  transitionBotInboxItem,
+} from "./BotStateMachines.ts";
 import * as BotStore from "./BotStore.ts";
 
 export const BOT_ROUTER_CURSOR_KEY = "orchestration-v2-events";
@@ -99,6 +107,101 @@ export class BotEventRouter extends Context.Service<
 const mapStoreError = (cause: BotStore.BotStoreError) =>
   new BotOperationError({ code: "io_error", message: cause.message });
 
+function mapRuntimeRespondError(error: Orchestrator.OrchestratorV2Error): BotOperationError {
+  if (error._tag === "OrchestratorDispatchError") {
+    const raw =
+      userFacingDispatchErrorMessage(error) ??
+      (typeof error.cause === "string"
+        ? error.cause
+        : error.cause instanceof Error
+          ? error.cause.message
+          : error.message);
+    const lower = raw.toLowerCase();
+    const code =
+      lower.includes("limit") || lower.includes("ceiling") || lower.includes("policy")
+        ? ("policy_denied" as const)
+        : lower.includes("resolved") ||
+            lower.includes("expired") ||
+            lower.includes("cancelled") ||
+            lower.includes("resumable") ||
+            lower.includes("not found")
+          ? ("conflict" as const)
+          : ("invalid_request" as const);
+    return new BotOperationError({ code, message: raw });
+  }
+  return new BotOperationError({
+    code: "io_error",
+    message: "Failed to forward response to the bot thread.",
+  });
+}
+
+function buildRuntimeRequestInboxDetails(
+  req: OrchestrationV2RuntimeRequest,
+  itemKind: "permission_approval" | "user_question",
+  context: Effect.Success<
+    ReturnType<ProjectionStore.ProjectionStoreV2["Service"]["getRuntimeResponseContext"]>
+  > | null,
+): {
+  readonly title: string;
+  readonly summary: string | null;
+  readonly payloadJson: string | null;
+} {
+  const turnItem = context?.item;
+  if (itemKind === "user_question" && turnItem?.type === "user_input_request") {
+    const first = turnItem.questions[0];
+    const rawTitle = first?.header?.trim() || first?.question?.trim() || "";
+    const title =
+      rawTitle.length > 0
+        ? redactBotSummaryText(rawTitle).slice(0, 300)
+        : "Bot question awaiting your answer";
+    const summary =
+      first?.question !== undefined ? redactBotSummaryText(first.question).slice(0, 300) : null;
+    const payload = {
+      kind: "user_input" as const,
+      responseType: req.responseCapability.type,
+      questions: turnItem.questions.map((question) => ({
+        id: question.id,
+        header: redactBotSummaryText(question.header).slice(0, 160),
+        question: redactBotSummaryText(question.question).slice(0, 500),
+        multiSelect: question.multiSelect === true,
+        required: question.required !== false,
+        options: question.options.map((opt) => ({
+          label: redactBotSummaryText(opt.label).slice(0, 160),
+          description: redactBotSummaryText(opt.description).slice(0, 300),
+        })),
+      })),
+    };
+    return { title, summary, payloadJson: JSON.stringify(payload) };
+  }
+  if (itemKind === "permission_approval" && turnItem?.type === "approval_request") {
+    const promptText = turnItem.prompt ?? turnItem.reason ?? null;
+    const summary = promptText !== null ? redactBotSummaryText(promptText).slice(0, 300) : null;
+    const payload = {
+      kind: "permission_approval" as const,
+      requestKind: req.kind,
+      responseType: req.responseCapability.type,
+      ...(summary === null ? {} : { prompt: summary }),
+    };
+    return {
+      title: `Approval required (${req.kind})`,
+      summary,
+      payloadJson: JSON.stringify(payload),
+    };
+  }
+  return {
+    title:
+      itemKind === "permission_approval"
+        ? `Approval required (${req.kind})`
+        : "Bot question awaiting your answer",
+    summary: null,
+    payloadJson: JSON.stringify({
+      kind: itemKind === "permission_approval" ? "permission_approval" : "user_input",
+      requestKind: req.kind,
+      responseType: req.responseCapability.type,
+    }),
+  };
+}
+
 const make = Effect.gen(function* () {
   const store = yield* BotStore.BotStore;
   const memory = yield* BotMemoryService.BotMemoryService;
@@ -106,6 +209,7 @@ const make = Effect.gen(function* () {
   const handoffs = yield* BotHandoffService.BotHandoffService;
   const random = yield* SecureRandom.SecureRandom;
   const orchestratorOpt = yield* Effect.serviceOption(Orchestrator.OrchestratorV2);
+  const projectionStoreOpt = yield* Effect.serviceOption(ProjectionStore.ProjectionStoreV2);
   const eventStoreOpt = yield* Effect.serviceOption(EventStore.EventStoreV2);
   const eventSinkOpt = yield* Effect.serviceOption(EventSink.EventSinkV2);
 
@@ -294,10 +398,32 @@ const make = Effect.gen(function* () {
     if (
       event.type !== "message.updated" &&
       event.type !== "runtime-request.updated" &&
-      event.type !== "run.updated"
+      event.type !== "run.updated" &&
+      event.type !== "thread.deleted"
     ) {
       yield* advanceCursor(false);
       return { handled: false, suppressedSilent: false };
+    }
+
+    if (event.type === "thread.deleted") {
+      const deletedLink = yield* store
+        .getThreadLink(event.threadId)
+        .pipe(Effect.mapError(mapStoreError));
+      latestAssistantTextByThread.delete(event.threadId);
+      if (deletedLink === null) {
+        yield* advanceCursor(false);
+        return { handled: false, suppressedSilent: false };
+      }
+      yield* store.unlinkThread(event.threadId).pipe(Effect.mapError(mapStoreError));
+      const linkedBot = yield* store.getBot(deletedLink.botId).pipe(Effect.mapError(mapStoreError));
+      if (linkedBot !== null && linkedBot.mainThreadId === event.threadId) {
+        const deletedAtIso = DateTime.formatIso(yield* DateTime.now);
+        yield* store
+          .upsertBot({ ...linkedBot, mainThreadId: null, updatedAt: deletedAtIso })
+          .pipe(Effect.mapError(mapStoreError));
+      }
+      yield* advanceCursor(true);
+      return { handled: true, suppressedSilent: false };
     }
 
     if (
@@ -387,6 +513,18 @@ const make = Effect.gen(function* () {
         })
         .pipe(Effect.mapError(mapStoreError));
 
+      if (bot.archivedAt !== null && mappedStatus === "pending" && existing === null) {
+        yield* advanceCursor(false);
+        return { handled: false, suppressedSilent: false };
+      }
+
+      const responseContext = Option.isSome(projectionStoreOpt)
+        ? yield* projectionStoreOpt.value
+            .getRuntimeResponseContext(event.threadId, req.id)
+            .pipe(Effect.orElseSucceed(() => null))
+        : null;
+      const details = buildRuntimeRequestInboxDetails(req, itemKind, responseContext);
+
       const item: BotInboxItem = {
         id: existing?.id ?? BotInboxItemId.make(`bi_${yield* random.uuidV4()}`),
         botId: bot.id,
@@ -396,14 +534,11 @@ const make = Effect.gen(function* () {
         projectId: null,
         runtimeRequestId: req.id,
         runId: null,
-        turnItemId: null,
+        turnItemId: responseContext?.item?.id ?? existing?.turnItemId ?? null,
         handoffId: null,
-        title:
-          itemKind === "permission_approval"
-            ? `Approval required (${req.kind})`
-            : "Bot question awaiting your answer",
-        summary: null,
-        payloadJson: null,
+        title: details.title,
+        summary: details.summary,
+        payloadJson: details.payloadJson,
         createdAt: existing?.createdAt ?? nowIso,
         updatedAt: nowIso,
         resolvedAt: mappedStatus === "pending" ? null : nowIso,
@@ -426,7 +561,7 @@ const make = Effect.gen(function* () {
         return { handled: false, suppressedSilent: false };
       }
 
-      const latestReply = latestAssistantTextByThread.get(event.threadId) ?? "";
+      const rawLatestReply = latestAssistantTextByThread.get(event.threadId) ?? "";
       latestAssistantTextByThread.delete(event.threadId);
       const settings = yield* store.getGlobalSettings().pipe(Effect.mapError(mapStoreError));
       const explicitSilentRun = silentThreadMarkers.delete(`${event.threadId}\u0000${run.id}`);
@@ -436,7 +571,8 @@ const make = Effect.gen(function* () {
       const suppressedSilent =
         run.status === "completed" &&
         settings.silentNoUpdateEnabled &&
-        (explicitSilent || (isRoutineOrHealthcheck && isSilentBotReply(latestReply)));
+        (explicitSilent || (isRoutineOrHealthcheck && isSilentBotReply(rawLatestReply)));
+      const latestReply = suppressedSilent ? "" : stripQuietBotMarker(rawLatestReply);
 
       // Check whether this thread belongs to an active handoff and settle it.
       let handoffRootSettled: boolean | undefined;
@@ -465,14 +601,37 @@ const make = Effect.gen(function* () {
         );
         if (settled !== null) {
           handoffRootSettled = settled.rootSettled;
+          // Notify the delegating bot's activity log when the handoff chain settles.
+          if (settled.rootSettled && matchingHandoff.fromBotId !== bot.id) {
+            const fromBot = yield* store
+              .getBot(matchingHandoff.fromBotId)
+              .pipe(Effect.orElseSucceed(() => null));
+            if (fromBot !== null && fromBot.archivedAt === null) {
+              yield* memory
+                .recordRunOutcome({
+                  bot: fromBot,
+                  threadId: event.threadId,
+                  runId: run.id,
+                  threadTitle: `Handoff from @${bot.handle}`,
+                  projectTitle: fromBot.assignedProjectIds[0] ?? "workspace",
+                  status: run.status,
+                  summary:
+                    latestReply ||
+                    (run.status === "completed"
+                      ? `Handoff to @${bot.handle} completed.`
+                      : `Handoff to @${bot.handle} failed.`),
+                })
+                .pipe(Effect.ignore);
+            }
+          }
         }
       }
 
-      // Suppress noisy inbox item when silent OR when part of an unsettled multi-hop handoff chain.
+      // Suppress noisy inbox item when archived, silent, or part of an unsettled multi-hop handoff chain.
       const suppressForUnsettledHandoff =
         run.status === "completed" && matchingHandoff !== undefined && handoffRootSettled === false;
 
-      if (!suppressedSilent && !suppressForUnsettledHandoff) {
+      if (bot.archivedAt === null && !suppressedSilent && !suppressForUnsettledHandoff) {
         const inboxId = BotInboxItemId.make(`bi_run_${bot.id}_${run.id}`);
         const existingItem = yield* store
           .getInboxItem(inboxId)
@@ -548,6 +707,13 @@ const make = Effect.gen(function* () {
         message: "That inbox item belongs to a different bot.",
       });
     }
+    const bot = yield* store.getBot(input.botId).pipe(Effect.mapError(mapStoreError));
+    if (bot === null || bot.archivedAt !== null) {
+      return yield* new BotOperationError({
+        code: "invalid_request",
+        message: "Cannot respond to inbox items for an archived or deleted bot.",
+      });
+    }
     const next = transitionBotInboxItem(existing.status, { type: "resolve" });
     if (Result.isFailure(next)) {
       return yield* new BotOperationError({
@@ -555,6 +721,44 @@ const make = Effect.gen(function* () {
         message: `Inbox item is already "${existing.status}".`,
       });
     }
+
+    // Forward runtime-request responses through the canonical OrchestratorV2 dispatcher so
+    // pending status, resumability, question IDs, and caller DispatchModeLimit ceilings apply.
+    if (existing.runtimeRequestId !== null) {
+      if (existing.kind === "permission_approval" && input.decision === undefined) {
+        return yield* new BotOperationError({
+          code: "invalid_request",
+          message: "An approval decision is required for this inbox item.",
+        });
+      }
+      if (
+        existing.kind === "user_question" &&
+        input.answers === undefined &&
+        input.decision !== "decline" &&
+        input.decision !== "cancel"
+      ) {
+        return yield* new BotOperationError({
+          code: "invalid_request",
+          message: "Provide answers or decline the question before submitting.",
+        });
+      }
+      if (Option.isSome(orchestratorOpt)) {
+        const commandId = CommandId.make(
+          `command:bot-inbox:${existing.id}:${yield* random.uuidV4()}`,
+        );
+        yield* orchestratorOpt.value
+          .dispatch({
+            type: "runtime-request.respond",
+            commandId,
+            threadId: existing.threadId,
+            requestId: RuntimeRequestId.make(existing.runtimeRequestId),
+            ...(input.decision === undefined ? {} : { decision: input.decision }),
+            ...(input.answers === undefined ? {} : { answers: input.answers }),
+          })
+          .pipe(Effect.mapError(mapRuntimeRespondError));
+      }
+    }
+
     const nowIso = DateTime.formatIso(yield* DateTime.now);
     const updated: BotInboxItem = {
       ...existing,

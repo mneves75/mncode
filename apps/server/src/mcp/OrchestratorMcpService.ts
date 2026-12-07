@@ -2758,8 +2758,14 @@ const make = Effect.gen(function* () {
           createdBy: existing.createdBy,
           creationSource: existing.creationSource,
         };
+        const guardActor =
+          input.schedule !== undefined ||
+          input.prompt !== undefined ||
+          (input.enabled === true && !existing.enabled)
+            ? ("agent" as const)
+            : existing.createdBy;
         const { task } = yield* scheduledTasks
-          .upsert(upsertInput)
+          .upsert(upsertInput, { guardActor })
           .pipe(
             Effect.mapError((error) =>
               failure("orchestration_error", `Could not update scheduled task: ${error.message}`),
@@ -3081,7 +3087,9 @@ const make = Effect.gen(function* () {
       };
     }),
     delegateTask: Effect.fn("OrchestratorMcpService.delegateTask")(function* (callerScope, input) {
-      const isTerminalTaskStatus = (status: OrchestratorMcpDelegateTaskResult["status"]) =>
+      const isTerminalTaskStatus = (
+        status: OrchestratorMcpDelegateTaskResult["status"] | "idle" | "pending",
+      ) =>
         status === "completed" ||
         status === "failed" ||
         status === "cancelled" ||
@@ -3215,13 +3223,20 @@ const make = Effect.gen(function* () {
       if (input.target !== undefined && environmentId !== undefined) {
         yield* requireCapability(callerScope);
         const scope = yield* requireThreadScope(callerScope, "delegate_task");
+        const remoteCommandId =
+          input.clientRequestId === undefined
+            ? null
+            : CommandId.make(
+                `command:mcp:${encodeURIComponent(scope.requestNamespace)}:remote-delegate:${encodeURIComponent(input.clientRequestId)}`,
+              );
+        const isRetryOfAcceptedRemoteDelegation =
+          remoteCommandId !== null && (yield* threadManagement.hasReceipt(remoteCommandId));
         const parentShell = yield* threadManagement
           .getThreadShell(scope.thread.threadId)
           .pipe(Effect.orElseSucceed(() => null));
-        const acquiredRemoteStretchId = yield* acquireStretchLease(
-          parentShell ?? { id: scope.thread.threadId },
-          scope.thread,
-        );
+        const acquiredRemoteStretchId = isRetryOfAcceptedRemoteDelegation
+          ? null
+          : yield* acquireStretchLease(parentShell ?? { id: scope.thread.threadId }, scope.thread);
         const releaseRemoteLease = yield* makeReleaseLeaseOnce(acquiredRemoteStretchId);
         // The task's child runs as an ordinary thread there; this thread keeps the task.
         const { taskId } = yield* remoteDelegation
@@ -3232,16 +3247,34 @@ const make = Effect.gen(function* () {
           })
           .pipe(Effect.tapError(() => releaseRemoteLease));
         if (acquiredRemoteStretchId !== null) {
+          // Event-driven settlement watcher: record sequence cursor before initial read so a
+          // fast terminal transition never races past the subscription, without polling in a loop.
           yield* Effect.gen(function* () {
-            // Poll remote subagent projection until terminal settlement before releasing originating lease.
-            for (let attempt = 0; attempt < 1_440; attempt += 1) {
-              const snapshot = yield* readTask(scope, taskId, false, true).pipe(Effect.result);
-              if (snapshot._tag === "Success" && isTerminalTaskStatus(snapshot.success.status)) {
-                yield* releaseRemoteLease;
-                return;
-              }
-              yield* Effect.sleep("5 seconds");
+            const afterSequence = yield* threadManagement.getThreadEventSequence(
+              scope.thread.threadId,
+            );
+            const initial = yield* readTask(scope, taskId, false, true).pipe(Effect.result);
+            if (initial._tag === "Success" && isTerminalTaskStatus(initial.success.status)) {
+              yield* releaseRemoteLease;
+              return;
             }
+            yield* threadManagement
+              .streamStoredEventsFrom({
+                afterSequence,
+                threadId: scope.thread.threadId,
+                eventType: "subagent.updated",
+              })
+              .pipe(
+                Stream.filter(
+                  (stored) =>
+                    stored.event.type === "subagent.updated" &&
+                    stored.event.payload.id === taskId &&
+                    isTerminalTaskStatus(stored.event.payload.status),
+                ),
+                Stream.take(1),
+                Stream.runDrain,
+              );
+            yield* releaseRemoteLease;
           }).pipe(Effect.ignore, Effect.forkDetach);
         }
         const remoteResult = yield* input.mode === "wait"

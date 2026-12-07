@@ -42,7 +42,8 @@ const mapMemoryError = (error: BotMemoryService.BotMemoryError): OrchestratorMcp
     code:
       error._tag === "BotMemoryPathError" ||
       error._tag === "BotMemoryConflictError" ||
-      error._tag === "BotMemoryLimitError"
+      error._tag === "BotMemoryLimitError" ||
+      error._tag === "BotMemorySecretRejectedError"
         ? "invalid_request"
         : "orchestration_error",
     message: error.message,
@@ -233,6 +234,12 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
           message: "A bot may only update its own record.",
         });
       }
+      if (creatorBotId !== undefined && input.rolePrompt !== undefined) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: "Bots cannot overwrite `IDENTITY.md` (`rolePrompt`) via MCP.",
+        });
+      }
       const bots = yield* BotService.BotService;
       const updated = yield* bots
         .update(input, { caller, creatorBotId, approvedByUser: input.approvedByUser })
@@ -303,17 +310,33 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
     }),
   ),
   bot_list_threads: McpToolAccess.reads((input) =>
-    Effect.flatMap(BotService.BotService, (bots) =>
-      bots.listThreads(input.botId, input.limit).pipe(
-        Effect.mapError(mapBotError),
-        Effect.map((threads) => ({ threads })),
-      ),
-    ),
+    Effect.gen(function* () {
+      const ctx = yield* resolveBotCallerContext;
+      if (
+        (ctx.callerBotId !== undefined && input.botId !== ctx.callerBotId) ||
+        (ctx.callerBotId === undefined &&
+          (ctx.origin === "bot_handoff" || ctx.origin === "routine_run"))
+      ) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: "A bot may only list its own threads.",
+        });
+      }
+      const bots = yield* BotService.BotService;
+      const threads = yield* bots
+        .listThreads(input.botId, input.limit)
+        .pipe(Effect.mapError(mapBotError));
+      return { threads };
+    }),
   ),
   bot_memory_read: McpToolAccess.reads((input) =>
     Effect.gen(function* () {
       const ctx = yield* resolveBotCallerContext;
-      if (ctx.callerBotId !== undefined && input.botId !== ctx.callerBotId) {
+      if (
+        (ctx.callerBotId !== undefined && input.botId !== ctx.callerBotId) ||
+        (ctx.callerBotId === undefined &&
+          (ctx.origin === "bot_handoff" || ctx.origin === "routine_run"))
+      ) {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
           message: "A bot may only read its own memory files.",
@@ -372,7 +395,11 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
   bot_playbook_list: McpToolAccess.reads((input) =>
     Effect.gen(function* () {
       const ctx = yield* resolveBotCallerContext;
-      if (ctx.callerBotId !== undefined && input.botId !== ctx.callerBotId) {
+      if (
+        (ctx.callerBotId !== undefined && input.botId !== ctx.callerBotId) ||
+        (ctx.callerBotId === undefined &&
+          (ctx.origin === "bot_handoff" || ctx.origin === "routine_run"))
+      ) {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
           message: "A bot may only list its own playbooks.",

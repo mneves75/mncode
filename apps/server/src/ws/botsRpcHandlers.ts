@@ -58,7 +58,9 @@ const mapMemoryError = (cause: BotMemoryService.BotMemoryError) =>
     code:
       cause._tag === "BotMemoryConflictError"
         ? "conflict"
-        : cause._tag === "BotMemoryPathError" || cause._tag === "BotMemoryLimitError"
+        : cause._tag === "BotMemoryPathError" ||
+            cause._tag === "BotMemoryLimitError" ||
+            cause._tag === "BotMemorySecretRejectedError"
           ? "invalid_request"
           : "io_error",
     message: cause.message,

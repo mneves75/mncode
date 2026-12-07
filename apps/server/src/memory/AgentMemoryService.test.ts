@@ -289,6 +289,13 @@ describe("AgentMemoryService", () => {
 
       const whileRetracted = yield* memory.searchEntries({ query: "vitest", projectId });
       assert.strictEqual(whileRetracted.length, 0);
+      const multiWordRetracted = yield* memory.searchEntries({
+        query: "nonexistent vitest",
+        projectId,
+        includeRetracted: true,
+      });
+      assert.strictEqual(multiWordRetracted.length, 1);
+      assert.strictEqual(multiWordRetracted[0]?.entryId, entry.entryId);
       const briefWhileRetracted = yield* memory.buildTurnBrief({ query: "vitest", projectId });
       assert.strictEqual(briefWhileRetracted, "");
 

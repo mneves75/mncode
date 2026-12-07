@@ -245,13 +245,28 @@ function rowToEntry(row: MemoryEntryRow): AgentMemoryEntry {
   };
 }
 
-function detectSecretPattern(value: string): string | null {
+export function detectSecretPattern(value: string): string | null {
   for (const pattern of SECRET_PATTERNS) {
     if (pattern.regex.test(value)) {
       return pattern.name;
     }
   }
   return null;
+}
+
+function extractSearchTokens(raw: string): ReadonlyArray<string> {
+  const matches = raw.match(/[\p{L}\p{N}_]+/gu);
+  if (matches === null || matches.length === 0) return [];
+  const tokens: Array<string> = [];
+  const seen = new Set<string>();
+  for (const token of matches) {
+    const key = token.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    tokens.push(token);
+    if (tokens.length >= MAX_FTS_TOKENS) break;
+  }
+  return tokens;
 }
 
 function clampSearchLimit(raw: number | undefined): number {
@@ -265,19 +280,9 @@ function clampSearchLimit(raw: number | undefined): number {
 
 // Quoting extracted word tokens neutralizes FTS5 syntax operators, quotes, column filters, and wildcards.
 function sanitizeFts5Query(raw: string): string | null {
-  const matches = raw.match(/[\p{L}\p{N}_]+/gu);
-  if (matches === null || matches.length === 0) return null;
-
-  const tokens: Array<string> = [];
-  const seen = new Set<string>();
-  for (const token of matches) {
-    const key = token.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    tokens.push(`"${token.replaceAll('"', '""')}"`);
-    if (tokens.length >= MAX_FTS_TOKENS) break;
-  }
-  return tokens.length === 0 ? null : tokens.join(" OR ");
+  const tokens = extractSearchTokens(raw);
+  if (tokens.length === 0) return null;
+  return tokens.map((token) => `"${token.replaceAll('"', '""')}"`).join(" OR ");
 }
 
 function formatYamlValue(value: string | null): string {
@@ -612,10 +617,7 @@ const make = Effect.fn("AgentMemoryService.make")(function* (options?: AgentMemo
     if (ftsQuery === null) return [] as ReadonlyArray<AgentMemoryEntry>;
 
     if (input.includeRetracted === true) {
-      const likePattern = `%${input.query
-        .trim()
-        .toLowerCase()
-        .replace(/[%_\\]/g, "\\$&")}%`;
+      const searchTokens = extractSearchTokens(input.query).map((token) => token.toLowerCase());
       const rows = yield* sql<MemoryEntryRow>`
         SELECT
           e.entry_id,
@@ -632,7 +634,6 @@ const make = Effect.fn("AgentMemoryService.make")(function* (options?: AgentMemo
           e.superseded_by
         FROM agent_memory_entries AS e
         WHERE e.superseded_by IS NULL
-          AND (LOWER(e.title) LIKE ${likePattern} ESCAPE '\' OR LOWER(e.body) LIKE ${likePattern} ESCAPE '\')
           AND (
             (${profileMode} = 'any' AND (e.trust != 'untrusted' OR e.agent_profile_id IS NULL))
             OR (${profileMode} = 'null' AND e.agent_profile_id IS NULL)
@@ -644,7 +645,6 @@ const make = Effect.fn("AgentMemoryService.make")(function* (options?: AgentMemo
             OR (${projectMode} = 'match' AND (e.project_id IS NULL OR e.project_id = ${input.projectId ?? null}))
           )
         ORDER BY e.created_at DESC, e.entry_id ASC
-        LIMIT ${limit}
       `.pipe(
         Effect.mapError(
           (cause) =>
@@ -654,7 +654,16 @@ const make = Effect.fn("AgentMemoryService.make")(function* (options?: AgentMemo
             }),
         ),
       );
-      return rows.map(rowToEntry);
+      const matched: Array<AgentMemoryEntry> = [];
+      for (const row of rows) {
+        const titleLower = row.title.toLowerCase();
+        const bodyLower = row.body.toLowerCase();
+        if (searchTokens.some((tok) => titleLower.includes(tok) || bodyLower.includes(tok))) {
+          matched.push(rowToEntry(row));
+          if (matched.length >= limit) break;
+        }
+      }
+      return matched;
     }
 
     const rows = yield* sql<MemoryEntryRow>`

@@ -265,3 +265,61 @@ export function totalBotAttentionCount(
   // unreadCount already counts pending approvals and questions; avoid double-counting.
   return Math.max(bot.unreadCount, bot.pendingApprovalsCount + bot.pendingQuestionsCount);
 }
+
+export interface BotInboxQuestionOption {
+  readonly label: string;
+  readonly description: string;
+}
+
+export interface BotInboxQuestion {
+  readonly id: string;
+  readonly header: string;
+  readonly question: string;
+  readonly multiSelect: boolean;
+  readonly required: boolean;
+  readonly options: ReadonlyArray<BotInboxQuestionOption>;
+}
+
+/** Parses structured `user_input` question metadata from `BotInboxItem.payloadJson`. */
+export function parseBotInboxQuestions(
+  payloadJson: string | null,
+): ReadonlyArray<BotInboxQuestion> {
+  if (payloadJson === null || payloadJson.trim().length === 0) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(payloadJson);
+  } catch {
+    return [];
+  }
+  if (typeof parsed !== "object" || parsed === null) return [];
+  const record = parsed as Record<string, unknown>;
+  if (record.kind !== "user_input" || !Array.isArray(record.questions)) return [];
+  const questions: Array<BotInboxQuestion> = [];
+  for (const entry of record.questions) {
+    if (typeof entry !== "object" || entry === null) continue;
+    const raw = entry as Record<string, unknown>;
+    if (typeof raw.id !== "string" || raw.id.trim().length === 0) continue;
+    if (typeof raw.question !== "string" || raw.question.trim().length === 0) continue;
+    const options: Array<BotInboxQuestionOption> = [];
+    if (Array.isArray(raw.options)) {
+      for (const opt of raw.options) {
+        if (typeof opt !== "object" || opt === null) continue;
+        const optRecord = opt as Record<string, unknown>;
+        if (typeof optRecord.label !== "string" || optRecord.label.trim().length === 0) continue;
+        options.push({
+          label: optRecord.label,
+          description: typeof optRecord.description === "string" ? optRecord.description : "",
+        });
+      }
+    }
+    questions.push({
+      id: raw.id,
+      header: typeof raw.header === "string" ? raw.header : "",
+      question: raw.question,
+      multiSelect: raw.multiSelect === true,
+      required: raw.required !== false,
+      options,
+    });
+  }
+  return questions;
+}

@@ -11,6 +11,7 @@ import {
   type AttentionItem,
   type EnvironmentId,
   type McpApprovalRecord,
+  type ProjectId,
   type ProviderGovernanceCapabilities,
   ThreadId,
   type TreeUsageSummary,
@@ -38,6 +39,7 @@ import { useState } from "react";
 
 import { m } from "../../i18n/messages";
 import { controlPlaneEnvironment } from "../../state/controlPlane";
+import { useProjects } from "../../state/entities";
 import type { EnvironmentPresentation } from "../../state/environments";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
@@ -45,6 +47,7 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../ui/empty";
 import { Input } from "../ui/input";
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
 import { toastManager } from "../ui/toast";
@@ -135,11 +138,17 @@ function EnvironmentControlPlaneSettings({
 
   const [memoryQueryInput, setMemoryQueryInput] = useState("");
   const [appliedMemoryQuery, setAppliedMemoryQuery] = useState("");
+  const [memoryProjectScope, setMemoryProjectScope] = useState<string>("__global__");
   const [includeRetracted, setIncludeRetracted] = useState(false);
   const [noteTitle, setNoteTitle] = useState("");
   const [noteBody, setNoteBody] = useState("");
   const [noteKind, setNoteKind] = useState<AgentMemoryKind>("fact");
   const [savingNote, setSavingNote] = useState(false);
+  const envProjects = useProjects().filter((project) => project.environmentId === environmentId);
+  const selectedMemoryProject =
+    memoryProjectScope === "__global__"
+      ? undefined
+      : envProjects.find((project) => project.id === memoryProjectScope);
 
   const markBusy = (id: string, active: boolean) => {
     setBusyIds((prev) => {
@@ -163,6 +172,7 @@ function EnvironmentControlPlaneSettings({
     query: appliedMemoryQuery.trim(),
     includeRetracted,
     limit: 50,
+    ...(selectedMemoryProject === undefined ? {} : { projectId: selectedMemoryProject.id }),
   };
 
   const attentionAtom = controlPlaneEnvironment.attentionList({
@@ -369,6 +379,9 @@ function EnvironmentControlPlaneSettings({
         kind: noteKind,
         trust: "owner",
         shared: true,
+        ...(selectedMemoryProject === undefined
+          ? {}
+          : { projectId: selectedMemoryProject.id as ProjectId }),
       },
     });
     setSavingNote(false);
@@ -1035,7 +1048,35 @@ function EnvironmentControlPlaneSettings({
                 aria-label={gt`Memory note body`}
               />
 
-              <div className="flex flex-wrap items-center justify-end gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                {envProjects.length > 0 ? (
+                  <div className="w-56">
+                    <Select
+                      value={selectedMemoryProject?.id ?? "__global__"}
+                      onValueChange={(value) => {
+                        if (value !== null) setMemoryProjectScope(value);
+                      }}
+                    >
+                      <SelectTrigger size="sm" aria-label={gt`Memory project scope`}>
+                        <SelectValue>
+                          {selectedMemoryProject?.title ?? <T>All projects (global)</T>}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectPopup>
+                        <SelectItem value="__global__">
+                          <T>All projects (global)</T>
+                        </SelectItem>
+                        {envProjects.map((project) => (
+                          <SelectItem key={project.id} value={project.id}>
+                            {project.title}
+                          </SelectItem>
+                        ))}
+                      </SelectPopup>
+                    </Select>
+                  </div>
+                ) : (
+                  <div />
+                )}
                 <Button
                   size="sm"
                   variant="default"

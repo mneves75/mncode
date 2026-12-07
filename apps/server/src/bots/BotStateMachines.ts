@@ -236,6 +236,18 @@ export function deriveBotLiveActivity(input: {
 
 const SILENT_SENTINEL_MARKERS = new Set(["no_reply", "heartbeat_ok", "[[no-update]]", "[silent]"]);
 
+// Orca-derived quiet marker matching: allows Markdown dressing (`**NO_REPLY**`, `` `NO_REPLY` ``)
+// and a short glued tail (`NO_REPLY.`, `NO_REPLY!`) while rejecting identifiers like `NO_REPLY_TOKEN`.
+const BOT_QUIET_MARKER = "NO_REPLY";
+const MARKER_TAIL = "(?:[`*_.,!]*|[^\\s_]\\S{0,15})";
+const ONLY_QUIET_MARKER = new RegExp(`^[\`*_]*${BOT_QUIET_MARKER}${MARKER_TAIL}$`, "iu");
+const LEADING_QUIET_LINES = new RegExp(
+  `^(?:[ \\t]*[\`*_]*${BOT_QUIET_MARKER}${MARKER_TAIL}[ \\t]*\\r?\\n(?:[ \\t]*\\r?\\n)*)+`,
+  "iu",
+);
+const INLINE_QUIET_START = new RegExp(`^[\`*_]*${BOT_QUIET_MARKER}${MARKER_TAIL}[ \\t]+`, "iu");
+const INLINE_QUIET_END = /[.!?][ \t]+([`*_]*N\S*)$/i;
+
 /**
  * True when a routine/healthcheck reply carries no actionable update and should
  * suppress unread badges, inbox entries, and notifications.
@@ -244,5 +256,43 @@ export function isSilentBotReply(text: string | null | undefined): boolean {
   if (text === null || text === undefined) return true;
   const trimmed = text.trim();
   if (trimmed.length === 0) return true;
-  return SILENT_SENTINEL_MARKERS.has(trimmed.toLowerCase());
+  if (SILENT_SENTINEL_MARKERS.has(trimmed.toLowerCase())) return true;
+  return ONLY_QUIET_MARKER.test(trimmed);
+}
+
+/**
+ * Removes accidental leading or trailing standalone `NO_REPLY` markers from mixed bot replies
+ * without stripping substantive text or identifiers such as `NO_REPLY_TOKEN`.
+ */
+export function stripQuietBotMarker(message: string): string {
+  if (!/no_reply/i.test(message)) return message;
+  const trimmedStart = message.trimStart();
+  const leading = LEADING_QUIET_LINES.exec(trimmedStart) ?? INLINE_QUIET_START.exec(trimmedStart);
+  let cleaned = leading ? trimmedStart.slice(leading[0].length) : message;
+
+  let end = cleaned.trimEnd().length;
+  let skippedTrailing = false;
+  while (end > 0) {
+    const start = cleaned.lastIndexOf("\n", end - 1) + 1;
+    const line = cleaned.slice(start, end).trimEnd();
+    const words = line.trimStart();
+    if (ONLY_QUIET_MARKER.test(words) || (skippedTrailing && words.length === 0)) {
+      skippedTrailing = true;
+      end = start - 1;
+      continue;
+    }
+    const inlineEnd = INLINE_QUIET_END.exec(line);
+    if (inlineEnd?.[1] !== undefined && ONLY_QUIET_MARKER.test(inlineEnd[1])) {
+      cleaned = cleaned.slice(0, start + inlineEnd.index + 1);
+      break;
+    }
+    if (skippedTrailing) {
+      cleaned = cleaned.slice(0, start + line.length);
+    }
+    break;
+  }
+  if (skippedTrailing && end <= 0) {
+    cleaned = "";
+  }
+  return cleaned.trim().length > 0 && !isSilentBotReply(cleaned) ? cleaned : message;
 }

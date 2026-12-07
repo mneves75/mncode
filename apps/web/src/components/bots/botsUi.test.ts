@@ -22,6 +22,7 @@ import {
   formatRoutineScheduleSummary,
   HATCH_BOT_DEFAULTS,
   isValidRoutineTimeOfDay,
+  parseBotInboxQuestions,
   parseBotWorkspaceTab,
   parseOptionalNonEmptyId,
   resolveHatchBot,
@@ -294,5 +295,41 @@ describe("Web Bots UI helpers and integration logic", () => {
     expect(resolveSafeAvatarColor("#10b981")).toBe("#10b981");
     expect(resolveSafeAvatarColor("red; background:url(x)")).toBe("#3b82f6");
     expect(resolveSafeAvatarColor("#fff")).toBe("#3b82f6");
+  });
+
+  it("parses structured user_input questions from BotInboxItem.payloadJson and drops malformed entries", () => {
+    expect(parseBotInboxQuestions(null)).toEqual([]);
+    expect(parseBotInboxQuestions("{not-json")).toEqual([]);
+    expect(parseBotInboxQuestions(JSON.stringify({ kind: "permission_approval" }))).toEqual([]);
+
+    const parsed = parseBotInboxQuestions(
+      JSON.stringify({
+        kind: "user_input",
+        questions: [
+          { id: "", question: "Missing id" },
+          {
+            id: "deploy_target",
+            header: "Target",
+            question: "Where to deploy?",
+            multiSelect: true,
+            required: false,
+            options: [
+              { label: "Staging", description: "Safe env" },
+              { label: "", description: "Dropped" },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(parsed).toEqual([
+      {
+        id: "deploy_target",
+        header: "Target",
+        question: "Where to deploy?",
+        multiSelect: true,
+        required: false,
+        options: [{ label: "Staging", description: "Safe env" }],
+      },
+    ]);
   });
 });

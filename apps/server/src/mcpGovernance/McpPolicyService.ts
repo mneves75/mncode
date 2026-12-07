@@ -111,6 +111,8 @@ const UNATTENDED_INITIATORS: ReadonlySet<StretchInitiator> = new Set([
 const HIGH_IMPACT_MUTATIONS: ReadonlySet<string> = new Set([
   "pull_request_merge",
   "delete_scheduled_task",
+  "bot_create",
+  "bot_update",
 ]);
 
 const VALID_EFFECTS: ReadonlySet<string> = new Set(["allow", "ask", "deny"]);

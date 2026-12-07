@@ -287,6 +287,7 @@ export class ScheduledTaskService extends Context.Service<
     readonly subscribeList: () => Stream.Stream<ScheduledTaskListResult, ScheduledTaskError>;
     readonly upsert: (
       input: ScheduledTaskUpsertInput,
+      options?: { readonly guardActor?: "user" | "agent" | "system" },
     ) => Effect.Effect<ScheduledTaskMutationResult, ScheduledTaskError>;
     readonly setEnabled: (
       input: ScheduledTaskSetEnabledInput,
@@ -1874,7 +1875,7 @@ export const layer = Layer.effect(
 
     const upsert: ScheduledTaskService["Service"]["upsert"] = Effect.fn(
       "ScheduledTaskService.upsert",
-    )(function* (input) {
+    )(function* (input, options) {
       // A webhook task the policy blocks can still be edited while it is off.
       if (input.enabled && input.schedule.type === "webhook" && webhookPolicyBlock !== undefined) {
         return yield* taskError(
@@ -1934,7 +1935,12 @@ export const layer = Layer.effect(
               ? managedRuntimeModeDenial(managedPolicy.summary, input.runtimeMode)
               : undefined;
           if (modeDenial !== undefined) return yield* taskError(modeDenial, { taskId: id });
-          const guardActor = existingTask?.createdBy ?? input.createdBy ?? "user";
+          const guardActor =
+            options?.guardActor === "agent" ||
+            existingTask?.createdBy === "agent" ||
+            input.createdBy === "agent"
+              ? "agent"
+              : (existingTask?.createdBy ?? input.createdBy ?? "user");
           const safety = yield* readAgentSafety;
           const enabledCount = yield* countEnabledTasksExcluding(id);
           const guardViolation = validateRoutineCreationGuard({

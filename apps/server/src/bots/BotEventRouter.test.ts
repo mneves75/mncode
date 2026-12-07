@@ -33,7 +33,11 @@ import * as BotEventRouter from "./BotEventRouter.ts";
 import * as BotHandoffService from "./BotHandoffService.ts";
 import * as BotMemoryService from "./BotMemoryService.ts";
 import * as BotService from "./BotService.ts";
+import { isSilentBotReply, stripQuietBotMarker } from "./BotStateMachines.ts";
 import * as BotStore from "./BotStore.ts";
+import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
+import { OrchestratorDispatchError } from "../orchestration-v2/Orchestrator.ts";
+import { CommandId, TurnItemId } from "@t3tools/contracts";
 
 const makeTestLayer = (options?: {
   readonly stateDir?: string;
@@ -588,6 +592,192 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
               }),
             ),
           );
+        }),
+      ).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect(
+    "forwards inbox approvals/questions via canonical runtime-request.respond, projects question payload, cleans up deleted threads, and applies Orca NO_REPLY rules",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const tmpDir = yield* fs.makeTempDirectoryScoped({ prefix: "mncode-bot-inbox-respond-" });
+          const nowIso = "2026-12-07T00:00:00.000Z";
+          const threadId = ThreadId.make("t-inbox-canonical");
+          const dispatched: Array<
+            Parameters<Orchestrator.OrchestratorV2["Service"]["dispatch"]>[0]
+          > = [];
+          let rejectNextDispatch = false;
+
+          const sqlite = NodeSqliteClient.layer({ filename: ":memory:" });
+          const deps = Layer.mergeAll(
+            sqlite,
+            Layer.succeed(ServerConfig.ServerConfig, {
+              stateDir: tmpDir,
+              secretsDir: tmpDir,
+            } as ServerConfig.ServerConfig["Service"]),
+            NodeCrypto.layer,
+            NodeServices.layer,
+            Layer.mock(ProviderRegistry.ProviderRegistry)({
+              getProviders: Effect.succeed([] as never),
+            }),
+            Layer.mock(ThreadLaunchService.ThreadLaunchService)({}),
+            Layer.mock(Orchestrator.OrchestratorV2)({
+              dispatch: (command) => {
+                if (rejectNextDispatch) {
+                  return Effect.fail(
+                    new OrchestratorDispatchError({
+                      commandId: CommandId.make("cmd-reject"),
+                      commandType: command.type,
+                      cause: "Runtime request req-q1 is resolved.",
+                    }),
+                  );
+                }
+                dispatched.push(command);
+                return Effect.succeed({ sequence: dispatched.length, storedEvents: [] } as never);
+              },
+            }),
+            Layer.mock(ProjectionStore.ProjectionStoreV2)({
+              getRuntimeResponseContext: (_tid, requestId) =>
+                Effect.succeed({
+                  request: undefined,
+                  node: undefined,
+                  session: undefined,
+                  item: {
+                    id: TurnItemId.make("item-q1"),
+                    threadId,
+                    runId: RunId.make("run-q1"),
+                    nodeId: NodeId.make("node-q1"),
+                    providerTurnId: null,
+                    runAttemptId: null,
+                    nativeItemRef: null,
+                    ordinal: 1,
+                    type: "user_input_request",
+                    status: "in_progress",
+                    requestId,
+                    questions: [
+                      {
+                        id: "deploy_target",
+                        header: "Deploy Target",
+                        question: "Which target should receive the release?",
+                        multiSelect: false,
+                        required: true,
+                        options: [
+                          { label: "Staging", description: "Deploy to staging first" },
+                          { label: "Production", description: "Deploy directly" },
+                        ],
+                      },
+                    ],
+                  },
+                } as never),
+            }),
+          );
+          const base = Layer.mergeAll(BotStore.layer, BotMemoryService.layer).pipe(
+            Layer.provideMerge(deps),
+          );
+          const layer = BotEventRouter.layer.pipe(
+            Layer.provideMerge(
+              BotHandoffService.layer.pipe(
+                Layer.provideMerge(BotService.layer.pipe(Layer.provideMerge(base))),
+              ),
+            ),
+          );
+
+          yield* Effect.gen(function* () {
+            yield* runMncodeMigrations();
+            const store = yield* BotStore.BotStore;
+            const bots = yield* BotService.BotService;
+            const router = yield* BotEventRouter.BotEventRouter;
+
+            const bot = yield* bots.create({ name: "Deployer", rolePrompt: "Deploys." });
+            yield* store.upsertBot({ ...bot, mainThreadId: threadId });
+            yield* store.linkThread({
+              threadId,
+              botId: bot.id,
+              kind: "main",
+              parentThreadId: null,
+              createdAt: nowIso,
+            });
+
+            // Project pending user_input request with structured question metadata.
+            yield* router.handleEvent({
+              id: EventId.make("ev-req-q1"),
+              threadId,
+              occurredAt: DateTime.makeUnsafe(nowIso),
+              type: "runtime-request.updated",
+              payload: {
+                id: RuntimeRequestId.make("req-q1"),
+                nodeId: NodeId.make("node-q1"),
+                providerTurnId: null,
+                nativeRequestRef: null,
+                kind: "user_input",
+                status: "pending",
+                responseCapability: { type: "message" },
+                createdAt: DateTime.makeUnsafe(nowIso),
+                resolvedAt: null,
+              },
+            });
+
+            const listed = yield* store.listInboxItems({ botId: bot.id, status: "pending" });
+            assert.equal(listed.length, 1);
+            const item = listed[0]!;
+            assert.equal(item.title, "Deploy Target");
+            const payload = JSON.parse(item.payloadJson ?? "{}") as {
+              readonly kind?: string;
+              readonly questions?: ReadonlyArray<{ readonly id: string }>;
+            };
+            assert.equal(payload.kind, "user_input");
+            assert.equal(payload.questions?.[0]?.id, "deploy_target");
+
+            // When Orchestrator rejects (already resolved elsewhere), inbox row MUST remain pending.
+            rejectNextDispatch = true;
+            const rejected = yield* router
+              .respondToInboxItem({
+                botId: bot.id,
+                itemId: item.id,
+                answers: { deploy_target: "Staging" },
+              })
+              .pipe(Effect.result);
+            assert.equal(rejected._tag, "Failure");
+            assert.equal((yield* store.getInboxItem(item.id))?.status, "pending");
+
+            // When Orchestrator accepts, canonical runtime-request.respond is dispatched and item resolves.
+            rejectNextDispatch = false;
+            const resolved = yield* router.respondToInboxItem({
+              botId: bot.id,
+              itemId: item.id,
+              answers: { deploy_target: "Staging" },
+            });
+            assert.equal(resolved.status, "resolved");
+            assert.equal(dispatched.length, 1);
+            assert.equal(dispatched[0]?.type, "runtime-request.respond");
+            if (dispatched[0]?.type === "runtime-request.respond") {
+              assert.equal(dispatched[0].requestId, "req-q1");
+              assert.deepEqual(dispatched[0].answers, { deploy_target: "Staging" });
+            }
+
+            // thread.deleted unlinks bot_thread_links and clears mainThreadId.
+            yield* router.handleEvent({
+              id: EventId.make("ev-del-1"),
+              threadId,
+              occurredAt: DateTime.makeUnsafe(nowIso),
+              type: "thread.deleted",
+              payload: { id: threadId } as never,
+            });
+            assert.isNull(yield* store.getThreadLink(threadId));
+            assert.isNull((yield* store.getBot(bot.id))?.mainThreadId);
+
+            // Orca quiet-result semantics: Markdown dressing & glued tails suppressed, identifiers kept.
+            assert.isTrue(isSilentBotReply("**NO_REPLY**"));
+            assert.isTrue(isSilentBotReply("`NO_REPLY`."));
+            assert.isFalse(isSilentBotReply("NO_REPLY_TOKEN"));
+            assert.equal(
+              stripQuietBotMarker("NO_REPLY\n\nFound 2 failing checks."),
+              "Found 2 failing checks.",
+            );
+            assert.equal(stripQuietBotMarker("All checks green. NO_REPLY"), "All checks green.");
+          }).pipe(Effect.provide(layer));
         }),
       ).pipe(Effect.provide(NodeServices.layer)),
   );

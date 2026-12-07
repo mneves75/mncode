@@ -288,6 +288,13 @@ describe("Bots MCP toolkit adversarial security guards (B-01, B-02, B-03)", () =
             )) as { code?: string };
             assert.equal(nonFactoryCreate.code, "invalid_request");
 
+            const selfIdentityUpdate = (yield* callBotTool(
+              "bot_update",
+              { botId: workerA.id, rolePrompt: "Self-poisoned identity", approvedByUser: true },
+              threadCallerScope(workerAMainThread),
+            )) as { code?: string };
+            assert.equal(selfIdentityUpdate.code, "invalid_request");
+
             const crossBotUpdate = (yield* callBotTool(
               "bot_update",
               { botId: hatch.id, rolePrompt: "Hijacked Hatch", approvedByUser: true },
@@ -483,6 +490,27 @@ describe("Bots MCP toolkit adversarial security guards (B-01, B-02, B-03)", () =
               threadCallerScope(delegatedRoutineChild),
             )) as { code?: string };
             assert.equal(delegatedMemWrite.code, "invalid_request");
+
+            // Unlinked >16-hop fork lineage rooted at Worker A MUST fail closed on read tools.
+            const deepForkLeaf = ThreadId.make("t-fork-17");
+            const deepForkRead = (yield* callBotTool(
+              "bot_memory_read",
+              { botId: workerB.id, relativePath: "MEMORY.md" },
+              threadCallerScope(deepForkLeaf),
+            )) as { code?: string };
+            assert.equal(deepForkRead.code, "invalid_request");
+            const deepForkPlaybooks = (yield* callBotTool(
+              "bot_playbook_list",
+              { botId: workerB.id },
+              threadCallerScope(deepForkLeaf),
+            )) as { code?: string };
+            assert.equal(deepForkPlaybooks.code, "invalid_request");
+            const deepForkThreads = (yield* callBotTool(
+              "bot_list_threads",
+              { botId: workerB.id },
+              threadCallerScope(deepForkLeaf),
+            )) as { code?: string };
+            assert.equal(deepForkThreads.code, "invalid_request");
           }).pipe(
             Effect.provide(
               makeServerLayer(
@@ -490,6 +518,10 @@ describe("Bots MCP toolkit adversarial security guards (B-01, B-02, B-03)", () =
                 [projA],
                 new Map([
                   [ThreadId.make("t-delegated-routine-child"), ThreadId.make("t-hatch-routine")],
+                  ...Array.from({ length: 17 }, (_, idx): [ThreadId, ThreadId] => [
+                    ThreadId.make(`t-fork-${idx + 1}`),
+                    idx === 0 ? ThreadId.make("t-worker-a-main") : ThreadId.make(`t-fork-${idx}`),
+                  ]),
                 ]),
               ),
             ),

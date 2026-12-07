@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as SqlClient from "effect/sql/SqlClient";
 import { describe, expect, it } from "@effect/vitest";
 import {
   DEFAULT_AGENT_SAFETY_CONFIG,
@@ -556,6 +557,83 @@ describe("StretchBudgetService", () => {
         expect(yield* service.resolveActiveStretchId(thread)).toBe(`stretch:${thread}:continued-1`);
         const paused = yield* service.listPausedStretches();
         expect(paused.some((row) => row.stretchId === `stretch:${thread}`)).toBe(false);
+      }).pipe(Effect.provide(makeTestLayer())),
+  );
+
+  it.effect(
+    "reconcileLiveDelegates clamps leaked slots to actual live app-owned subagents on startup",
+    () =>
+      Effect.gen(function* () {
+        const service = yield* StretchBudgetService.StretchBudgetService;
+        const sql = yield* SqlClient.SqlClient;
+        const thread = ThreadId.make("thread-reconcile-root");
+        const limits = safetyLimits({
+          maxDepth: 3,
+          maxLiveDelegatesPerStretch: 2,
+          maxTotalDelegatesPerStretch: 10,
+        });
+
+        yield* service.acquireDelegateLease({
+          stretchId: `stretch:${thread}`,
+          rootThreadId: thread,
+          initiator: "user",
+          depth: 0,
+          limits,
+        });
+        yield* service.acquireDelegateLease({
+          stretchId: `stretch:${thread}`,
+          rootThreadId: thread,
+          initiator: "user",
+          depth: 0,
+          limits,
+        });
+
+        // Exhausted before recovery: 2/2 live slots held.
+        const blocked = yield* service.acquireDelegateLease({
+          stretchId: `stretch:${thread}`,
+          rootThreadId: thread,
+          initiator: "user",
+          depth: 0,
+          limits,
+        });
+        expect(blocked.status).toBe("refused");
+
+        // Seed actual subagent projection: 1 live app_owned, 1 completed app_owned, 1 live provider_native.
+        const now = "2026-12-07T00:00:00.000Z";
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_threads (
+            thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+            active_provider_thread_id, created_at, updated_at, archived_at, deleted_at, payload_json
+          ) VALUES (
+            ${thread}, 'proj-1', 'Root', 'codex', 'full-access', 'default',
+            NULL, ${now}, ${now}, NULL, NULL, ${JSON.stringify({ lineage: { rootThreadId: thread } })}
+          )
+        `;
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_subagents (
+            subagent_id, thread_id, run_id, parent_node_id, provider, provider_thread_id,
+            child_thread_id, origin, status, started_at, completed_at, updated_at, payload_json
+          ) VALUES
+            ('sub-live-app', ${thread}, 'run-1', 'node-1', 'codex', NULL, 'child-1', 'app_owned', 'running', ${now}, NULL, ${now}, '{}'),
+            ('sub-done-app', ${thread}, 'run-1', 'node-1', 'codex', NULL, 'child-2', 'app_owned', 'completed', ${now}, ${now}, ${now}, '{}'),
+            ('sub-live-native', ${thread}, 'run-1', 'node-1', 'codex', NULL, NULL, 'provider_native', 'running', ${now}, NULL, ${now}, '{}')
+        `;
+
+        const summary = yield* service.reconcileLiveDelegates();
+        expect(summary).toEqual({ reconciledRows: 1, releasedSlots: 1 });
+
+        // Reclaimed 1 slot -> next acquire succeeds (liveDelegates becomes 2).
+        const afterReconcile = yield* service.acquireDelegateLease({
+          stretchId: `stretch:${thread}`,
+          rootThreadId: thread,
+          initiator: "user",
+          depth: 0,
+          limits,
+        });
+        expect(afterReconcile.status).toBe("acquired");
+        if (afterReconcile.status === "acquired") {
+          expect(afterReconcile.snapshot.liveDelegates).toBe(2);
+        }
       }).pipe(Effect.provide(makeTestLayer())),
   );
 });

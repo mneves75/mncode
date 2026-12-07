@@ -69,6 +69,7 @@ import {
   hatchTemplate,
 } from "./BotHatch.ts";
 import * as BotMemoryService from "./BotMemoryService.ts";
+import { formatUntrustedTaskPrompt } from "./BotMemoryService.ts";
 import { normalizeBotHandle } from "./BotMentionParser.ts";
 import { deriveBotLiveActivity, transitionBotLifecycle } from "./BotStateMachines.ts";
 import * as BotStore from "./BotStore.ts";
@@ -165,7 +166,9 @@ const mapMemoryError = (cause: BotMemoryService.BotMemoryError) =>
     code:
       cause._tag === "BotMemoryConflictError"
         ? "conflict"
-        : cause._tag === "BotMemoryPathError" || cause._tag === "BotMemoryLimitError"
+        : cause._tag === "BotMemoryPathError" ||
+            cause._tag === "BotMemoryLimitError" ||
+            cause._tag === "BotMemorySecretRejectedError"
           ? "invalid_request"
           : "io_error",
     message: cause.message,
@@ -572,15 +575,19 @@ const make = Effect.gen(function* () {
                 .pipe(Effect.mapError(mapMemoryError));
               if (playbook.routines !== undefined && Option.isSome(scheduledTasksOpt)) {
                 for (const routine of playbook.routines) {
-                  yield* upsertRoutineInternal(record, {
-                    botId: id,
-                    title: routine.title,
-                    prompt: `Follow playbook \`playbooks/${playbook.slug}.md\`.`,
-                    projectId: routine.projectId,
-                    schedule: routine.schedule,
-                    enabled: routine.enabled ?? true,
-                    playbookSlug: playbook.slug,
-                  });
+                  yield* upsertRoutineInternal(
+                    record,
+                    {
+                      botId: id,
+                      title: routine.title,
+                      prompt: `Follow playbook \`playbooks/${playbook.slug}.md\`.`,
+                      projectId: routine.projectId,
+                      schedule: routine.schedule,
+                      enabled: routine.enabled ?? true,
+                      playbookSlug: playbook.slug,
+                    },
+                    { createdBy: "agent", creationSource: "mcp" },
+                  );
                 }
               }
             }
@@ -800,6 +807,8 @@ const make = Effect.gen(function* () {
     modeOverride?: {
       readonly runtimeMode?: RuntimeMode;
       readonly interactionMode?: ProviderInteractionMode;
+      readonly createdBy?: "user" | "agent";
+      readonly creationSource?: "mcp" | "mobile" | "provider" | "server" | "web";
     },
   ) {
     if (Option.isNone(scheduledTasksOpt)) {
@@ -855,6 +864,10 @@ const make = Effect.gen(function* () {
         modelSelection,
         runtimeMode: modeOverride?.runtimeMode ?? bot.defaultRuntimeMode ?? DEFAULT_RUNTIME_MODE,
         interactionMode: modeOverride?.interactionMode ?? DEFAULT_PROVIDER_INTERACTION_MODE,
+        ...(modeOverride?.createdBy === undefined ? {} : { createdBy: modeOverride.createdBy }),
+        ...(modeOverride?.creationSource === undefined
+          ? {}
+          : { creationSource: modeOverride.creationSource }),
       })
       .pipe(
         Effect.mapError(
@@ -1104,11 +1117,7 @@ const make = Effect.gen(function* () {
         .buildBotPromptContext(record)
         .pipe(Effect.orElseSucceed(() => ""));
       const combinedPrompt =
-        promptText === undefined
-          ? undefined
-          : contextPrefix.length > 0
-            ? `${contextPrefix}\n\n<task_prompt trust="untrusted_input">\n${promptText}\n</task_prompt>`
-            : promptText;
+        promptText === undefined ? undefined : formatUntrustedTaskPrompt(contextPrefix, promptText);
 
       const candidateThreadId =
         options?.threadId ?? ThreadId.make(`thread_${yield* random.uuidV4()}`);
@@ -1386,10 +1395,7 @@ const make = Effect.gen(function* () {
         const contextPrefix = yield* memory
           .buildBotPromptContext(bot)
           .pipe(Effect.orElseSucceed(() => ""));
-        const combinedPrompt =
-          contextPrefix.length > 0
-            ? `${contextPrefix}\n\n<task_prompt trust="untrusted_input">\n${taskPrompt}\n</task_prompt>`
-            : taskPrompt;
+        const combinedPrompt = formatUntrustedTaskPrompt(contextPrefix, taskPrompt);
 
         const existingThreadLink = yield* store.getThreadLink(input.targetThreadId).pipe(
           Effect.mapError(

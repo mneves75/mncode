@@ -10,7 +10,15 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import { T, useGT, useLocale, useMessages } from "gt-react";
-import { ClockIcon, PlayIcon, PlusIcon, SaveIcon, Trash2Icon } from "lucide-react";
+import {
+  CheckIcon,
+  ClockIcon,
+  CopyIcon,
+  PlayIcon,
+  PlusIcon,
+  SaveIcon,
+  Trash2Icon,
+} from "lucide-react";
 import { useState } from "react";
 
 import { botsEnvironment } from "../../state/bots";
@@ -25,10 +33,12 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
 import { toastManager } from "../ui/toast";
+import { weekdayShortLabel } from "../settings/scheduledTasksSettings.logic";
 import { formatRoutineScheduleSummary, isValidRoutineTimeOfDay } from "./botUiHelpers";
 
 type RoutineTriggerKind = "interval" | "fixed_time" | "once" | "webhook";
 const NO_PLAYBOOK_VALUE = "__none__";
+const WEEKDAY_INDICES = [0, 1, 2, 3, 4, 5, 6] as const;
 
 export function BotRoutinesTab({
   environmentId,
@@ -90,6 +100,36 @@ export function BotRoutinesTab({
   const [webhookSecret, setWebhookSecret] = useState("");
   const [saving, setSaving] = useState(false);
   const [testingId, setTestingId] = useState<ScheduledTaskId | null>(null);
+  const [copiedWebhookId, setCopiedWebhookId] = useState<ScheduledTaskId | null>(null);
+
+  const toggleWeekday = (day: number) => {
+    setFixedTimeWeekdays((current) => {
+      const list = current ?? [];
+      const next = list.includes(day)
+        ? list.filter((entry) => entry !== day)
+        : [...list, day].toSorted((a, b) => a - b);
+      return next.length === 0 || next.length === 7 ? undefined : next;
+    });
+  };
+
+  const handleCopyWebhookUrl = async (taskId: ScheduledTaskId, url: string) => {
+    const copied = await navigator.clipboard
+      .writeText(url)
+      .then(() => true)
+      .catch(() => false);
+    if (!copied) {
+      toastManager.add({
+        type: "error",
+        title: gt`Could not copy webhook URL`,
+      });
+      return;
+    }
+    setCopiedWebhookId(taskId);
+    toastManager.add({
+      type: "success",
+      title: gt`Webhook URL copied`,
+    });
+  };
 
   const effectiveProjectId =
     projectId && selectableProjects.some((project) => project.id === projectId)
@@ -420,16 +460,40 @@ export function BotRoutinesTab({
               />
             </div>
           ) : triggerKind === "fixed_time" ? (
-            <div className="space-y-1">
-              <Label>
-                <T>Time of day (HH:MM)</T>
-              </Label>
-              <Input
-                size="sm"
-                value={timeOfDay}
-                onChange={(event) => setTimeOfDay(event.target.value)}
-                placeholder="09:00"
-              />
+            <div className="space-y-2">
+              <div className="space-y-1">
+                <Label>
+                  <T>Time of day (HH:MM)</T>
+                </Label>
+                <Input
+                  size="sm"
+                  value={timeOfDay}
+                  onChange={(event) => setTimeOfDay(event.target.value)}
+                  placeholder="09:00"
+                />
+              </div>
+              <fieldset className="space-y-1">
+                <legend className="text-xs font-medium text-foreground">
+                  <T>Days of week (optional; leave empty for daily)</T>
+                </legend>
+                <div className="flex flex-wrap gap-1">
+                  {WEEKDAY_INDICES.map((day) => {
+                    const selected = fixedTimeWeekdays?.includes(day) === true;
+                    return (
+                      <Button
+                        key={day}
+                        type="button"
+                        size="xs"
+                        variant={selected ? "default" : "outline"}
+                        aria-pressed={selected}
+                        onClick={() => toggleWeekday(day)}
+                      >
+                        {weekdayShortLabel(day, locale)}
+                      </Button>
+                    );
+                  })}
+                </div>
+              </fieldset>
             </div>
           ) : triggerKind === "once" ? (
             <div className="space-y-1">
@@ -560,17 +624,41 @@ export function BotRoutinesTab({
                 />
               </div>
 
-              <div className="flex items-center justify-between gap-2 pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="xs"
+                    disabled={testingId !== null || !canRunTestRoutine}
+                    onClick={() => void handleRunTest(routine)}
+                  >
+                    <PlayIcon />
+                    {testingId === routine.scheduledTaskId ? <T>Running...</T> : <T>Run test</T>}
+                  </Button>
+                  {routine.task.webhook?.url ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      onClick={() =>
+                        void handleCopyWebhookUrl(
+                          routine.scheduledTaskId,
+                          routine.task.webhook!.url!,
+                        )
+                      }
+                    >
+                      {copiedWebhookId === routine.scheduledTaskId ? <CheckIcon /> : <CopyIcon />}
+                      {copiedWebhookId === routine.scheduledTaskId ? (
+                        <T>Copied</T>
+                      ) : (
+                        <T>Copy webhook URL</T>
+                      )}
+                    </Button>
+                  ) : null}
+                </div>
                 <Button
-                  variant="secondary"
-                  size="xs"
-                  disabled={testingId !== null || !canRunTestRoutine}
-                  onClick={() => void handleRunTest(routine)}
-                >
-                  <PlayIcon />
-                  {testingId === routine.scheduledTaskId ? <T>Running...</T> : <T>Run test</T>}
-                </Button>
-                <Button
+                  type="button"
                   variant="ghost-destructive"
                   size="icon-xs"
                   disabled={!canDeleteRoutine}

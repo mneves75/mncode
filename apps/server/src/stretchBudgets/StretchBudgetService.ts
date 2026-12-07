@@ -122,6 +122,11 @@ export interface ContinuePausedStretchResult {
   readonly newStretchId: string | null;
 }
 
+export interface ReconcileLiveDelegatesResult {
+  readonly reconciledRows: number;
+  readonly releasedSlots: number;
+}
+
 function deriveNonUserInitiator(creationSource: string): Exclude<StretchInitiator, "user"> {
   const normalized = creationSource.trim().toLowerCase();
   if (normalized === "scheduled" || normalized.includes("schedule")) return "scheduled";
@@ -222,6 +227,10 @@ export class StretchBudgetService extends Context.Service<
     readonly resolveActiveStretchId: (
       rootThreadId: ThreadId,
     ) => Effect.Effect<string, StretchBudgetError>;
+    readonly reconcileLiveDelegates: () => Effect.Effect<
+      ReconcileLiveDelegatesResult,
+      StretchBudgetError
+    >;
   }
 >()("t3/stretchBudgets/StretchBudgetService") {}
 
@@ -709,6 +718,90 @@ const make = Effect.gen(function* () {
     },
   );
 
+  // Startup recovery reconciles leaked in-memory live_delegates leases against actual
+  // non-terminal app-owned subagents (covering both local children and remote tasks).
+  const reconcileLiveDelegates = Effect.fn("StretchBudgetService.reconcileLiveDelegates")(
+    function* (): Effect.fn.Return<ReconcileLiveDelegatesResult, StretchBudgetError> {
+      const now = yield* nowIso();
+      return yield* sql
+        .withTransaction(
+          Effect.gen(function* () {
+            const existingTables = yield* sql<{ readonly name: string }>`
+              SELECT name
+              FROM sqlite_master
+              WHERE type = 'table'
+                AND name IN ('orchestration_v2_projection_subagents', 'orchestration_v2_projection_threads')
+            `.pipe(Effect.mapError(toBudgetError("reconcileLiveDelegates")));
+            if (existingTables.length < 2) {
+              return { reconciledRows: 0, releasedSlots: 0 };
+            }
+
+            const nonZeroStretches = yield* sql<{
+              readonly stretch_id: string;
+              readonly root_thread_id: string;
+              readonly live_delegates: number;
+            }>`
+              SELECT stretch_id, root_thread_id, live_delegates
+              FROM orchestration_v2_stretch_budgets
+              WHERE live_delegates > 0
+              ORDER BY root_thread_id ASC, created_at DESC, rowid DESC
+            `.pipe(Effect.mapError(toBudgetError("reconcileLiveDelegates")));
+            if (nonZeroStretches.length === 0) {
+              return { reconciledRows: 0, releasedSlots: 0 };
+            }
+
+            const liveCounts = yield* sql<{
+              readonly root_thread_id: string;
+              readonly live_count: number;
+            }>`
+              SELECT
+                COALESCE(json_extract(t.payload_json, '$.lineage.rootThreadId'), s.thread_id) AS root_thread_id,
+                COUNT(*) AS live_count
+              FROM orchestration_v2_projection_subagents AS s
+              LEFT JOIN orchestration_v2_projection_threads AS t
+                ON t.thread_id = s.thread_id
+              WHERE s.origin = 'app_owned'
+                AND s.status NOT IN ('completed', 'failed', 'cancelled', 'interrupted')
+              GROUP BY root_thread_id
+            `.pipe(Effect.mapError(toBudgetError("reconcileLiveDelegates")));
+
+            const liveByRoot = new Map<string, number>();
+            for (const row of liveCounts) {
+              liveByRoot.set(row.root_thread_id, Math.max(0, Number(row.live_count) || 0));
+            }
+
+            const latestStretchByRoot = new Map<string, string>();
+            for (const row of nonZeroStretches) {
+              if (!latestStretchByRoot.has(row.root_thread_id)) {
+                latestStretchByRoot.set(row.root_thread_id, row.stretch_id);
+              }
+            }
+
+            let reconciledRows = 0;
+            let releasedSlots = 0;
+            for (const row of nonZeroStretches) {
+              const isLatestForRoot =
+                latestStretchByRoot.get(row.root_thread_id) === row.stretch_id;
+              const activeForRoot = isLatestForRoot ? (liveByRoot.get(row.root_thread_id) ?? 0) : 0;
+              const targetLive = Math.min(row.live_delegates, activeForRoot);
+              if (targetLive >= row.live_delegates) continue;
+              yield* sql`
+                UPDATE orchestration_v2_stretch_budgets
+                SET
+                  live_delegates = ${targetLive},
+                  updated_at = ${now}
+                WHERE stretch_id = ${row.stretch_id}
+              `.pipe(Effect.mapError(toBudgetError("reconcileLiveDelegates", row.stretch_id)));
+              reconciledRows += 1;
+              releasedSlots += row.live_delegates - targetLive;
+            }
+            return { reconciledRows, releasedSlots };
+          }),
+        )
+        .pipe(Effect.mapError(toBudgetError("reconcileLiveDelegates")));
+    },
+  );
+
   return StretchBudgetService.of({
     ensureStretch,
     acquireDelegateLease,
@@ -717,6 +810,7 @@ const make = Effect.gen(function* () {
     continuePausedStretch,
     listPausedStretches,
     resolveActiveStretchId,
+    reconcileLiveDelegates,
   });
 });
 
@@ -749,13 +843,18 @@ export const layerUsageReactor = Layer.effectDiscard(
           ]);
           const isScheduled =
             messages.get(event.payload.userMessageId)?.scheduledTaskId !== undefined;
+          const isWorkflow = thread.workflowRun != null || thread.lineage.workflowStep === true;
           const isSubagent =
             thread.lineage.relationshipToParent === "subagent" || thread.delegatedFrom != null;
           const initiator: StretchInitiator = isScheduled
             ? "scheduled"
-            : isSubagent
-              ? "delegated"
-              : "user";
+            : isWorkflow
+              ? "workflow"
+              : isSubagent
+                ? "delegated"
+                : thread.linkOrigin != null
+                  ? "peer"
+                  : "user";
           const rootThreadId = thread.lineage.rootThreadId ?? thread.id;
           // Provider turns bind to attempts, not runs; attribute through this run's attempts.
           const runAttemptIds = new Set(

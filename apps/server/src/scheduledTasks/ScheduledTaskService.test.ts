@@ -1081,6 +1081,29 @@ it.effect(
           // If recreate ran after setEnabled(false), enabled must remain true; if setEnabled ran after recreate, it cleanly toggled the recreated task.
           assert.isBoolean(tasks[0]?.enabled);
         }
+
+        // Agent-attributed edits on a human-created task must enforce the 15-minute interval floor.
+        const humanId = ScheduledTaskId.make("task:human-edited-by-agent");
+        yield* service.upsert({
+          ...baseInput,
+          id: humanId,
+          title: "Human Hourly",
+          schedule: { type: "interval", everyMs: 60 * 60_000 },
+          createdBy: "user",
+        });
+        const shortened = yield* service
+          .upsert(
+            {
+              ...baseInput,
+              id: humanId,
+              title: "Human Hourly",
+              schedule: { type: "interval", everyMs: 60_000 },
+              createdBy: "user",
+            },
+            { guardActor: "agent" },
+          )
+          .pipe(Effect.flip);
+        assert.include(shortened.message, "15 minutes");
       }).pipe(Effect.provide(layer));
     }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );

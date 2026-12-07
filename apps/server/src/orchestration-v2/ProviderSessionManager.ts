@@ -816,15 +816,27 @@ export const layerWithOptions = (
                 if (Option.getOrElse(backgroundWait, () => false)) {
                   capabilities.add("background-wait");
                 }
-                const subagent = yield* projectionStore.getThread(threadId).pipe(
-                  Effect.map(
-                    (thread) =>
+                const threadProvenance = yield* projectionStore.getThread(threadId).pipe(
+                  Effect.map((thread) => {
+                    const subagent =
                       thread.lineage.relationshipToParent === "subagent" ||
-                      thread.delegatedFrom != null,
-                  ),
-                  Effect.orElseSucceed(() => false),
+                      thread.delegatedFrom != null;
+                    const initiator =
+                      thread.workflowRun != null || thread.lineage.workflowStep === true
+                        ? ("workflow" as const)
+                        : subagent
+                          ? ("delegated" as const)
+                          : thread.linkOrigin != null
+                            ? ("peer" as const)
+                            : ("user" as const);
+                    return { subagent, initiator };
+                  }),
+                  Effect.orElseSucceed(() => ({
+                    subagent: false,
+                    initiator: "user" as const,
+                  })),
                 );
-                const initiator = subagent ? ("delegated" as const) : ("user" as const);
+                const { subagent, initiator } = threadProvenance;
                 const deferMcpTools = adapter?.driver === "antigravity";
                 const inferenceServer = yield* linkedInferenceServer(providerInstanceId);
                 const existing = yield* mcpSessions.read(threadId);
