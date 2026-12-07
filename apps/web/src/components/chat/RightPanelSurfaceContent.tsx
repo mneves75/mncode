@@ -17,18 +17,26 @@ import { LinkedThreadPane } from "./LinkedThreadPane";
 import SideThreadPane from "./SideThreadPane";
 import type { ComposerImageAttachment, DraftId } from "../../composerDraftStore";
 import type { ShortcutMatchContext } from "../../keybindings";
+import { trackRequiredChunkLoad } from "../../lib/chunkReloadGuard";
 import type { SideChatParentPanel } from "../../lib/sideChatPane";
-import { type RightPanelSurface, useRightPanelStore } from "../../rightPanelStore";
+import {
+  type FileTabMode,
+  type RightPanelSurface,
+  useRightPanelStore,
+} from "../../rightPanelStore";
 import {
   PersistentThreadTerminalPanel,
   type PersistentThreadTerminalPanelProps,
 } from "../PersistentThreadTerminals";
-import { IssueDetailGhost } from "../issue/IssueDetailGhost";
 import { getConfiguredPreviewUrls } from "../preview/previewEmptyStateLogic";
 import { pullRequestPanelContext } from "../pullRequest/pullRequestDetail.logic";
 import { PullRequestDetailGhost } from "../pullRequest/PullRequestGhosts";
 import { PullRequestsUnavailableState } from "../pullRequest/PullRequestsUnavailableState";
-import { ThreadPullRequestsPanel } from "../pullRequest/ThreadPullRequestsPanel";
+import {
+  loadIssueDetailPanel,
+  loadPullRequestDetailPanel,
+  loadThreadPullRequestsPanel,
+} from "./rightPanelSurfacePreload";
 
 const PreviewPanel = lazy(() =>
   import("../preview/PreviewPanel").then((module) => ({ default: module.PreviewPanel })),
@@ -38,14 +46,9 @@ const DevicePanel = lazy(() =>
   import("../device/DevicePanel").then((module) => ({ default: module.DevicePanel })),
 );
 const FilePreviewPanel = lazy(() => import("../files/FilePreviewPanel"));
-const PullRequestDetailPanel = lazy(() =>
-  import("../pullRequest/PullRequestDetailPanel").then((module) => ({
-    default: module.PullRequestDetailPanel,
-  })),
-);
-const IssueDetailPanel = lazy(() =>
-  import("../issue/IssueDetailPanel").then((module) => ({ default: module.IssueDetailPanel })),
-);
+const PullRequestDetailPanel = lazy(() => trackRequiredChunkLoad(loadPullRequestDetailPanel));
+const IssueDetailPanel = lazy(() => trackRequiredChunkLoad(loadIssueDetailPanel));
+const ThreadPullRequestsPanel = lazy(() => trackRequiredChunkLoad(loadThreadPullRequestsPanel));
 
 type RightPanelTerminalProps = Omit<
   PersistentThreadTerminalPanelProps,
@@ -69,7 +72,7 @@ interface RightPanelFileProps {
   readonly workspaceRoot: string | undefined;
   readonly availableEditors: ReadonlyArray<EditorId>;
   readonly pendingSurfaceIds: ReadonlySet<string>;
-  readonly onOpenFile: (relativePath: string) => void;
+  readonly onOpenFile: (relativePath: string, tabMode?: FileTabMode) => void;
   readonly onPendingChange: (relativePath: string, pending: boolean) => void;
 }
 
@@ -147,7 +150,7 @@ export function RightPanelSurfaceContent(props: {
         );
       }
       return (
-        <Suspense fallback={<PullRequestDetailGhost />}>
+        <Suspense fallback={null}>
           <PullRequestDetailPanel
             getShortcutContext={props.getShortcutContext}
             shortcutsEnabled={visible && props.activeSurfaceId === surface.id}
@@ -209,7 +212,7 @@ export function RightPanelSurfaceContent(props: {
         );
       }
       return (
-        <Suspense fallback={<IssueDetailGhost />}>
+        <Suspense fallback={null}>
           <IssueDetailPanel
             key={`${surface.environmentId ?? props.environmentId}:${surface.id}`}
             environmentId={
@@ -247,7 +250,11 @@ export function RightPanelSurfaceContent(props: {
         </Suspense>
       );
     case "pull-requests":
-      return <ThreadPullRequestsPanel threadRef={threadRef} />;
+      return (
+        <Suspense fallback={null}>
+          <ThreadPullRequestsPanel threadRef={threadRef} />
+        </Suspense>
+      );
     case "thread":
       // Not lazy: revealing a suspended tiptap editor tears down its view and crashes the composer.
       return (

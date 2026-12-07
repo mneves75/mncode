@@ -180,7 +180,7 @@ function settingsSections(input: {
         {
           id: "account",
           icon: "person.crop.circle",
-          title: m(msg("T3 Account")),
+          title: m(msg("mncode Account")),
           detail: input.accountLabel,
           disabled: !input.accountLoaded,
           terms: [
@@ -309,6 +309,10 @@ function settingsSections(input: {
             msg({ context: "settings search keyword" })`queue`,
             msg({ context: "settings search keyword" })`steer`,
             msg({ context: "settings search keyword" })`while the agent is running`,
+            msg({ context: "settings search keyword" })`haptics`,
+            msg({ context: "settings search keyword" })`streaming haptics`,
+            msg({ context: "settings search keyword" })`vibration`,
+            msg({ context: "settings search keyword" })`vibrate`,
           ],
           open: openPage("Chat"),
         },
@@ -542,7 +546,8 @@ export function SettingsScreen() {
   return (
     <View layout={{ flex: 1 }}>
       <NavigationBar
-        title={showsBrandHeader ? { text: "T3 Code", brand: true } : { text: m(msg("Settings")) }}
+        title={showsBrandHeader ? { text: "mncode", brand: true } : { text: m(msg("Settings")) }}
+        railCompose
         search={{ placeholder: m(msg("Search settings")), onChange: setQuery }}
         {...(environmentMenu.filters === null ? {} : { filters: environmentMenu.filters })}
       />

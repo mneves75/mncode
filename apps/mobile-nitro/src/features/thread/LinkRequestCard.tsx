@@ -392,7 +392,7 @@ function LinkRequestSheet(props: {
           )}
         </Text>
         {item.url !== undefined && target.kind === "machine" ? (
-          <Text fontSize={12} color={theme.muted} numberOfLines={1}>
+          <Text fontSize={12} color={theme.muted} numberOfLines={1} iosRenderer="core-text">
             {item.url}
           </Text>
         ) : null}
@@ -579,7 +579,7 @@ function ChoiceRow(props: {
         <Icon name={props.icon} size={18} color={theme.secondary} />
       )}
       <View layout={{ flex: 1, gap: 2 }}>
-        <Text fontSize={17} color={theme.foreground} numberOfLines={1}>
+        <Text fontSize={17} color={theme.foreground} numberOfLines={1} iosRenderer="core-text">
           {props.title}
         </Text>
         {props.subtitle === undefined ? null : (
@@ -607,7 +607,7 @@ function MachineRow(props: {
     : machine.connected
       ? undefined
       : machine.connectOnly
-        ? "T3 Connect"
+        ? "OpenConnect"
         : m(msg("Not connected"));
   return (
     <ChoiceRow

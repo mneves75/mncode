@@ -9,10 +9,13 @@ import * as Schema from "effect/Schema";
 
 import {
   buildClaudeCapabilitiesProbeQueryOptions,
+  probeClaudeCapabilities,
   probeClaudeWorkspaceSnapshot,
 } from "./ClaudeProvider.ts";
 
 vi.mock("@anthropic-ai/claude-agent-sdk", { spy: true });
+
+const hostPath = process.env.PATH;
 
 const decodeClaudeSettings = Schema.decodeEffect(ClaudeSettings);
 
@@ -78,4 +81,40 @@ it.effect("stays pending until the machine check has listed Claude's own command
     );
     assert.strictEqual(snapshot.slashCommandsPending, true);
   }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect("keeps slash commands whose argument hint Claude Code sends as an array", () =>
+  Effect.gen(function* () {
+    // Claude Code 2.1.80 sends a plugin's unquoted `argument-hint: [setup|restore|status]` this way.
+    const query = vi.spyOn(ClaudeSdk, "query").mockImplementation(
+      () =>
+        ({
+          initializationResult: () =>
+            Promise.resolve({
+              commands: [
+                { name: "review", description: "Review code", argumentHint: "" },
+                {
+                  name: "mem:backup-setup",
+                  description: "Backup",
+                  argumentHint: ["setup|restore|status"],
+                },
+              ],
+            }),
+          close: () => undefined,
+        }) as unknown as ReturnType<typeof ClaudeSdk.query>,
+    );
+    yield* Effect.addFinalizer(() => Effect.sync(() => query.mockRestore()));
+    const fileSystem = yield* FileSystem.FileSystem;
+    const workspace = yield* fileSystem.makeTempDirectoryScoped();
+    const probe = yield* probeClaudeCapabilities(
+      yield* decodeClaudeSettings({ binaryPath: "claude" }),
+      { PATH: hostPath, HOME: workspace },
+      workspace,
+      false,
+    );
+    assert.deepEqual(
+      probe.slashCommands.map((command) => command.name),
+      ["review", "mem:backup-setup"],
+    );
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

@@ -94,7 +94,7 @@ import * as NativeChildWorkQuery from "./orchestration-v2/NativeChildWorkQuery.t
 import * as CheckpointStore from "./checkpointing/CheckpointStore.ts";
 import * as SourceControlBuiltInDrivers from "./sourceControl/builtInDrivers.ts";
 import * as SourceControlSignIn from "./sourceControl/SourceControlSignIn.ts";
-import { BUILT_IN_SOURCE_CONTROL_DRIVER_LIST } from "./sourceControl/sourceControlDefinitions.ts";
+import { sourceControlDefinitions } from "./sourceControl/sourceControlDefinitions.ts";
 import * as TextGeneration from "./textGeneration/TextGeneration.ts";
 import * as SecretCheck from "./secrets/SecretCheck.ts";
 import * as SecretResolver from "./secrets/SecretResolver.ts";
@@ -476,7 +476,10 @@ const layerRepositoryIdentityResolver = Layer.effect(
     const registry = yield* SourceControlProviderRegistry.SourceControlProviderRegistry;
     return yield* RepositoryIdentityResolver.make({
       refine: Effect.fn(function* (identity: RepositoryIdentity) {
-        for (const { kind } of BUILT_IN_SOURCE_CONTROL_DRIVER_LIST) {
+        const claimed = identity.provider !== undefined && identity.provider !== "unknown";
+        for (const { kind } of sourceControlDefinitions.definitions) {
+          // A host refines only identities it claimed or no host did, so others stay unloaded.
+          if (claimed && kind !== identity.provider) continue;
           const provider = yield* registry.get(kind);
           if (provider.refineRepositoryIdentity === undefined) continue;
           const refined = yield* provider.refineRepositoryIdentity({
@@ -1287,7 +1290,7 @@ const layerMakeServer = Layer.unwrap(
               .startManagedTunnelIfOriginConfirmed(localOrigin)
               .pipe(
                 Effect.catch((cause) =>
-                  Effect.logWarning("Failed to start the confirmed T3 Connect tunnel", {
+                  Effect.logWarning("Failed to start the confirmed OpenConnect tunnel", {
                     cause,
                   }).pipe(Effect.as(false)),
                 ),
@@ -1339,7 +1342,7 @@ const layerMakeServer = Layer.unwrap(
                     Effect.tapError(() => registerAfterLink),
                     Effect.tap((linked) =>
                       linked
-                        ? Effect.logInfo("T3 Connect host request linked").pipe(
+                        ? Effect.logInfo("OpenConnect host request linked").pipe(
                             Effect.andThen(registerAfterLink),
                           )
                         : Effect.void,

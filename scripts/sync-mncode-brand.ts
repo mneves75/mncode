@@ -25,6 +25,7 @@ const SOURCE_ROOTS = [
   "apps/server/src",
   "apps/web/src",
   "apps/mobile/src",
+  "apps/mobile-nitro/src",
   "packages/client-runtime/src",
   "packages/contracts/src",
   "packages/shared/src",

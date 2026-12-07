@@ -202,11 +202,11 @@ export const AGENT_RULES_CATALOG: ReadonlyArray<AgentRuleDefinition> = [
     curatedDefaultEnabled: true,
     strictDefaultEnabled: true,
     curatedText: `- Given a thread id, \`t3_thread_read\` it before you answer about it. Asked to settle a thread, this one too: \`t3_thread_organize\`.
-- Another machine: \`t3_environment_links\` lists linked ones. Pass its \`environmentId\` and that machine's \`threadId\` to T3 tools. Continuing this thread there: \`t3_thread_handoff\`, not a delegate.
+- Another machine: \`t3_environment_links\` lists linked ones. Pass its \`environmentId\` and that machine's \`threadId\` to mncode tools. Continuing this thread there: \`t3_thread_handoff\`, not a delegate.
 - Unlinked ("delegate this to my vps"): \`t3_environment_link\` with a \`hint\` from the user's words, never a pairing code in chat. No link tools: say to enable Settings → Labs → Linked environments.
 - In your reply, mention a thread by its \`link\`, verbatim, never a plain title or bare id.`,
     strictText: `- Given a thread id, \`t3_thread_read\` it before you answer about it. Asked to settle a thread, this one too: \`t3_thread_organize\`.
-- Another machine: \`t3_environment_links\` lists linked ones. Pass its \`environmentId\` and that machine's \`threadId\` to T3 tools. Continuing this thread there: \`t3_thread_handoff\`, not a delegate.
+- Another machine: \`t3_environment_links\` lists linked ones. Pass its \`environmentId\` and that machine's \`threadId\` to mncode tools. Continuing this thread there: \`t3_thread_handoff\`, not a delegate.
 - Unlinked ("delegate this to my vps"): \`t3_environment_link\` with a \`hint\` from the user's words, never a pairing code in chat. No link tools: say to enable Settings → Labs → Linked environments.
 - In your reply, mention a thread by its \`link\`, verbatim, never a plain title or bare id.`,
   },
@@ -220,9 +220,9 @@ export const AGENT_RULES_CATALOG: ReadonlyArray<AgentRuleDefinition> = [
     curatedDefaultEnabled: true,
     strictDefaultEnabled: true,
     curatedText: `- A login, token, PIN, pairing code or sudo password only the user can give: call \`request_secret\`, not a chat ask or a handoff. Not for access you have. Sudo: if \`sudo -n <cmd>\` needs a password, use \`delivery: "file"\` and run \`sudo -S -p '' <cmd> < "$file"\`; the password takes stdin, so give other input as a file argument. Asked only to schedule: \`schedule_task\` without running its prompt.
-- T3 tools may load late. Try the name once before you call it absent.`,
+- mncode tools may load late. Try the name once before you call it absent.`,
     strictText: `- A login, token, PIN, pairing code or sudo password only the user can give: call \`request_secret\`, not a chat ask or a handoff. Not for access you have. Sudo: if \`sudo -n <cmd>\` needs a password, use \`delivery: "file"\` and run \`sudo -S -p '' <cmd> < "$file"\`; the password takes stdin, so give other input as a file argument. Asked only to schedule: \`schedule_task\` without running its prompt.
-- T3 tools may load late. Try the name once before you call it absent.`,
+- mncode tools may load late. Try the name once before you call it absent.`,
   },
   {
     id: "1.7",
@@ -237,7 +237,7 @@ export const AGENT_RULES_CATALOG: ReadonlyArray<AgentRuleDefinition> = [
     curatedText:
       "- When adding or changing an MCP server for mncode's own agents, prefer `t3_mcp_server_update` over editing live `settings.json` directly.",
     strictText:
-      "- Adding or changing an MCP server for T3 Code's agents: `t3_mcp_server_update`, never settings.json.",
+      "- Adding or changing an MCP server for mncode's agents: `t3_mcp_server_update`, never settings.json.",
   },
   {
     id: "2.1",
@@ -271,7 +271,7 @@ export const AGENT_RULES_CATALOG: ReadonlyArray<AgentRuleDefinition> = [
     id: "2.3",
     group: "visuals",
     category: "policy",
-    title: "Shared browser preference (## T3 Code browser)",
+    title: "Shared browser preference (## mncode browser)",
     summary: "Curated: prefers preview_* when sharing browser work without hard 2-failure lock-in.",
     providers: "Codex, ACP",
     curatedDefaultEnabled: true,
@@ -279,7 +279,7 @@ export const AGENT_RULES_CATALOG: ReadonlyArray<AgentRuleDefinition> = [
     curatedText: `## Shared browser
 
 When browser work is requested, \`preview_*\` is the browser shared with the user (\`preview_status\` first, then \`preview_open\` if no tab can be automated; prefer snapshot locators over coordinates). Switch browsers freely if requested, unsupported, or another tool fits better.`,
-    strictText: `## T3 Code browser
+    strictText: `## mncode browser
 
 When browser work was asked, \`preview_*\` is the browser you share with the user: \`preview_status\` first, then \`preview_open\` if no tab can be automated. Prefer snapshot locators over coordinates. Switch browsers only if the tools are absent or \`preview_open\` says unsupported, the user asks, or two preview calls fail on one step. Then quote the error and switch.`,
   },
@@ -296,7 +296,7 @@ When browser work was asked, \`preview_*\` is the browser you share with the use
     curatedText: `## Device panel (optional)
 
 For iOS Simulators or Android Emulators, \`device_list\` and \`device_open\` mirror the device in the Device panel and return an \`agent-device\` command. Call \`device_screenshot\` to inspect the screen when helpful.`,
-    strictText: `## T3 Code devices
+    strictText: `## mncode devices
 
 When a task needs an iOS Simulator or Android Emulator, on this machine or on an SSH device host such as a remote Mac, use the device tools so the user can watch it in the Device panel.
 1. Call \`device_list\` unless you have the device's \`hostId\` and \`deviceId\`.
@@ -331,7 +331,7 @@ Never do those with \`xcrun simctl\`, \`idb\`, \`adb\`, ssh, or scripts that wra
     curatedText:
       "Prefer making reasonable assumptions and carrying out the user's request. Ask a concise question only when a missing user decision would materially change the result. Treat this mode as active until mncode supplies a different interaction-mode instruction.",
     strictText:
-      "Prefer making reasonable assumptions and carrying out the user's request. Ask a concise question only when a missing user decision would materially change the result. Treat this mode as active until T3 Code supplies a different interaction-mode instruction.",
+      "Prefer making reasonable assumptions and carrying out the user's request. Ask a concise question only when a missing user decision would materially change the result. Treat this mode as active until mncode supplies a different interaction-mode instruction.",
   },
   {
     id: "4.2",
@@ -343,9 +343,9 @@ Never do those with \`xcrun simctl\`, \`idb\`, \`adb\`, ssh, or scripts that wra
     curatedDefaultEnabled: true,
     strictDefaultEnabled: true,
     curatedText:
-      'ACP fallback: if the T3 tools are absent and `T3_ACP_MCP_NODE` is present, call them through the terminal: `ELECTRON_RUN_AS_NODE=1 "$T3_ACP_MCP_NODE" ${T3_ACP_MCP_ENTRYPOINT:+"$T3_ACP_MCP_ENTRYPOINT"} acp-mcp-call orchestrator_capabilities \'{}\'` (`T3_ACP_MCP_ENTRYPOINT` is unset for a standalone executable). Delegate with `acp-mcp-call delegate_task \'{"task":"...","target":{"providerInstanceId":"...","model":"..."},"mode":"async","clientRequestId":"..."}\'`. On Windows, run `T3_ACP_MCP_CALL` instead and pipe the JSON to stdin, as in PowerShell `\'{} \' | & $env:T3_ACP_MCP_CALL orchestrator_capabilities -`, writing non-ASCII characters as `\\uXXXX` escapes.',
+      'ACP fallback: if the mncode tools are absent and `T3_ACP_MCP_NODE` is present, call them through the terminal: `ELECTRON_RUN_AS_NODE=1 "$T3_ACP_MCP_NODE" ${T3_ACP_MCP_ENTRYPOINT:+"$T3_ACP_MCP_ENTRYPOINT"} acp-mcp-call orchestrator_capabilities \'{}\'` (`T3_ACP_MCP_ENTRYPOINT` is unset for a standalone executable). Delegate with `acp-mcp-call delegate_task \'{"task":"...","target":{"providerInstanceId":"...","model":"..."},"mode":"async","clientRequestId":"..."}\'`. On Windows, run `T3_ACP_MCP_CALL` instead and pipe the JSON to stdin, as in PowerShell `\'{} \' | & $env:T3_ACP_MCP_CALL orchestrator_capabilities -`, writing non-ASCII characters as `\\uXXXX` escapes.',
     strictText:
-      'ACP fallback: if the T3 tools are absent and `T3_ACP_MCP_NODE` is present, call them through the terminal: `ELECTRON_RUN_AS_NODE=1 "$T3_ACP_MCP_NODE" ${T3_ACP_MCP_ENTRYPOINT:+"$T3_ACP_MCP_ENTRYPOINT"} acp-mcp-call orchestrator_capabilities \'{}\'` (`T3_ACP_MCP_ENTRYPOINT` is unset for a standalone executable). Delegate with `acp-mcp-call delegate_task \'{"task":"...","target":{"providerInstanceId":"...","model":"..."},"mode":"async","clientRequestId":"..."}\'`. On Windows, run `T3_ACP_MCP_CALL` instead and pipe the JSON to stdin, as in PowerShell `\'{} \' | & $env:T3_ACP_MCP_CALL orchestrator_capabilities -`, writing non-ASCII characters as `\\uXXXX` escapes.',
+      'ACP fallback: if the mncode tools are absent and `T3_ACP_MCP_NODE` is present, call them through the terminal: `ELECTRON_RUN_AS_NODE=1 "$T3_ACP_MCP_NODE" ${T3_ACP_MCP_ENTRYPOINT:+"$T3_ACP_MCP_ENTRYPOINT"} acp-mcp-call orchestrator_capabilities \'{}\'` (`T3_ACP_MCP_ENTRYPOINT` is unset for a standalone executable). Delegate with `acp-mcp-call delegate_task \'{"task":"...","target":{"providerInstanceId":"...","model":"..."},"mode":"async","clientRequestId":"..."}\'`. On Windows, run `T3_ACP_MCP_CALL` instead and pipe the JSON to stdin, as in PowerShell `\'{} \' | & $env:T3_ACP_MCP_CALL orchestrator_capabilities -`, writing non-ASCII characters as `\\uXXXX` escapes.',
   },
   {
     id: "4.3",
@@ -357,9 +357,9 @@ Never do those with \`xcrun simctl\`, \`idb\`, \`adb\`, ssh, or scripts that wra
     curatedDefaultEnabled: true,
     strictDefaultEnabled: true,
     curatedText:
-      "Deferred T3 tools: only core orchestration tools, `tool_search`, and `tool_call` are declared directly. For any T3 tool not declared directly (including `delegate_task` if omitted, or optional tools like `preview_*`, `device_*`, `html_preview`, `html_render`, `t3_thread_*`, `t3_project_*`, `t3_worktree_*`, pull requests, `schedule_task`, `request_secret`, etc.), call `tool_search` to get its schema and `tool_call({ name, arguments })` to run it.",
+      "Deferred mncode tools: only core orchestration tools, `tool_search`, and `tool_call` are declared directly. For any mncode tool not declared directly (including `delegate_task` if omitted, or optional tools like `preview_*`, `device_*`, `html_preview`, `html_render`, `t3_thread_*`, `t3_project_*`, `t3_worktree_*`, pull requests, `schedule_task`, `request_secret`, etc.), call `tool_search` to get its schema and `tool_call({ name, arguments })` to run it.",
     strictText:
-      "Deferred T3 tools: only core orchestration tools, `tool_search`, and `tool_call` are declared directly. For any T3 tool not declared directly (including `delegate_task` if omitted, or optional tools like `preview_*`, `device_*`, `html_preview`, `html_render`, `t3_thread_*`, `t3_project_*`, `t3_worktree_*`, pull requests, `schedule_task`, `request_secret`, etc.), call `tool_search` to get its schema and `tool_call({ name, arguments })` to run it.",
+      "Deferred mncode tools: only core orchestration tools, `tool_search`, and `tool_call` are declared directly. For any mncode tool not declared directly (including `delegate_task` if omitted, or optional tools like `preview_*`, `device_*`, `html_preview`, `html_render`, `t3_thread_*`, `t3_project_*`, `t3_worktree_*`, pull requests, `schedule_task`, `request_secret`, etc.), call `tool_search` to get its schema and `tool_call({ name, arguments })` to run it.",
   },
   {
     id: "5.1",
@@ -386,20 +386,20 @@ If available, call link_issue for each issue you take on or file, even via CLI; 
     curatedText:
       "You can embed images, video, and audio using Markdown image syntax with absolute file paths. Link every other file you cite or produce by its absolute path, as in [http.ts:42](/abs/path/http.ts:42), so the user can open it in mncode's files viewer.",
     strictText:
-      "You can embed images, video, and audio using Markdown image syntax with absolute file paths. Link every other file you cite or produce by its absolute path, as in [http.ts:42](/abs/path/http.ts:42), so the user can open it in T3 Code's files viewer.",
+      "You can embed images, video, and audio using Markdown image syntax with absolute file paths. Link every other file you cite or produce by its absolute path, as in [http.ts:42](/abs/path/http.ts:42), so the user can open it in mncode's files viewer.",
   },
   {
     id: "6.2",
     group: "runtime",
     category: "policy",
     title: "Upstream T3 agent feedback instructions",
-    summary: "Disabled in curated mode; avoids sending bug reports to the upstream T3 team.",
+    summary: "Disabled in curated mode; avoids sending bug reports to the upstream mncode team.",
     providers: "All providers",
     curatedDefaultEnabled: false,
     strictDefaultEnabled: true,
     curatedText: "",
     strictText:
-      "`t3_feedback` reports are wanted and cheap. Send one, then continue, when a T3 tool or `t3` command fails or gives a wrong result, the user corrects how you use T3 Code, or a T3 capability you looked for is missing.",
+      "`t3_feedback` reports are wanted and cheap. Send one, then continue, when a mncode tool or `t3` command fails or gives a wrong result, the user corrects how you use mncode, or a T3 capability you looked for is missing.",
   },
   {
     id: "6.3",
@@ -514,13 +514,13 @@ Text you write before a tool call may reach the user only as a one-line summary.
     group: "mcpTools",
     category: "policy",
     title: "MCP t3_feedback upstream team description",
-    summary: "Disabled in curated mode; disables upstream T3 team feedback framing.",
+    summary: "Disabled in curated mode; disables upstream mncode team feedback framing.",
     providers: "MCP t3_feedback tool",
     curatedDefaultEnabled: false,
     strictDefaultEnabled: true,
     curatedText: "",
     strictText:
-      "Send feedback to the T3 team: a T3 tool or `t3` command that misbehaved, a confusing instruction, a missing capability, or anything about T3 Code the user asks you to send.",
+      "Send feedback to the mncode team: a mncode tool or `t3` command that misbehaved, a confusing instruction, a missing capability, or anything about mncode the user asks you to send.",
   },
   {
     id: "8.4",

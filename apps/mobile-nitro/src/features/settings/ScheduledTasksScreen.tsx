@@ -220,7 +220,7 @@ function EnvironmentTasks(props: { readonly target: SettingsTarget; readonly now
           }}
         >
           <Pressable onPress={() => edit(task)} layout={{ flex: 1, gap: 4 }}>
-            <Text fontSize={17} color={theme.foreground} numberOfLines={1}>
+            <Text fontSize={17} color={theme.foreground} numberOfLines={1} iosRenderer="core-text">
               {task.title}
             </Text>
             <Text fontSize={14} color={theme.secondary} numberOfLines={2}>
@@ -368,6 +368,7 @@ function ValueRow(props: {
         fontSize={15}
         color={theme.secondary}
         numberOfLines={1}
+        iosRenderer="core-text"
         textAlign="end"
         layout={{ flex: 1 }}
       >
@@ -589,7 +590,7 @@ function ScheduledTaskEditor(props: {
       void showAlert(
         m(msg("Once is not available here")),
         m(
-          msg`This environment runs an older ${{ product: "T3 Code" }}. Update it to schedule a one-time task, or pick another schedule.`,
+          msg`This environment runs an older ${{ product: "mncode" }}. Update it to schedule a one-time task, or pick another schedule.`,
         ),
       );
       return;

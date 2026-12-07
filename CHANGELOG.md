@@ -2,6 +2,13 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.14-pr.16076.49] - 2026-12-07
+
+### Upstream Sync (`018ee525b4` / `v0.1.15-nightly.20261207.5864`)
+
+- **Upstream merge (256 commits through `018ee525b4`):** Synced `pingdotgg/t3code` (`upstream/main`), bringing `vite-plus@1.9.0`, `knip@6.53.0`, `pnpm@12.26.0`, required-chunk lazy-loading guards (`LazyRootDialogs`, `trackRequiredChunkLoad`), mobile-nitro text renderer and Duo sheet fixes, relay timeout/reachability improvements, and Claude Code array `argument-hint` probe support while preserving all `mncode` fork features (OpenConnect, Bots, Agent Control Plane, Local Inference, Multi-Account Rotation, and `v0.1.14-pr.16076.48` hardening).
+- **Brand & dead-code hygiene:** Extended `scripts/sync-mncode-brand.ts` to cover `apps/mobile-nitro/src`, removed 3 superseded lazy-load files (`ReviewCommentFileDiffs.tsx`, `useInAnotherAppRequest.tsx`, `useInAnotherAppRequest.browser.test.tsx`), and verified `brand:sync:check`, `i18n:check`, and `knip:check` pass with 0 issues.
+
 ## [0.1.14-pr.16076.48] - 2026-12-07
 
 ### Orca-Inspired AI Agent Optimizations, Bot Inbox Canonical Dispatch, & Security Audit Hardening

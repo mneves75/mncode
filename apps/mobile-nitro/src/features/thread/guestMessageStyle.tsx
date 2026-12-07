@@ -7,7 +7,7 @@ const GUEST_TINT_COLOR = "rgba(217, 70, 239, 0.14)";
 const GUEST_PENDING_BORDER_LIGHT = "rgba(217, 70, 239, 0.5)";
 const GUEST_PENDING_BORDER_DARK = "rgba(240, 171, 252, 0.4)";
 
-/** The guest's name above their message, where "Sent by T3 Code" sits for server messages. */
+/** The guest's name above their message, where "Sent by mncode" sits for server messages. */
 export function GuestMessageName(props: { readonly name: string }) {
   const theme = useTheme();
   return (
@@ -16,6 +16,7 @@ export function GuestMessageName(props: { readonly name: string }) {
       fontWeight="medium"
       color={theme.request}
       numberOfLines={1}
+      iosRenderer="core-text"
       layout={{ marginRight: 4 }}
     >
       {props.name}

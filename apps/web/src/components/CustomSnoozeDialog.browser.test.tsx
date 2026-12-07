@@ -2,7 +2,8 @@ import { describe, expect, it } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
 import { act, render } from "../../test/render";
-import { CustomSnoozeDialogHost, requestCustomSnooze } from "./CustomSnoozeDialog";
+import { CustomSnoozeDialogHost } from "./LazyRootDialogs";
+import { requestCustomSnooze } from "./customSnoozeDialogStore";
 
 import "~/index.css";
 
