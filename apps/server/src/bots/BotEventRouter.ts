@@ -163,6 +163,16 @@ function resolveInboxOptionTokens(
   return rawValue;
 }
 
+function hasProjectedUserQuestions(payloadJson: string | null): boolean {
+  if (payloadJson === null) return false;
+  try {
+    const parsed = JSON.parse(payloadJson) as { readonly questions?: unknown };
+    return Array.isArray(parsed.questions) && parsed.questions.length > 0;
+  } catch {
+    return false;
+  }
+}
+
 function buildRuntimeRequestInboxDetails(
   req: OrchestrationV2RuntimeRequest,
   itemKind: "permission_approval" | "user_question",
@@ -787,8 +797,17 @@ const make = Effect.gen(function* () {
           const turnItem = responseContext?.item;
           if (turnItem?.type === "user_input_request") {
             const byId = new Map(turnItem.questions.map((q) => [q.id, q] as const));
+            const answerEntries = Object.entries(resolvedAnswers);
+            const effectiveEntries: ReadonlyArray<readonly [string, unknown]> =
+              answerEntries.length === 1 &&
+              answerEntries[0]?.[0] === "answer" &&
+              !byId.has("answer") &&
+              turnItem.questions.length === 1 &&
+              turnItem.questions[0] !== undefined
+                ? [[turnItem.questions[0].id, answerEntries[0][1]]]
+                : answerEntries;
             const mapped: Record<string, string | ReadonlyArray<string>> = {};
-            for (const [questionId, rawValue] of Object.entries(resolvedAnswers)) {
+            for (const [questionId, rawValue] of effectiveEntries) {
               const orig = byId.get(questionId);
               if (orig === undefined) {
                 if (typeof rawValue === "string") {
@@ -891,6 +910,45 @@ const make = Effect.gen(function* () {
       yield* store.setRouterCursor(BOT_ROUTER_CURSOR_KEY, afterSequence).pipe(Effect.ignore);
     }
     cachedCursor = afterSequence;
+    if (Option.isSome(projectionStoreOpt)) {
+      const pendingItems = yield* store
+        .listInboxItems({ status: "pending", limit: 200 })
+        .pipe(Effect.orElseSucceed(() => [] as ReadonlyArray<BotInboxItem>));
+      const nowIso = DateTime.formatIso(yield* DateTime.now);
+      for (const item of pendingItems) {
+        if (
+          item.kind !== "user_question" ||
+          item.runtimeRequestId === null ||
+          hasProjectedUserQuestions(item.payloadJson)
+        ) {
+          continue;
+        }
+        const responseContext = yield* projectionStoreOpt.value
+          .getRuntimeResponseContext(item.threadId, RuntimeRequestId.make(item.runtimeRequestId))
+          .pipe(Effect.orElseSucceed(() => null));
+        const req = responseContext?.request;
+        if (req === undefined) continue;
+        const mappedStatus =
+          req.status === "pending"
+            ? ("pending" as const)
+            : req.status === "resolved"
+              ? ("resolved" as const)
+              : ("expired" as const);
+        const details = buildRuntimeRequestInboxDetails(req, "user_question", responseContext);
+        yield* store
+          .upsertInboxItem({
+            ...item,
+            status: mappedStatus,
+            turnItemId: responseContext?.item?.id ?? item.turnItemId,
+            title: details.title,
+            summary: details.summary,
+            payloadJson: details.payloadJson,
+            updatedAt: nowIso,
+            resolvedAt: mappedStatus === "pending" ? null : nowIso,
+          })
+          .pipe(Effect.ignore);
+      }
+    }
     const fiber = yield* orchestrator.streamStoredEventsFrom({ afterSequence }).pipe(
       Stream.runForEach((stored: OrchestrationV2StoredEvent) =>
         handleEvent(stored.event, stored.sequence).pipe(

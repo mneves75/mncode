@@ -108,6 +108,12 @@ const UNATTENDED_INITIATORS: ReadonlySet<StretchInitiator> = new Set([
   "outside_client",
 ]);
 
+/** Bot mutation tools that always require server-verified human consent unless explicitly allowed. */
+export const MANDATORY_CONSENT_MUTATIONS: ReadonlySet<string> = new Set([
+  "bot_create",
+  "bot_update",
+]);
+
 const HIGH_IMPACT_MUTATIONS: ReadonlySet<string> = new Set([
   "pull_request_merge",
   "delete_scheduled_task",
@@ -273,7 +279,16 @@ function evaluatePolicy(config: McpPolicyConfig, context: McpPolicyContext): Mcp
       );
     }
 
-    // 4. Built-in Ask safety baselines for unattended initiators.
+    // 4. Built-in Ask safety baselines.
+    if (MANDATORY_CONSENT_MUTATIONS.has(context.toolName)) {
+      return finalizeDecision(
+        config.mode,
+        "ask",
+        "builtin:ask-bot-mutation",
+        "Bot creation and modification via MCP require server-verified human approval.",
+      );
+    }
+
     if (context.externalServer && UNATTENDED_INITIATORS.has(context.initiator)) {
       return finalizeDecision(
         config.mode,

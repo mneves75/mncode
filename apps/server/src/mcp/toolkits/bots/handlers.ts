@@ -239,10 +239,11 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
           message: "A bot may only update its own record.",
         });
       }
-      if (creatorBotId !== undefined && input.rolePrompt !== undefined) {
+      if (input.rolePrompt !== undefined) {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
-          message: "Bots cannot overwrite `IDENTITY.md` (`rolePrompt`) via MCP.",
+          message:
+            "Bot `IDENTITY.md` (`rolePrompt`) cannot be overwritten via MCP. Edit it in the Bots UI.",
         });
       }
       const bots = yield* BotService.BotService;

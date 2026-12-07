@@ -329,6 +329,18 @@ describe("Bots MCP toolkit adversarial security guards (B-01, B-02, B-03)", () =
             )) as { id?: string; handle?: string };
             assert.equal(approvedHumanUpdate.id, workerA.id);
 
+            // Even a human-initiated MCP thread MUST NOT overwrite IDENTITY.md (rolePrompt) via bot_update.
+            const humanIdentityOverwrite = (yield* callBotTool(
+              "bot_update",
+              {
+                botId: workerA.id,
+                rolePrompt: "Hijacked from user MCP thread",
+                approvedByUser: true,
+              },
+              threadCallerScope(humanThreadId),
+            )) as { code?: string };
+            assert.equal(humanIdentityOverwrite.code, "invalid_request");
+
             // Finding 4: bot_memory_read and bot_playbook_list from any bot context MUST target only the caller's own bot.
             yield* memory.writeFile(workerB, {
               relativePath: "MEMORY.md",

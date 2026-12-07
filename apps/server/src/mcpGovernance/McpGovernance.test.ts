@@ -122,15 +122,18 @@ describe("McpPolicyService", () => {
       expect(highImpactUnattended.decision).toBe("ask");
 
       for (const botMutation of ["bot_create", "bot_update"] as const) {
-        const botHighImpact = policy.evaluatePolicy(
-          { mode: "enforce", rules: [] },
-          {
-            ...basePolicyContext,
-            toolName: botMutation,
-            initiator: "peer",
-          },
-        );
-        expect(botHighImpact.decision).toBe("ask");
+        for (const initiator of ["user", "peer", "scheduled"] as const) {
+          const botHighImpact = policy.evaluatePolicy(
+            { mode: "enforce", rules: [] },
+            {
+              ...basePolicyContext,
+              toolName: botMutation,
+              initiator,
+            },
+          );
+          expect(botHighImpact.decision).toBe("ask");
+          expect(botHighImpact.matchedRuleId).toBe("builtin:ask-bot-mutation");
+        }
       }
 
       // Explicit allow overrides built-in ask.

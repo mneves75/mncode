@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import {
   BotId,
+  BotInboxItemId,
   EventId,
   MessageId,
   NodeId,
@@ -637,11 +638,22 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
                 dispatched.push(command);
                 return Effect.succeed({ sequence: dispatched.length, storedEvents: [] } as never);
               },
+              streamStoredEventsFrom: () => Stream.empty,
             }),
             Layer.mock(ProjectionStore.ProjectionStoreV2)({
               getRuntimeResponseContext: (_tid, requestId) =>
                 Effect.succeed({
-                  request: undefined,
+                  request: {
+                    id: requestId,
+                    nodeId: NodeId.make("node-q1"),
+                    providerTurnId: null,
+                    nativeRequestRef: null,
+                    kind: "user_input",
+                    status: "pending",
+                    responseCapability: { type: "message" },
+                    createdAt: DateTime.makeUnsafe(nowIso),
+                    resolvedAt: null,
+                  },
                   node: undefined,
                   session: undefined,
                   item: {
@@ -763,6 +775,65 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
                 literal_note: "__opt_0",
               });
             }
+
+            // Legacy pending user_question inbox items without projected questions:
+            // (a) single-question `{ answer }` payload maps to the real question ID;
+            // (b) router.start() backfills missing structured questions onto payloadJson.
+            const legacyRespondId = BotInboxItemId.make("bi_legacy_respond");
+            yield* store.upsertInboxItem({
+              id: legacyRespondId,
+              botId: bot.id,
+              kind: "user_question",
+              status: "pending",
+              threadId,
+              projectId: null,
+              runtimeRequestId: "req-q-legacy-1",
+              runId: null,
+              turnItemId: null,
+              handoffId: null,
+              title: "Bot question awaiting your answer",
+              summary: null,
+              payloadJson: JSON.stringify({ kind: "user_input", requestKind: "user_input" }),
+              createdAt: nowIso,
+              updatedAt: nowIso,
+              resolvedAt: null,
+            });
+            const legacyResolved = yield* router.respondToInboxItem({
+              botId: bot.id,
+              itemId: legacyRespondId,
+              answers: { answer: "Production" },
+            });
+            assert.equal(legacyResolved.status, "resolved");
+            assert.equal(dispatched.length, 2);
+            if (dispatched[1]?.type === "runtime-request.respond") {
+              assert.deepEqual(dispatched[1].answers, { deploy_target: "Production" });
+            }
+
+            const legacyBackfillId = BotInboxItemId.make("bi_legacy_backfill");
+            yield* store.upsertInboxItem({
+              id: legacyBackfillId,
+              botId: bot.id,
+              kind: "user_question",
+              status: "pending",
+              threadId,
+              projectId: null,
+              runtimeRequestId: "req-q-legacy-2",
+              runId: null,
+              turnItemId: null,
+              handoffId: null,
+              title: "Bot question awaiting your answer",
+              summary: null,
+              payloadJson: JSON.stringify({ kind: "user_input", requestKind: "user_input" }),
+              createdAt: nowIso,
+              updatedAt: nowIso,
+              resolvedAt: null,
+            });
+            yield* Effect.scoped(router.start());
+            const backfilled = yield* store.getInboxItem(legacyBackfillId);
+            const backfilledPayload = JSON.parse(backfilled?.payloadJson ?? "{}") as {
+              readonly questions?: ReadonlyArray<{ readonly id: string }>;
+            };
+            assert.equal(backfilledPayload.questions?.[0]?.id, "deploy_target");
 
             // thread.deleted unlinks bot_thread_links and clears mainThreadId.
             yield* router.handleEvent({

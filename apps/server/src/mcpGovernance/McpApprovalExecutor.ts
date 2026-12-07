@@ -244,7 +244,13 @@ const make = Effect.gen(function* () {
           }),
           environmentId,
         });
-        if (!evaluation.dryRun && evaluation.effectiveAction === "deny") {
+        const mandatoryConsentGate = McpPolicyService.MANDATORY_CONSENT_MUTATIONS.has(
+          approval.toolName,
+        );
+        if (
+          (!evaluation.dryRun && evaluation.effectiveAction === "deny") ||
+          (mandatoryConsentGate && evaluation.decision === "deny")
+        ) {
           return false;
         }
         return true;

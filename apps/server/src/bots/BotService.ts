@@ -622,6 +622,13 @@ const make = Effect.gen(function* () {
                 message: "Bots may only update their own record.",
               });
             }
+            if (input.rolePrompt !== undefined) {
+              return yield* new BotOperationError({
+                code: "policy_denied",
+                message:
+                  "Bot `IDENTITY.md` (`rolePrompt`) cannot be overwritten via MCP. Edit it in the Bots UI.",
+              });
+            }
             const creator =
               factory.creatorBotId === undefined
                 ? null

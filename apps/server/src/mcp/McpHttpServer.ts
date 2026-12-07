@@ -1765,7 +1765,13 @@ const withMcpGovernance = Effect.fn("McpHttpServer.withMcpGovernance")(function*
             }),
             environmentId: scopeValue?.environmentId ?? EnvironmentId.make("local"),
           });
-          const enforced = !evaluation.dryRun;
+          const mandatoryConsentGate =
+            McpPolicyService.MANDATORY_CONSENT_MUTATIONS.has(toolName) &&
+            evaluation.decision !== "allow";
+          const enforced = !evaluation.dryRun || mandatoryConsentGate;
+          const effectiveAction = mandatoryConsentGate
+            ? evaluation.decision
+            : evaluation.effectiveAction;
           const auditResult = yield* auditStore
             .recordAttempt({
               attemptId,
@@ -1777,9 +1783,9 @@ const withMcpGovernance = Effect.fn("McpHttpServer.withMcpGovernance")(function*
               decision: evaluation.decision,
               matchedRuleId: evaluation.matchedRuleId,
               outcome:
-                enforced && evaluation.effectiveAction === "deny"
+                enforced && effectiveAction === "deny"
                   ? "denied"
-                  : enforced && evaluation.effectiveAction === "ask"
+                  : enforced && effectiveAction === "ask"
                     ? "ask_pending"
                     : enforced
                       ? "allowed"
@@ -1799,7 +1805,7 @@ const withMcpGovernance = Effect.fn("McpHttpServer.withMcpGovernance")(function*
               ],
             };
           }
-          if (enforced && evaluation.effectiveAction === "deny") {
+          if (enforced && effectiveAction === "deny") {
             return {
               isError: true,
               content: [
@@ -1810,7 +1816,7 @@ const withMcpGovernance = Effect.fn("McpHttpServer.withMcpGovernance")(function*
               ],
             };
           }
-          if (enforced && evaluation.effectiveAction === "ask") {
+          if (enforced && effectiveAction === "ask") {
             if (thread === undefined) {
               return {
                 isError: true,
@@ -2236,11 +2242,8 @@ const registerToolCall = Effect.fn("McpHttpServer.registerToolCall")(function* (
 });
 
 /**
- * A provider session sending `MCP_TOOL_EXPOSURE_HEADER` (`deferred` or `deferred-proxy`)
- * lists only its core set (plus any tools dynamically loaded in `deferred` mode).
- * An Antigravity session carries `deferred-proxy` in its credential for transports that omit the header
- * and for native subagents inheriting the same MCP setup. Calls are never gated, and every other
- * client lists everything except `tool_search`/`tool_call`.
+ * Filters tool listings for `MCP_TOOL_EXPOSURE_HEADER` (`deferred`/`deferred-proxy`) and Antigravity
+ * credentials without gating calls; other clients list everything except `tool_search`/`tool_call`.
  */
 const layerDeferredListing = McpServer.visibility(
   Effect.gen(function* () {

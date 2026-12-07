@@ -9,9 +9,10 @@ import {
   type McpPolicyConfig,
   type StretchInitiator,
 } from "@t3tools/contracts";
-import { McpSchema, McpServer } from "effect/ai";
+import { McpSchema, McpServer, Tool, Toolkit } from "effect/ai";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 
 import * as ControlPlaneLayer from "../../../controlPlane/ControlPlaneLayer.ts";
 import * as McpApprovalService from "../../../mcpGovernance/McpApprovalService.ts";
@@ -22,6 +23,7 @@ import * as Sqlite from "../../../persistence/Sqlite.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as McpHttpServer from "../../McpHttpServer.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
+import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as ControlPlaneHandlers from "./handlers.ts";
 import { ControlPlaneToolkit } from "./tools.ts";
 
@@ -248,5 +250,69 @@ describe("ControlPlaneToolkit + withMcpGovernance", () => {
       expect(records[0]?.outcome).toBe("denied");
       expect(records[0]?.matchedRuleId).toBe("provenance:unverified");
     }).pipe(Effect.provide(makeLayer({ mode: "dry-run", rules: [] }, { verifiedThread: false }))),
+  );
+
+  it.effect(
+    "requires server-verified McpApprovalService consent for bot_create/bot_update even in default dry-run mode for user threads",
+    () => {
+      let executedCount = 0;
+      const BotConsentTestToolkit = Toolkit.make(
+        Tool.make("bot_update", {
+          description: "Test bot_update mandatory consent gate",
+          parameters: Schema.Struct({
+            botId: Schema.String,
+            title: Schema.optional(Schema.String),
+            approvedByUser: Schema.optional(Schema.Boolean),
+          }),
+          success: Schema.Struct({ ok: Schema.Boolean }),
+        }),
+      );
+      const botConsentHandlers = McpToolAccess.toLayer(BotConsentTestToolkit, {
+        bot_update: McpToolAccess.reads(() =>
+          Effect.sync(() => {
+            executedCount += 1;
+            return { ok: true };
+          }),
+        ),
+      });
+      const testLayer = McpHttpServer.toolkitRegistration(
+        BotConsentTestToolkit,
+        botConsentHandlers,
+      ).pipe(Layer.provideMerge(makeLayer({ mode: "dry-run", rules: [] })));
+
+      return Effect.gen(function* () {
+        const server = yield* McpServer.McpServer;
+        const approvals = yield* McpApprovalService.McpApprovalService;
+        const audit = yield* McpAuditStore.McpAuditStore;
+
+        const result = yield* server
+          .callTool({
+            name: "bot_update",
+            arguments: {
+              botId: "bot-1",
+              title: "Self-approved title",
+              approvedByUser: true,
+            },
+          })
+          .pipe(
+            Effect.provideService(
+              McpInvocationContext.McpInvocationContext,
+              makeScope({ initiator: "user" }),
+            ),
+            Effect.provideService(McpSchema.McpServerClient, mcpClient),
+          );
+        expect(result.isError).toBe(true);
+        expect(executedCount).toBe(0);
+
+        const pending = yield* approvals.listPendingApprovals();
+        expect(pending).toHaveLength(1);
+        expect(pending[0]?.toolName).toBe("bot_update");
+        expect(pending[0]?.matchedRuleId).toBe("builtin:ask-bot-mutation");
+
+        const records = yield* audit.queryAudit({ toolName: "bot_update" });
+        expect(records).toHaveLength(1);
+        expect(records[0]?.outcome).toBe("ask_pending");
+      }).pipe(Effect.provide(testLayer));
+    },
   );
 });
