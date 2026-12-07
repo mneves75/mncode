@@ -894,7 +894,7 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
             // Place a second legacy multi-question item AFTER the 205 projected questions
             // (and a tied-timestamp legacy item on page 2) so keyset pagination across >1 batch
             // and the id tie-breaker are both proven.
-            const legacyTieBackfillId = BotInboxItemId.make("bi_legacy_backfill_tie_z");
+            const legacyTieBackfillId = BotInboxItemId.make("bi_zzzz_legacy_backfill_tie");
             yield* store.upsertInboxItem({
               id: legacyTieBackfillId,
               botId: bot.id,
