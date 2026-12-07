@@ -91,6 +91,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
@@ -1474,6 +1475,37 @@ const make = Effect.gen(function* () {
   const remoteDelegation = yield* RemoteDelegation.RemoteDelegation;
   const quotaPool = yield* Effect.serviceOption(ProviderQuotaPoolService.ProviderQuotaPoolService);
   const stretchBudgets = yield* Effect.serviceOption(StretchBudgetService.StretchBudgetService);
+  // Serialize concurrent retries sharing the same clientRequestId across receipt check,
+  // stretch lease acquisition, and initial dispatch without blocking different tasks.
+  const delegationCommandLocks = new Map<
+    string,
+    { readonly semaphore: Semaphore.Semaphore; waiters: number }
+  >();
+  const withDelegationCommandLock = <A, E, R>(
+    key: string,
+    effect: Effect.Effect<A, E, R>,
+  ): Effect.Effect<A, E, R> =>
+    Effect.suspend(() => {
+      let entry = delegationCommandLocks.get(key);
+      if (entry === undefined) {
+        entry = { semaphore: Semaphore.makeUnsafe(1), waiters: 0 };
+        delegationCommandLocks.set(key, entry);
+      }
+      entry.waiters += 1;
+      const activeEntry = entry;
+      return activeEntry.semaphore
+        .withPermits(1)(effect)
+        .pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              activeEntry.waiters -= 1;
+              if (activeEntry.waiters <= 0 && delegationCommandLocks.get(key) === activeEntry) {
+                delegationCommandLocks.delete(key);
+              }
+            }),
+          ),
+        );
+    });
 
   const requireProject = (projectId: ProjectId) =>
     projects.getById(projectId).pipe(
@@ -3183,21 +3215,36 @@ const make = Effect.gen(function* () {
       });
       const makeReleaseLeaseOnce = Effect.fnUntraced(function* (stretchId: string | null) {
         if (stretchId === null || Option.isNone(stretchBudgets)) {
-          return Effect.void;
+          return {
+            bindTask: (_taskId: string) => Effect.void,
+            release: Effect.void,
+          };
         }
-        // idle -> releasing -> released. A competing caller never re-enters while a release is in
-        // flight, and a failed decrement returns to idle so the next caller retries it.
+        // idle -> releasing -> released. Once bound to a persisted task_id, settlement routes
+        // through StretchBudgetService.releaseDelegateLeaseByTask so in-memory watchers and
+        // post-restart terminal subagent.updated reactors share one atomic SQLite idempotency row.
         type ReleaseState = "idle" | "releasing" | "released";
         const stateRef = yield* Ref.make<ReleaseState>("idle");
+        const boundTaskIdRef = yield* Ref.make<string | null>(null);
         const budgets = stretchBudgets.value;
-        return Effect.gen(function* () {
+        const bindTask = (taskId: string) =>
+          budgets.bindDelegateLease(taskId, stretchId).pipe(
+            Effect.tap(() => Ref.set(boundTaskIdRef, taskId)),
+            Effect.ignore,
+          );
+        const release = Effect.gen(function* () {
           const claimed = yield* Ref.modify(stateRef, (current) =>
             current === "idle" ? [true, "releasing" as const] : [false, current],
           );
           if (!claimed) return;
+          const boundTaskId = yield* Ref.get(boundTaskIdRef);
           let released = false;
           for (let attempt = 0; attempt < 3 && !released; attempt += 1) {
-            const result = yield* budgets.releaseDelegateLease(stretchId).pipe(Effect.result);
+            const result = yield* (
+              boundTaskId !== null
+                ? budgets.releaseDelegateLeaseByTask(boundTaskId).pipe(Effect.asVoid)
+                : budgets.releaseDelegateLease(stretchId)
+            ).pipe(Effect.result);
             if (result._tag === "Success") {
               released = true;
             } else {
@@ -3211,9 +3258,10 @@ const make = Effect.gen(function* () {
           yield* Ref.set(stateRef, "idle");
           yield* Effect.logWarning(
             "Failed to release the delegate lease after three attempts; leaving it retryable.",
-            { stretchId },
+            { stretchId, boundTaskId },
           );
         });
+        return { bindTask, release };
       });
       const title = firstLineTitle(input.title);
       const environmentId =
@@ -3229,26 +3277,41 @@ const make = Effect.gen(function* () {
             : CommandId.make(
                 `command:mcp:${encodeURIComponent(scope.requestNamespace)}:remote-delegate:${encodeURIComponent(input.clientRequestId)}`,
               );
-        const isRetryOfAcceptedRemoteDelegation =
-          remoteCommandId !== null && (yield* threadManagement.hasReceipt(remoteCommandId));
-        const parentShell = yield* threadManagement
-          .getThreadShell(scope.thread.threadId)
-          .pipe(Effect.orElseSucceed(() => null));
-        const acquiredRemoteStretchId = isRetryOfAcceptedRemoteDelegation
-          ? null
-          : yield* acquireStretchLease(parentShell ?? { id: scope.thread.threadId }, scope.thread);
-        const releaseRemoteLease = yield* makeReleaseLeaseOnce(acquiredRemoteStretchId);
-        // The task's child runs as an ordinary thread there; this thread keeps the task.
-        const { taskId } = yield* remoteDelegation
-          .delegate(scope, {
-            ...input,
-            ...(title === undefined ? {} : { title }),
-            target: { ...input.target, environmentId },
-          })
-          .pipe(Effect.tapError(() => releaseRemoteLease));
+        const dispatchRemote = Effect.gen(function* () {
+          const isRetryOfAcceptedRemoteDelegation =
+            remoteCommandId !== null && (yield* threadManagement.hasReceipt(remoteCommandId));
+          const parentShell = yield* threadManagement
+            .getThreadShell(scope.thread.threadId)
+            .pipe(Effect.orElseSucceed(() => null));
+          const acquiredRemoteStretchId = isRetryOfAcceptedRemoteDelegation
+            ? null
+            : yield* acquireStretchLease(
+                parentShell ?? { id: scope.thread.threadId },
+                scope.thread,
+              );
+          const remoteLease = yield* makeReleaseLeaseOnce(acquiredRemoteStretchId);
+          // The task's child runs as an ordinary thread there; this thread keeps the task.
+          const { taskId } = yield* remoteDelegation
+            .delegate(scope, {
+              ...input,
+              ...(title === undefined ? {} : { title }),
+              target: { ...input.target, environmentId },
+            })
+            .pipe(Effect.tapError(() => remoteLease.release));
+          if (acquiredRemoteStretchId !== null) {
+            yield* remoteLease.bindTask(taskId);
+          }
+          return { taskId, acquiredRemoteStretchId, releaseRemoteLease: remoteLease.release };
+        });
+        const { taskId, acquiredRemoteStretchId, releaseRemoteLease } = yield* remoteCommandId ===
+        null
+          ? dispatchRemote
+          : withDelegationCommandLock(remoteCommandId, dispatchRemote);
         if (acquiredRemoteStretchId !== null) {
           // Event-driven settlement watcher: record sequence cursor before initial read so a
           // fast terminal transition never races past the subscription, without polling in a loop.
+          // Post-restart settlements are handled by StretchBudgetService.layerUsageReactor using
+          // the persisted task_id -> stretch_id binding.
           yield* Effect.gen(function* () {
             const afterSequence = yield* threadManagement.getThreadEventSequence(
               scope.thread.threadId,
@@ -3421,63 +3484,81 @@ const make = Effect.gen(function* () {
           startFromOrigin: false,
         };
       }
-      const acquiredStretchId = isRetryOfAcceptedDelegation
-        ? null
-        : yield* acquireStretchLease(parent.thread, scope.thread);
       const parentNodeId = parentRun.rootNodeId;
-      const releaseLease = yield* makeReleaseLeaseOnce(acquiredStretchId);
       // The command commits the child's preparing run, which only this call
       // prepares, so a caller that goes away must not stop it in between.
       return yield* Effect.uninterruptibleMask((restore) =>
         Effect.gen(function* () {
-          // ThreadManagementService.dispatch is the chokepoint for this command
-          // type's own enablement check, using the same command id and its
-          // receipt-replay exemption, so no separate assert runs here.
-          const result = yield* threadManagement
-            .dispatch({
-              type: "delegated_task.request",
-              createdBy: "agent",
-              creationSource: "mcp",
-              commandId,
-              parentThreadId: scope.thread.threadId,
-              parentRunId: parentRun.id,
-              parentNodeId,
-              task: taskPrompt(input),
-              ...(title === undefined ? {} : { title }),
-              modelSelection: selectedModelSelection,
-              runtimeMode,
-              interactionMode,
-              ...(workspaceStrategy === undefined ? {} : { workspaceStrategy }),
-              // Async delegations wake the parent on every child terminal; wait
-              // delegations deliver through the blocking tool call until `awaitTask`
-              // gives up the wait (timeout, cancelled call) and upgrades the wake.
-              completionWake: input.mode === "wait" ? "settled_only" : "always",
-            })
-            .pipe(
-              Effect.tapError(() => releaseLease),
-              Effect.mapError((error) =>
-                error._tag === "ThreadManagementProviderInstanceDisabledError"
-                  ? threadManagementFailure(error)
-                  : failure(
-                      "orchestration_error",
-                      `Unable to create delegated task: ${userFacingDispatchErrorMessage(error) ?? errorMessage(error)}`,
-                    ),
-              ),
+          const dispatchLocal = Effect.gen(function* () {
+            const alreadyAccepted =
+              isRetryOfAcceptedDelegation || (yield* threadManagement.hasReceipt(commandId));
+            const acquiredStretchId = alreadyAccepted
+              ? null
+              : yield* acquireStretchLease(parent.thread, scope.thread);
+            const localLease = yield* makeReleaseLeaseOnce(acquiredStretchId);
+            // ThreadManagementService.dispatch is the chokepoint for this command
+            // type's own enablement check, using the same command id and its
+            // receipt-replay exemption, so no separate assert runs here.
+            const result = yield* threadManagement
+              .dispatch({
+                type: "delegated_task.request",
+                createdBy: "agent",
+                creationSource: "mcp",
+                commandId,
+                parentThreadId: scope.thread.threadId,
+                parentRunId: parentRun.id,
+                parentNodeId,
+                task: taskPrompt(input),
+                ...(title === undefined ? {} : { title }),
+                modelSelection: selectedModelSelection,
+                runtimeMode,
+                interactionMode,
+                ...(workspaceStrategy === undefined ? {} : { workspaceStrategy }),
+                // Async delegations wake the parent on every child terminal; wait
+                // delegations deliver through the blocking tool call until `awaitTask`
+                // gives up the wait (timeout, cancelled call) and upgrades the wake.
+                completionWake: input.mode === "wait" ? "settled_only" : "always",
+              })
+              .pipe(
+                Effect.tapError(() => localLease.release),
+                Effect.mapError((error) =>
+                  error._tag === "ThreadManagementProviderInstanceDisabledError"
+                    ? threadManagementFailure(error)
+                    : failure(
+                        "orchestration_error",
+                        `Unable to create delegated task: ${userFacingDispatchErrorMessage(error) ?? errorMessage(error)}`,
+                      ),
+                ),
+              );
+            const taskEvent = result.storedEvents.find(
+              (stored) =>
+                stored.event.type === "subagent.updated" &&
+                stored.event.payload.origin === "app_owned",
             );
-          const taskEvent = result.storedEvents.find(
-            (stored) =>
-              stored.event.type === "subagent.updated" &&
-              stored.event.payload.origin === "app_owned",
-          );
-          if (taskEvent?.event.type !== "subagent.updated") {
-            yield* releaseLease;
-            return yield* failure(
-              "orchestration_error",
-              "Delegated task command did not produce a task projection.",
-            );
-          }
-          const taskId = taskEvent.event.payload.id;
-          const childThreadId = taskEvent.event.payload.childThreadId;
+            if (taskEvent?.event.type !== "subagent.updated") {
+              yield* localLease.release;
+              return yield* failure(
+                "orchestration_error",
+                "Delegated task command did not produce a task projection.",
+              );
+            }
+            const taskId = taskEvent.event.payload.id;
+            const childThreadId = taskEvent.event.payload.childThreadId;
+            if (acquiredStretchId !== null) {
+              yield* localLease.bindTask(taskId);
+            }
+            return {
+              result,
+              taskId,
+              childThreadId,
+              acquiredStretchId,
+              releaseLease: localLease.release,
+            };
+          });
+          const { result, taskId, childThreadId, acquiredStretchId, releaseLease } =
+            yield* input.clientRequestId === undefined
+              ? dispatchLocal
+              : withDelegationCommandLock(commandId, dispatchLocal);
           const childRunEvent = result.storedEvents.find(
             (stored) =>
               stored.event.type === "run.created" && stored.event.threadId === childThreadId,

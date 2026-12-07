@@ -32,6 +32,7 @@ import { Label } from "../ui/label";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
+import { writeTextToClipboard } from "../../hooks/useCopyToClipboard";
 import { toastManager } from "../ui/toast";
 import { weekdayShortLabel } from "../settings/scheduledTasksSettings.logic";
 import { formatRoutineScheduleSummary, isValidRoutineTimeOfDay } from "./botUiHelpers";
@@ -113,11 +114,9 @@ export function BotRoutinesTab({
   };
 
   const handleCopyWebhookUrl = async (taskId: ScheduledTaskId, url: string) => {
-    const copied = await navigator.clipboard
-      .writeText(url)
-      .then(() => true)
-      .catch(() => false);
-    if (!copied) {
+    try {
+      await writeTextToClipboard(url);
+    } catch {
       toastManager.add({
         type: "error",
         title: gt`Could not copy webhook URL`,

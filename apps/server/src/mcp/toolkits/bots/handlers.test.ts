@@ -53,6 +53,9 @@ const makeServerLayer = (
   });
   const orchestratorLayer = Layer.mock(Orchestrator.OrchestratorV2)({
     getThreadShell: (threadId) => {
+      if (threadId === "t-shell-error") {
+        return Effect.fail(new Error("simulated shell lookup failure") as never);
+      }
       const parentThreadId = parentByThread?.get(threadId) ?? null;
       return Effect.succeed({
         id: threadId,
@@ -511,6 +514,14 @@ describe("Bots MCP toolkit adversarial security guards (B-01, B-02, B-03)", () =
               threadCallerScope(deepForkLeaf),
             )) as { code?: string };
             assert.equal(deepForkThreads.code, "invalid_request");
+
+            // Lineage lookup failure (getThreadShell error) MUST fail closed, never fall back to human_thread.
+            const lookupErrRead = (yield* callBotTool(
+              "bot_memory_read",
+              { botId: workerB.id, relativePath: "MEMORY.md" },
+              threadCallerScope(ThreadId.make("t-shell-error")),
+            )) as { code?: string };
+            assert.equal(lookupErrRead.code, "invalid_request");
           }).pipe(
             Effect.provide(
               makeServerLayer(

@@ -88,10 +88,15 @@ const resolveThreadOriginFromLineage = Effect.fn("botsMcp.resolveThreadOriginFro
       let nextParentId: ThreadId | null = currentLink?.parentThreadId ?? null;
       if (nextParentId === null && Option.isSome(orchestratorOpt)) {
         const lookupId: ThreadId = currentThreadId;
-        const shell = yield* orchestratorOpt.value
+        const shellResult = yield* orchestratorOpt.value
           .getThreadShell(lookupId)
-          .pipe(Effect.orElseSucceed(() => null));
-        nextParentId = shell?.lineage.parentThreadId ?? null;
+          .pipe(Effect.result);
+        // Treat orchestrator lookup failures or missing shells as indeterminate lineage (fail closed),
+        // never as a confirmed root human thread.
+        if (shellResult._tag === "Failure" || shellResult.success === null) {
+          break;
+        }
+        nextParentId = shellResult.success.lineage.parentThreadId;
       }
 
       if (nextParentId === null) {

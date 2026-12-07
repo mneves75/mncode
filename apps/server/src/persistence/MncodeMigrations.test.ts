@@ -130,6 +130,7 @@ describe("MncodeMigrations", () => {
           [6, "StretchRunUsageRunKey"],
           [7, "InferenceRequests"],
           [8, "Training"],
+          [9, "StretchDelegateLeases"],
         ],
       );
       const ledger = yield* sql<{ readonly migration_id: number; readonly name: string }>`
@@ -146,6 +147,7 @@ describe("MncodeMigrations", () => {
           [6, "StretchRunUsageRunKey"],
           [7, "InferenceRequests"],
           [8, "Training"],
+          [9, "StretchDelegateLeases"],
         ],
       );
       const botsTable =

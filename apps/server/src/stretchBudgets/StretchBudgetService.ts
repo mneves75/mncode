@@ -214,6 +214,13 @@ export class StretchBudgetService extends Context.Service<
       input: AcquireDelegateLeaseInput,
     ) => Effect.Effect<AcquireLeaseResult, StretchBudgetError>;
     readonly releaseDelegateLease: (stretchId: string) => Effect.Effect<void, StretchBudgetError>;
+    readonly bindDelegateLease: (
+      taskId: string,
+      stretchId: string,
+    ) => Effect.Effect<void, StretchBudgetError>;
+    readonly releaseDelegateLeaseByTask: (
+      taskId: string,
+    ) => Effect.Effect<boolean, StretchBudgetError>;
     readonly recordTurnUsage: (
       input: RecordTurnUsageInput,
     ) => Effect.Effect<RecordTurnUsageResult, StretchBudgetError>;
@@ -503,6 +510,52 @@ const make = Effect.gen(function* () {
     `.pipe(Effect.mapError(toBudgetError("releaseDelegateLease", stretchId)));
   });
 
+  const bindDelegateLease = Effect.fn("StretchBudgetService.bindDelegateLease")(function* (
+    taskId: string,
+    stretchId: string,
+  ) {
+    const now = yield* nowIso();
+    yield* sql`
+      INSERT OR IGNORE INTO orchestration_v2_stretch_delegate_leases (
+        task_id,
+        stretch_id,
+        acquired_at
+      )
+      VALUES (${taskId}, ${stretchId}, ${now})
+    `.pipe(Effect.mapError(toBudgetError("bindDelegateLease", stretchId)));
+  });
+
+  const releaseDelegateLeaseByTask = Effect.fn("StretchBudgetService.releaseDelegateLeaseByTask")(
+    function* (taskId: string): Effect.fn.Return<boolean, StretchBudgetError> {
+      const now = yield* nowIso();
+      return yield* sql
+        .withTransaction(
+          Effect.gen(function* () {
+            const released = yield* sql<{ readonly stretch_id: string }>`
+              UPDATE orchestration_v2_stretch_delegate_leases
+              SET released_at = ${now}
+              WHERE task_id = ${taskId}
+                AND released_at IS NULL
+              RETURNING stretch_id
+            `.pipe(Effect.mapError(toBudgetError("releaseDelegateLeaseByTask", taskId)));
+            const row = released[0];
+            if (row === undefined) {
+              return false;
+            }
+            yield* sql`
+              UPDATE orchestration_v2_stretch_budgets
+              SET
+                live_delegates = MAX(0, live_delegates - 1),
+                updated_at = ${now}
+              WHERE stretch_id = ${row.stretch_id}
+            `.pipe(Effect.mapError(toBudgetError("releaseDelegateLeaseByTask", row.stretch_id)));
+            return true;
+          }),
+        )
+        .pipe(Effect.mapError(toBudgetError("releaseDelegateLeaseByTask", taskId)));
+    },
+  );
+
   // Durable per-run usage receipts: a redelivered terminal event must not count the same run twice,
   // even across restarts or against a successor stretch.
   const recordTurnUsage = Effect.fn("StretchBudgetService.recordTurnUsage")(function* (
@@ -730,10 +783,59 @@ const make = Effect.gen(function* () {
               SELECT name
               FROM sqlite_master
               WHERE type = 'table'
-                AND name IN ('orchestration_v2_projection_subagents', 'orchestration_v2_projection_threads')
+                AND name IN (
+                  'orchestration_v2_projection_subagents',
+                  'orchestration_v2_projection_threads',
+                  'orchestration_v2_stretch_delegate_leases'
+                )
             `.pipe(Effect.mapError(toBudgetError("reconcileLiveDelegates")));
-            if (existingTables.length < 2) {
+            const tableNames = new Set(existingTables.map((row) => row.name));
+            if (
+              !tableNames.has("orchestration_v2_projection_subagents") ||
+              !tableNames.has("orchestration_v2_projection_threads")
+            ) {
               return { reconciledRows: 0, releasedSlots: 0 };
+            }
+
+            const openLeasesByStretch = new Map<string, number>();
+            const openLeasesByRoot = new Map<string, number>();
+            if (tableNames.has("orchestration_v2_stretch_delegate_leases")) {
+              yield* sql`
+                UPDATE orchestration_v2_stretch_delegate_leases
+                SET released_at = ${now}
+                WHERE released_at IS NULL
+                  AND NOT EXISTS (
+                    SELECT 1
+                    FROM orchestration_v2_projection_subagents AS s
+                    WHERE s.subagent_id = orchestration_v2_stretch_delegate_leases.task_id
+                      AND s.origin = 'app_owned'
+                      AND s.status NOT IN ('completed', 'failed', 'cancelled', 'interrupted')
+                  )
+              `.pipe(Effect.mapError(toBudgetError("reconcileLiveDelegates")));
+
+              const boundOpenRows = yield* sql<{
+                readonly stretch_id: string;
+                readonly root_thread_id: string;
+                readonly open_count: number;
+              }>`
+                SELECT
+                  l.stretch_id,
+                  b.root_thread_id,
+                  COUNT(*) AS open_count
+                FROM orchestration_v2_stretch_delegate_leases AS l
+                INNER JOIN orchestration_v2_stretch_budgets AS b
+                  ON b.stretch_id = l.stretch_id
+                WHERE l.released_at IS NULL
+                GROUP BY l.stretch_id, b.root_thread_id
+              `.pipe(Effect.mapError(toBudgetError("reconcileLiveDelegates")));
+              for (const row of boundOpenRows) {
+                const count = Math.max(0, Number(row.open_count) || 0);
+                openLeasesByStretch.set(row.stretch_id, count);
+                openLeasesByRoot.set(
+                  row.root_thread_id,
+                  (openLeasesByRoot.get(row.root_thread_id) ?? 0) + count,
+                );
+              }
             }
 
             const nonZeroStretches = yield* sql<{
@@ -782,8 +884,14 @@ const make = Effect.gen(function* () {
             for (const row of nonZeroStretches) {
               const isLatestForRoot =
                 latestStretchByRoot.get(row.root_thread_id) === row.stretch_id;
-              const activeForRoot = isLatestForRoot ? (liveByRoot.get(row.root_thread_id) ?? 0) : 0;
-              const targetLive = Math.min(row.live_delegates, activeForRoot);
+              const boundOpen = openLeasesByStretch.get(row.stretch_id) ?? 0;
+              const unboundLiveForRoot = Math.max(
+                0,
+                (liveByRoot.get(row.root_thread_id) ?? 0) -
+                  (openLeasesByRoot.get(row.root_thread_id) ?? 0),
+              );
+              const activeForStretch = boundOpen + (isLatestForRoot ? unboundLiveForRoot : 0);
+              const targetLive = Math.min(row.live_delegates, activeForStretch);
               if (targetLive >= row.live_delegates) continue;
               yield* sql`
                 UPDATE orchestration_v2_stretch_budgets
@@ -806,6 +914,8 @@ const make = Effect.gen(function* () {
     ensureStretch,
     acquireDelegateLease,
     releaseDelegateLease,
+    bindDelegateLease,
+    releaseDelegateLeaseByTask,
     recordTurnUsage,
     continuePausedStretch,
     listPausedStretches,
@@ -826,6 +936,18 @@ export const layerUsageReactor = Layer.effectDiscard(
     const settings = yield* ServerSettings.ServerSettingsService;
     yield* forkParked(
       Stream.runForEach(orchestrator.streamDomainEvents, (event) => {
+        if (
+          event.type === "subagent.updated" &&
+          event.payload.origin === "app_owned" &&
+          (event.payload.status === "completed" ||
+            event.payload.status === "failed" ||
+            event.payload.status === "cancelled" ||
+            event.payload.status === "interrupted")
+        ) {
+          return stretchBudgets
+            .releaseDelegateLeaseByTask(event.payload.id)
+            .pipe(Effect.asVoid, Effect.ignore);
+        }
         if (
           event.type !== "run.updated" ||
           (event.payload.status !== "completed" && event.payload.status !== "failed")

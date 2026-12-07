@@ -314,13 +314,14 @@ export function BotInboxStrip({
                           </legend>
                           {question.options.length > 0 ? (
                             <div className="flex flex-wrap gap-1.5">
-                              {question.options.map((opt) => {
+                              {question.options.map((opt, optIndex) => {
+                                const optionValue = opt.id ?? opt.label;
                                 const isSelected = question.multiSelect
-                                  ? selectedList.includes(opt.label)
-                                  : textVal === opt.label;
+                                  ? selectedList.includes(optionValue)
+                                  : textVal === optionValue;
                                 return (
                                   <Button
-                                    key={opt.label}
+                                    key={opt.id ?? `${opt.label}-${optIndex}`}
                                     type="button"
                                     size="xs"
                                     variant={isSelected ? "default" : "outline"}
@@ -328,8 +329,8 @@ export function BotInboxStrip({
                                     disabled={isBusy || !canRespond}
                                     onClick={() =>
                                       question.multiSelect
-                                        ? toggleMultiOption(item.id, question.id, opt.label)
-                                        : updateQuestionAnswer(item.id, question.id, opt.label)
+                                        ? toggleMultiOption(item.id, question.id, optionValue)
+                                        : updateQuestionAnswer(item.id, question.id, optionValue)
                                     }
                                   >
                                     {opt.label}
@@ -346,7 +347,10 @@ export function BotInboxStrip({
                               <Input
                                 id={inputId}
                                 size="sm"
-                                value={textVal}
+                                value={
+                                  question.options.find((opt) => opt.id === textVal)?.label ??
+                                  textVal
+                                }
                                 disabled={isBusy || !canRespond}
                                 placeholder={
                                   question.options.length > 0

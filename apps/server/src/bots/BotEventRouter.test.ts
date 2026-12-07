@@ -664,7 +664,10 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
                         multiSelect: false,
                         required: true,
                         options: [
-                          { label: "Staging", description: "Deploy to staging first" },
+                          {
+                            label: `Staging-${"long-option-".repeat(16)}exact-tail`,
+                            description: "Deploy to staging first",
+                          },
                           { label: "Production", description: "Deploy directly" },
                         ],
                       },
@@ -742,19 +745,21 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
             assert.equal(rejected._tag, "Failure");
             assert.equal((yield* store.getInboxItem(item.id))?.status, "pending");
 
-            // When Orchestrator accepts, canonical runtime-request.respond is dispatched and item resolves.
+            // When Orchestrator accepts, option token resolves to original unmodified label and item resolves.
             rejectNextDispatch = false;
             const resolved = yield* router.respondToInboxItem({
               botId: bot.id,
               itemId: item.id,
-              answers: { deploy_target: "Staging" },
+              answers: { deploy_target: "__opt_0" },
             });
             assert.equal(resolved.status, "resolved");
             assert.equal(dispatched.length, 1);
             assert.equal(dispatched[0]?.type, "runtime-request.respond");
             if (dispatched[0]?.type === "runtime-request.respond") {
               assert.equal(dispatched[0].requestId, "req-q1");
-              assert.deepEqual(dispatched[0].answers, { deploy_target: "Staging" });
+              assert.deepEqual(dispatched[0].answers, {
+                deploy_target: `Staging-${"long-option-".repeat(16)}exact-tail`,
+              });
             }
 
             // thread.deleted unlinks bot_thread_links and clears mainThreadId.

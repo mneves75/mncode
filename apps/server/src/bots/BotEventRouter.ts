@@ -135,6 +135,33 @@ function mapRuntimeRespondError(error: Orchestrator.OrchestratorV2Error): BotOpe
   });
 }
 
+const INBOX_OPTION_TOKEN_RE = /^__opt_(\d+)$/;
+
+function resolveInboxOptionTokens(
+  rawValue: string,
+  options: ReadonlyArray<{ readonly label: string }>,
+): string {
+  const singleMatch = INBOX_OPTION_TOKEN_RE.exec(rawValue.trim());
+  if (singleMatch !== null) {
+    const idx = Number.parseInt(singleMatch[1]!, 10);
+    return options[idx]?.label ?? rawValue;
+  }
+  if (!rawValue.includes("__opt_")) {
+    return rawValue;
+  }
+  const parts = rawValue.split(",").map((part) => part.trim());
+  if (parts.length > 1 && parts.every((part) => INBOX_OPTION_TOKEN_RE.test(part))) {
+    return parts
+      .map((part) => {
+        const match = INBOX_OPTION_TOKEN_RE.exec(part);
+        const idx = match === null ? -1 : Number.parseInt(match[1]!, 10);
+        return options[idx]?.label ?? part;
+      })
+      .join(", ");
+  }
+  return rawValue;
+}
+
 function buildRuntimeRequestInboxDetails(
   req: OrchestrationV2RuntimeRequest,
   itemKind: "permission_approval" | "user_question",
@@ -165,7 +192,8 @@ function buildRuntimeRequestInboxDetails(
         question: redactBotSummaryText(question.question).slice(0, 500),
         multiSelect: question.multiSelect === true,
         required: question.required !== false,
-        options: question.options.map((opt) => ({
+        options: question.options.map((opt, index) => ({
+          id: `__opt_${index}`,
           label: redactBotSummaryText(opt.label).slice(0, 160),
           description: redactBotSummaryText(opt.description).slice(0, 300),
         })),
@@ -743,6 +771,43 @@ const make = Effect.gen(function* () {
         });
       }
       if (Option.isSome(orchestratorOpt)) {
+        let resolvedAnswers = input.answers;
+        if (
+          existing.kind === "user_question" &&
+          resolvedAnswers !== undefined &&
+          Option.isSome(projectionStoreOpt)
+        ) {
+          const responseContext = yield* projectionStoreOpt.value
+            .getRuntimeResponseContext(
+              existing.threadId,
+              RuntimeRequestId.make(existing.runtimeRequestId),
+            )
+            .pipe(Effect.orElseSucceed(() => null));
+          const turnItem = responseContext?.item;
+          if (turnItem?.type === "user_input_request") {
+            const byId = new Map(turnItem.questions.map((q) => [q.id, q] as const));
+            const mapped: Record<string, string | ReadonlyArray<string>> = {};
+            for (const [questionId, rawValue] of Object.entries(resolvedAnswers)) {
+              const orig = byId.get(questionId);
+              if (orig === undefined) {
+                if (typeof rawValue === "string") {
+                  mapped[questionId] = rawValue;
+                } else if (Array.isArray(rawValue)) {
+                  mapped[questionId] = rawValue.map(String);
+                }
+                continue;
+              }
+              if (typeof rawValue === "string") {
+                mapped[questionId] = resolveInboxOptionTokens(rawValue, orig.options);
+              } else if (Array.isArray(rawValue)) {
+                mapped[questionId] = rawValue.map((entry) =>
+                  resolveInboxOptionTokens(String(entry), orig.options),
+                );
+              }
+            }
+            resolvedAnswers = mapped;
+          }
+        }
         const commandId = CommandId.make(
           `command:bot-inbox:${existing.id}:${yield* random.uuidV4()}`,
         );
@@ -753,7 +818,7 @@ const make = Effect.gen(function* () {
             threadId: existing.threadId,
             requestId: RuntimeRequestId.make(existing.runtimeRequestId),
             ...(input.decision === undefined ? {} : { decision: input.decision }),
-            ...(input.answers === undefined ? {} : { answers: input.answers }),
+            ...(resolvedAnswers === undefined ? {} : { answers: resolvedAnswers }),
           })
           .pipe(Effect.mapError(mapRuntimeRespondError));
       }

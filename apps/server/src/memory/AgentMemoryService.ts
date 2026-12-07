@@ -618,6 +618,12 @@ const make = Effect.fn("AgentMemoryService.make")(function* (options?: AgentMemo
 
     if (input.includeRetracted === true) {
       const searchTokens = extractSearchTokens(input.query).map((token) => token.toLowerCase());
+      const escapeLikePattern = (token: string): string => `%${token.replace(/[\\%_]/g, "\\$&")}%`;
+      const tokenPredicates = searchTokens.map((token) => {
+        const pattern = escapeLikePattern(token);
+        return sql`(LOWER(e.title) LIKE ${pattern} ESCAPE '\\' OR LOWER(e.body) LIKE ${pattern} ESCAPE '\\')`;
+      });
+      const tokenWhere = sql.or(tokenPredicates);
       const rows = yield* sql<MemoryEntryRow>`
         SELECT
           e.entry_id,
@@ -644,7 +650,9 @@ const make = Effect.fn("AgentMemoryService.make")(function* (options?: AgentMemo
             OR (${projectMode} = 'null' AND e.project_id IS NULL)
             OR (${projectMode} = 'match' AND (e.project_id IS NULL OR e.project_id = ${input.projectId ?? null}))
           )
+          AND (${tokenWhere})
         ORDER BY e.created_at DESC, e.entry_id ASC
+        LIMIT ${limit}
       `.pipe(
         Effect.mapError(
           (cause) =>
@@ -654,16 +662,7 @@ const make = Effect.fn("AgentMemoryService.make")(function* (options?: AgentMemo
             }),
         ),
       );
-      const matched: Array<AgentMemoryEntry> = [];
-      for (const row of rows) {
-        const titleLower = row.title.toLowerCase();
-        const bodyLower = row.body.toLowerCase();
-        if (searchTokens.some((tok) => titleLower.includes(tok) || bodyLower.includes(tok))) {
-          matched.push(rowToEntry(row));
-          if (matched.length >= limit) break;
-        }
-      }
-      return matched;
+      return rows.map(rowToEntry);
     }
 
     const rows = yield* sql<MemoryEntryRow>`

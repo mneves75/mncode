@@ -634,6 +634,18 @@ describe("StretchBudgetService", () => {
         if (afterReconcile.status === "acquired") {
           expect(afterReconcile.snapshot.liveDelegates).toBe(2);
         }
+
+        // Persisted task_id -> stretch_id binding settles idempotently across restarts.
+        yield* service.bindDelegateLease("sub-live-app", `stretch:${thread}`);
+        const firstRelease = yield* service.releaseDelegateLeaseByTask("sub-live-app");
+        expect(firstRelease).toBe(true);
+        const duplicateRelease = yield* service.releaseDelegateLeaseByTask("sub-live-app");
+        expect(duplicateRelease).toBe(false);
+        const rows = yield* sql<{ readonly live_delegates: number }>`
+          SELECT live_delegates FROM orchestration_v2_stretch_budgets
+          WHERE stretch_id = ${`stretch:${thread}`}
+        `;
+        expect(rows[0]?.live_delegates).toBe(1);
       }).pipe(Effect.provide(makeTestLayer())),
   );
 });

@@ -267,6 +267,7 @@ export function totalBotAttentionCount(
 }
 
 export interface BotInboxQuestionOption {
+  readonly id?: string;
   readonly label: string;
   readonly description: string;
 }
@@ -307,6 +308,9 @@ export function parseBotInboxQuestions(
         const optRecord = opt as Record<string, unknown>;
         if (typeof optRecord.label !== "string" || optRecord.label.trim().length === 0) continue;
         options.push({
+          ...(typeof optRecord.id === "string" && optRecord.id.length > 0
+            ? { id: optRecord.id }
+            : {}),
           label: optRecord.label,
           description: typeof optRecord.description === "string" ? optRecord.description : "",
         });
