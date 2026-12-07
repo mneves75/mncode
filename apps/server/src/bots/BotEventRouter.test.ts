@@ -850,8 +850,13 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
               updatedAt: "2026-12-07T00:00:00.000Z",
               resolvedAt: null,
             });
-            for (let i = 0; i < 205; i += 1) {
-              const ts = `2026-12-07T01:${String(Math.floor(i / 60)).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}.000Z`;
+            for (let i = 0; i < 215; i += 1) {
+              // Tie timestamps across the 200-row page boundary so both page-2 continuation
+              // and the `(created_at = afterCreatedAt AND id > afterId)` tie-breaker are exercised.
+              const ts =
+                i >= 195 && i <= 210
+                  ? "2026-12-07T03:30:00.000Z"
+                  : `2026-12-07T01:${String(Math.floor(i / 60)).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}.000Z`;
               yield* store.upsertInboxItem({
                 id: BotInboxItemId.make(`bi_newer_q_${String(i).padStart(3, "0")}`),
                 botId: bot.id,
@@ -886,8 +891,28 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
                 resolvedAt: null,
               });
             }
-            // Place a second legacy multi-question item AFTER the 200+ projected questions so
-            // keyset pagination across >1 batch is also exercised.
+            // Place a second legacy multi-question item AFTER the 205 projected questions
+            // (and a tied-timestamp legacy item on page 2) so keyset pagination across >1 batch
+            // and the id tie-breaker are both proven.
+            const legacyTieBackfillId = BotInboxItemId.make("bi_legacy_backfill_tie_z");
+            yield* store.upsertInboxItem({
+              id: legacyTieBackfillId,
+              botId: bot.id,
+              kind: "user_question",
+              status: "pending",
+              threadId,
+              projectId: null,
+              runtimeRequestId: "req-q-legacy-tie",
+              runId: null,
+              turnItemId: null,
+              handoffId: null,
+              title: "Bot question awaiting your answer",
+              summary: null,
+              payloadJson: JSON.stringify({ kind: "user_input", requestKind: "user_input" }),
+              createdAt: "2026-12-07T03:30:00.000Z",
+              updatedAt: "2026-12-07T03:30:00.000Z",
+              resolvedAt: null,
+            });
             const legacyLateBackfillId = BotInboxItemId.make("bi_legacy_backfill_late");
             yield* store.upsertInboxItem({
               id: legacyLateBackfillId,
@@ -916,6 +941,11 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
               backfilledPayload.questions?.map((q) => q.id),
               ["deploy_target", "rollout_window"],
             );
+            const tieBackfilled = yield* store.getInboxItem(legacyTieBackfillId);
+            const tiePayload = JSON.parse(tieBackfilled?.payloadJson ?? "{}") as {
+              readonly questions?: ReadonlyArray<{ readonly id: string }>;
+            };
+            assert.equal(tiePayload.questions?.[0]?.id, "deploy_target");
             const lateBackfilled = yield* store.getInboxItem(legacyLateBackfillId);
             const latePayload = JSON.parse(lateBackfilled?.payloadJson ?? "{}") as {
               readonly questions?: ReadonlyArray<{ readonly id: string }>;
