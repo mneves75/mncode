@@ -210,6 +210,15 @@ export const OrchestrationV2ThreadHandoff = Schema.Union([
     continuationPrompt: Schema.optional(Schema.String),
     confirmingImport: Schema.optionalKey(Schema.Literal(true)),
     sentBundle: Schema.optionalKey(OrchestrationV2ThreadHandoffBundle),
+    sentSubagentBranches: Schema.optionalKey(
+      Schema.Array(
+        Schema.Struct({
+          branch: TrimmedNonEmptyString,
+          commit: TrimmedNonEmptyString,
+        }),
+      ),
+    ),
+    sentLfsNotice: Schema.optionalKey(Schema.String),
   }),
   Schema.Struct({
     state: Schema.Literal("departed"),

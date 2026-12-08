@@ -655,21 +655,23 @@ const make = Effect.gen(function* () {
               })),
               Effect.catch(orSentBundle),
             );
+      const useSentBundle = uploaded === undefined && handoff.sentBundle !== undefined;
       const bundle = uploaded ?? handoff.sentBundle;
       const extras = packed?.extras ?? [];
-      const subagentBranches = extras.flatMap(({ branch, commit }) =>
-        commit === null ? [] : [{ branch, commit }],
-      );
+      const subagentBranches = useSentBundle
+        ? (handoff.sentSubagentBranches ?? [])
+        : extras.flatMap(({ branch, commit }) => (commit === null ? [] : [{ branch, commit }]));
       const continuation =
         handoff.continuationPrompt ??
         (bundle === undefined
           ? "This thread was moved here with its conversation. Continue where it left off."
           : DEFAULT_CONTINUATION);
-      const lfsNotice = packed?.lfs
+      const freshLfsNotice = packed?.lfs
         ? ` Git LFS files in this checkout arrived as pointers. ${LFS_DOWNLOAD_GUIDANCE}`
         : extras.some((extra) => extra.commit !== null && extra.lfs)
           ? ` Some moved subagent branches contain Git LFS pointers. ${LFS_DOWNLOAD_GUIDANCE}`
           : "";
+      const lfsNotice = useSentBundle ? (handoff.sentLfsNotice ?? freshLfsNotice) : freshLfsNotice;
       const importArgs = {
         source: {
           environmentId: hereId,
@@ -707,6 +709,8 @@ const make = Effect.gen(function* () {
             ...handoff,
             confirmingImport: true,
             ...(bundle === undefined ? {} : { sentBundle: bundle }),
+            ...(subagentBranches.length === 0 ? {} : { sentSubagentBranches: subagentBranches }),
+            ...(lfsNotice === "" ? {} : { sentLfsNotice: lfsNotice }),
           },
           "confirming-import",
         ).pipe(

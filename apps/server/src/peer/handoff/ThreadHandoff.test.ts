@@ -1491,3 +1491,189 @@ it.live("upload refuses 3xx redirects from a linked peer", () =>
     }),
   ).pipe(Effect.provide(layerTestHost)),
 );
+
+it.live(
+  "a retry whose checkout disappeared after upload preserves sentSubagentBranches and sentLfsNotice alongside sentBundle",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        let uploadServerUrl = "";
+        const server = yield* Effect.acquireRelease(
+          Effect.promise(
+            () =>
+              new Promise<{ server: NodeHttp.Server; url: string }>((resolve) => {
+                const s = NodeHttp.createServer((_req, res) => {
+                  res.writeHead(204);
+                  res.end();
+                });
+                s.listen(0, "127.0.0.1", () => {
+                  const address = s.address();
+                  const port = typeof address === "object" && address ? address.port : 0;
+                  resolve({ server: s, url: `http://127.0.0.1:${port}` });
+                });
+              }),
+          ),
+          ({ server: s }) =>
+            Effect.promise(() => new Promise<void>((resolve) => s.close(() => resolve()))),
+        );
+        uploadServerUrl = server.url;
+        const { root, laptopRepo } = yield* makeRepos;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const bundlePath = path.join(root, "retry-subagent.bundle");
+        yield* fileSystem.writeFile(bundlePath, new Uint8Array([1, 2, 3]));
+        const captured = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+        const core = yield* layerOrchestration("laptop", laptopRepo, captured).pipe(
+          Layer.provideMerge(
+            ServerSecretStore.layer.pipe(
+              Layer.provideMerge(
+                ServerConfig.layerTest(process.cwd(), { prefix: "t3-handoff-subagent-retry-" }),
+              ),
+            ),
+          ),
+          Layer.provideMerge(NodeServices.layer),
+          Layer.build,
+        );
+        let packCalls = 0;
+        let importCalls = 0;
+        const importedInputs: Array<unknown> = [];
+        const layerHere = ThreadHandoff.layer.pipe(
+          Layer.provide(
+            Layer.mock(PeerForwarding.PeerForwarding)({
+              call: (_scope, tool, _envId, input) => {
+                if (tool.name === "t3_attachment_prepare_upload") {
+                  return Effect.succeed({
+                    attachmentId: "att_subagent_1",
+                    relativeUrl: "/upload",
+                  } as never);
+                }
+                if (tool.name === "t3_thread_import") {
+                  importCalls++;
+                  importedInputs.push(input);
+                  if (importCalls === 1) {
+                    return Effect.fail(
+                      new OrchestratorMcpFailure({
+                        code: "orchestration_error",
+                        message: "lost import reply",
+                      }) as never,
+                    );
+                  }
+                  return Effect.succeed({
+                    threadId: ThreadId.make("thread:box-subagent"),
+                  } as never);
+                }
+                return Effect.die(`unexpected tool: ${tool.name}`);
+              },
+            }),
+          ),
+          Layer.provide(Layer.mock(TaskFolders.TaskFolders)({ find: () => Effect.succeed(null) })),
+          Layer.provide(
+            Layer.mock(HandoffGit.HandoffGit)({
+              pack: () => {
+                packCalls++;
+                if (packCalls === 1) {
+                  return Effect.succeed({
+                    bundlePath,
+                    bundleBytes: 3,
+                    snapshot: "abcdef123456",
+                    staged: null,
+                    branch: "main",
+                    tip: "0123456789abcdef",
+                    lfs: true,
+                    extras: [
+                      {
+                        branch: "subagent/task-1",
+                        cwd: path.join(root, "subagent-wt"),
+                        commit: "fedcba987654",
+                        uncommitted: false,
+                        separateIndex: false,
+                        lfs: false,
+                      },
+                    ],
+                  } as never);
+                }
+                return Effect.fail(
+                  new HandoffGit.HandoffNotARepositoryError({ cwd: laptopRepo }) as never,
+                );
+              },
+            }),
+          ),
+          Layer.provide(
+            Layer.mock(ProjectService.ProjectService)({
+              getById: () => Effect.succeedNone,
+            } as unknown as ProjectService.ProjectService["Service"]),
+          ),
+          Layer.provide(RepositoryIdentityResolver.layer),
+          Layer.provide(
+            Layer.succeed(ServerEnvironment.ServerEnvironment, {
+              getEnvironmentId: Effect.succeed(laptop.environmentId),
+              getDescriptor: Effect.succeed(laptop),
+            }),
+          ),
+          Layer.provide(
+            Layer.mock(PeerLinks.PeerLinks)({
+              list: Effect.succeed([
+                { environmentId: box.environmentId, label: box.label },
+              ] as never),
+              get: () => Effect.succeedNone,
+              resolve: () => Effect.succeed({ url: uploadServerUrl } as never),
+            }),
+          ),
+          Layer.provide(Layer.succeedContext(core)),
+          Layer.provide(VcsProcess.layer),
+          Layer.provide(NodeCrypto.layer),
+          Layer.provide(FetchHttpClient.layer),
+          Layer.provideMerge(NodeServices.layer),
+          Layer.fresh,
+        );
+        const here = yield* Layer.build(layerHere);
+        const handoff = Context.get(here, ThreadHandoff.ThreadHandoff);
+        const orchestrator = Context.get(core, Orchestrator.OrchestratorV2);
+        yield* createThread(
+          {
+            links: null as never,
+            sink: Context.get(core, EventSink.EventSinkV2),
+            orchestrator,
+            threads: Context.get(core, ThreadManagement.ThreadManagementService),
+            handoff,
+          },
+          laptopRepo,
+        );
+        yield* Effect.result(
+          handoff.start({
+            threadId,
+            environmentId: box.environmentId,
+            projectId: ProjectId.make("project:box"),
+          }),
+        );
+        const mid = (yield* orchestrator.getThreadProjection(threadId)).thread.handoff;
+        expect(mid).toMatchObject({
+          state: "departing",
+          confirmingImport: true,
+          sentBundle: { attachmentId: "att_subagent_1" },
+          sentSubagentBranches: [{ branch: "subagent/task-1", commit: "fedcba987654" }],
+          sentLfsNotice: expect.stringContaining(
+            "Git LFS files in this checkout arrived as pointers.",
+          ),
+        });
+
+        yield* handoff.settle(threadId);
+        const done = (yield* orchestrator.getThreadProjection(threadId)).thread.handoff;
+        expect(done).toMatchObject({
+          state: "departed",
+          threadId: "thread:box-subagent",
+        });
+        expect(importedInputs).toHaveLength(2);
+        expect(importedInputs[1]).toMatchObject({
+          bundle: { attachmentId: "att_subagent_1" },
+          subagentBranches: [{ branch: "subagent/task-1", commit: "fedcba987654" }],
+          continuationPrompt: expect.stringContaining(
+            "Git LFS files in this checkout arrived as pointers.",
+          ),
+        });
+        expect((importedInputs[1] as { continuationPrompt: string }).continuationPrompt).toBe(
+          (importedInputs[0] as { continuationPrompt: string }).continuationPrompt,
+        );
+      }),
+    ).pipe(Effect.provide(layerTestHost)),
+);

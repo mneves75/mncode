@@ -2,6 +2,15 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.15-pr.16076.51] - 2026-12-08
+
+### Security-Gate Hardening & macOS Desktop + CLI Release
+
+- **WebSocket & dependency remediation:** Bumped `ws` to `8.23.1` in `pnpm-workspace.yaml` / `pnpm-lock.yaml`, resolving `GHSA-37g9-w4hg-h9qr` in the server/CLI runtime.
+- **Orphaned code cleanup:** Removed 4 orphaned upstream test files re-introduced under `infra/relay/` (`AgentActivityRows.test.ts`, `Devices.test.ts`, `LiveActivities.test.ts`, `pgliteTestDb.ts`).
+- **Handoff retry correctness:** Persisted `sentSubagentBranches` and `sentLfsNotice` (Git LFS pointer trust notice) in `OrchestrationV2ThreadHandoff` (`packages/contracts/src/orchestrationV2.ts`) and replayed them in `ThreadHandoff.ts` when retrying with `sentBundle` (`ThreadHandoff.test.ts`).
+- **Deploy gate & artifacts:** Passed independent `mneves-security` gate (`gpt-6.2-sol`), built and smoke-tested macOS `arm64` desktop DMG/ZIP (`mncode.app`) with Liquid Glass `Assets.car`, and published `darwin-arm64` + `linux-x64` CLI runtime archives + `SHA256SUMS`.
+
 ## [0.1.15-pr.16076.50] - 2026-12-08
 
 ### Upstream Sync (`0f926682ac` / `v0.1.15`) & Fork `Update all` Fix
