@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 
 import packageJson from "../../package.json" with { type: "json" };
 import { BUILD_MIGRATION_HEAD, recordedMigrations } from "../persistence/databaseMigrationHead.ts";
-import { skippedV2Migrations } from "../persistence/Migrations.ts";
+import { skippedV2Migrations, withoutLegacyForkMigrations } from "../persistence/Migrations.ts";
 import { reconciledV2PreviewHistory } from "../persistence/reconcileV2PreviewMigration.ts";
 import type * as ProcessRunner from "../processRunner.ts";
 import {
@@ -66,7 +66,8 @@ export function runServicePreflight(input: {
       reason: `Could not read this database to confirm t3@${version} supports it.`,
     };
   }
-  const newer = recorded
+  const effectiveRecorded = withoutLegacyForkMigrations(recorded);
+  const newer = effectiveRecorded
     .filter(({ id }) => id > BUILD_MIGRATION_HEAD)
     .map(({ id, name }) => `${id}_${name}`);
   if (newer.length > 0) {
@@ -78,7 +79,7 @@ export function runServicePreflight(input: {
   }
 
   // Startup reconciles V2 preview ids before it checks the history, so check what it will see.
-  const reconciled = reconciledV2PreviewHistory(recorded);
+  const reconciled = reconciledV2PreviewHistory(effectiveRecorded);
   const incompatible =
     reconciled === null ? ["an unexpected V2 preview history"] : skippedV2Migrations(reconciled);
   if (incompatible.length > 0) {

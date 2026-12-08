@@ -290,6 +290,17 @@ const legacyForkMigrationEntries = [
   { legacyId: 122, name: "AgentControlPlane", forkId: 1, repair: ForkMigration0001 },
 ] as const;
 
+export function withoutLegacyForkMigrations<
+  T extends { readonly id: number; readonly name: string },
+>(recorded: ReadonlyArray<T>): ReadonlyArray<T> {
+  return recorded.filter(
+    (row) =>
+      !legacyForkMigrationEntries.some(
+        ({ legacyId, name }) => row.id === legacyId && row.name === name,
+      ),
+  );
+}
+
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
 
 const makeMigrationLoader = (throughId?: number) =>
@@ -374,11 +385,7 @@ const reconcileLegacyForkMigrations = Effect.fn("reconcileLegacyForkMigrations")
       const history = yield* sql<{ readonly id: number; readonly name: string }>`
         SELECT migration_id AS id, name FROM effect_sql_migrations
       `;
-      const displacedReceipt = (row: (typeof history)[number]) =>
-        legacyForkMigrationEntries.some(
-          ({ legacyId, name }) => row.id === legacyId && row.name === name,
-        );
-      const invalid = invalidV2MigrationHistory(history.filter((row) => !displacedReceipt(row)));
+      const invalid = invalidV2MigrationHistory(withoutLegacyForkMigrations(history));
       if (invalid !== undefined) return yield* invalid;
       yield* sql`
         CREATE TABLE IF NOT EXISTS mncode_migrations (

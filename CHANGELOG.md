@@ -2,6 +2,12 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.15-pr.16076.52] - 2026-12-08
+
+### Legacy Fork Migration Preflight Fix
+
+- **Update preflight (`apps/server/src/cloud/servicePreflight.ts`, `apps/server/src/persistence/Migrations.ts`):** Extracted `withoutLegacyForkMigrations` so `runServicePreflight` strips displaced legacy fork migration receipts (`120_InferenceRequests`, `121_Training`, `122_AgentControlPlane`) before checking `BUILD_MIGRATION_HEAD` and `skippedV2Migrations`, matching `reconcileLegacyForkMigrations` on startup when upgrading older hosts (`0.1.13-pr.16076.43`) to `0.1.15+`.
+
 ## [0.1.15-pr.16076.51] - 2026-12-08
 
 ### Security-Gate Hardening & macOS Desktop + CLI Release
