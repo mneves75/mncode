@@ -627,10 +627,7 @@ const make = Effect.gen(function* () {
     };
   });
 
-  type LocalImagePolicy =
-    | boolean
-    | { readonly allowLocalImages?: boolean | undefined }
-    | undefined;
+  type LocalImagePolicy = boolean | { readonly allowLocalImages?: boolean | undefined } | undefined;
 
   // The bootstrap goes in first so its head scan never runs over inlined image data.
   const inline = (html: string, policy?: LocalImagePolicy) => {

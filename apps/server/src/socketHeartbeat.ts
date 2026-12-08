@@ -33,7 +33,8 @@ export function withSocketHeartbeat(
 
       const heartbeatLoop = Effect.gen(function* () {
         for (;;) {
-          const remainingNanos = intervalNanos - (clock.monotonicTimeNanosUnsafe() - lastWriteNanos);
+          const remainingNanos =
+            intervalNanos - (clock.monotonicTimeNanosUnsafe() - lastWriteNanos);
           if (remainingNanos > 0n) {
             yield* Effect.sleep(Duration.nanos(remainingNanos));
             continue;

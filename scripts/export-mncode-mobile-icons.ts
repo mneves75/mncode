@@ -89,14 +89,11 @@ const exportIcons = Effect.gen(function* () {
     // Groups and their layers are listed front to back.
     const groups = yield* Effect.forEach(project.groups.toReversed(), (group) =>
       Effect.forEach(group.layers.toReversed(), (layer) =>
-        Effect.map(
-          fs.readFile(path.join(bundle, "Assets", layer["image-name"])),
-          (svg): Layer => ({
-            svg: Buffer.from(svg),
-            scale: layer.position?.scale ?? 8,
-            translation: layer.position?.["translation-in-points"] ?? [0, 0],
-          }),
-        ),
+        Effect.map(fs.readFile(path.join(bundle, "Assets", layer["image-name"])), (svg): Layer => ({
+          svg: Buffer.from(svg),
+          scale: layer.position?.scale ?? 8,
+          translation: layer.position?.["translation-in-points"] ?? [0, 0],
+        })),
       ),
     );
     // The back group is the backdrop; everything in front of it is the mark.

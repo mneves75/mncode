@@ -70,6 +70,13 @@ describe("resolveFleetTargetVersion", () => {
     expect(resolveFleetTargetVersion(offered, "0.1.15")).toBe(offered);
     expect(resolveFleetTargetVersion(offered, null)).toBe(offered);
   });
+
+  it("keeps fork -pr and -mvn targets pinned instead of moving to upstream npmjs releases", () => {
+    expect(resolveFleetTargetVersion("0.1.15-pr.16076.50", "0.1.15")).toBe("0.1.15-pr.16076.50");
+    expect(resolveFleetTargetVersion("0.1.15-mvn.20261208000000.gabcdef123", "0.1.15")).toBe(
+      "0.1.15-mvn.20261208000000.gabcdef123",
+    );
+  });
 });
 
 describe("collectServerUpdateTargets", () => {

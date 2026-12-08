@@ -124,7 +124,7 @@ const toolHandlerServices = Layer.mergeAll(
   Layer.mock(ThreadSearch)({}),
   Layer.mock(TrainingService)({}),
   ControlPlaneLayer.layerMock,
-  Layer.mock(BotService)({}),
+  Layer.mock(BotService)({ isDeleting: () => false }),
   Layer.mock(BotStore)({}),
   Layer.mock(BotMemoryService)({}),
   Layer.mock(BotHandoffService)({}),

@@ -57,7 +57,7 @@ describe("environment release checks", () => {
   const signal = new AbortController().signal;
   const feed = (...tags: ReadonlyArray<string>) =>
     new Response(
-      `<feed><id>tag:github.com,2008:https://github.com/pingdotgg/t3code/releases</id>${tags
+      `<feed><id>tag:github.com,2008:https://github.com/mneves75/mncode/releases</id>${tags
         .map((tag) => `<entry><id>tag:github.com,2008:Repository/1/${tag}</id></entry>`)
         .join("")}</feed>`,
     );
@@ -66,7 +66,7 @@ describe("environment release checks", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) =>
-        url === "https://github.com/pingdotgg/t3code/releases.atom"
+        url === "https://github.com/mneves75/mncode/releases.atom"
           ? feed(
               "desktop-preview",
               "v1.0.0-preview.20260924.3",
@@ -85,5 +85,18 @@ describe("environment release checks", () => {
       "1.0.0-preview.20260924.3",
     );
     expect(await findEnvironmentUpdate("1.0.0-preview.20260925.1", signal)).toBeNull();
+  });
+
+  it("resolves newer mncode -pr builds from the mneves75/mncode latest release", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === "https://github.com/mneves75/mncode/releases/latest"
+          ? Response.json({ tag_name: "v0.1.15-pr.16076.50" })
+          : new Response(null, { status: 403 }),
+      ),
+    );
+    expect(await findEnvironmentUpdate("0.1.13-pr.16076.43", signal)).toBe("0.1.15-pr.16076.50");
+    expect(await findEnvironmentUpdate("0.1.15-pr.16076.50", signal)).toBeNull();
   });
 });

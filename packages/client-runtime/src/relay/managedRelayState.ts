@@ -255,7 +255,6 @@ export function hostRequestObservedLabel(request: RelayHostRequest): string | nu
   return [place, observed.asOrganization].filter(Boolean).join(" · ") || null;
 }
 
-
 function requireClerkToken(
   get: Atom.AtomContext,
   accountId: string,

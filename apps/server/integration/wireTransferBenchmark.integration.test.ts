@@ -1430,7 +1430,7 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
         Layer.mock(InferenceRequests.InferenceRequestLog)({}),
         Layer.mock(TrainingService.TrainingService)({}),
         ControlPlaneLayer.layerMock,
-        Layer.mock(BotService.BotService)({}),
+        Layer.mock(BotService.BotService)({ isDeleting: () => false }),
         Layer.mock(BotStore.BotStore)({}),
         Layer.mock(BotMemoryService.BotMemoryService)({}),
         Layer.mock(BotHandoffService.BotHandoffService)({}),

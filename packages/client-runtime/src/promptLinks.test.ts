@@ -1,7 +1,5 @@
 import {
-  EnvironmentId,
   InferenceServerId,
-  ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
   type RepositoryIdentity,

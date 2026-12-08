@@ -5,7 +5,6 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { WebSocket } from "@effect/platform-node/NodeWS";
 import {
   GUEST_HISTORY_ROUTE,
-  GUEST_MESSAGE_MAX_LENGTH,
   GUEST_ROUTE_PREFIX,
   GUEST_SHARE_PARAM,
   GuestShareId,
@@ -25,13 +24,13 @@ import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { HttpRouter, HttpServer, HttpServerRequest } from "effect/http";
+import { HttpRouter, HttpServer } from "effect/http";
 
 import { idleThreadProjection, liveThreadShell } from "../mcp/McpToolAccess.testkit.ts";
 import { buildBoundedThreadStreamSnapshot } from "../orchestration-v2/ThreadStream.ts";
 import { GuestShareAccessError, GuestShareService } from "./GuestShareService.ts";
 import * as GuestHttp from "./http.ts";
-import { layer as guestHttpLayer, readSubmission } from "./http.ts";
+import { layer as guestHttpLayer } from "./http.ts";
 
 const decodeGuestStreamEvent = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.toCodecJson(GuestStreamEvent)),
@@ -210,10 +209,6 @@ it.effect("negotiates compact guest SSE snapshots and history pages on the wire"
   ),
 );
 
-const decodeGuestStreamEvent = Schema.decodeUnknownSync(
-  Schema.fromJsonString(Schema.toCodecJson(GuestStreamEvent)),
-);
-
 const sampleView: GuestShareView = {
   shareId: GuestShareId.make("share-1"),
   title: "Fix login",
@@ -278,7 +273,9 @@ it.live("rejects unauthenticated or invalid share cookies on /api/guest/ws befor
     assert.strictEqual(invalid.statusCode, 403);
   }).pipe(
     Effect.scoped,
-    Effect.provide(Layer.mergeAll(NodeHttpServer.layerTest, NodeServices.layer)),
+    Effect.provide(
+      Layer.mergeAll(NodeHttpServer.layerTest, NodeServices.layer, NodeCrypto.layerDigest),
+    ),
   ),
 );
 
@@ -336,7 +333,9 @@ it.live(
       assert.strictEqual(yield* Deferred.await(closed), 1000);
     }).pipe(
       Effect.scoped,
-      Effect.provide(Layer.mergeAll(NodeHttpServer.layerTest, NodeServices.layer)),
+      Effect.provide(
+        Layer.mergeAll(NodeHttpServer.layerTest, NodeServices.layer, NodeCrypto.layerDigest),
+      ),
     ),
 );
 
@@ -383,6 +382,8 @@ it.live("cleans up the guest stream subscription when the /api/guest/ws client d
     yield* Deferred.await(released);
   }).pipe(
     Effect.scoped,
-    Effect.provide(Layer.mergeAll(NodeHttpServer.layerTest, NodeServices.layer)),
+    Effect.provide(
+      Layer.mergeAll(NodeHttpServer.layerTest, NodeServices.layer, NodeCrypto.layerDigest),
+    ),
   ),
 );

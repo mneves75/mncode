@@ -26,11 +26,11 @@ import {
 } from "@t3tools/shared/edgeMux";
 import { stableStringify } from "@t3tools/shared/relaySigning";
 import * as Base64Url from "effect/encoding/Base64Url";
-import { createRequire } from "node:module";
+import * as NodeModule from "node:module";
 import type * as Undici from "undici";
 
 // undici is external to the CLI bundle; Node single-executables load it from disk via createRequire.
-const requireUndici = createRequire(import.meta.url);
+const requireUndici = NodeModule.createRequire(import.meta.url);
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "::1", "[::1]", "localhost"]);
 const HOP_BY_HOP_HEADERS = new Set([

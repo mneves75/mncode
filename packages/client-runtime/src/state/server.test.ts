@@ -47,7 +47,9 @@ import { RpcPermissionGuard } from "../rpc/client.ts";
 import * as Persistence from "../platform/persistence.ts";
 import type { WsRpcProtocolClient } from "../rpc/protocol.ts";
 import type { RpcSession } from "../rpc/session.ts";
+import { mFallback } from "gt-i18n";
 import {
+  canServerConfigSelfUpdate,
   createServerEnvironmentAtoms,
   diagnosticsHistorySinceTimestamp,
   type FetchedMachineCatalog,
@@ -63,6 +65,8 @@ import {
   resolveServerConfigValue,
   resolveServerWelcomeState,
   resolveServerUpdateProgressResult,
+  runMobileServerUpdateAll,
+  selectEligibleMobileServerUpdateTargets,
   serverUpdateStateAtom,
   serverUpdateFailureText,
   validateServerUpdateReadyEvent,
@@ -2277,4 +2281,123 @@ describe("derived server query triggers", () => {
       }),
     ),
   );
+});
+
+describe("mobile Update all helpers", () => {
+  it("filters eligible configs and matches newer releases without crossing tracks", () => {
+    expect(
+      canServerConfigSelfUpdate({
+        environment: {
+          capabilities: { repositoryIdentity: true, serverSelfUpdate: "boot-service" },
+        } as ServerConfig["environment"],
+      }),
+    ).toBe(true);
+    expect(
+      canServerConfigSelfUpdate({
+        environment: {
+          capabilities: { repositoryIdentity: true, serverSelfUpdate: "desktop-managed" },
+        } as ServerConfig["environment"],
+      }),
+    ).toBe(false);
+    expect(
+      canServerConfigSelfUpdate({
+        environment: {
+          capabilities: { repositoryIdentity: true, serverSelfUpdate: "boot-service" },
+        } as ServerConfig["environment"],
+        managedPolicy: {
+          organization: "Acme",
+          lockedSettings: [],
+          limits: { updates: { mode: "off" } },
+        },
+      }),
+    ).toBe(false);
+
+    const targets = selectEligibleMobileServerUpdateTargets(
+      [
+        {
+          environmentId: EnvironmentId.make("omarchy"),
+          label: "omarchy",
+          serverVersion: "0.1.13-pr.16076.43",
+          outdated: false,
+        },
+        {
+          environmentId: EnvironmentId.make("current"),
+          label: "current",
+          serverVersion: "0.1.15-pr.16076.50",
+          outdated: false,
+        },
+        {
+          environmentId: EnvironmentId.make("nightly"),
+          label: "nightly",
+          serverVersion: "0.1.14-nightly.20261201.1",
+          outdated: false,
+        },
+      ],
+      new Map([
+        ["stable", "0.1.15-pr.16076.50"],
+        ["nightly", null],
+      ]),
+    );
+    expect(targets).toEqual([
+      {
+        environmentId: EnvironmentId.make("omarchy"),
+        label: "omarchy",
+        serverVersion: "0.1.13-pr.16076.43",
+        outdated: false,
+        targetVersion: "0.1.15-pr.16076.50",
+      },
+    ]);
+  });
+
+  it("checks channels, confirms once, updates eligible servers, and reports summary", async () => {
+    const alerts: Array<{ title: string; message: string }> = [];
+    const updated: string[] = [];
+    let confirmPrompt = "";
+    await runMobileServerUpdateAll({
+      entries: [
+        {
+          environmentId: EnvironmentId.make("a"),
+          label: "omarchy",
+          enabled: true,
+          connected: true,
+          outdated: false,
+          canMaintain: true,
+          serverConfig: {
+            environment: {
+              serverVersion: "0.1.13-pr.16076.43",
+              capabilities: { repositoryIdentity: true, serverSelfUpdate: "boot-service" },
+            } as ServerConfig["environment"],
+          },
+          updateStatus: "idle",
+        },
+        {
+          environmentId: EnvironmentId.make("b"),
+          label: "coolify",
+          enabled: true,
+          connected: false,
+          outdated: true,
+          canMaintain: false,
+          serverConfig: null,
+          updateStatus: "idle",
+        },
+      ],
+      resolve: mFallback,
+      describeOutdated: async () => "0.1.13-pr.16076.43",
+      findUpdateForVersion: async () => "0.1.15-pr.16076.50",
+      confirm: async (title, message) => {
+        confirmPrompt = `${title}: ${message}`;
+        return true;
+      },
+      alert: (title, message) => {
+        alerts.push({ title, message });
+      },
+      runUpdate: async (target) => {
+        updated.push(`${target.label}@${target.targetVersion}`);
+        return null;
+      },
+    });
+    expect(confirmPrompt).toContain("Update 2 environments?");
+    expect(updated).toEqual(["omarchy@0.1.15-pr.16076.50", "coolify@0.1.15-pr.16076.50"]);
+    expect(alerts).toEqual([{ title: "Updates complete", message: "Updated 2 environments." }]);
+  });
 });

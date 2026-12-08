@@ -2537,6 +2537,10 @@
   "f162c234def3ab67": "In dieser Reihenfolge versucht. Füge eine Route hinzu, indem du diese Umgebung erneut mit einem Link aus einem anderen Netzwerk koppelst.",
   "d6d44db75e57322b": "In Verwendung",
   "40f2237f3d34185f": "Anmeldung abgelehnt",
+  "e0714695efb14842": "automatisch gefunden",
+  "7277ba8fdbec9bf4": "direkt gekoppelt",
+  "ef47854ab3206640": "Wird gekoppelt…",
+  "38d7dab5d4d934bd": "Direkt koppeln",
   "56a8ce1ec65b9995": ["Auf ", ["version"], " aktualisiert."],
   "33568e1ec527ca9b": "Wird neu gestartet und neu verbunden…",
   "b87311431b699e09": "Update wird installiert…",
@@ -2570,7 +2574,9 @@
   "bae722e02c33e562": [["version"], " · Neueste ", ["latest"]],
   "02d00026151dc9b2": "Aktualisiere diesen Anbieter auf dem Rechner der Umgebung.",
   "028bf979f151d2a6": [["provider"], " aktualisieren"],
+  "b09ddcc510d85acb": "Update failed.",
   "8a8ff278f0e01f14": "Cloud-Umgebungen aktualisieren",
+  "4b615738deb70c94": "Update all",
   "27c4ea0622dd8d08": "Noch keine Umgebungen verbunden.",
   "20fb17df3ae85930": "Tippe auf +, um eine hinzuzufügen.",
   "30744965b7824336": "Aus",
@@ -2583,6 +2589,8 @@
   "305873990baf4738": "Threads in der Seitenleiste in Projektordnern gruppieren. Angeheftete Threads bleiben oben, Zurückgestellte und Erledigte bleiben unter den Ordnern.",
   "ccc1e5c173b087a2": "Schlichte Seitenleiste (nach Projekt gruppieren)",
   "7f4410b72f4ab572": ["Beta: ", ["feature"]],
+  "2f50aa20dc2b1bf0": "Thread-Gruppen",
+  "af6b4f3907152a1f": "Hält zusammengehörige Threads eines Rechners in der Thread-Liste zusammen, auch mit Threads aus anderen Projekten und von anderen Rechnern. Seine Agenten können Gruppen lesen und ändern. Schalte es für jeden Rechner ein. Gruppen erstellst und bearbeitest du im Web oder auf dem Desktop.",
   "1c1929d5704758d3": "Verknüpfte Umgebungen",
   "c7bf5f50c9f01bd4": "Lass Agenten auf einem Rechner auf deinen anderen Rechnern arbeiten und deren Agenten auf ihm. Schalte es für jeden Rechner ein. Solange es aus ist, startet nichts Neues über eine Verknüpfung; laufende Aufgaben werden beendet.",
   "eaa192350a5a77de": "Schneller Worktree-Checkout",
@@ -4079,6 +4087,7 @@
     ]
   ],
   "46215f972e430c49": "Gast",
+  "31bba4f1e8eedc76": "Nachrichten werden synchronisiert…",
   "6852a074969dc277": "Noch keine Unterhaltung",
   "6b6c65f2ed1d5b86": "Bitte den Agenten, das Repository zu untersuchen, einen Befehl auszuführen oder den aktiven Thread fortzusetzen.",
   "f3867dc4375508d8": "Nebenchats",
@@ -7505,6 +7514,14 @@
     ["host"],
     ", einem anderen Rechner. Füge sie stattdessen als eigene Umgebung hinzu."
   ],
+  "1a1fe7f56b80e472": "Nur eine Adresse, die OpenConnect gefunden hat, kann direkt gekoppelt werden.",
+  "3706b4712aa54731": "Verbinde dich mit dieser Umgebung, bevor du direkt koppelst.",
+  "2dfa2d91df3c6336": "Verbinde dich über OpenConnect mit dieser Umgebung, bevor du direkt koppelst.",
+  "a2f2a628f0e370f4": "Aktualisiere mncode in dieser Umgebung, um direkt zu koppeln.",
+  "2f27f3ecb9bf8c15": ["Die Umgebung konnte keinen Kopplungscode ausstellen: ", ["cause"]],
+  "fdf05ae83a79abfe": "Diese Umgebung ist nicht mehr gespeichert.",
+  "515cd49a93147b17": "Dieses Gerät konnte die Kopplungsanfrage nicht signieren.",
+  "e544b16a1386fc7d": "Du hast dich während der Kopplung von OpenConnect abgemeldet.",
   "9e0bfb0117e752dd": "Die URL der Umgebung ist ungültig.",
   "78b74c9039fcde9a": "Nur gespeicherte Bearer-Umgebungen können bearbeitet werden.",
   "3aebd53b885b54da": "Die gespeicherten Bearer-Zugangsdaten sind nicht verfügbar.",
@@ -7531,6 +7548,7 @@
     ["host"],
     " aus, das bereits gespeichert ist. Füge sie stattdessen in den Einstellungen dieser Umgebung als Route hinzu."
   ],
+  "cf60d69dc03bf548": "Diese Route wurde während der Kopplung geändert oder entfernt.",
   "dbd54874f8c4c135": "Die Routenreihenfolge muss jede gespeicherte Route genau einmal enthalten.",
   "35ae3cbd471897be": ["Verbindungsprofil ", ["connectionId"], " ist keine Bearer-Verbindung."],
   "da5aa1c1c5cb3638": ["Verbindungsprofil ", ["connectionId"], " ist keine SSH-Verbindung."],
@@ -7654,6 +7672,7 @@
     ["reason"],
     ")."
   ],
+  "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung.",
   "60b223a4ed49fb07": "Der Schlüssel dieses Rechners hat sich geändert. Aktualisiere und vergleiche den Code erneut.",
   "93cd1976850fed52": ["Relay hat die Rechneranfrage abgelehnt (", ["reason"], ")."],
   "2bd26446508bc312": "Diese Rechneranfrage existiert nicht mehr.",
@@ -8128,6 +8147,37 @@
     " erneut zu versuchen."
   ],
   "bea831d808c58a30": "Server-Update fehlgeschlagen:",
+  "77634f1358187d33": "No connected environments can update automatically right now.",
+  "1ace5fff84d7acc9": "All connected environments are up to date.",
+  "50246bea80585fc6": [
+    "Update ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " environment"],
+        "other": [["count"], " environments"]
+      }
+    ],
+    "?"
+  ],
+  "559b6d97a4dd92db": ["Install updates on ", ["servers"], "? Running threads may be interrupted."],
+  "157c5c892198b20e": "Updates complete",
+  "fbbe41195d535ae1": [
+    "Updated ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " environment"],
+        "other": [["count"], " environments"]
+      }
+    ],
+    "."
+  ],
+  "7bf50c83a87db019": "Some updates failed",
+  "ff98238d55935e08": "Update check failed",
+  "fd5639b545281ae6": "Es konnte nicht nach Updates gesucht werden.",
   "7d58eea9b7b3617b": "Die Umgebungsdaten konnten nicht synchronisiert werden.",
   "1f18ce565b54190e": [
     [
@@ -8235,6 +8285,7 @@
     ]
   ],
   "e9f7bbee69f6ff6b": [["items"], " und ", ["last"]],
+  "9cbfb8fc9be6b579": ["Pull Requests ", ["references"], " werden beobachtet"],
   "6c9cb181dee397d3": ["Wartet · ", ["label"]],
   "d6e16bc660376879": ["Läuft · ", ["label"]],
   "82aeb2358dc16045": ["Wartet auf ", ["groups"]],
@@ -12273,6 +12324,7 @@
   "b42f1e77c4462130": "Alle, die ihn zum Diktieren verwenden, verlieren den Zugriff.",
   "ecfde332cd778baf": "Schlüssel entfernen",
   "a2f4d7c36423bbe5": "Kein Transkriptionsmodell passt.",
+  "d26940b4c84bc412": "Direkte Kopplung fehlgeschlagen",
   "13ae98076a9970ef": [["route"], " entfernen?"],
   "78901263cee625c0": "Deine Berechtigungen",
   "d1df54e97a50d299": [["scope"], ": Erlaubt"],
@@ -12281,8 +12333,11 @@
   "9baafd679777cbfd": "Der Host hat die Anmeldung dieses Geräts abgelehnt. Kopple diese Adresse erneut über „Route hinzufügen“.",
   "7b7075fbefa09a51": ["Route ", ["route"], " entfernen"],
   "8b2c656056276495": "Automatisch gefunden",
+  "e5b172ccc7d67441": "Direkt gekoppelt",
+  "8c450a8e314d63c5": "Wird entfernt, wenn du dich von OpenConnect abmeldest oder das Konto wechselst.",
   "3d4be11b053efa4a": ["Route ", ["position"], " von ", ["count"]],
   "ebecc712208e02ad": [["address"], " · automatisch gefunden"],
+  "5a6ecd53c23f1ef1": [["address"], " · direkt gekoppelt"],
   "369d06ab8037283f": "Gilt für die als „In Verwendung“ markierte Route. Andere Routen können andere Berechtigungen haben und wurden nicht geprüft.",
   "09b131a81b2a523b": "Die Anmeldung bei OpenRouter konnte nicht gestartet werden. Versuche es erneut.",
   "02157f2744ed96c4": "OpenRouter hat diese Anmeldung nicht akzeptiert. Melde dich erneut an.",
@@ -12681,7 +12736,6 @@
     ["status"],
     "). Versuch es erneut."
   ],
-  "fd5639b545281ae6": "Es konnte nicht nach Updates gesucht werden.",
   "caa740edef55246a": "Zeitüberschreitung bei der Suche nach Updates. Versuch es erneut.",
   "843add799b088347": "schriftgröße",
   "96cc94129a2d07b1": "code",
@@ -13546,7 +13600,6 @@
   "26e3b5867302b070": "Nachrichten nicht zwischengespeichert",
   "c090d9a671e29ce6": "Verbinde diese Umgebung erneut, um die Unterhaltung zu laden.",
   "b93a0fc300745519": "Nachrichten konnten nicht synchronisiert werden",
-  "31bba4f1e8eedc76": "Nachrichten werden synchronisiert…",
   "df4264a13829e7f0": "Nachrichten werden geladen…",
   "ed12ae36a17a12b7": [
     [

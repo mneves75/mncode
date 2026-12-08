@@ -1,7 +1,4 @@
 import {
-  ANTIGRAVITY_DEFAULT_MODEL,
-  DEFAULT_TEXT_GENERATION_MODEL,
-  DEFAULT_SERVER_SETTINGS,
   InferenceServerId,
   ProjectId,
   ProviderDriverKind,

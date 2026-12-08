@@ -2,6 +2,14 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.15-pr.16076.50] - 2026-12-08
+
+### Upstream Sync (`0f926682ac` / `v0.1.15`) & Fork `Update all` Fix
+
+- **Upstream merge (105 commits through `0f926682ac`):** Synced `pingdotgg/t3code` (`upstream/main` / `v0.1.15`), bringing Thread Groups (`threadGroupsEnabled`, `SidebarThreadGroup`, group moves and draft group context), Git LFS and subagent checkout support during thread handoffs (`HandoffGit`), direct peer pairing over OpenConnect (`bindToSessionKey`), relay agent-activity rate-limit backoff (`RelayAgentActivityPublishRateLimitedError`), desktop annotation/preview fixes, and mobile/mobile-nitro UX fixes while keeping all `mncode` fork features intact (`infra/openconnect`, Bots, Agent Control Plane, Local Inference, Multi-Account Rotation, `productIdentity.ts`, `Sidebar` short project names & deferred row rendering).
+- **Fork `Update all` end-to-end:** Pointed CLI/runtime release resolution (`packages/shared/src/cliRelease.ts`, `pinnedRuntime.ts`, `packages/ssh/src/tunnel.ts`, `cli/update.ts`, `install.sh`, `install.ps1`, `npm-launcher/t3.mjs`) at `mneves75/mncode` with fallback support for both `v<version>` and `marcus-v<version>` tags; added `-pr.<id>.<N>` version-skew comparison in `versionSkew.ts`; prevented `useUpdateEverything` / `resolveFleetTargetVersion` from querying upstream npm `t3@latest` for `-pr.`/`-mvn.` builds; enabled `build-desktop-artifact.ts` to emit publish metadata for `-pr.` builds when `T3CODE_DESKTOP_UPDATE_REPOSITORY` is set; and added batch **Update all** actions in `apps/mobile` (`SettingsEnvironmentsRouteScreen`) and `apps/mobile-nitro` (`EnvironmentsScreen`) backed by shared `@t3tools/client-runtime/state/server` helpers.
+- **CI & build hygiene:** Restored the `summarize` export in `infra/task-cache/src/telemetry.ts`, updated `apps/server/src/provider/agentContextBudget.json` to measured bounds (`4953` / `4934` / `83581`), resolved `packages/shared/src/shell.test.ts`, and synchronized brand strings and i18n catalogs across web/mobile/desktop (`brand:sync:check`, `i18n:check`).
+
 ## [0.1.14-pr.16076.49] - 2026-12-07
 
 ### Upstream Sync (`018ee525b4` / `v0.1.15-nightly.20261207.5864`)

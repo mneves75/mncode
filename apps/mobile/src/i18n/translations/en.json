@@ -2545,6 +2545,10 @@
   "f162c234def3ab67": "Tried in this order. Add a route by pairing this environment again with a link from another network.",
   "d6d44db75e57322b": "In use",
   "40f2237f3d34185f": "Sign-in refused",
+  "e0714695efb14842": "found automatically",
+  "7277ba8fdbec9bf4": "paired directly",
+  "ef47854ab3206640": "Pairing…",
+  "38d7dab5d4d934bd": "Pair directly",
   "56a8ce1ec65b9995": ["Updated to ", ["version"], "."],
   "33568e1ec527ca9b": "Restarting and reconnecting…",
   "b87311431b699e09": "Installing update…",
@@ -2574,7 +2578,9 @@
   "bae722e02c33e562": [["version"], " · Latest ", ["latest"]],
   "02d00026151dc9b2": "Update this provider on the environment's machine.",
   "028bf979f151d2a6": ["Update ", ["provider"]],
+  "b09ddcc510d85acb": "Update failed.",
   "8a8ff278f0e01f14": "Refresh cloud environments",
+  "4b615738deb70c94": "Update all",
   "27c4ea0622dd8d08": "No environments connected yet.",
   "20fb17df3ae85930": "Tap + to add one.",
   "30744965b7824336": "Off",
@@ -2587,6 +2593,8 @@
   "305873990baf4738": "Group sidebar threads into project folders. Pinned threads stay on top, and Snoozed and Settled stay below the folders.",
   "ccc1e5c173b087a2": "Boring sidebar (group by project)",
   "7f4410b72f4ab572": ["Beta: ", ["feature"]],
+  "2f50aa20dc2b1bf0": "Thread groups",
+  "af6b4f3907152a1f": "Keep a machine's related threads together in the thread list, with threads from other projects and machines. Its agents can read and change groups. Turn it on for each machine. Create and edit groups on web or desktop.",
   "1c1929d5704758d3": "Linked environments",
   "c7bf5f50c9f01bd4": "Let agents on a machine work on your other machines, and theirs on it. Turn it on for each machine. While off, nothing new starts over a link; running tasks finish.",
   "eaa192350a5a77de": "Fast worktree checkout",
@@ -4048,6 +4056,7 @@
     ]
   ],
   "46215f972e430c49": "Guest",
+  "31bba4f1e8eedc76": "Syncing messages…",
   "6852a074969dc277": "No conversation yet",
   "6b6c65f2ed1d5b86": "Ask the agent to inspect the repo, run a command, or continue the active thread.",
   "f3867dc4375508d8": "Side chats",
@@ -7406,6 +7415,14 @@
     ["host"],
     ", a different machine. Add it as its own environment instead."
   ],
+  "1a1fe7f56b80e472": "Only an address OpenConnect found can be paired directly.",
+  "3706b4712aa54731": "Connect to this environment before pairing directly.",
+  "2dfa2d91df3c6336": "Connect to this environment through OpenConnect before pairing directly.",
+  "a2f2a628f0e370f4": "Update mncode on this environment to pair directly.",
+  "2f27f3ecb9bf8c15": ["The environment could not issue a pairing code: ", ["cause"]],
+  "fdf05ae83a79abfe": "This environment is no longer saved.",
+  "515cd49a93147b17": "This device could not sign the pairing request.",
+  "e544b16a1386fc7d": "You signed out of OpenConnect while pairing.",
   "9e0bfb0117e752dd": "The environment URL is invalid.",
   "78b74c9039fcde9a": "Only saved bearer environments can be edited.",
   "3aebd53b885b54da": "The saved bearer credential is unavailable.",
@@ -7428,6 +7445,7 @@
     ["host"],
     ", which is already saved. Add it as a route from that environment's settings instead."
   ],
+  "cf60d69dc03bf548": "This route changed or was removed while pairing.",
   "dbd54874f8c4c135": "The route order must list every saved route once.",
   "35ae3cbd471897be": ["Connection profile ", ["connectionId"], " is not a bearer connection."],
   "da5aa1c1c5cb3638": ["Connection profile ", ["connectionId"], " is not an SSH connection."],
@@ -7519,6 +7537,7 @@
   ],
   "0711643f9d3fb731": "Relay rejected an expired agent activity publish proof.",
   "57a2b2f0a8bbe64e": ["Relay rejected the agent activity publish proof (", ["reason"], ")."],
+  "8aa9ad39cfb09049": "Relay is limiting agent activity updates from this environment.",
   "60b223a4ed49fb07": "This machine's key changed. Refresh and compare the code again.",
   "93cd1976850fed52": ["Relay rejected the machine request (", ["reason"], ")."],
   "2bd26446508bc312": "This machine request no longer exists.",
@@ -7971,6 +7990,37 @@
     "."
   ],
   "bea831d808c58a30": "Server update failed:",
+  "77634f1358187d33": "No connected environments can update automatically right now.",
+  "1ace5fff84d7acc9": "All connected environments are up to date.",
+  "50246bea80585fc6": [
+    "Update ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " environment"],
+        "other": [["count"], " environments"]
+      }
+    ],
+    "?"
+  ],
+  "559b6d97a4dd92db": ["Install updates on ", ["servers"], "? Running threads may be interrupted."],
+  "157c5c892198b20e": "Updates complete",
+  "fbbe41195d535ae1": [
+    "Updated ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " environment"],
+        "other": [["count"], " environments"]
+      }
+    ],
+    "."
+  ],
+  "7bf50c83a87db019": "Some updates failed",
+  "ff98238d55935e08": "Update check failed",
+  "fd5639b545281ae6": "Could not check for updates.",
   "7d58eea9b7b3617b": "Could not synchronize environment data.",
   "1f18ce565b54190e": [
     [
@@ -8078,6 +8128,7 @@
     ]
   ],
   "e9f7bbee69f6ff6b": [["items"], " and ", ["last"]],
+  "9cbfb8fc9be6b579": ["Watching pull requests ", ["references"]],
   "6c9cb181dee397d3": ["Waiting · ", ["label"]],
   "d6e16bc660376879": ["Running · ", ["label"]],
   "82aeb2358dc16045": ["Waiting on ", ["groups"]],
@@ -12062,6 +12113,7 @@
   "b42f1e77c4462130": "Everyone using it for dictation will lose access.",
   "ecfde332cd778baf": "Remove key",
   "a2f4d7c36423bbe5": "No transcription model matches.",
+  "d26940b4c84bc412": "Could not pair directly",
   "13ae98076a9970ef": ["Remove ", ["route"], "?"],
   "78901263cee625c0": "Your permissions",
   "d1df54e97a50d299": [["scope"], ": Allowed"],
@@ -12070,8 +12122,11 @@
   "9baafd679777cbfd": "The host refused this device's sign-in. Pair this address again with Add route.",
   "7b7075fbefa09a51": ["Remove ", ["route"], " route"],
   "8b2c656056276495": "Found automatically",
+  "e5b172ccc7d67441": "Paired directly",
+  "8c450a8e314d63c5": "Removed when you sign out of OpenConnect or switch accounts.",
   "3d4be11b053efa4a": ["Route ", ["position"], " of ", ["count"]],
   "ebecc712208e02ad": [["address"], " · found automatically"],
+  "5a6ecd53c23f1ef1": [["address"], " · paired directly"],
   "369d06ab8037283f": "Applies to the route marked In use. Other routes may have different permissions and have not been checked.",
   "09b131a81b2a523b": "Couldn’t start signing in with OpenRouter. Try again.",
   "02157f2744ed96c4": "OpenRouter didn’t accept this sign-in. Sign in again.",
@@ -12464,7 +12519,6 @@
     "% error)"
   ],
   "ac6e291d0364e865": ["Could not check releases (", ["status"], "). Try again."],
-  "fd5639b545281ae6": "Could not check for updates.",
   "caa740edef55246a": "Checking for updates timed out. Try again.",
   "843add799b088347": "font size",
   "96cc94129a2d07b1": "code",
@@ -13299,7 +13353,6 @@
   "26e3b5867302b070": "Messages not cached",
   "c090d9a671e29ce6": "Reconnect this environment to load the conversation.",
   "b93a0fc300745519": "Could not sync messages",
-  "31bba4f1e8eedc76": "Syncing messages…",
   "df4264a13829e7f0": "Loading messages…",
   "ed12ae36a17a12b7": [
     [

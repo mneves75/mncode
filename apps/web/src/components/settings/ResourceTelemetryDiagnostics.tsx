@@ -1318,7 +1318,10 @@ function ResourceTelemetryDiagnosticsBody({
             {snapshot ? (
               <>
                 <HealthSource label={gt`Native process monitor`} health={snapshot.health.native} />
-                <HealthSource label={gt`mncode desktop main process`} health={snapshot.health.desktop} />
+                <HealthSource
+                  label={gt`mncode desktop main process`}
+                  health={snapshot.health.desktop}
+                />
                 <DetailRow
                   label={gt`Collection time`}
                   value={formatDurationMicros(snapshot.health.collectionDurationMicros)}

@@ -59,11 +59,17 @@ export function resolveVersionMismatch(
 
   const clientCore = versionCore(normalizedClientVersion);
   const serverCore = versionCore(normalizedServerVersion);
-  const clientPrerelease = parseSemver(normalizedClientVersion)?.prerelease[0];
-  const serverPrerelease = parseSemver(normalizedServerVersion)?.prerelease[0];
+  const clientParsed = parseSemver(normalizedClientVersion);
+  const serverParsed = parseSemver(normalizedServerVersion);
+  const clientPrerelease = clientParsed?.prerelease[0];
+  const serverPrerelease = serverParsed?.prerelease[0];
   const comparePrereleaseBuilds =
     (clientPrerelease === "nightly" && serverPrerelease === "nightly") ||
-    (clientPrerelease === "mvn" && serverPrerelease === "mvn");
+    (clientPrerelease === "mvn" && serverPrerelease === "mvn") ||
+    (clientPrerelease === "pr" &&
+      serverPrerelease === "pr" &&
+      clientParsed?.prerelease[1] !== undefined &&
+      clientParsed.prerelease[1] === serverParsed?.prerelease[1]);
   const serverIsBehind =
     parseSemver(clientCore) && parseSemver(serverCore)
       ? compareSemverVersions(

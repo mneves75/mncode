@@ -2567,6 +2567,10 @@
   "f162c234def3ab67": "Se probaron en este orden. Añade una ruta emparejando de nuevo este entorno con un enlace de otra red.",
   "d6d44db75e57322b": "En uso",
   "40f2237f3d34185f": "Inicio de sesión rechazado",
+  "e0714695efb14842": "encontrada automáticamente",
+  "7277ba8fdbec9bf4": "emparejado directamente",
+  "ef47854ab3206640": "Emparejando…",
+  "38d7dab5d4d934bd": "Emparejar directamente",
   "56a8ce1ec65b9995": ["Actualizado a ", ["version"], "."],
   "33568e1ec527ca9b": "Reiniciando y reconectando…",
   "b87311431b699e09": "Instalando la actualización…",
@@ -2600,7 +2604,9 @@
   "bae722e02c33e562": [["version"], " · Última ", ["latest"]],
   "02d00026151dc9b2": "Actualiza este proveedor en la máquina del entorno.",
   "028bf979f151d2a6": ["Actualizar ", ["provider"]],
+  "b09ddcc510d85acb": "Update failed.",
   "8a8ff278f0e01f14": "Actualizar entornos en la nube",
+  "4b615738deb70c94": "Update all",
   "27c4ea0622dd8d08": "Aún no hay entornos conectados.",
   "20fb17df3ae85930": "Toca + para añadir una.",
   "30744965b7824336": "Desactivado",
@@ -2613,6 +2619,8 @@
   "305873990baf4738": "Agrupa los hilos de la barra lateral en carpetas de proyecto. Los hilos fijados quedan arriba, y Pospuestos y Resueltos quedan debajo de las carpetas.",
   "ccc1e5c173b087a2": "Barra lateral simple (agrupar por proyecto)",
   "7f4410b72f4ab572": ["Beta: ", ["feature"]],
+  "2f50aa20dc2b1bf0": "Grupos de hilos",
+  "af6b4f3907152a1f": "Mantén juntos en la lista de hilos los hilos relacionados de una máquina, con hilos de otros proyectos y máquinas. Sus agentes pueden leer y cambiar los grupos. Actívalo en cada máquina. Crea y edita los grupos en la web o en el escritorio.",
   "1c1929d5704758d3": "Entornos vinculados",
   "c7bf5f50c9f01bd4": "Permite que los agentes de una máquina trabajen en tus otras máquinas, y los de ellas en esta. Actívalo en cada máquina. Mientras esté desactivado, no se inicia nada nuevo a través de un vínculo; las tareas en curso terminan.",
   "eaa192350a5a77de": "Checkout rápido de worktrees",
@@ -4106,6 +4114,7 @@
     ]
   ],
   "46215f972e430c49": "Invitado",
+  "31bba4f1e8eedc76": "Sincronizando mensajes…",
   "6852a074969dc277": "Aún no hay conversación",
   "6b6c65f2ed1d5b86": "Pide al agente que inspeccione el repositorio, ejecute un comando o continúe el hilo activo.",
   "f3867dc4375508d8": "Chats laterales",
@@ -7516,6 +7525,14 @@
     ["host"],
     ", otra máquina. Añádela como un entorno propio."
   ],
+  "1a1fe7f56b80e472": "Solo se puede emparejar directamente una dirección que haya encontrado OpenConnect.",
+  "3706b4712aa54731": "Conéctate a este entorno antes de emparejar directamente.",
+  "2dfa2d91df3c6336": "Conéctate a este entorno mediante OpenConnect antes de emparejar directamente.",
+  "a2f2a628f0e370f4": "Actualiza mncode en este entorno para emparejar directamente.",
+  "2f27f3ecb9bf8c15": ["El entorno no pudo emitir un código de emparejamiento: ", ["cause"]],
+  "fdf05ae83a79abfe": "Este entorno ya no está guardado.",
+  "515cd49a93147b17": "Este dispositivo no pudo firmar la solicitud de emparejamiento.",
+  "e544b16a1386fc7d": "Cerraste sesión en OpenConnect durante el emparejamiento.",
   "9e0bfb0117e752dd": "La URL del entorno no es válida.",
   "78b74c9039fcde9a": "Solo se pueden editar los entornos bearer guardados.",
   "3aebd53b885b54da": "La credencial bearer guardada no está disponible.",
@@ -7542,6 +7559,7 @@
     ["host"],
     ", que ya está guardado. Añádela como ruta desde los ajustes de ese entorno."
   ],
+  "cf60d69dc03bf548": "Esta ruta se modificó o se eliminó durante el emparejamiento.",
   "dbd54874f8c4c135": "El orden de rutas debe incluir cada ruta guardada una vez.",
   "35ae3cbd471897be": ["El perfil de conexión ", ["connectionId"], " no es una conexión bearer."],
   "da5aa1c1c5cb3638": ["El perfil de conexión ", ["connectionId"], " no es una conexión SSH."],
@@ -7653,6 +7671,7 @@
     ["reason"],
     ")."
   ],
+  "8aa9ad39cfb09049": "El relay está limitando las actualizaciones de actividad del agente de este entorno.",
   "60b223a4ed49fb07": "La clave de este equipo cambió. Actualiza y vuelve a comparar el código.",
   "93cd1976850fed52": ["El relay rechazó la solicitud del equipo (", ["reason"], ")."],
   "2bd26446508bc312": "Esta solicitud de equipo ya no existe.",
@@ -8120,6 +8139,37 @@
     "."
   ],
   "bea831d808c58a30": "Falló la actualización del servidor:",
+  "77634f1358187d33": "No connected environments can update automatically right now.",
+  "1ace5fff84d7acc9": "All connected environments are up to date.",
+  "50246bea80585fc6": [
+    "Update ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " environment"],
+        "other": [["count"], " environments"]
+      }
+    ],
+    "?"
+  ],
+  "559b6d97a4dd92db": ["Install updates on ", ["servers"], "? Running threads may be interrupted."],
+  "157c5c892198b20e": "Updates complete",
+  "fbbe41195d535ae1": [
+    "Updated ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " environment"],
+        "other": [["count"], " environments"]
+      }
+    ],
+    "."
+  ],
+  "7bf50c83a87db019": "Some updates failed",
+  "ff98238d55935e08": "Update check failed",
+  "fd5639b545281ae6": "No se pudo buscar actualizaciones.",
   "7d58eea9b7b3617b": "No se pudieron sincronizar los datos del entorno.",
   "1f18ce565b54190e": [
     [
@@ -8227,6 +8277,7 @@
     ]
   ],
   "e9f7bbee69f6ff6b": [["items"], " y ", ["last"]],
+  "9cbfb8fc9be6b579": ["Siguiendo las solicitudes de incorporación ", ["references"]],
   "6c9cb181dee397d3": ["Esperando · ", ["label"]],
   "d6e16bc660376879": ["Ejecutando · ", ["label"]],
   "82aeb2358dc16045": ["Esperando a ", ["groups"]],
@@ -12256,6 +12307,7 @@
   "b42f1e77c4462130": "Todos los que la usen para el dictado perderán el acceso.",
   "ecfde332cd778baf": "Quitar clave",
   "a2f4d7c36423bbe5": "Ningún modelo de transcripción coincide.",
+  "d26940b4c84bc412": "No se pudo emparejar directamente",
   "13ae98076a9970ef": ["¿Quitar ", ["route"], "?"],
   "78901263cee625c0": "Tus permisos",
   "d1df54e97a50d299": [["scope"], ": permitido"],
@@ -12264,8 +12316,11 @@
   "9baafd679777cbfd": "El host rechazó el inicio de sesión de este dispositivo. Vuelve a emparejar esta dirección con Añadir ruta.",
   "7b7075fbefa09a51": ["Quitar la ruta ", ["route"]],
   "8b2c656056276495": "Encontrada automáticamente",
+  "e5b172ccc7d67441": "Emparejado directamente",
+  "8c450a8e314d63c5": "Se elimina cuando cierras sesión en OpenConnect o cambias de cuenta.",
   "3d4be11b053efa4a": ["Ruta ", ["position"], " de ", ["count"]],
   "ebecc712208e02ad": [["address"], " · encontrada automáticamente"],
+  "5a6ecd53c23f1ef1": [["address"], " · emparejado directamente"],
   "369d06ab8037283f": "Se aplica a la ruta marcada como En uso. Otras rutas pueden tener permisos distintos y no se han comprobado.",
   "09b131a81b2a523b": "No se pudo iniciar sesión con OpenRouter. Inténtalo de nuevo.",
   "02157f2744ed96c4": "OpenRouter no aceptó este inicio de sesión. Vuelve a iniciar sesión.",
@@ -12667,7 +12722,6 @@
     ["status"],
     "). Inténtalo de nuevo."
   ],
-  "fd5639b545281ae6": "No se pudo buscar actualizaciones.",
   "caa740edef55246a": "Se agotó el tiempo de búsqueda de actualizaciones. Inténtalo de nuevo.",
   "843add799b088347": "tamaño de fuente",
   "96cc94129a2d07b1": "código",
@@ -13509,7 +13563,6 @@
   "26e3b5867302b070": "Mensajes no guardados en caché",
   "c090d9a671e29ce6": "Vuelve a conectar este entorno para cargar la conversación.",
   "b93a0fc300745519": "No se pudieron sincronizar los mensajes",
-  "31bba4f1e8eedc76": "Sincronizando mensajes…",
   "df4264a13829e7f0": "Cargando mensajes…",
   "ed12ae36a17a12b7": [
     [

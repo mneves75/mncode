@@ -195,7 +195,15 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
       Effect.provideService(Path.Path, path),
     );
     if (executablePath === null) return yield* missing();
-    const spawn = yield* resolveSpawnCommand(executablePath, ["--version"], { env });
+    const spawn = yield* resolveSpawnCommand(executablePath, ["--version"], { env }).pipe(
+      Effect.mapError(() =>
+        failure(
+          driver,
+          "verify",
+          `The ${name} installer finished, but mncode cannot find the CLI.`,
+        ),
+      ),
+    );
     const output = yield* Effect.gen(function* () {
       const child = yield* spawner.spawn(
         ChildProcess.make(spawn.command, spawn.args, {

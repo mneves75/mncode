@@ -11,7 +11,7 @@ import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-import { checkKiroProviderStatus } from "@t3tools/provider-kiro/testing";
+import { checkKiroProviderStatus, kiroAgentDescriptor } from "@t3tools/provider-kiro/testing";
 
 import { withoutAgentModePicks } from "../mcp/delegatedTaskModes.ts";
 

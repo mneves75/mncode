@@ -17,7 +17,7 @@ function favoritesFirst(
   return [...favorites, ...others];
 }
 
-function modelMatchesCatalogQuery(input: {
+export function modelMatchesCatalogQuery(input: {
   readonly model: ModelOption;
   readonly providerLabel: string;
   readonly query: string;

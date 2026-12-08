@@ -224,17 +224,14 @@ const sessions = new Map<string, McpThreadInvocationScope>([
   ["session-a-old", scopeOf(threadA, "credential-a-old")],
 ]);
 
-const registry = Layer.succeed(
-  McpSessionRegistry.McpSessionRegistry,
-  McpSessionRegistry.McpSessionRegistry.of({
-    issue: () => Effect.die("unused"),
-    resolve: (token) => Effect.succeed(sessions.get(token)),
-    touch: () => Effect.void,
-    revokeProviderSession: () => Effect.void,
-    revokeThread: () => Effect.void,
-    revokeAll: Effect.void,
-  }),
-);
+const registry = Layer.mock(McpSessionRegistry.McpSessionRegistry)({
+  issue: () => Effect.die("unused"),
+  resolve: (token) => Effect.succeed(sessions.get(token)),
+  touch: () => Effect.void,
+  revokeProviderSession: () => Effect.void,
+  revokeThread: () => Effect.void,
+  revokeAll: Effect.void,
+});
 
 const projections = Layer.mock(ProjectionStore.ProjectionStoreV2)({
   getThreadShell: (threadId) =>

@@ -78,12 +78,17 @@ export interface SkippedMachine {
 // fds) cannot be updated from here, and their desktop app is not necessarily the stale part.
 const UPDATE_ON_THAT_MACHINE = msg("update mncode on that machine");
 
+export function isForkOrPrBuildVersion(version: string): boolean {
+  return /-pr\.\d+\.\d+$/.test(version) || /-mvn\./.test(version);
+}
+
 /** The registry can know a release this app's own check has not found yet. Only a newer release on
- * the app's track raises the version servers move to. */
+ * the app's track raises the version servers move to; fork/PR builds never follow upstream npmjs. */
 export function resolveFleetTargetVersion(
   appTarget: string,
   registryVersion: string | null,
 ): string {
+  if (isForkOrPrBuildVersion(appTarget)) return appTarget;
   return registryVersion !== null &&
     cliReleaseChannelOf(registryVersion) === cliReleaseChannelOf(appTarget) &&
     compareSemverVersions(registryVersion, appTarget) > 0

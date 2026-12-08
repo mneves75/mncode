@@ -74,4 +74,16 @@ describe("versionSkew", () => {
     branding.APP_VERSION = "0.1.12-pr.16076.32";
     expect(resolveVersionMismatch("0.1.12-mvn.20261124210000.gabcdef123")).toBeNull();
   });
+
+  it("compares -pr.<id>.<N> builds on the same PR track", () => {
+    branding.APP_VERSION = "0.1.15-pr.16076.50";
+
+    expect(resolveVersionMismatch("0.1.15-pr.16076.49")).toEqual({
+      clientVersion: "0.1.15-pr.16076.50",
+      serverVersion: "0.1.15-pr.16076.49",
+      hint: MISMATCH_HINT,
+    });
+    expect(resolveVersionMismatch("0.1.15-pr.16076.50")).toBeNull();
+    expect(resolveVersionMismatch("0.1.15-pr.16076.51")).toBeNull();
+  });
 });

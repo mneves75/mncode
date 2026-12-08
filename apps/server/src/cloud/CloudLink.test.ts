@@ -1,5 +1,6 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Effect's Crypto has no generateKeyPairSync.
 import * as NodeCrypto from "node:crypto";
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- Local test HTTP server exercises redirect behavior.
 import * as NodeHttp from "node:http";
 import { EnvironmentId } from "@t3tools/contracts";
 import { RELAY_MINT_REQUEST_TYP, signRelayJwt } from "@t3tools/shared/relayJwt";
@@ -314,7 +315,7 @@ it.effect("unlinks on startup and refuses to link when the policy turns Connect 
 
       const applyError = yield* link.applyRelayConfig({} as never).pipe(Effect.flip);
       const mintError = yield* link.mintCredential({} as never).pipe(Effect.flip);
-      assert.equal(applyError.message, "Example Corp's policy does not allow T3 Connect.");
+      assert.equal(applyError.message, "Example Corp's policy does not allow OpenConnect.");
       assert.equal(mintError._tag, "ManagedPolicyRefusedError");
     }).pipe(
       Effect.provide(
@@ -460,6 +461,7 @@ it.effect(
               events.push("applyConfig(null)");
               secretsClearedBeforeStop =
                 !stored.has(CLOUD_LINKED_USER_ID) && !stored.has(CLOUD_MINT_PUBLIC_KEY);
+              // @effect-diagnostics-next-line globalErrorInEffectFailure:off -- Test simulates an arbitrary shutdown error.
               return yield* Effect.fail(new Error("delayed shutdown failure"));
             }) as never,
         }),

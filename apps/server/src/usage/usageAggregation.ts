@@ -336,7 +336,7 @@ function accumulateRecord(
   if (record.speed === "fast") bucket.fastCostUsd += priced.costUsd;
   if (record.speed === "ultrafast") bucket.ultrafastCostUsd += priced.costUsd;
   bucket.speedPremiumUsd += priced.speedPremiumUsd;
-  if ("cacheSavingsUsd" in priced) {
+  if ("cacheSavingsUsd" in priced && typeof priced.cacheSavingsUsd === "number") {
     bucket.cacheSavingsUsd += priced.cacheSavingsUsd;
   }
   bucket.records += 1;

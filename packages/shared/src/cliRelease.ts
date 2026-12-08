@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 
 import { compareSemverVersions } from "./semver.ts";
 
-const CLI_RELEASE_REPOSITORY = "pingdotgg/t3code";
+export const CLI_RELEASE_REPOSITORY = "mneves75/mncode";
 export const CLI_RELEASES_PAGE_URL = `https://github.com/${CLI_RELEASE_REPOSITORY}/releases`;
 export const CLI_RELEASE_CHECKSUMS_FILE = "SHA256SUMS";
 export const CLI_RELEASE_BASE_URL_ENV = "T3CODE_RELEASE_BASE_URL";
@@ -58,13 +58,30 @@ export function releaseAssetUrl(baseUrl: string, ...segments: ReadonlyArray<stri
   return url.toString();
 }
 
+/** A file of `releaseTag` (e.g. `v0.1.15` or `marcus-v0.1.14`), from `baseUrl`. */
+export function cliReleaseAssetUrlForTag(
+  releaseTag: string,
+  fileName: string,
+  baseUrl: string | undefined = CLI_RELEASE_DEFAULT_BASE_URL,
+): string {
+  return releaseAssetUrl(baseUrl?.trim() || CLI_RELEASE_DEFAULT_BASE_URL, releaseTag, fileName);
+}
+
 /** A file of release `version`, from `baseUrl` laid out as GitHub's release downloads. */
 export function cliReleaseAssetUrl(
   version: string,
   fileName: string,
   baseUrl: string | undefined = CLI_RELEASE_DEFAULT_BASE_URL,
 ): string {
-  return releaseAssetUrl(baseUrl?.trim() || CLI_RELEASE_DEFAULT_BASE_URL, `v${version}`, fileName);
+  return cliReleaseAssetUrlForTag(`v${version}`, fileName, baseUrl);
+}
+
+export function cliReleaseTagCandidates(version: string): readonly [string, string] {
+  return [`v${version}`, `marcus-v${version}`] as const;
+}
+
+export function cliReleaseTagVersion(tagName: string): string | undefined {
+  return /^(?:marcus-)?v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(tagName)?.[1];
 }
 
 export function parseChecksums(text: string): ReadonlyMap<string, string> {
@@ -147,7 +164,7 @@ export function newestCliReleaseVersion(
 ): string | undefined {
   for (const release of releases) {
     if (release.draft && options?.includeDrafts !== true) continue;
-    const version = /^v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(release.tag_name)?.[1];
+    const version = cliReleaseTagVersion(release.tag_name);
     if (version === undefined) continue;
     if (cliReleaseChannelOf(version) === channel) return version;
   }

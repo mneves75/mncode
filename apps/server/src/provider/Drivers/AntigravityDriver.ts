@@ -845,7 +845,10 @@ export const AntigravityDriver: ProviderDriver<
       const { DISPLAY: _display, WAYLAND_DISPLAY: _wayland, ...env } = spawn.env ?? {};
       const resolvedLogin = yield* resolveSpawnCommand(spawn.command, [...spawn.args, "--login"], {
         env,
-      }).pipe(Effect.provideService(HostProcess.Platform, hostPlatform));
+      }).pipe(
+        Effect.provideService(HostProcess.Platform, hostPlatform),
+        Effect.mapError((cause) => failed("Could not start Antigravity sign-in.", cause)),
+      );
       const child = yield* spawner
         .spawn(
           ChildProcess.make(resolvedLogin.command, resolvedLogin.args, {

@@ -558,4 +558,48 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
         assert.deepEqual(removed, ["1.1.0"]);
       }),
   );
+
+  it.effect("falls back from v<version> to marcus-v<version> on default GitHub URLs", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-marcus-tag-" });
+      const requests: string[] = [];
+      const checksums = yield* validChecksums;
+      const httpClient = HttpClient.make((request) => {
+        requests.push(request.url);
+        if (request.url.includes(`/v${version}/`)) {
+          return Effect.succeed(
+            HttpClientResponse.fromWeb(request, new Response(null, { status: 404 })),
+          );
+        }
+        const body = request.url.endsWith(`/marcus-v${version}/SHA256SUMS`)
+          ? checksums
+          : archiveBytes;
+        return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(body)));
+      });
+      const commands: string[] = [];
+      const paths = yield* ensurePinnedRuntimeInstalled({
+        baseDir,
+        version,
+        fs,
+        path,
+        platform: "linux",
+        arch: "x64",
+        httpClient,
+        runner: extractingRunner(fs, path, commands),
+        validate: (staging) =>
+          fs.exists(staging.entryPath).pipe(
+            Effect.flatMap((exists) => (exists ? Effect.void : Effect.die("missing runtime"))),
+            Effect.orDie,
+          ),
+      });
+      assert.equal(paths.entryPath, path.join(paths.versionDir, "t3"));
+      assert.deepEqual(requests, [
+        `https://github.com/mneves75/mncode/releases/download/v${version}/SHA256SUMS`,
+        `https://github.com/mneves75/mncode/releases/download/marcus-v${version}/SHA256SUMS`,
+        `https://github.com/mneves75/mncode/releases/download/marcus-v${version}/${archiveName}`,
+      ]);
+    }),
+  );
 });

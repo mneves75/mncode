@@ -404,6 +404,7 @@ it.effect("refuses redirects instead of forwarding link credentials", () =>
         PeerMcpClient.layer.pipe(
           Layer.provide(
             Layer.mergeAll(
+              layerHere,
               FetchHttpClient.layer,
               Layer.mock(PeerLinks.PeerLinks)({
                 resolve: () =>

@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { cliArchiveTarCommand, newestCliReleaseVersion, parseChecksums } from "./cliRelease.ts";
+import {
+  CLI_RELEASES_PAGE_URL,
+  cliArchiveTarCommand,
+  cliReleaseAssetUrl,
+  cliReleaseIndexPageUrl,
+  cliReleaseTagVersion,
+  newestCliReleaseVersion,
+  parseChecksums,
+} from "./cliRelease.ts";
 
 describe("cliRelease", () => {
   it("parses sha256sum output including binary-mode markers", () => {
@@ -41,5 +49,27 @@ describe("cliRelease", () => {
     expect(newestCliReleaseVersion(releases, "nightly")).toBe("1.2.4-nightly.20260912.7");
     expect(newestCliReleaseVersion(releases, "stable")).toBe("1.2.3");
     expect(newestCliReleaseVersion([{ tag_name: "v1.2.3" }], "preview")).toBeUndefined();
+  });
+
+  it("points release URLs at mneves75/mncode and accepts marcus-v tags", () => {
+    expect(CLI_RELEASES_PAGE_URL).toBe("https://github.com/mneves75/mncode/releases");
+    expect(cliReleaseIndexPageUrl(1)).toBe(
+      "https://api.github.com/repos/mneves75/mncode/releases?per_page=100&page=1",
+    );
+    expect(cliReleaseAssetUrl("0.1.15-pr.16076.50", "SHA256SUMS")).toBe(
+      "https://github.com/mneves75/mncode/releases/download/v0.1.15-pr.16076.50/SHA256SUMS",
+    );
+    expect(cliReleaseTagVersion("v0.1.15-pr.16076.50")).toBe("0.1.15-pr.16076.50");
+    expect(cliReleaseTagVersion("marcus-v0.1.14-pr.16076.47")).toBe("0.1.14-pr.16076.47");
+    expect(cliReleaseTagVersion("desktop-preview")).toBeUndefined();
+    expect(
+      newestCliReleaseVersion(
+        [{ tag_name: "marcus-v0.1.14-pr.16076.47" }, { tag_name: "desktop-preview" }],
+        "stable",
+      ),
+    ).toBe("0.1.14-pr.16076.47");
+    expect(newestCliReleaseVersion([{ tag_name: "v0.1.15-pr.16076.50" }], "stable")).toBe(
+      "0.1.15-pr.16076.50",
+    );
   });
 });

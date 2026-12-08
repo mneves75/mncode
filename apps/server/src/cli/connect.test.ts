@@ -3,6 +3,7 @@ import * as NodeHttp from "node:http";
 
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NetService from "@t3tools/shared/Net";
 import * as RelayClient from "@t3tools/shared/relayClient";
 import { assert, it } from "@effect/vitest";
@@ -248,7 +249,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
           Effect.provide(
             ConfigProvider.layer(
               ConfigProvider.fromEnv({
-                env: { T3CODE_CLOUDFLARED_PATH: `${baseDir}/missing/cloudflared` },
+                env: {
+                  T3CODE_RELAY_URL: "https://openconnect.example.test",
+                  T3CODE_CLOUDFLARED_PATH: `${baseDir}/missing/cloudflared`,
+                },
               }),
             ),
           ),

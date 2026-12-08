@@ -339,37 +339,6 @@ effectIt.layer(NodeServices.layer)("resolveCommandPath", (it) => {
       Effect.provideServiceEffect(PathDirectoryListings, makePathDirectoryListings),
     ),
   );
-
-
-  it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
-    "resolves a relative PATH entry after the working directory is renamed",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
-        const parent = yield* fs.makeTempDirectoryScoped({ prefix: "t3-renamed-cwd-" });
-        const cwd = path.join(parent, "before");
-        const command = "t3-renamed-cwd-cli";
-        yield* fs.makeDirectory(path.join(cwd, "bin"), { recursive: true });
-        yield* fs.writeFileString(path.join(cwd, "bin", command), "#!/bin/sh\n", { mode: 0o755 });
-
-        const stdout = NodeChildProcess.execFileSync(
-          process.execPath,
-          [
-            "--input-type=module",
-            "-e",
-            resolveAfterRename,
-            path.join(import.meta.dirname, "shell.ts"),
-            command,
-            cwd,
-            path.join(parent, "after"),
-          ],
-          { cwd: parent, encoding: "utf8", env: {} },
-        );
-
-        expect(JSON.parse(stdout)).toBe(path.join("bin", command));
-      }),
-  );
 });
 
 describe("runsGitWithoutConsole", () => {

@@ -366,6 +366,39 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     ),
   );
 
+  it.effect(
+    "emits publish config for fork -pr builds when T3CODE_DESKTOP_UPDATE_REPOSITORY is set",
+    () =>
+      Effect.gen(function* () {
+        const forkPr = yield* createBuildConfig(
+          "mac",
+          "dmg",
+          "0.1.15-pr.16076.50",
+          false,
+          false,
+          undefined,
+          undefined,
+        );
+
+        assert.deepStrictEqual(forkPr.publish, [
+          {
+            provider: "github",
+            owner: "mneves75",
+            repo: "mncode",
+            releaseType: "release",
+          },
+        ]);
+      }).pipe(
+        Effect.provide(
+          ConfigProvider.layer(
+            ConfigProvider.fromEnv({
+              env: { T3CODE_DESKTOP_UPDATE_REPOSITORY: "mneves75/mncode" },
+            }),
+          ),
+        ),
+      ),
+  );
+
   it.effect("names the Electron window class in the Linux desktop entry", () =>
     Effect.gen(function* () {
       const linux = yield* createBuildConfig(

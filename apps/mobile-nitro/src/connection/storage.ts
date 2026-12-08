@@ -211,6 +211,25 @@ export const layer = Layer.effectContext(
             credential,
           }),
         })),
+      putIfRegistered: (connectionId, credential) =>
+        catalog.update((document) =>
+          document.targets.some(
+            (target) =>
+              target._tag !== "RelayConnectionTarget" && target.connectionId === connectionId,
+          )
+            ? {
+                ...document,
+                credentials: replaceCatalogValue(
+                  document.credentials,
+                  (value) => value.connectionId,
+                  {
+                    connectionId,
+                    credential,
+                  },
+                ),
+              }
+            : document,
+        ),
       remove: (connectionId) =>
         catalog.update((document) => ({
           ...document,

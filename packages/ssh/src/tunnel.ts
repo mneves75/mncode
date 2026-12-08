@@ -580,15 +580,19 @@ if ! t3_runtime_ready; then
     mv "$T3_UPLOAD" "$T3_STAGING/$T3_ARCHIVE"
     rm -f "$T3_UPLOAD.sha256"
   else
-    t3_fetch "$T3_RELEASE_BASE_URL/v$T3_ARCHIVE_VERSION/SHA256SUMS" "$T3_STAGING/SHA256SUMS" @@T3_ARCHIVE_CHECKSUMS_SECONDS@@ || T3_ARCHIVE_FETCHED=0
+    T3_ARCHIVE_TAG="v$T3_ARCHIVE_VERSION"
+    if ! t3_fetch "$T3_RELEASE_BASE_URL/$T3_ARCHIVE_TAG/SHA256SUMS" "$T3_STAGING/SHA256SUMS" @@T3_ARCHIVE_CHECKSUMS_SECONDS@@; then
+      T3_ARCHIVE_TAG="marcus-v$T3_ARCHIVE_VERSION"
+      t3_fetch "$T3_RELEASE_BASE_URL/$T3_ARCHIVE_TAG/SHA256SUMS" "$T3_STAGING/SHA256SUMS" @@T3_ARCHIVE_CHECKSUMS_SECONDS@@ || T3_ARCHIVE_FETCHED=0
+    fi
     if [ "$T3_ARCHIVE_FETCHED" -eq 1 ]; then
-      t3_fetch "$T3_RELEASE_BASE_URL/v$T3_ARCHIVE_VERSION/$T3_ARCHIVE" "$T3_STAGING/$T3_ARCHIVE" @@T3_ARCHIVE_DOWNLOAD_SECONDS@@ || T3_ARCHIVE_FETCHED=0
+      t3_fetch "$T3_RELEASE_BASE_URL/$T3_ARCHIVE_TAG/$T3_ARCHIVE" "$T3_STAGING/$T3_ARCHIVE" @@T3_ARCHIVE_DOWNLOAD_SECONDS@@ || T3_ARCHIVE_FETCHED=0
     fi
   fi
   if [ "$T3_ARCHIVE_FETCHED" -eq 0 ]; then
     T3_INSTALLED="$(t3_installed_runtime || true)"
     if [ -z "$T3_INSTALLED" ]; then
-      printf 'Could not download t3 %s from %s, and this host has no installed runtime to reuse. If this host cannot reach it, install t3 %s on it with https://t3.codes/install.sh (T3CODE_VERSION=%s; T3CODE_RELEASE_BASE_URL selects a mirror).\\n' "$T3_ARCHIVE_VERSION" "$T3_RELEASE_BASE_URL" "$T3_ARCHIVE_VERSION" "$T3_ARCHIVE_VERSION" >&2
+      printf 'Could not download t3 %s from %s, and this host has no installed runtime to reuse. If this host cannot reach it, install t3 %s on it with https://t3.codes/install.sh (T3CODE_VERSION=%s; T3CODE_RELEASE_BASE_URL selects a mirror).\\n' "$T3_ARCHIVE_VERSION" "$T3_RELEASE_BASE_URL_SHOWN" "$T3_ARCHIVE_VERSION" "$T3_ARCHIVE_VERSION" >&2
       exit 1
     fi
     printf 'No t3 %s release archive is published; reusing the runtime installed at %s.\\n' "$T3_ARCHIVE_VERSION" "$T3_INSTALLED" >&2

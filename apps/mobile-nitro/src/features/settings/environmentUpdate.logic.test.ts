@@ -28,4 +28,14 @@ describe("newerRelease", () => {
     expect(newerRelease("0.0.28", [{ tag_name: "v0.0.30-nightly.20261126.1" }])).toBeUndefined();
     expect(newerRelease("0.0.28", [{ tag_name: "v0.0.29", draft: true }])).toBeUndefined();
   });
+
+  it("offers newer mncode releases with marcus-v or v tags", () => {
+    expect(newerRelease("0.1.13-pr.16076.43", [{ tag_name: "marcus-v0.1.14-pr.16076.47" }])).toBe(
+      "0.1.14-pr.16076.47",
+    );
+    expect(newerRelease("0.1.13-pr.16076.43", [{ tag_name: "v0.1.15-pr.16076.50" }])).toBe(
+      "0.1.15-pr.16076.50",
+    );
+    expect(newerRelease("0.1.15-pr.16076.50", [{ tag_name: "v0.1.15-pr.16076.50" }])).toBeNull();
+  });
 });

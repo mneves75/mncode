@@ -42,7 +42,7 @@ export function LabelPills(props: {
                 style={{ background: color, cornerRadius: 3 }}
               />
             ) : null}
-            <Text fontSize={12} color={theme.secondary} numberOfLines={1}>
+            <Text fontSize={12} color={theme.secondary} numberOfLines={1} iosRenderer="label">
               {label.name}
             </Text>
           </View>

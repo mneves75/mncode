@@ -228,7 +228,7 @@ describe("releaseManagedTunnelOnShutdown", () => {
           EnvironmentAuth.EnvironmentAuth,
           EnvironmentAuth.EnvironmentAuth.of({
             revokeConnectAuthorization: () => Effect.void,
-          } as EnvironmentAuth.EnvironmentAuth["Service"]),
+          } as unknown as EnvironmentAuth.EnvironmentAuth["Service"]),
         ),
         Effect.provideService(
           CliTokenManager.CloudCliTokenManager,

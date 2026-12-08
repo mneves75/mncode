@@ -10,7 +10,8 @@ export function removeOwnLegacyDesktopEntries(applicationsDir: string, execTarge
   for (const name of LEGACY_LINUX_DESKTOP_ENTRIES) {
     const entryPath = NodePath.posix.join(applicationsDir, name);
     try {
-      if (parseUrlHandlerExecTarget(NodeFS.readFileSync(entryPath, "utf8")) !== execTarget) continue;
+      if (parseUrlHandlerExecTarget(NodeFS.readFileSync(entryPath, "utf8")) !== execTarget)
+        continue;
       NodeFS.rmSync(entryPath, { force: true });
       NodeFS.rmSync(NodePath.posix.join(applicationsDir, "..", "icons", `${name}.png`), {
         force: true,

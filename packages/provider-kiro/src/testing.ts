@@ -5,4 +5,4 @@ export {
   kiroPermissionDisposition,
   makeKiroAcpRuntime,
 } from "./server/acpSupport.ts";
-export { checkKiroProviderStatus } from "./server/status.ts";
+export { checkKiroProviderStatus, kiroAgentDescriptor } from "./server/status.ts";

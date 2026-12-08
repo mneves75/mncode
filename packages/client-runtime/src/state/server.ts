@@ -33,9 +33,16 @@ import {
   WS_METHODS,
 } from "@t3tools/contracts";
 import {
+  type CliReleaseChannel,
+  cliReleaseChannelOf,
+  crossesReleaseTrack,
+} from "@t3tools/shared/cliRelease";
+import { compareSemverVersions } from "@t3tools/shared/semver";
+import {
   KEYBINDINGS_DEFAULTS_DIGEST,
   mergeWithDefaultKeybindings,
 } from "@t3tools/shared/keybindings";
+import { managedUpdatesDenial } from "../contractLabels.ts";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -92,7 +99,7 @@ import {
   type ServerConfigProjection,
   withoutEnvironmentThemes,
 } from "./serverConfigProjection.ts";
-import { mFallback, msg, select, type Msg } from "gt-i18n";
+import { mFallback, msg, part, plural, select, type Msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 import { bumpMcpGatewayRevision, mcpGatewayRevision } from "./mcpGatewayRevision.ts";
 
@@ -1691,6 +1698,12 @@ export function createServerEnvironmentAtoms<R, E>(
       Atom.withLabel(`environment-data:server:hidden-thread-tags:${environmentId}`),
     ),
   );
+  /** Whether the environment's Labs → Thread groups setting is on. Off until its config loads. */
+  const threadGroupsEnabledAtom = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make((get) => get(settingsValueAtom(environmentId))?.threadGroupsEnabled === true).pipe(
+      Atom.withLabel(`environment-data:server:thread-groups-enabled:${environmentId}`),
+    ),
+  );
   const usagePricesAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get) => {
       const overrides = get(settingsValueAtom(environmentId))?.usagePriceOverrides ?? {};
@@ -1982,6 +1995,7 @@ export function createServerEnvironmentAtoms<R, E>(
     updateStateAtom,
     settingsValueAtom,
     hiddenThreadTagsAtom,
+    threadGroupsEnabledAtom,
     usageModelFilterAtom,
     providersValueAtom,
     inferenceServersValueAtom,
@@ -2708,4 +2722,168 @@ export function createServerEnvironmentAtoms<R, E>(
       },
     }),
   };
+}
+
+export interface MobileServerUpdateCandidate {
+  readonly environmentId: EnvironmentId;
+  readonly label: string;
+  readonly serverVersion: string;
+  readonly outdated: boolean;
+}
+
+export interface MobileServerUpdateTarget extends MobileServerUpdateCandidate {
+  readonly targetVersion: string;
+}
+
+export function canServerConfigSelfUpdate(
+  config: Pick<ServerConfig, "environment" | "managedPolicy">,
+): boolean {
+  const capabilities = config.environment.capabilities;
+  if (
+    capabilities.serverSelfUpdate === undefined ||
+    (capabilities.serverSelfUpdate === "desktop-managed" && capabilities.desktopAppUpdate !== true)
+  ) {
+    return false;
+  }
+  return managedUpdatesDenial(config.managedPolicy) === undefined;
+}
+
+export function selectEligibleMobileServerUpdateTargets(
+  candidates: ReadonlyArray<MobileServerUpdateCandidate>,
+  latestByChannel: ReadonlyMap<CliReleaseChannel, string | null>,
+): MobileServerUpdateTarget[] {
+  const targets: MobileServerUpdateTarget[] = [];
+  for (const candidate of candidates) {
+    const targetVersion = latestByChannel.get(cliReleaseChannelOf(candidate.serverVersion));
+    if (
+      targetVersion == null ||
+      crossesReleaseTrack(candidate.serverVersion, targetVersion) ||
+      compareSemverVersions(targetVersion, candidate.serverVersion) <= 0
+    ) {
+      continue;
+    }
+    targets.push({ ...candidate, targetVersion });
+  }
+  return targets;
+}
+
+export interface MobileServerUpdateEntry {
+  readonly environmentId: EnvironmentId;
+  readonly label: string;
+  readonly enabled: boolean;
+  readonly connected: boolean;
+  readonly outdated: boolean;
+  readonly canMaintain: boolean;
+  readonly serverConfig: Pick<ServerConfig, "environment" | "managedPolicy"> | null;
+  readonly updateStatus: ServerUpdateState["status"];
+}
+
+export async function runMobileServerUpdateAll(input: {
+  readonly entries: ReadonlyArray<MobileServerUpdateEntry>;
+  readonly resolve: M;
+  readonly describeOutdated: (environmentId: EnvironmentId) => Promise<string | null>;
+  readonly findUpdateForVersion: (sampleVersion: string) => Promise<string | null>;
+  readonly confirm: (title: string, message: string, confirmTitle: string) => Promise<boolean>;
+  readonly alert: (title: string, message: string) => void;
+  readonly runUpdate: (target: MobileServerUpdateTarget) => Promise<string | null>;
+}): Promise<void> {
+  const { resolve } = input;
+  try {
+    const candidates: MobileServerUpdateCandidate[] = [];
+    for (const entry of input.entries) {
+      if (!entry.enabled || entry.updateStatus === "running") continue;
+      if (entry.outdated) {
+        const serverVersion = await input.describeOutdated(entry.environmentId);
+        if (serverVersion !== null) {
+          candidates.push({
+            environmentId: entry.environmentId,
+            label: entry.label,
+            serverVersion,
+            outdated: true,
+          });
+        }
+        continue;
+      }
+      if (!entry.connected || !entry.canMaintain || entry.serverConfig === null) continue;
+      if (!canServerConfigSelfUpdate(entry.serverConfig)) continue;
+      candidates.push({
+        environmentId: entry.environmentId,
+        label: entry.label,
+        serverVersion: entry.serverConfig.environment.serverVersion,
+        outdated: false,
+      });
+    }
+
+    if (candidates.length === 0) {
+      input.alert(
+        resolve(msg("Update all")),
+        resolve(msg("No connected environments can update automatically right now.")),
+      );
+      return;
+    }
+
+    const channelVersions = new Map<CliReleaseChannel, string>();
+    for (const candidate of candidates) {
+      const channel = cliReleaseChannelOf(candidate.serverVersion);
+      if (!channelVersions.has(channel)) {
+        channelVersions.set(channel, candidate.serverVersion);
+      }
+    }
+
+    const latestByChannel = new Map<CliReleaseChannel, string | null>();
+    await Promise.all(
+      [...channelVersions.entries()].map(async ([channel, sampleVersion]) => {
+        latestByChannel.set(channel, await input.findUpdateForVersion(sampleVersion));
+      }),
+    );
+
+    const targets = selectEligibleMobileServerUpdateTargets(candidates, latestByChannel);
+    if (targets.length === 0) {
+      input.alert(
+        resolve(msg("Update all")),
+        resolve(msg("All connected environments are up to date.")),
+      );
+      return;
+    }
+
+    const count = targets.length;
+    const servers = targets.map((target) => `${target.label} (${target.targetVersion})`).join(", ");
+    const confirmed = await input.confirm(
+      resolve(
+        msg`Update ${plural({ count }, { one: part`${{ count }} environment`, other: part`${{ count }} environments` })}?`,
+      ),
+      resolve(msg`Install updates on ${{ servers }}? Running threads may be interrupted.`),
+      resolve(msg("Update all")),
+    );
+    if (!confirmed) return;
+
+    const results = await Promise.all(
+      targets.map(async (target) => ({
+        label: target.label,
+        error: await input.runUpdate(target),
+      })),
+    );
+    const failures = results.filter(
+      (entry): entry is { readonly label: string; readonly error: string } => entry.error !== null,
+    );
+    if (failures.length === 0) {
+      const updatedCount = results.length;
+      input.alert(
+        resolve(msg("Updates complete")),
+        resolve(
+          msg`Updated ${plural({ count: updatedCount }, { one: part`${{ count: updatedCount }} environment`, other: part`${{ count: updatedCount }} environments` })}.`,
+        ),
+      );
+      return;
+    }
+    input.alert(
+      resolve(msg("Some updates failed")),
+      failures.map((entry) => `${entry.label}: ${entry.error}`).join("\n"),
+    );
+  } catch (error) {
+    input.alert(
+      resolve(msg("Update check failed")),
+      error instanceof Error ? error.message : resolve(msg("Could not check for updates.")),
+    );
+  }
 }
