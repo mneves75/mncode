@@ -1160,6 +1160,8 @@ function CheckoutGitActionsControl({
   const selectedFiles = allFiles.filter((f) => !excludedFiles.has(f.path));
   const allSelected = selectedFiles.length === allFiles.length;
   const noneSelected = selectedFiles.length === 0;
+  const selectedInsertions = selectedFiles.reduce((sum, f) => sum + f.insertions, 0);
+  const selectedDeletions = selectedFiles.reduce((sum, f) => sum + f.deletions, 0);
 
   const initAction = useVcsInitAction(sourceControlScope);
   const runImmediateGitAction = useGitStackedAction(sourceControlScope);
@@ -1792,8 +1794,13 @@ function CheckoutGitActionsControl({
                   {changesBaseLabel}
                 </SharedTooltipTrigger>
               ) : null}
-              <span className="ml-auto inline-grid shrink-0 grid-cols-[minmax(4ch,auto)_minmax(4ch,auto)] items-baseline gap-2 ps-2 font-mono tabular-nums">
+              <span
+                role="group"
+                aria-label={gt`${{ additions: changesTotals.insertions }} additions, ${{ deletions: changesTotals.deletions }} deletions`}
+                className="ml-auto inline-grid shrink-0 grid-cols-[minmax(4ch,auto)_minmax(4ch,auto)] items-baseline gap-2 ps-2 font-mono tabular-nums"
+              >
                 <span
+                  aria-hidden="true"
                   className={cn(
                     "min-w-[4ch] text-right",
                     changesTotals.insertions
@@ -1804,6 +1811,7 @@ function CheckoutGitActionsControl({
                   +{formatDiffCount(changesTotals.insertions)}
                 </span>
                 <span
+                  aria-hidden="true"
                   className={cn(
                     "min-w-[4ch] text-right",
                     changesTotals.deletions
@@ -1992,13 +2000,20 @@ function CheckoutGitActionsControl({
                         </div>
                       </ScrollArea>
                     </div>
-                    <div className="flex justify-end font-mono">
-                      <span className="text-diff-addition">
-                        +{formatDiffCount(selectedFiles.reduce((sum, f) => sum + f.insertions, 0))}
+                    <div
+                      role="group"
+                      aria-label={gt`${{ additions: selectedInsertions }} additions, ${{ deletions: selectedDeletions }} deletions`}
+                      className="flex justify-end font-mono"
+                    >
+                      <span aria-hidden="true" className="text-diff-addition">
+                        +{formatDiffCount(selectedInsertions)}
                       </span>
-                      <span className="text-muted-foreground"> / </span>
-                      <span className="text-diff-deletion">
-                        -{formatDiffCount(selectedFiles.reduce((sum, f) => sum + f.deletions, 0))}
+                      <span aria-hidden="true" className="text-muted-foreground">
+                        {" "}
+                        /{" "}
+                      </span>
+                      <span aria-hidden="true" className="text-diff-deletion">
+                        -{formatDiffCount(selectedDeletions)}
                       </span>
                     </div>
                   </div>

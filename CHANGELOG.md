@@ -2,6 +2,13 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.15-pr.16076.53] - 2026-12-08
+
+### Full Upstream Sync (`1d3cff3416`, 0 Behind `pingdotgg/t3code:main`) & macOS Desktop + CLI Release
+
+- **Upstream merge (111 commits through `1d3cff3416`):** Synced `pingdotgg/t3code` (`upstream/main`) to `0` commits behind upstream, bringing custom frontend dev/build folder support in Electron (`DesktopCustomFrontend`, `FrontendServer`), improved `core.ignorecase`/`core.sparsecheckout` checkpoint capture, moved-thread scheduled task deactivation (`ScheduledTaskService`), startup handoff recovery watcher tests, remote T3 Connect rechecks on focus (`discovery.ts`), external preview web link delegation (`WorkspaceFileWebPreview`), and accessibility + UI fixes while preserving 100% of `mncode` features (`infra/openconnect`, Bots, Agent Control Plane, `Local Inference`, `ws@8.23.1`, `servicePreflight` legacy-migration reconciliation, and `ThreadHandoff` `sentSubagentBranches` + `sentLfsNotice`).
+- **Deploy gate & artifacts:** Passed independent `mneves-security` gate (`claude-opus-5-5`), built macOS `arm64` desktop DMG/ZIP (`mncode.app`) with Liquid Glass `Assets.car`, and published `darwin-arm64` + `linux-x64` CLI runtime archives + `SHA256SUMS`.
+
 ## [0.1.15-pr.16076.52] - 2026-12-08
 
 ### Legacy Fork Migration Preflight Fix

@@ -37,6 +37,9 @@ export async function runCliCommand() {
   } else if (command === "noname-acp") {
     const { runNoNameAcpBridgeCli } = await import("@t3tools/provider-noname/bridge");
     runNoNameAcpBridgeCli();
+  } else if (command === "__peer-name-lookup") {
+    const { runPeerNameLookupWorker } = await import("./peer/peerNameLookupWorker.ts");
+    runPeerNameLookupWorker();
   } else if (command === "__speech-worker") {
     const mode = process.argv[3];
     if (mode === "synthesis") {

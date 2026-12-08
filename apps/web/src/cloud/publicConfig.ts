@@ -27,11 +27,13 @@ function normalizeSecureUrl(value: string): string | null {
   }
 }
 
+function resolveConnectRelayUrlEnv(): string | undefined {
+  return trimNonEmpty(import.meta.env.VITE_T3CODE_RELAY_URL as string | undefined) ?? undefined;
+}
+
 export function resolveCloudPublicConfig(): CloudPublicConfig {
   return {
-    relayUrl: resolveConfiguredRelayUrl(
-      import.meta.env.VITE_T3CODE_RELAY_URL as string | undefined,
-    ),
+    relayUrl: resolveConfiguredRelayUrl(resolveConnectRelayUrlEnv()),
     cliOAuthClientId:
       trimNonEmpty(import.meta.env.VITE_OPENCONNECT_CLI_CLIENT_ID as string | undefined) ??
       DEFAULT_OPENCONNECT_CLI_CLIENT_ID,

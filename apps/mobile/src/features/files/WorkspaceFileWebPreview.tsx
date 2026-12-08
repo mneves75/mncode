@@ -11,6 +11,7 @@ import { LoadingStrip } from "../../components/ui/LoadingStrip";
 import { PdfPreview } from "../../components/PdfPreview";
 import { ControlPill } from "../../components/ui/ControlPill";
 import { useHardwareBack } from "../../lib/backHandler";
+import { tryOpenWebLink } from "../../lib/openExternalUrl";
 import { isAllowedLinkedPdfUri, isPdfPreviewUri } from "../../lib/pdfPreview";
 import { webViewDecelerationRate } from "../../lib/webViewDecelerationRate";
 import { useContentTopInset } from "../../components/ui/useBarInset";
@@ -21,6 +22,24 @@ export function WorkspaceFileWebPreview(props: { readonly uri: string | null }) 
     return <FilePreviewLoading message={gt`Preparing preview...`} background="card" />;
   }
   return <DocumentWebPreview key={props.uri} uri={props.uri} />;
+}
+
+function isSameOriginWebLink(url: string, documentUri: string): boolean {
+  try {
+    const target = new URL(url);
+    return /^https?:$/.test(target.protocol) && target.origin === new URL(documentUri).origin;
+  } catch {
+    return false;
+  }
+}
+
+function isOtherSiteWebLink(url: string, documentUri: string): boolean {
+  try {
+    const target = new URL(url);
+    return /^https?:$/.test(target.protocol) && target.origin !== new URL(documentUri).origin;
+  } catch {
+    return false;
+  }
 }
 
 function DocumentWebPreview(props: { readonly uri: string }) {
@@ -74,8 +93,13 @@ function DocumentWebPreview(props: { readonly uri: string }) {
             }
             if (request.isTopFrame !== false && isAllowedLinkedPdfUri(request.url, props.uri)) {
               setLinkedPdf(request.url);
+              return false;
             }
-            return false;
+            if (request.isTopFrame !== false && isOtherSiteWebLink(request.url, props.uri)) {
+              void tryOpenWebLink(request.url, "file-preview");
+              return false;
+            }
+            return isSameOriginWebLink(request.url, props.uri);
           }}
           startInLoadingState
           onLoadProgress={(event) => {
