@@ -29,6 +29,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { toolOutputImages } from "@t3tools/shared/toolOutput";
 import {
+  type AgentRulesSettings,
   ChatAttachmentId,
   type ChatAttachment,
   ChatFileAttachment,
@@ -752,9 +753,9 @@ describe("ClaudeAdapterV2 native protocol logging", () => {
     };
     assert.equal(systemPrompt.type, "preset");
     assert.equal(systemPrompt.preset, "claude_code");
-    assert.include(systemPrompt.append ?? "", "Use `delegate_task`");
+    assert.include(systemPrompt.append ?? "", "use `delegate_task`");
     assert.include(systemPrompt.append ?? "", "call `t3_background_wait`");
-    assert.notInclude(systemPrompt.append ?? "", "## T3 Code devices");
+    assert.notInclude(systemPrompt.append ?? "", "## Device panel (optional)");
     const logged = ClaudeAdapterV2.loggedClaudeQueryOptions(options);
     assert.equal(logged.hasMcpServers, true);
     assert.notInclude(JSON.stringify(logged), "secret-claude-token");
@@ -779,6 +780,7 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
     readonly mcp: boolean;
     readonly deviceToolsAvailable: boolean;
     readonly agentFeedback?: "off" | "on-request" | "auto";
+    readonly agentRules?: AgentRulesSettings;
   }) =>
     ClaudeAdapterV2.makeClaudeQueryOptions({
       modelSelection: {
@@ -793,6 +795,7 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
         : {}),
       deviceToolsAvailable: input.deviceToolsAvailable,
       agentFeedback: input.agentFeedback ?? "off",
+      ...(input.agentRules !== undefined ? { agentRules: input.agentRules } : {}),
       environment: {},
     });
   const append = (input: Parameters<typeof options>[0]) =>
@@ -801,10 +804,10 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
   it("gives a session with device access the device block and the ToolSearch line to load it", () => {
     const text = append({ mcp: true, deviceToolsAvailable: true });
     assert.include(text, T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH);
-    assert.include(text, "Use `delegate_task`");
+    assert.include(text, "use `delegate_task`");
   });
 
-  it("gives native subagents the device block only in a session with device access", async () => {
+  it("gives native subagents the device block only when rule 3.2 and device access are enabled", async () => {
     // Subagents start from their task prompt, not the parent's system prompt.
     const subagentContext = (input: Parameters<typeof options>[0]) =>
       Promise.all(
@@ -825,16 +828,31 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
           ),
         ),
       );
-    assert.deepEqual(await subagentContext({ mcp: true, deviceToolsAvailable: true }), [
-      {
-        hookSpecificOutput: {
-          hookEventName: "SubagentStart",
-          additionalContext: T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH,
+    // Curated defaults disable rule 3.2, so native subagents do not receive the device block unless opted in.
+    assert.deepEqual(await subagentContext({ mcp: true, deviceToolsAvailable: true }), []);
+    const strictRules: AgentRulesSettings = {
+      strictMode: false,
+      overrides: { "3.2": { enabled: true } },
+    };
+    assert.deepEqual(
+      await subagentContext({ mcp: true, deviceToolsAvailable: true, agentRules: strictRules }),
+      [
+        {
+          hookSpecificOutput: {
+            hookEventName: "SubagentStart",
+            additionalContext: T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH,
+          },
         },
-      },
-    ]);
-    assert.deepEqual(await subagentContext({ mcp: true, deviceToolsAvailable: false }), []);
-    assert.deepEqual(await subagentContext({ mcp: false, deviceToolsAvailable: true }), []);
+      ],
+    );
+    assert.deepEqual(
+      await subagentContext({ mcp: true, deviceToolsAvailable: false, agentRules: strictRules }),
+      [],
+    );
+    assert.deepEqual(
+      await subagentContext({ mcp: false, deviceToolsAvailable: true, agentRules: strictRules }),
+      [],
+    );
     // A custom subagent can lack T3 tools even when this session has them.
     assert.notInclude(
       JSON.stringify(
@@ -842,6 +860,7 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
           mcp: true,
           deviceToolsAvailable: true,
           agentFeedback: "auto",
+          agentRules: strictRules,
         }),
       ),
       "t3_feedback",

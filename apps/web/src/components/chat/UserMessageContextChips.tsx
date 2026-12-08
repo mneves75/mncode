@@ -10,7 +10,7 @@ import { useRightPanelStore } from "~/rightPanelStore";
 import { COMPOSER_CONTEXT_KINDS } from "@t3tools/contracts";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
-import { lazy, Suspense, use, type ReactNode } from "react";
+import { use, useState, type ComponentProps, type ReactNode } from "react";
 import {
   type ChatFileAttachment,
   type ChatImageAttachment,
@@ -56,12 +56,39 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const loadUserMessageReviewCommentCard = () => import("./UserMessageReviewCommentCard");
 
-const LazyUserMessageReviewCommentCard = lazy(() =>
-  trackRequiredChunkLoad(loadUserMessageReviewCommentCard),
-);
+type UserMessageReviewCommentCardComponent =
+  typeof import("./UserMessageReviewCommentCard").default;
 
 function preloadUserMessageReviewCommentCard(): void {
   preloadChunk(loadUserMessageReviewCommentCard);
+}
+
+function UserMessageReviewCommentChip({
+  comment,
+  ...popover
+}: Omit<
+  ComponentProps<typeof UserMessageContextPopover>,
+  "children" | "beforeOpen" | "onPreload"
+> & {
+  comment: ComponentProps<UserMessageReviewCommentCardComponent>["comment"];
+}) {
+  const [Card, setCard] = useState<UserMessageReviewCommentCardComponent | null>(null);
+  return (
+    <UserMessageContextPopover
+      {...popover}
+      onPreload={preloadUserMessageReviewCommentCard}
+      beforeOpen={
+        Card
+          ? undefined
+          : () =>
+              trackRequiredChunkLoad(loadUserMessageReviewCommentCard).then((module) =>
+                setCard(() => module.default),
+              )
+      }
+    >
+      {Card ? <Card comment={comment} /> : null}
+    </UserMessageContextPopover>
+  );
 }
 
 function UserMessageMentionChip(props: {
@@ -492,7 +519,7 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
           );
         }
         return (
-          <UserMessageContextPopover
+          <UserMessageReviewCommentChip
             copyMarkdown={context.copyMarkdown}
             accessibleLabel={
               record.pullRequest
@@ -504,28 +531,22 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
             kind={isPullRequest ? PULL_REQUEST_CHIP_KINDS[pullRequestState] : "review-comment"}
             icon={isPullRequest ? <PullRequestGlyph.pullRequest /> : <MessageCircleIcon />}
             label={label}
-            onPreload={preloadUserMessageReviewCommentCard}
-          >
-            <Suspense fallback={null}>
-              <LazyUserMessageReviewCommentCard
-                comment={{
-                  id: record.contextId,
-                  sectionId: record.sectionId,
-                  sectionTitle: record.sectionTitle,
-                  filePath: record.filePath,
-                  startIndex: record.startIndex,
-                  endIndex: record.endIndex,
-                  rangeLabel: record.rangeLabel,
-                  text: record.text,
-                  diff: record.diff,
-                  ...(record.fenceLanguage !== undefined
-                    ? { fenceLanguage: record.fenceLanguage }
-                    : {}),
-                  ...(record.pullRequest !== undefined ? { pullRequest: record.pullRequest } : {}),
-                }}
-              />
-            </Suspense>
-          </UserMessageContextPopover>
+            comment={{
+              id: record.contextId,
+              sectionId: record.sectionId,
+              sectionTitle: record.sectionTitle,
+              filePath: record.filePath,
+              startIndex: record.startIndex,
+              endIndex: record.endIndex,
+              rangeLabel: record.rangeLabel,
+              text: record.text,
+              diff: record.diff,
+              ...(record.fenceLanguage !== undefined
+                ? { fenceLanguage: record.fenceLanguage }
+                : {}),
+              ...(record.pullRequest !== undefined ? { pullRequest: record.pullRequest } : {}),
+            }}
+          />
         );
       },
     },

@@ -362,6 +362,9 @@ const PARTIAL_DROPPED = new Set([
   "endnote",
 ]);
 
+const MAX_XML_PART_NODES = 200_000;
+const MAX_DOCUMENT_XML_NODES = 500_000;
+
 function xml(
   source: string,
   extension: string,
@@ -379,11 +382,13 @@ function xml(
   let rootTagName: string | undefined;
   const openTags: SaxesTagPlain[] = [];
   const nodeLimit = new Truncation("XML node limit");
+  let partNodes = 0;
   const parser = new SaxesParser();
   if (extension === ".epub") Object.assign(parser.ENTITIES, characterEntities);
   parser.on("opentag", (tag) => {
     if (stack.length > 128) throw new Truncation("XML structure limit");
-    if (++budget.nodes > 200_000) throw nodeLimit;
+    if (++partNodes > MAX_XML_PART_NODES || ++budget.nodes > MAX_DOCUMENT_XML_NODES)
+      throw nodeLimit;
     openTags.push(tag);
     rootTagName ??= tag.name;
     const name = tag.name.split(":").at(-1)!;

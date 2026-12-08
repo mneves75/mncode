@@ -6111,10 +6111,27 @@ it.effect(
       yield* PubSub.publish(providerChanges, updatedProviders);
       yield* Queue.take(providerPulled);
       yield* Queue.take(providerPulled);
-      yield* TestClock.adjust("1 second");
-
-      const legacyProviderEvent = yield* Queue.take(legacyEvents);
-      const compactProviderEvent = yield* Queue.take(compactEvents);
+      let legacyProviderEventOpt = yield* Queue.poll(legacyEvents);
+      let compactProviderEventOpt = yield* Queue.poll(compactEvents);
+      for (
+        let step = 0;
+        step < 20 &&
+        (Option.isNone(legacyProviderEventOpt) || Option.isNone(compactProviderEventOpt));
+        step += 1
+      ) {
+        yield* TestClock.adjust("250 millis");
+        if (Option.isNone(legacyProviderEventOpt)) {
+          legacyProviderEventOpt = yield* Queue.poll(legacyEvents);
+        }
+        if (Option.isNone(compactProviderEventOpt)) {
+          compactProviderEventOpt = yield* Queue.poll(compactEvents);
+        }
+      }
+      if (Option.isNone(legacyProviderEventOpt) || Option.isNone(compactProviderEventOpt)) {
+        return yield* Effect.die("Timed out waiting for debounced provider status events");
+      }
+      const legacyProviderEvent = legacyProviderEventOpt.value;
+      const compactProviderEvent = compactProviderEventOpt.value;
       assert.equal(legacyProviderEvent.type, "providerStatuses");
       assert.equal(compactProviderEvent.type, "providerStatusDeltas");
       if (

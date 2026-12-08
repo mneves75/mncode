@@ -3,6 +3,7 @@ import { useGT } from "gt-react";
 import { CircleDashedIcon, FilmIcon, ImageIcon } from "lucide-react";
 import {
   useEffect,
+  useRef,
   useState,
   type ComponentProps,
   type CSSProperties,
@@ -65,12 +66,30 @@ export function ContextChipPopover(props: {
   accessibleLabel: string;
   /** Overrides the kind's accent color. */
   accent?: string | undefined;
+  beforeOpen?: (() => Promise<unknown>) | undefined;
   onPreload?: (() => void) | undefined;
   children: ReactNode;
 }) {
   const gt = useGT();
+  const [open, setOpen] = useState(false);
+  const openRequestIdRef = useRef(0);
   return (
-    <Popover>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        const requestId = ++openRequestIdRef.current;
+        if (next && props.beforeOpen) {
+          void props.beforeOpen().then(
+            () => {
+              if (openRequestIdRef.current === requestId) setOpen(true);
+            },
+            () => {},
+          );
+          return;
+        }
+        setOpen(next);
+      }}
+    >
       <PopoverTrigger
         render={
           <ContextChip

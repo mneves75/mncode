@@ -443,7 +443,7 @@ it.effect.each(
         title: "Daily audit",
         prompt: "Audit performance and crashes.",
         enabled: false,
-        schedule: { type: "interval", everyMs: 60_000 },
+        schedule: { type: "interval", everyMs: 900_000 },
         projectId,
         threadId: existing?.threadId ?? null,
         workspaceStrategy: { type: "root" },
