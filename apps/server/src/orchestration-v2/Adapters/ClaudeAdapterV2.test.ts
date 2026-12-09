@@ -869,12 +869,16 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
         },
       ],
     );
-    for (const deviceToolsAvailable of [false, true]) {
+    for (const [deviceToolsAvailable, agentRules] of [
+      [false, deviceRules],
+      [true, undefined],
+      [true, deviceRules],
+    ] as const) {
       const result = await subagentContext({
         mcp: true,
         deviceToolsAvailable,
         browserToolsAvailable: true,
-        agentRules: deviceRules,
+        ...(agentRules === undefined ? {} : { agentRules }),
       });
       assert.deepEqual(result, [
         {
@@ -882,7 +886,9 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
             hookEventName: "SubagentStart",
             additionalContext: [
               `${T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim()} ${NOT_INSTALLED_BROWSER_RULE}`,
-              ...(deviceToolsAvailable ? [T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH] : []),
+              ...(deviceToolsAvailable && agentRules
+                ? [T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH]
+                : []),
             ].join("\n\n"),
           },
         },

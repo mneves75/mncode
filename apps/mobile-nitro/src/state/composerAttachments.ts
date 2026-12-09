@@ -307,7 +307,7 @@ function setDraft(
   );
 }
 
-function readDraftAttachments(key: string): ReadonlyArray<DraftAttachment> {
+export function readDraftAttachments(key: string): ReadonlyArray<DraftAttachment> {
   return appAtomRegistry.get(draftsAtom)[key]?.attachments ?? EMPTY;
 }
 
