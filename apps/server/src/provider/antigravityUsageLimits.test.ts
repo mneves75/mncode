@@ -59,6 +59,7 @@ const probeWith = Effect.fn("probeWith")(function* (input: {
   readonly version?: string | null;
   readonly signedIn?: boolean;
   readonly platform?: NodeJS.Platform;
+  readonly signedOut?: boolean;
 }) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -78,6 +79,7 @@ const probeWith = Effect.fn("probeWith")(function* (input: {
     profileDirectory,
     authMethod: "oauth-personal",
     environment: { PATH: "/usr/bin:/bin", HOME: root },
+    signedOut: Effect.succeed(input.signedOut === true),
     executable: Effect.succeed({
       executablePath,
       version: input.version === undefined ? "1.5.22" : input.version,
@@ -185,11 +187,17 @@ describe("Antigravity usage limits", () => {
         const mac = yield* probeWith({ script, signedIn: false, platform: "darwin" });
         expect(mac.limits.unavailable).toBeUndefined();
         expect(mac.limits.windows).toHaveLength(3);
-        const linux = yield* probeWith({ script, signedIn: false, platform: "linux" });
-        expect(linux.limits.unavailable).toMatchObject({
-          reason: "unsupported",
-          message: expect.stringContaining("Sign in"),
-        });
+        // A signed-out instance must not show the account another instance left in the keychain.
+        for (const other of [
+          { platform: "linux" },
+          { platform: "darwin", signedOut: true },
+        ] as const) {
+          const { limits } = yield* probeWith({ script, signedIn: false, ...other });
+          expect(limits.unavailable).toMatchObject({
+            reason: "unsupported",
+            message: expect.stringContaining("Sign in"),
+          });
+        }
       }).pipe(Effect.scoped),
     );
 

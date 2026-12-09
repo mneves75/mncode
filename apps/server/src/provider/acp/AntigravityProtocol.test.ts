@@ -197,7 +197,7 @@ describe("Antigravity permissions and questions", () => {
         title: "Run command",
         rawInput: { CommandLine: " ", command_line: "git status --short\r", cwd: null },
       }),
-    ).toEqual({ prompt: "git status --short\r" });
+    ).toEqual({ prompt: "git status --short\r", command: "git status --short\r" });
 
     expect(
       present({
@@ -206,7 +206,7 @@ describe("Antigravity permissions and questions", () => {
         title: "Run command",
         rawInput: { CommandLine: longCommand },
       }),
-    ).toEqual({ prompt: longCommand });
+    ).toEqual({ prompt: longCommand, command: longCommand });
 
     expect(
       present({
@@ -276,7 +276,7 @@ describe("Antigravity permissions and questions", () => {
         parsePermissionRequest(idOnlyLongRequest),
         trackedLong,
       ),
-    ).toEqual({ prompt: longCommand });
+    ).toEqual({ prompt: longCommand, command: longCommand });
 
     const trackedLongUpdated = normalizeAntigravityToolCall(
       mergeToolCallState(
@@ -304,7 +304,7 @@ describe("Antigravity permissions and questions", () => {
         parsePermissionRequest(idOnlyLongUpdatedRequest),
         trackedLongUpdated,
       ),
-    ).toEqual({ prompt: longCommand });
+    ).toEqual({ prompt: longCommand, command: longCommand });
 
     const trackedClearedInitial = normalizeAntigravityToolCall(
       parseToolUpdate({

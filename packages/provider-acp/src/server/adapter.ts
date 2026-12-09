@@ -9448,14 +9448,21 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                   params.toolCall.rawInput,
                   approvedCommand ?? parsedPermission.toolCall?.command,
                 );
-                clientPolicyGrants.recordApproval({
-                  toolKind: parsedPermission.kind,
-                  scope: decision === "acceptForSession" ? "session" : "turn",
-                  turnKey: String(context.providerTurnId),
-                  sessionId: params.sessionId,
-                  ...executeTarget,
-                  defaultCwd: defaultTerminalCwd,
-                });
+                // The card showed `approvedCommand`; raw input naming another command grants nothing.
+                if (
+                  approvedCommand === undefined ||
+                  (executeTarget.command === approvedCommand &&
+                    (executeTarget.args?.length ?? 0) === 0)
+                ) {
+                  clientPolicyGrants.recordApproval({
+                    toolKind: parsedPermission.kind,
+                    scope: decision === "acceptForSession" ? "session" : "turn",
+                    turnKey: String(context.providerTurnId),
+                    sessionId: params.sessionId,
+                    ...executeTarget,
+                    defaultCwd: defaultTerminalCwd,
+                  });
+                }
               }
               const response = (() => {
                 if (decision === "cancel") {

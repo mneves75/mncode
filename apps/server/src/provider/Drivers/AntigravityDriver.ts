@@ -1091,6 +1091,9 @@ export const AntigravityDriver: ProviderDriver<
       profileDirectory,
       authMethod: auth.authMethod,
       environment: processEnvironment,
+      signedOut: Effect.suspend(() => provider.snapshot.getSnapshot).pipe(
+        Effect.map((snapshot) => snapshot.auth.status === "unauthenticated"),
+      ),
       executable: installation.acquire(settings.binaryPath, processEnvironment),
     }).pipe(
       Effect.provideService(FileSystem.FileSystem, fileSystem),
