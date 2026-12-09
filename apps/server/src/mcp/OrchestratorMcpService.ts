@@ -147,6 +147,7 @@ import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
 // Return recoverable handles before common MCP client timeouts expire.
 const DEFAULT_WAIT_TIMEOUT_MS = 30_000;
 const MAX_WAIT_TIMEOUT_MS = 45_000;
+const CAPABILITIES_WORKSPACE_SCAN_TIMEOUT = "5 seconds";
 const DEFAULT_SECRET_REQUEST_TIMEOUT_MS = 10 * 60 * 1_000;
 const MAX_SECRET_REQUEST_TIMEOUT_MS = 60 * 60 * 1_000;
 const TASK_WAKE_EVENTS = [
@@ -2834,10 +2835,19 @@ const make = Effect.gen(function* () {
                 !provider.workspaceSnapshots?.some((snapshot) => snapshot.cwd === cwd),
             );
       if (cwd !== undefined && unscanned.length > 0) {
-        yield* Effect.forEach(unscanned, (provider) => scanWorkspace(provider.instanceId, cwd), {
-          concurrency: "unbounded",
-          discard: true,
-        });
+        // Bound per-provider scans so one hung probe cannot stall capabilities until the MCP client times out.
+        yield* Effect.forEach(
+          unscanned,
+          (provider) =>
+            scanWorkspace(provider.instanceId, cwd).pipe(
+              Effect.timeoutOption(CAPABILITIES_WORKSPACE_SCAN_TIMEOUT),
+              Effect.ignore,
+            ),
+          {
+            concurrency: "unbounded",
+            discard: true,
+          },
+        );
       }
       const providers = withWorkspaceModels(
         unscanned.length > 0 ? yield* loadProviders : machineProviders,

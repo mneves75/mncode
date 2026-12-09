@@ -2689,6 +2689,7 @@ describe("OrchestratorMcpService provider resolution", () => {
         adapterRegistryLayer([opencodeInstanceId]),
         Layer.mock(ProjectService.ProjectService)({
           getById: () => Effect.succeedSome({ id: projectId, workspaceRoot } as never),
+          workspaceScanDirectory: (cwd) => Effect.succeed(cwd),
         }),
         Layer.mock(SecretRequests.SecretRequests)({}),
         Layer.mock(RemoteDelegation.RemoteDelegation)({}),
@@ -2714,6 +2715,94 @@ describe("OrchestratorMcpService provider resolution", () => {
           instanceId: opencodeInstanceId,
           model,
         });
+      }).pipe(Effect.provide(layerOrchestratorService.pipe(Layer.provide(dependencies))));
+    }),
+  );
+
+  it.effect("returns capabilities within the scan budget when a workspace probe hangs", () =>
+    Effect.gen(function* () {
+      const workspaceRoot = "/work/hung-scan";
+      const fastInstanceId = ProviderInstanceId.make("opencode");
+      const hungInstanceId = ProviderInstanceId.make("pi");
+      const workspaceModel = "local/fast-model";
+      const fastMachine = providerSnapshot({
+        instanceId: fastInstanceId,
+        driver: ProviderDriverKind.make("opencode"),
+      });
+      const hungMachine = providerSnapshot({
+        instanceId: hungInstanceId,
+        driver: ProviderDriverKind.make("pi"),
+      });
+      const providersRef = yield* Ref.make<ReadonlyArray<ServerProvider>>([
+        fastMachine,
+        hungMachine,
+      ]);
+      const dependencies = Layer.mergeAll(
+        NodeServices.layer,
+        NodeCrypto.layer,
+        Layer.mock(ThreadManagementService.ThreadManagementService)({
+          hasReceipt: () => Effect.succeed(false),
+          getThreadRecords: (threadId) =>
+            Effect.succeed(threadId === parentThreadId ? parentProjection([]) : childProjection),
+          dispatch: () => Effect.die("unused"),
+        }),
+        ServerSettings.layerTest(),
+        Layer.mock(ProviderRegistry.ProviderRegistry)({
+          getProviders: Ref.get(providersRef),
+          refreshInstance: () => Ref.get(providersRef),
+          refreshWorkspaceSnapshot: ({ instanceId, cwd }) =>
+            instanceId === hungInstanceId
+              ? Effect.never
+              : Ref.updateAndGet(providersRef, (current) =>
+                  current.map((provider) =>
+                    provider.instanceId === fastInstanceId
+                      ? {
+                          ...provider,
+                          workspaceSnapshots: [
+                            {
+                              cwd,
+                              checkedAt: "2026-09-13T00:00:00.000Z",
+                              slashCommands: [],
+                              skills: [],
+                              models: [
+                                ...provider.models,
+                                {
+                                  slug: workspaceModel,
+                                  name: "Fast Workspace Model",
+                                  isCustom: false,
+                                  capabilities: null,
+                                },
+                              ],
+                            },
+                          ],
+                        }
+                      : provider,
+                  ),
+                ),
+        }),
+        adapterRegistryLayer([fastInstanceId, hungInstanceId]),
+        Layer.mock(ProjectService.ProjectService)({
+          getById: () => Effect.succeedSome({ id: projectId, workspaceRoot } as never),
+          workspaceScanDirectory: (cwd) => Effect.succeed(cwd),
+        }),
+        Layer.mock(SecretRequests.SecretRequests)({}),
+        Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+        Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
+      );
+      yield* Effect.gen(function* () {
+        const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+        const fiber = yield* Effect.forkChild(service.capabilities(scope, { search: "fast" }));
+        yield* TestClock.adjust("5 seconds");
+        const capabilities = yield* Fiber.join(fiber);
+        assert.include(
+          capabilities.providers
+            .find((provider) => provider.providerInstanceId === fastInstanceId)
+            ?.models.map((listed) => listed.id) ?? [],
+          workspaceModel,
+        );
+        assert.isDefined(
+          capabilities.providers.find((provider) => provider.providerInstanceId === hungInstanceId),
+        );
       }).pipe(Effect.provide(layerOrchestratorService.pipe(Layer.provide(dependencies))));
     }),
   );
