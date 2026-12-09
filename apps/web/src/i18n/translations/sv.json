@@ -2719,6 +2719,11 @@
   "bc1e9f13486ec3a5": [["host"], " väntar på att någon ska godkänna den här enheten"],
   "ed764784792868cb": [["host"], " kör en äldre mncode"],
   "1264a8595d7f54c0": "Den här enhetens klocka går fel",
+  "4b3c32488aeb6888": ["Den här enhetens session på ", ["host"], " har gått ut"],
+  "4f999b756625e3c9": ["Den här enhetens åtkomst till ", ["host"], " har återkallats"],
+  "86de5dce1ae0b2f8": ["mncode på ", ["host"], " tog inte emot den här enhetens inloggning"],
+  "1f7e309af212ae70": "OpenConnect avvisade den här enhetens inloggningsbevis",
+  "32e23c2b34b19460": ["mncode på ", ["host"], " avvisade den här enhetens inloggningsbevis"],
   "046870e65868fd19": [["host"], " är inte länkad till ditt OpenConnect-konto"],
   "0788e7ac48a8ee88": "OpenConnect returnerade ett fel",
   "9cb566bb725d2984": ["Tunneln för ", ["host"], " håller fortfarande på att konfigureras"],
@@ -2735,6 +2740,7 @@
   "d80512b5fdf09245": "Den här enheten når inte OpenConnect",
   "8f820ec6dbabefd2": ["Den här enheten når inte tunneln för ", ["host"]],
   "44deeafd6092f583": ["OpenConnect kunde inte nå tunneln för ", ["host"]],
+  "99764ff16fb386f2": ["Den här enheten har inte behörighet att komma åt ", ["host"]],
   "192c2395869619f3": ["mncode på ", ["host"], " godtog inte den här enheten"],
   "846b9a39e5d9fe55": ["mncode på ", ["host"], " svarade inte"],
   "bb54c41bcdcd711b": [
@@ -2770,6 +2776,45 @@
     ["host"],
     " och försök sedan igen."
   ],
+  "6ea3dc3be1c2dc93": [
+    "Den här enhetens session på ",
+    ["host"],
+    " har gått ut. Försök igen, eller logga ut från OpenConnect och logga in igen."
+  ],
+  "296de0abdaad2844": [
+    "Den här enhetens session på ",
+    ["host"],
+    " har gått ut. Parkoppla den igen med en ny parkopplingslänk från ",
+    ["host"],
+    "."
+  ],
+  "055014fc8f5555d6": [
+    "Den här enhetens åtkomst till ",
+    ["host"],
+    " har återkallats. Försök igen, eller godkänn den här enheten igen på ",
+    ["host"],
+    "."
+  ],
+  "f74bda2f439dc17e": [
+    "Den här enhetens åtkomst till ",
+    ["host"],
+    " har återkallats. Parkoppla den igen med en ny parkopplingslänk från ",
+    ["host"],
+    "."
+  ],
+  "804b4fe4f5e57201": "Försök igen. Om det fortsätter att misslyckas, logga ut från OpenConnect och logga in igen.",
+  "16c7db717f07a9cc": [
+    "Kontrollera om en omvänd proxy framför ",
+    ["host"],
+    " tar bort Authorization-huvudet, eller parkoppla den här enheten igen med en ny parkopplingslänk från ",
+    ["host"],
+    "."
+  ],
+  "f6b8265f592c9ff9": [
+    "Försök igen. Om det fortsätter att misslyckas, kontrollera eventuella proxys mellan den här enheten och ",
+    ["host"],
+    ", eller parkoppla den här enheten igen."
+  ],
   "7195748239453f34": "Kontrollera att den här enheten är inloggad på samma OpenConnect-konto som värden.",
   "c40897294a1657b9": [
     "Öppna Inställningar > Delning och åtkomst på ",
@@ -2798,6 +2843,23 @@
   "67649193b4f324cb": "Ett VPN, en brandvägg eller en annonsblockerare på den här enheten kan blockera OpenConnect.",
   "78e71c35396e1200": "Ett VPN, en brandvägg eller ett DNS-filter på den här enheten kan blockera tunneln.",
   "1a91e028fcc66d25": "Prova ett annat nätverk eller lägg till en direkt rutt, till exempel en Tailscale-adress.",
+  "22afd94859c73113": [
+    "Den här enhetens inloggning till ",
+    ["host"],
+    " ger inte den åtkomst som krävs. Försök igen, eller logga ut från OpenConnect och logga in igen."
+  ],
+  "be9c037310085460": [
+    "Den här enhetens inloggning till ",
+    ["host"],
+    " ger inte den åtkomst som krävs. Parkoppla den igen med en parkopplingslänk från ",
+    ["host"],
+    " som ger de behörigheter som behövs."
+  ],
+  "5b769a2771229070": [
+    "mncode på ",
+    ["host"],
+    " godtog inte den här enhetens inloggning. Försök igen, eller logga ut från OpenConnect och logga in igen."
+  ],
   "a13e24621d73dee1": [
     "Den här enhetens inloggning till ",
     ["host"],
@@ -2834,6 +2896,9 @@
     ["expected"],
     "). Ta bort anslutningen och lägg till den igen."
   ],
+  "57b997ea239b01eb": "Miljön tog inte emot några autentiseringsuppgifter för den här begäran.",
+  "4e35f20768655e8d": "Miljösessionen har gått ut.",
+  "3db2fe8775c0c11c": "Miljösessionen har återkallats.",
   "6a7eefcdebd51956": "Miljöns autentiseringsuppgift är ogiltig.",
   "0a923bdf389555ac": "Miljöns autentiseringsuppgift ger inte den åtkomst som krävs.",
   "b554ce38015db36b": "Miljön avvisade autentiseringsbegäran.",
@@ -3390,6 +3455,8 @@
   "bebcd316dae945d9": "Det här tar bara bort projektposterna, inte filerna på disken.",
   "35dbd4fa0d95b57e": "Andra poster i det här grupperade projektet påverkas inte.",
   "0e54bead1984a4c7": "Den här åtgärden kan inte ångras.",
+  "dfed99393c514126": "Den här miljösessionen har gått ut. Uppdatera sidan eller parkoppla den här enheten igen.",
+  "e86e515f1ecc08b7": "Den här miljösessionen har återkallats. Parkoppla den här enheten igen för att återställa åtkomsten.",
   "c5439400cf9d1960": "Den här miljösessionen är inte längre giltig (invalid_credential). Uppdatera sidan eller avsluta och öppna mncode igen.",
   "f35ed412353e4761": "Miljön svarade inte på PR-begäran.",
   "fbd8f6c6e68baa18": "Miljön togs bort.",
@@ -6321,13 +6388,13 @@
   "d6edfcc072b314f1": "Passkey verification failed. Try again.",
   "b482bb7343ab8d6e": "Invalid email or recovery code.",
   "1dd226029b6b53a9": "Verification timed out. Please try again.",
-  "8b5e700a42166815": "Det gick inte att verifiera den nya passnyckeln (algoritmer som stöds: ES256, EdDSA, RS256).",
-  "97162b95a86c9bb1": "Den här passnyckeln är redan registrerad på detta relä.",
-  "8b97f483becbde0b": "Passnycklar kan inte användas från den här adressen eftersom den inte matchar reläets domän. Öppna reläets inloggningssida i stället.",
-  "e37736b0033790d4": "Passnycklar stöds inte i den här webbläsaren.",
-  "4501be733e42dd25": "En passnyckel är redan registrerad på den här autentiseraren.",
-  "48c21d2a2d8f3d49": "Ingen passnyckel användes. Kontrollera att en passnyckel är registrerad för detta relä eller skapa ett konto.",
-  "e196855a28afb913": "Skapandet av passnyckeln avbröts eller tog för lång tid. Försök igen.",
+  "8b5e700a42166815": "Could not verify the new passkey (supported algorithms: ES256, EdDSA, RS256).",
+  "97162b95a86c9bb1": "This passkey is already registered on this relay.",
+  "8b97f483becbde0b": "Passkeys cannot be used from this address because it does not match the relay domain. Open the relay sign-in page instead.",
+  "e37736b0033790d4": "Passkeys are not supported in this browser.",
+  "4501be733e42dd25": "A passkey is already registered on this authenticator.",
+  "48c21d2a2d8f3d49": "No passkey was used. Make sure a passkey is registered for this relay, or create an account.",
+  "e196855a28afb913": "Passkey creation was cancelled or timed out. Please try again.",
   "4e688fa6282aa370": "Could not load desktop session.",
   "dc7bb1b1ec1220cf": "Could not connect to OpenConnect.",
   "df5bf028621064e9": "Relay URL is not configured.",
@@ -6728,6 +6795,7 @@
   "646a8bc95b317f8c": "Kopiera tråd",
   "a9d175e987c826db": "Länka pull request till tråd",
   "521642b9445bb6f1": "Visa länkade objekt",
+  "1157f537c401b4c1": "Visa subagenter",
   "ee6c5844f9bfa854": "Dela med gäst",
   "2d3d7b18b952105e": "Starta om agentsessionen",
   "9f8126ae246984b2": "Agentsessionen startas om",
@@ -7751,12 +7819,14 @@
   "8bd90cda18ebade3": "Den här trådens gren har ingen pull request än.",
   "a6eca6c52b605d23": "Den här tråden har inga länkade objekt.",
   "7c0ef22b4d86d3b2": "Enheter är bara tillgängliga från en tråd.",
+  "812a2837be6f89a7": "Den här tråden har inga subagenter ännu.",
   "55c60f20f43cc38d": "Finns bara i skrivbordsappen.",
   "867cd06c54968cc5": "Tillgängligt när ett projekt är öppet.",
   "087a6522627d7159": "Tillgängligt för Git-repon.",
   "73b40c54f292b3df": "Ingen pull request på den här grenen än.",
   "e5fd2e5bc474f6f6": "Inga länkade objekt tillgängliga.",
   "386a6a7a91f8971f": "Tillgängligt från en tråd.",
+  "af78759c2937cec5": "Inga subagenter i den här tråden ännu.",
   "a431afada3e32d25": "Tillgängligt efter det första meddelandet.",
   "e16e8202786b7d0a": "Slå på ljudet för fliken",
   "b9a80f392159f169": "Stäng av ljudet för fliken",
@@ -7767,6 +7837,8 @@
   "3b14d39c5094189f": "Länkade objekt",
   "1764defd1d3b1deb": "Enhet",
   "c3117cc485d775d5": "Titta på en iOS-simulator eller Android-emulator.",
+  "9a471246c0b75e69": "Subagenter",
+  "87c43dba480dd8e0": "Följ och öppna subagenter som körs för den här tråden.",
   "e00d3a5841d2ccdc": "Ställ en sidofråga medan tråden fortsätter arbeta.",
   "39727ba5f67a4a40": ["Tråd på ", ["label"]],
   "f95dc5670367329e": "behöver godkännande",
@@ -9402,8 +9474,8 @@
   "fe4e834cd36123fe": "Inga mobilklienter",
   "507f04596bb75012": "Installera mncode på telefonen och logga in på OpenConnect för att få push-aviseringar och liveaktiviteter.",
   "de111af2fe5653a6": "Kunde inte läsa in mobilklienter",
-  "0cbae9e38e2e1dee": "Det gick inte att lägga till passnyckeln",
-  "40648e6a8960dc1b": "Passnyckel har lagts till",
+  "0cbae9e38e2e1dee": "Could not add passkey",
+  "40648e6a8960dc1b": "Passkey added",
   "66899b17979ed5f1": "Could not load passkeys.",
   "fbb3dc4a58582780": "Passkey removed",
   "18b9ebe6c1f11d5b": "Could not remove passkey",
@@ -9417,7 +9489,7 @@
   "78a1a02732fc74e8": "Logga ut",
   "331d35dea790c645": "Passkeys",
   "e8327dd81211ca4e": "Registered passkeys for signing in to this account.",
-  "894896ab9ed59f64": "Lägg till passnyckel",
+  "894896ab9ed59f64": "Add passkey",
   "dca61fc48485631e": "Loading passkeys…",
   "c74b5ac3288dd5c5": "No passkeys registered.",
   "111a44209dc6e701": "Ta bort",
@@ -9440,15 +9512,15 @@
   "17e626c7b23f9992": "Save your recovery codes",
   "378ac1eff6096094": "Sign in to mncode OpenConnect",
   "6ecbe71877e7453c": [
-    "Passnycklar för detta relä är bundna till",
+    "Passkeys for this relay are bound to",
     " ",
     {
       "i": 1,
       "v": "v"
     },
-    ". Öppna reläets inloggningssida för att registrera eller använda en passnyckel från den här adressen."
+    ". Open the relay sign-in page to register or use a passkey from this address."
   ],
-  "09bc8b549b6e8cb2": "Öppna reläets inloggningssida",
+  "09bc8b549b6e8cb2": "Open relay sign-in page",
   "7eb8ae2a4c288256": "Email or passkey",
   "dc282d0e587771e7": "Sign in with passkey",
   "25e5fbe77d7cc75c": "eller",
@@ -10474,6 +10546,13 @@
     "…"
   ],
   "c3e8cd9bf44e2f43": "Visar det som lästes tidigare.",
+  "df5fdc7a4d8c2be3": [
+    "på ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "40feda290b02e463": ["Språk: ", ["language"]],
   "851e344cd1d660bb": "Inaktivera radbrytning",
   "7680872380257a67": "Bryt rader",
@@ -10544,6 +10623,8 @@
     }
   ],
   "247271111f0b1553": ["Logga in på ", ["server"]],
+  "44217ed844aab32e": ["Fråga inte igen om inloggning till ", ["server"]],
+  "7833bb766b06f6d4": "Fråga inte igen",
   "03266c0790a8be16": ["Inloggad på ", ["server"]],
   "48247229e6c50b7f": [["server"], " behöver en inloggning i mncode"],
   "40444c5493b45927": "Agenten behöver den här inloggningen för att använda servern. Du slutför den i webbläsaren.",
@@ -10871,13 +10952,20 @@
   "9dae3452763e4151": "Uppdatera mncode-servern i den här miljön för att bläddra bland ärenden.",
   "d11234c744676a1e": ["Visa ", ["label"]],
   "993dcd04611f9571": "Spara säkert",
+  "37369a29116b293b": "Tillbaka till subagenter",
   "c4e024a0269050de": ["Ta bort sidochatten ”", ["title"], "”?"],
   "a64b88f40d61fcbb": "Det här rensar dess konversationshistorik permanent.",
   "a35ead4a249eb413": "Kunde inte ta bort sidochatten",
+  "82da957e7e4f0b27": "Kunde inte stoppa arbetsflödet",
+  "4366cec76d6e7174": "Kunde inte stoppa subagenten",
   "1c6364f171ad0ff0": "Lägger till den här sidochatten i huvudtrådens nästa meddelande.",
   "45c215da3febd92d": "Ta bort sidochatt",
   "62f78eb2a68beddf": "Stäng sidochatt",
+  "8d085c9ed0273724": "Stoppa hela arbetsflödet",
+  "e7f34f4a3a1ad8ad": "Stoppa subagent",
   "a5e57fdfde50aade": "Lägg till i chatten",
+  "70821a606b7a7b4f": "Stoppa hela arbetsflödet",
+  "3237699bd13dd4bb": "Stoppa subagent",
   "492a438bf9dbd45d": "Den här sidochatten togs bort.",
   "255a537ab23ddd2d": "Den här tråden är inte längre tillgänglig.",
   "40e1974e273b1144": ["Färdighet ", ["label"]],
@@ -11303,7 +11391,6 @@
       }
     ]
   ],
-  "70821a606b7a7b4f": "Stoppa hela arbetsflödet",
   "14172f88d51d8511": "Misslyckad",
   "2a61b633ec5035a5": "Inga agenter än",
   "46a1f59b084a6fbe": "Startar",
@@ -11340,8 +11427,6 @@
   "2f1833ad03b2c8e2": "Tidigare agenter",
   "a5e8accd9ab1ecdd": "Kunde inte merga tillbaka",
   "23d9cb78e50a71b5": "Kunde inte koppla från agentsessionen",
-  "4366cec76d6e7174": "Kunde inte stoppa subagenten",
-  "82da957e7e4f0b27": "Kunde inte stoppa arbetsflödet",
   "7816664d19416de2": ["Merga tillbaka till ", ["parentTitle"]],
   "4573882893fc6858": "Merga tillbaka till källkonversationen",
   "7de8abc5df9004cc": "Slutför en körning i den här forken innan du mergar tillbaka den",
@@ -11350,6 +11435,7 @@
   "70072b424c800470": ["Stoppa subagenten ", ["threadTitle"]],
   "010274c4de338057": ["Härkomst · ", ["runningCount"], " körs"],
   "205aebd39280171b": "Härkomst",
+  "06dea1c0b1c820eb": "Öppna subagenter i panelen",
   "e9cc11706d0f04d4": "Fler trådåtgärder",
   "e570baebc968676c": ["Sidochattar · ", ["runningSideChats"], " körs"],
   "f3867dc4375508d8": "Sidochattar",
@@ -11360,14 +11446,6 @@
     },
     " misslyckades"
   ],
-  "df5fdc7a4d8c2be3": [
-    "på ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "3237699bd13dd4bb": "Stoppa subagent",
   "075398ac562d74b0": "Koppla från agentsession",
   "dc702d4d869058ac": ["Det gick inte att lägga till ", ["name"]],
   "e1aa7836151aae97": ["Repo ", ["name"]],
@@ -11409,6 +11487,9 @@
   ],
   "92347683e33e9f02": "Vidarebefordra till den här datorn, för alla appar här",
   "3c7763243445b28d": "Stoppa server",
+  "ab3eb29c2afd79f9": "Behöver svar",
+  "bb587c71ad619254": "Kunde inte läsa in subagenter",
+  "56a3cb02e961194c": "Inga subagenter ännu",
   "98221e86b713e652": "Kontrollerar…",
   "82bae19370780d87": "Kontrollera igen",
   "16a8dea865f34121": "Målprojekt",
@@ -16216,9 +16297,9 @@
   "615956181f960625": "Agent rules",
   "4333dd6cecb2ee80": "Changes apply to new sessions or restarted provider turns.",
   "bdaabd372ee29930": "The selected environments use different agent rule configurations.",
-  "38295a82b775d1b8": "ON: upstream strict mncode rules.",
+  "38295a82b775d1b8": "ON: upstream strict T3 rules.",
   "32df447cb59466c0": "OFF (default): mncode curated rules (7 disabled, 7 softened including transparent provider/CLI notice and 2-line neutral Device panel note, 10 structural kept).",
-  "8e90849879e88d6c": "Strict mncode rules",
+  "8e90849879e88d6c": "Strict T3 rules",
   "25fdc9e9b9453aea": "No active rules enabled.",
   "fd91dce5d21b1ce3": "Search rules by ID, title, provider, or text…",
   "a94d7a484aa0a950": "Search agent rules",
@@ -19952,8 +20033,8 @@
       "count",
       "plural",
       {
-        "one": ["Strict mncode rules (", ["count"], " override)"],
-        "other": ["Strict mncode rules (", ["count"], " overrides)"]
+        "one": ["Strict T3 rules (", ["count"], " override)"],
+        "other": ["Strict T3 rules (", ["count"], " overrides)"]
       }
     ]
   ],
@@ -20080,7 +20161,7 @@
   "5b0e2687bc15a535": "Sidofältets trådrader",
   "7ab7e47220db2448": "Standardläge för filer i diffar",
   "705185649eb930eb": "Blankstegsändringar i diffar",
-  "462923364881e9ec": "Öppna panelerna för pull requests och ändringar proaktivt",
+  "1108860eb12b1a2c": "Öppna panelerna för subagenter, pull requests och ändringar proaktivt",
   "086390aaf8ac8864": "Visa färdigheter i snedstrecksmenyn",
   "a8b9148b7c375981": "Inmatningsfält med formaterad text",
   "707775b217e0ff0b": "Kortkommando för att skicka",
@@ -20192,7 +20273,7 @@
   "ff16061e72d7207b": "Återställ standardläge för diff-filer till standard",
   "2af9803f8d97f2e2": "Ihopfällda",
   "0f2f621b14cb9594": "Utfällda",
-  "ac6e0ccffc526b89": "Öppna länkade pull requests först. Annars öppnas Ändringar för redigeringar av minst 3 filer eller 50 rader.",
+  "5343a6d5a58c9fee": "Öppna aktiva subagenter och länkade pull requests först. Annars öppnas Ändringar för redigeringar av minst 3 filer eller 50 rader.",
   "04f0afcb696860e0": "Återställ proaktiva paneler till standard",
   "d0f59e3bd18a620a": "När en inaktiv Claude-tråd på över 200 000 token ska komprimeras: när du kommer tillbaka, precis innan dess promptcache går ut, eller aldrig. Varje Claude-leverantör kan åsidosätta detta.",
   "c4187917b1a58a7f": "Återställ komprimering av inaktiva trådar till standard",
@@ -22812,7 +22893,7 @@
   "70b8c36ffa9244b8": "diff ignorera blanksteg ändringar standard",
   "3d6868c98d7d9bc1": "ihopfälld expanderad fäll ihop expandera filer pull request pr kodflik",
   "569646fa8c570d95": "staplad delad sida vid sida enhetlig inline vy",
-  "3e887183b5762f70": "proaktiv öppna automatiskt diff pull request pr högerpanel agent slutförd",
+  "03f05e395eb0ecad": "proaktiv öppna automatiskt subagenter agenter diff pull request pr högerpanel agent slutförd",
   "4a474a930795b92a": "kommandomeny dollar $ snedstreck /",
   "6f260bda07e34519": "inmatningsfält formaterad text tiptap fet kursiv markdown formaterad wysiwyg",
   "6aa85bf2d9d5f5e1": "enter retur command ctrl flera rader prompt ny rad inmatningsfält",

@@ -2733,6 +2733,11 @@
   "bc1e9f13486ec3a5": [["host"], " wartet darauf, dass jemand dieses Gerät genehmigt"],
   "ed764784792868cb": [["host"], " verwendet eine ältere mncode-Version"],
   "1264a8595d7f54c0": "Die Uhr dieses Geräts geht falsch",
+  "4b3c32488aeb6888": ["Die Sitzung dieses Geräts auf ", ["host"], " ist abgelaufen"],
+  "4f999b756625e3c9": ["Der Zugriff dieses Geräts auf ", ["host"], " wurde widerrufen"],
+  "86de5dce1ae0b2f8": ["mncode auf ", ["host"], " hat die Anmeldung dieses Geräts nicht erhalten"],
+  "1f7e309af212ae70": "OpenConnect hat den Anmeldenachweis dieses Geräts abgelehnt",
+  "32e23c2b34b19460": ["mncode auf ", ["host"], " hat den Anmeldenachweis dieses Geräts abgelehnt"],
   "046870e65868fd19": [["host"], " ist nicht mit deinem OpenConnect-Konto verknüpft"],
   "0788e7ac48a8ee88": "OpenConnect hat einen Fehler zurückgegeben",
   "9cb566bb725d2984": ["Der Tunnel von ", ["host"], " wird noch eingerichtet"],
@@ -2753,6 +2758,7 @@
   "d80512b5fdf09245": "Dieses Gerät kann OpenConnect nicht erreichen",
   "8f820ec6dbabefd2": ["Dieses Gerät kann den Tunnel von ", ["host"], " nicht erreichen"],
   "44deeafd6092f583": ["OpenConnect konnte den Tunnel von ", ["host"], " nicht erreichen"],
+  "99764ff16fb386f2": ["Dieses Gerät hat keine Berechtigung für den Zugriff auf ", ["host"]],
   "192c2395869619f3": ["mncode auf ", ["host"], " hat dieses Gerät nicht akzeptiert"],
   "846b9a39e5d9fe55": ["mncode auf ", ["host"], " hat nicht geantwortet"],
   "bb54c41bcdcd711b": [
@@ -2788,6 +2794,45 @@
     ["host"],
     " und versuche es dann erneut."
   ],
+  "6ea3dc3be1c2dc93": [
+    "Die Sitzung dieses Geräts auf ",
+    ["host"],
+    " ist abgelaufen. Versuche es erneut oder melde dich bei OpenConnect ab und wieder an."
+  ],
+  "296de0abdaad2844": [
+    "Die Sitzung dieses Geräts auf ",
+    ["host"],
+    " ist abgelaufen. Kopple es erneut mit einem neuen Kopplungslink von ",
+    ["host"],
+    "."
+  ],
+  "055014fc8f5555d6": [
+    "Der Zugriff dieses Geräts auf ",
+    ["host"],
+    " wurde widerrufen. Versuche es erneut oder genehmige dieses Gerät auf ",
+    ["host"],
+    " erneut."
+  ],
+  "f74bda2f439dc17e": [
+    "Der Zugriff dieses Geräts auf ",
+    ["host"],
+    " wurde widerrufen. Kopple es erneut mit einem neuen Kopplungslink von ",
+    ["host"],
+    "."
+  ],
+  "804b4fe4f5e57201": "Versuche es erneut. Wenn es weiterhin fehlschlägt, melde dich bei OpenConnect ab und wieder an.",
+  "16c7db717f07a9cc": [
+    "Prüfe, ob ein Reverse-Proxy vor ",
+    ["host"],
+    " den Authorization-Header entfernt, oder kopple dieses Gerät erneut mit einem neuen Kopplungslink von ",
+    ["host"],
+    "."
+  ],
+  "f6b8265f592c9ff9": [
+    "Versuche es erneut. Wenn es weiterhin fehlschlägt, prüfe eventuelle Proxys zwischen diesem Gerät und ",
+    ["host"],
+    " oder kopple dieses Gerät erneut."
+  ],
   "7195748239453f34": "Prüfe, ob dieses Gerät beim selben OpenConnect-Konto angemeldet ist wie der Host.",
   "c40897294a1657b9": [
     "Öffne auf ",
@@ -2816,6 +2861,23 @@
   "67649193b4f324cb": "Ein VPN, eine Firewall oder ein Werbeblocker auf diesem Gerät kann OpenConnect blockieren.",
   "78e71c35396e1200": "Ein VPN, eine Firewall oder ein DNS-Filter auf diesem Gerät kann den Tunnel blockieren.",
   "1a91e028fcc66d25": "Versuche ein anderes Netzwerk oder füge eine direkte Route hinzu, etwa eine Tailscale-Adresse.",
+  "22afd94859c73113": [
+    "Die Anmeldung dieses Geräts bei ",
+    ["host"],
+    " gewährt nicht den erforderlichen Zugriff. Versuche es erneut oder melde dich bei OpenConnect ab und wieder an."
+  ],
+  "be9c037310085460": [
+    "Die Anmeldung dieses Geräts bei ",
+    ["host"],
+    " gewährt nicht den erforderlichen Zugriff. Kopple es erneut mit einem Kopplungslink von ",
+    ["host"],
+    ", der die benötigten Berechtigungen enthält."
+  ],
+  "5b769a2771229070": [
+    "mncode auf ",
+    ["host"],
+    " hat die Anmeldung dieses Geräts nicht akzeptiert. Versuche es erneut oder melde dich bei OpenConnect ab und wieder an."
+  ],
   "a13e24621d73dee1": [
     "Die Anmeldung dieses Geräts bei ",
     ["host"],
@@ -2848,6 +2910,9 @@
     ["expected"],
     "). Entferne diese Verbindung und füge sie erneut hinzu."
   ],
+  "57b997ea239b01eb": "Die Umgebung hat keine Zugangsdaten für diese Anfrage erhalten.",
+  "4e35f20768655e8d": "Die Umgebungssitzung ist abgelaufen.",
+  "3db2fe8775c0c11c": "Die Umgebungssitzung wurde widerrufen.",
   "6a7eefcdebd51956": "Die Zugangsdaten der Umgebung sind ungültig.",
   "0a923bdf389555ac": "Die Zugangsdaten der Umgebung gewähren nicht den erforderlichen Zugriff.",
   "b554ce38015db36b": "Die Umgebung hat die Authentifizierungsanfrage abgelehnt.",
@@ -3453,6 +3518,8 @@
   "bebcd316dae945d9": "Dadurch werden nur die Projekteinträge entfernt, nicht die Dateien auf der Festplatte.",
   "35dbd4fa0d95b57e": "Andere Einträge in diesem gruppierten Projekt sind nicht betroffen.",
   "0e54bead1984a4c7": "Diese Aktion kann nicht rückgängig gemacht werden.",
+  "dfed99393c514126": "Diese Umgebungssitzung ist abgelaufen. Lade die Seite neu oder kopple dieses Gerät erneut.",
+  "e86e515f1ecc08b7": "Diese Umgebungssitzung wurde widerrufen. Kopple dieses Gerät erneut, um den Zugriff wiederherzustellen.",
   "c5439400cf9d1960": "Diese Umgebungssitzung ist nicht mehr gültig (invalid_credential). Lade die Seite neu oder beende mncode und öffne es erneut.",
   "f35ed412353e4761": "Die Umgebung hat nicht auf die PR-Anfrage geantwortet.",
   "fbd8f6c6e68baa18": "Die Umgebung wurde entfernt.",
@@ -6440,13 +6507,13 @@
   "d6edfcc072b314f1": "Passkey verification failed. Try again.",
   "b482bb7343ab8d6e": "Invalid email or recovery code.",
   "1dd226029b6b53a9": "Verification timed out. Please try again.",
-  "8b5e700a42166815": "Der neue Passkey konnte nicht verifiziert werden (unterstützte Algorithmen: ES256, EdDSA, RS256).",
-  "97162b95a86c9bb1": "Dieser Passkey ist auf diesem Relay bereits registriert.",
-  "8b97f483becbde0b": "Passkeys können von dieser Adresse nicht verwendet werden, da sie nicht mit der Relay-Domain übereinstimmt. Öffnen Sie stattdessen die Anmeldeseite des Relays.",
-  "e37736b0033790d4": "Passkeys werden in diesem Browser nicht unterstützt.",
-  "4501be733e42dd25": "Auf diesem Authentifikator ist bereits ein Passkey registriert.",
-  "48c21d2a2d8f3d49": "Es wurde kein Passkey verwendet. Stellen Sie sicher, dass ein Passkey für dieses Relay registriert ist, oder erstellen Sie ein Konto.",
-  "e196855a28afb913": "Die Erstellung des Passkeys wurde abgebrochen oder ist abgelaufen. Bitte versuchen Sie es erneut.",
+  "8b5e700a42166815": "Could not verify the new passkey (supported algorithms: ES256, EdDSA, RS256).",
+  "97162b95a86c9bb1": "This passkey is already registered on this relay.",
+  "8b97f483becbde0b": "Passkeys cannot be used from this address because it does not match the relay domain. Open the relay sign-in page instead.",
+  "e37736b0033790d4": "Passkeys are not supported in this browser.",
+  "4501be733e42dd25": "A passkey is already registered on this authenticator.",
+  "48c21d2a2d8f3d49": "No passkey was used. Make sure a passkey is registered for this relay, or create an account.",
+  "e196855a28afb913": "Passkey creation was cancelled or timed out. Please try again.",
   "4e688fa6282aa370": "Could not load desktop session.",
   "dc7bb1b1ec1220cf": "Could not connect to OpenConnect.",
   "df5bf028621064e9": "Relay URL is not configured.",
@@ -6855,6 +6922,7 @@
   "646a8bc95b317f8c": "Thread kopieren",
   "a9d175e987c826db": "Pull Request mit Thread verknüpfen",
   "521642b9445bb6f1": "Verknüpfte Elemente anzeigen",
+  "1157f537c401b4c1": "Subagenten anzeigen",
   "ee6c5844f9bfa854": "Mit Gast teilen",
   "2d3d7b18b952105e": "Agentensitzung neu starten",
   "9f8126ae246984b2": "Die Agentensitzung wird neu gestartet",
@@ -7872,12 +7940,14 @@
   "8bd90cda18ebade3": "Der Branch dieses Threads hat noch keinen Pull Request.",
   "a6eca6c52b605d23": "Dieser Thread hat keine verknüpften Elemente.",
   "7c0ef22b4d86d3b2": "Geräte sind nur aus einem Thread verfügbar.",
+  "812a2837be6f89a7": "Dieser Thread hat noch keine Subagenten.",
   "55c60f20f43cc38d": "Nur in der Desktop-App verfügbar.",
   "867cd06c54968cc5": "Verfügbar, wenn ein Projekt geöffnet ist.",
   "087a6522627d7159": "Verfügbar für Git-Repositorys.",
   "73b40c54f292b3df": "Noch kein Pull Request auf diesem Branch.",
   "e5fd2e5bc474f6f6": "Keine verknüpften Elemente verfügbar.",
   "386a6a7a91f8971f": "Aus einem Thread verfügbar.",
+  "af78759c2937cec5": "In diesem Thread gibt es noch keine Subagenten.",
   "a431afada3e32d25": "Nach der ersten Nachricht verfügbar.",
   "e16e8202786b7d0a": "Tab-Ton einschalten",
   "b9a80f392159f169": "Tab stummschalten",
@@ -7888,6 +7958,8 @@
   "3b14d39c5094189f": "Verknüpfte Elemente",
   "1764defd1d3b1deb": "Gerät",
   "c3117cc485d775d5": "Einen iOS-Simulator oder Android-Emulator ansehen.",
+  "9a471246c0b75e69": "Subagenten",
+  "87c43dba480dd8e0": "Subagenten beobachten und öffnen, die für diesen Thread laufen.",
   "e00d3a5841d2ccdc": "Stelle eine Nebenfrage, während dieser Thread weiterarbeitet.",
   "39727ba5f67a4a40": ["Thread auf ", ["label"]],
   "f95dc5670367329e": "Genehmigung nötig",
@@ -9533,8 +9605,8 @@
   "fe4e834cd36123fe": "Keine mobilen Clients",
   "507f04596bb75012": "Installiere mncode auf deinem Smartphone und melde dich bei OpenConnect an, um Push-Benachrichtigungen und Live-Aktivitäten zu erhalten.",
   "de111af2fe5653a6": "Mobile Clients konnten nicht geladen werden",
-  "0cbae9e38e2e1dee": "Passkey konnte nicht hinzugefügt werden",
-  "40648e6a8960dc1b": "Passkey hinzugefügt",
+  "0cbae9e38e2e1dee": "Could not add passkey",
+  "40648e6a8960dc1b": "Passkey added",
   "66899b17979ed5f1": "Could not load passkeys.",
   "fbb3dc4a58582780": "Passkey removed",
   "18b9ebe6c1f11d5b": "Could not remove passkey",
@@ -9548,7 +9620,7 @@
   "78a1a02732fc74e8": "Abmelden",
   "331d35dea790c645": "Passkeys",
   "e8327dd81211ca4e": "Registered passkeys for signing in to this account.",
-  "894896ab9ed59f64": "Passkey hinzufügen",
+  "894896ab9ed59f64": "Add passkey",
   "dca61fc48485631e": "Loading passkeys…",
   "c74b5ac3288dd5c5": "No passkeys registered.",
   "111a44209dc6e701": "Entfernen",
@@ -9571,15 +9643,15 @@
   "17e626c7b23f9992": "Save your recovery codes",
   "378ac1eff6096094": "Sign in to mncode OpenConnect",
   "6ecbe71877e7453c": [
-    "Passkeys für dieses Relay sind an",
+    "Passkeys for this relay are bound to",
     " ",
     {
       "i": 1,
       "v": "v"
     },
-    " gebunden. Öffnen Sie die Anmeldeseite des Relays, um einen Passkey von dieser Adresse zu registrieren oder zu verwenden."
+    ". Open the relay sign-in page to register or use a passkey from this address."
   ],
-  "09bc8b549b6e8cb2": "Anmeldeseite des Relays öffnen",
+  "09bc8b549b6e8cb2": "Open relay sign-in page",
   "7eb8ae2a4c288256": "Email or passkey",
   "dc282d0e587771e7": "Sign in with passkey",
   "25e5fbe77d7cc75c": "oder",
@@ -10605,6 +10677,13 @@
     " gelesen …"
   ],
   "c3e8cd9bf44e2f43": "Angezeigt wird, was zuvor gelesen wurde.",
+  "df5fdc7a4d8c2be3": [
+    "auf ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "40feda290b02e463": ["Sprache: ", ["language"]],
   "851e344cd1d660bb": "Zeilenumbruch deaktivieren",
   "7680872380257a67": "Zeilen umbrechen",
@@ -10676,6 +10755,8 @@
     " kann nicht geladen werden"
   ],
   "247271111f0b1553": ["Bei ", ["server"], " anmelden"],
+  "44217ed844aab32e": ["Nicht mehr nach der Anmeldung bei ", ["server"], " fragen"],
+  "7833bb766b06f6d4": "Nicht mehr fragen",
   "03266c0790a8be16": ["Bei ", ["server"], " angemeldet"],
   "48247229e6c50b7f": [["server"], " braucht eine Anmeldung in mncode"],
   "40444c5493b45927": "Der Agent braucht diese Anmeldung, um den Server zu nutzen. Du schließt sie in deinem Browser ab.",
@@ -11014,13 +11095,20 @@
   "9dae3452763e4151": "Aktualisiere den mncode-Server dieser Umgebung, um Issues zu durchsuchen.",
   "d11234c744676a1e": [["label"], " anzeigen"],
   "993dcd04611f9571": "Sicher speichern",
+  "37369a29116b293b": "Zurück zu Subagenten",
   "c4e024a0269050de": ["Nebenchat „", ["title"], "“ löschen?"],
   "a64b88f40d61fcbb": "Dadurch wird sein Gesprächsverlauf dauerhaft gelöscht.",
   "a35ead4a249eb413": "Der Nebenchat konnte nicht gelöscht werden",
+  "82da957e7e4f0b27": "Workflow konnte nicht gestoppt werden",
+  "4366cec76d6e7174": "Subagent konnte nicht gestoppt werden",
   "1c6364f171ad0ff0": "Fügt diesen Nebenchat der nächsten Nachricht des Haupt-Threads hinzu.",
   "45c215da3febd92d": "Nebenchat löschen",
   "62f78eb2a68beddf": "Nebenchat schließen",
+  "8d085c9ed0273724": "Gesamten Workflow stoppen",
+  "e7f34f4a3a1ad8ad": "Subagent stoppen",
   "a5e57fdfde50aade": "Zum Chat hinzufügen",
+  "70821a606b7a7b4f": "Gesamten Workflow stoppen",
+  "3237699bd13dd4bb": "Subagent stoppen",
   "492a438bf9dbd45d": "Dieser Nebenchat wurde gelöscht.",
   "255a537ab23ddd2d": "Dieser Thread ist nicht mehr verfügbar.",
   "40e1974e273b1144": ["Skill ", ["label"]],
@@ -11469,7 +11557,6 @@
       }
     ]
   ],
-  "70821a606b7a7b4f": "Gesamten Workflow stoppen",
   "14172f88d51d8511": "Fehlgeschlagen",
   "2a61b633ec5035a5": "Noch keine Agenten",
   "46a1f59b084a6fbe": "Startet",
@@ -11506,8 +11593,6 @@
   "2f1833ad03b2c8e2": "Frühere Agenten",
   "a5e8accd9ab1ecdd": "Zurückführen fehlgeschlagen",
   "23d9cb78e50a71b5": "Agentensitzung konnte nicht getrennt werden",
-  "4366cec76d6e7174": "Subagent konnte nicht gestoppt werden",
-  "82da957e7e4f0b27": "Workflow konnte nicht gestoppt werden",
   "7816664d19416de2": ["In ", ["parentTitle"], " zurückführen"],
   "4573882893fc6858": "In die Quellunterhaltung zurückführen",
   "7de8abc5df9004cc": "Schließe einen Lauf in diesem Fork ab, bevor du ihn zurückführst",
@@ -11516,6 +11601,7 @@
   "70072b424c800470": ["Subagent ", ["threadTitle"], " stoppen"],
   "010274c4de338057": ["Abstammung · ", ["runningCount"], " laufen"],
   "205aebd39280171b": "Abstammung",
+  "06dea1c0b1c820eb": "Subagenten im Panel öffnen",
   "e9cc11706d0f04d4": "Weitere Thread-Aktionen",
   "e570baebc968676c": ["Nebenchats · ", ["runningSideChats"], " laufen"],
   "f3867dc4375508d8": "Nebenchats",
@@ -11526,14 +11612,6 @@
     },
     " fehlgeschlagen"
   ],
-  "df5fdc7a4d8c2be3": [
-    "auf ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "3237699bd13dd4bb": "Subagent stoppen",
   "075398ac562d74b0": "Agentensitzung trennen",
   "dc702d4d869058ac": [["name"], " konnte nicht hinzugefügt werden"],
   "e1aa7836151aae97": ["Repository ", ["name"]],
@@ -11575,6 +11653,9 @@
   ],
   "92347683e33e9f02": "An diesen Rechner weiterleiten, für jede App hier",
   "3c7763243445b28d": "Server stoppen",
+  "ab3eb29c2afd79f9": "Eingabe erforderlich",
+  "bb587c71ad619254": "Subagenten konnten nicht geladen werden",
+  "56a3cb02e961194c": "Noch keine Subagenten",
   "98221e86b713e652": "Wird geprüft…",
   "82bae19370780d87": "Erneut prüfen",
   "16a8dea865f34121": "Zielprojekt",
@@ -16354,9 +16435,9 @@
   "615956181f960625": "Agent rules",
   "4333dd6cecb2ee80": "Changes apply to new sessions or restarted provider turns.",
   "bdaabd372ee29930": "The selected environments use different agent rule configurations.",
-  "38295a82b775d1b8": "ON: upstream strict mncode rules.",
+  "38295a82b775d1b8": "ON: upstream strict T3 rules.",
   "32df447cb59466c0": "OFF (default): mncode curated rules (7 disabled, 7 softened including transparent provider/CLI notice and 2-line neutral Device panel note, 10 structural kept).",
-  "8e90849879e88d6c": "Strict mncode rules",
+  "8e90849879e88d6c": "Strict T3 rules",
   "25fdc9e9b9453aea": "No active rules enabled.",
   "fd91dce5d21b1ce3": "Search rules by ID, title, provider, or text…",
   "a94d7a484aa0a950": "Search agent rules",
@@ -20125,8 +20206,8 @@
       "count",
       "plural",
       {
-        "one": ["Strict mncode rules (", ["count"], " override)"],
-        "other": ["Strict mncode rules (", ["count"], " overrides)"]
+        "one": ["Strict T3 rules (", ["count"], " override)"],
+        "other": ["Strict T3 rules (", ["count"], " overrides)"]
       }
     ]
   ],
@@ -20253,7 +20334,7 @@
   "5b0e2687bc15a535": "Thread-Zeilen der Seitenleiste",
   "7ab7e47220db2448": "Standardzustand von Diff-Dateien",
   "705185649eb930eb": "Leerzeichenänderungen im Diff",
-  "462923364881e9ec": "Pull-Request- und Änderungs-Panels proaktiv öffnen",
+  "1108860eb12b1a2c": "Subagenten-, Pull-Request- und Änderungs-Panels proaktiv öffnen",
   "086390aaf8ac8864": "Skills im Slash-Menü anzeigen",
   "a8b9148b7c375981": "Rich-Text-Eingabefeld",
   "707775b217e0ff0b": "Tastenkürzel zum Senden",
@@ -20365,7 +20446,7 @@
   "ff16061e72d7207b": "Standardzustand von Diff-Dateien auf Standard zurücksetzen",
   "2af9803f8d97f2e2": "Eingeklappt",
   "0f2f621b14cb9594": "Ausgeklappt",
-  "ac6e0ccffc526b89": "Verknüpfte Pull Requests zuerst öffnen. Andernfalls „Änderungen“ bei Bearbeitungen an mindestens 3 Dateien oder 50 Zeilen öffnen.",
+  "5343a6d5a58c9fee": "Aktive Subagenten und verknüpfte Pull Requests zuerst öffnen. Andernfalls „Änderungen“ bei Bearbeitungen an mindestens 3 Dateien oder 50 Zeilen öffnen.",
   "04f0afcb696860e0": "Proaktive Panels auf Standard zurücksetzen",
   "d0f59e3bd18a620a": "Wann ein inaktiver Claude-Thread über 200.000 Tokens komprimiert wird: nach deiner Rückkehr, kurz bevor sein Prompt-Cache abläuft, oder nie. Jeder Claude-Anbieter kann das überschreiben.",
   "c4187917b1a58a7f": "Inaktive Threads komprimieren auf Standard zurücksetzen",
@@ -22993,7 +23074,7 @@
   "70b8c36ffa9244b8": "diff leerzeichen ignorieren bearbeitungen standard",
   "3d6868c98d7d9bc1": "eingeklappt ausgeklappt einklappen ausklappen dateien pull request pr code tab",
   "569646fa8c570d95": "untereinander nebeneinander geteilt vereinheitlicht inline ansicht",
-  "3e887183b5762f70": "proaktiv automatisch öffnen diff pull request pr rechter bereich agent abschluss",
+  "03f05e395eb0ecad": "proaktiv automatisch öffnen subagenten agenten diff pull request pr rechter bereich agent abschluss",
   "4a474a930795b92a": "befehlsmenü dollar $ slash /",
   "6f260bda07e34519": "eingabefeld rich text tiptap fett kursiv markdown formatiert wysiwyg",
   "6aa85bf2d9d5f5e1": "enter return befehl strg ctrl mehrzeilig prompt neue zeile eingabefeld",

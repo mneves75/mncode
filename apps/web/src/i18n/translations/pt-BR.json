@@ -2712,6 +2712,11 @@
   "bc1e9f13486ec3a5": [["host"], " está aguardando alguém aprovar este dispositivo"],
   "ed764784792868cb": [["host"], " usa uma versão antiga do mncode"],
   "1264a8595d7f54c0": "O relógio deste dispositivo está errado",
+  "4b3c32488aeb6888": ["A sessão deste dispositivo em ", ["host"], " expirou"],
+  "4f999b756625e3c9": ["O acesso deste dispositivo a ", ["host"], " foi revogado"],
+  "86de5dce1ae0b2f8": ["O mncode em ", ["host"], " não recebeu o login deste dispositivo"],
+  "1f7e309af212ae70": "O OpenConnect rejeitou a prova de login deste dispositivo",
+  "32e23c2b34b19460": ["O mncode em ", ["host"], " rejeitou a prova de login deste dispositivo"],
   "046870e65868fd19": [["host"], " não está vinculado à sua conta do OpenConnect"],
   "0788e7ac48a8ee88": "O OpenConnect retornou um erro",
   "9cb566bb725d2984": ["O túnel de ", ["host"], " ainda está sendo configurado"],
@@ -2728,6 +2733,7 @@
   "d80512b5fdf09245": "Este dispositivo não consegue acessar o OpenConnect",
   "8f820ec6dbabefd2": ["Este dispositivo não consegue acessar o túnel de ", ["host"]],
   "44deeafd6092f583": ["O OpenConnect não conseguiu acessar o túnel de ", ["host"]],
+  "99764ff16fb386f2": ["Este dispositivo não tem permissão para acessar ", ["host"]],
   "192c2395869619f3": ["O mncode em ", ["host"], " não aceitou este dispositivo"],
   "846b9a39e5d9fe55": ["O mncode em ", ["host"], " não respondeu"],
   "bb54c41bcdcd711b": [
@@ -2763,6 +2769,45 @@
     ["host"],
     " e tente novamente."
   ],
+  "6ea3dc3be1c2dc93": [
+    "A sessão deste dispositivo em ",
+    ["host"],
+    " expirou. Tente novamente ou saia do OpenConnect e faça login novamente."
+  ],
+  "296de0abdaad2844": [
+    "A sessão deste dispositivo em ",
+    ["host"],
+    " expirou. Pareie-o novamente com um novo link de pareamento de ",
+    ["host"],
+    "."
+  ],
+  "055014fc8f5555d6": [
+    "O acesso deste dispositivo a ",
+    ["host"],
+    " foi revogado. Tente novamente ou aprove este dispositivo novamente em ",
+    ["host"],
+    "."
+  ],
+  "f74bda2f439dc17e": [
+    "O acesso deste dispositivo a ",
+    ["host"],
+    " foi revogado. Pareie-o novamente com um novo link de pareamento de ",
+    ["host"],
+    "."
+  ],
+  "804b4fe4f5e57201": "Tente novamente. Se continuar falhando, saia do OpenConnect e faça login novamente.",
+  "16c7db717f07a9cc": [
+    "Verifique se um proxy reverso na frente de ",
+    ["host"],
+    " está removendo o cabeçalho Authorization ou pareie este dispositivo novamente com um novo link de pareamento de ",
+    ["host"],
+    "."
+  ],
+  "f6b8265f592c9ff9": [
+    "Tente novamente. Se continuar falhando, verifique qualquer proxy entre este dispositivo e ",
+    ["host"],
+    " ou pareie este dispositivo novamente."
+  ],
   "7195748239453f34": "Verifique se este dispositivo está conectado à mesma conta do OpenConnect que o host.",
   "c40897294a1657b9": [
     "Em ",
@@ -2791,6 +2836,23 @@
   "67649193b4f324cb": "Uma VPN, um firewall ou um bloqueador de anúncios neste dispositivo pode bloquear o OpenConnect.",
   "78e71c35396e1200": "Uma VPN, um firewall ou um filtro de DNS neste dispositivo pode bloquear o túnel.",
   "1a91e028fcc66d25": "Tente outra rede ou adicione uma rota direta, como um endereço do Tailscale.",
+  "22afd94859c73113": [
+    "O login deste dispositivo em ",
+    ["host"],
+    " não concede o acesso necessário. Tente novamente ou saia do OpenConnect e faça login novamente."
+  ],
+  "be9c037310085460": [
+    "O login deste dispositivo em ",
+    ["host"],
+    " não concede o acesso necessário. Pareie-o novamente com um link de pareamento de ",
+    ["host"],
+    " que conceda as permissões necessárias."
+  ],
+  "5b769a2771229070": [
+    "O mncode em ",
+    ["host"],
+    " não aceitou o login deste dispositivo. Tente novamente ou saia do OpenConnect e faça login novamente."
+  ],
   "a13e24621d73dee1": [
     "O login deste dispositivo em ",
     ["host"],
@@ -2823,6 +2885,9 @@
     ["expected"],
     "). Remova esta conexão e adicione-a novamente."
   ],
+  "57b997ea239b01eb": "O ambiente não recebeu credenciais para esta solicitação.",
+  "4e35f20768655e8d": "A sessão do ambiente expirou.",
+  "3db2fe8775c0c11c": "A sessão do ambiente foi revogada.",
   "6a7eefcdebd51956": "A credencial do ambiente é inválida.",
   "0a923bdf389555ac": "A credencial do ambiente não concede o acesso necessário.",
   "b554ce38015db36b": "O ambiente rejeitou a solicitação de autenticação.",
@@ -3421,6 +3486,8 @@
   "bebcd316dae945d9": "Isto remove apenas as entradas do projeto, não os arquivos no disco.",
   "35dbd4fa0d95b57e": "As outras entradas deste projeto agrupado não são afetadas.",
   "0e54bead1984a4c7": "Esta ação não pode ser desfeita.",
+  "dfed99393c514126": "Esta sessão do ambiente expirou. Atualize a página ou pareie este dispositivo novamente.",
+  "e86e515f1ecc08b7": "Esta sessão do ambiente foi revogada. Pareie este dispositivo novamente para restaurar o acesso.",
   "c5439400cf9d1960": "Esta sessão do ambiente não é mais válida (invalid_credential). Atualize a página ou feche e reabra o mncode.",
   "f35ed412353e4761": "O ambiente não respondeu à solicitação do PR.",
   "fbd8f6c6e68baa18": "O ambiente foi removido.",
@@ -3484,39 +3551,37 @@
   ],
   "bea831d808c58a30": "Falha ao atualizar o servidor:",
   "4b615738deb70c94": "Atualizar tudo",
-  "77634f1358187d33": "Nenhum ambiente conectado pode ser atualizado automaticamente no momento.",
-  "1ace5fff84d7acc9": "Todos os ambientes conectados já estão atualizados.",
+  "77634f1358187d33": "No connected environments can update automatically right now.",
+  "1ace5fff84d7acc9": "All connected environments are up to date.",
   "50246bea80585fc6": [
-    "Atualizar ",
+    "Update ",
     [
       "count",
       "plural",
       {
-        "one": [["count"], " ambiente"],
-        "other": [["count"], " ambientes"]
+        "one": [["count"], " environment"],
+        "other": [["count"], " environments"]
       }
     ],
     "?"
   ],
-  "559b6d97a4dd92db": [
-    "Instalar atualizações em ",
-    ["servers"],
-    "? Threads em execução podem ser interrompidas."
-  ],
-  "157c5c892198b20e": "Atualizações concluídas",
+  "559b6d97a4dd92db": ["Install updates on ", ["servers"], "? Running threads may be interrupted."],
+  "157c5c892198b20e": "Updates complete",
   "fbbe41195d535ae1": [
+    "Updated ",
     [
       "count",
       "plural",
       {
-        "one": [["count"], " ambiente atualizado."],
-        "other": [["count"], " ambientes atualizados."]
+        "one": [["count"], " environment"],
+        "other": [["count"], " environments"]
       }
-    ]
+    ],
+    "."
   ],
-  "7bf50c83a87db019": "Algumas atualizações falharam",
-  "ff98238d55935e08": "Falha ao verificar atualizações",
-  "fd5639b545281ae6": "Não foi possível verificar se há atualizações.",
+  "7bf50c83a87db019": "Some updates failed",
+  "ff98238d55935e08": "Update check failed",
+  "fd5639b545281ae6": "Could not check for updates.",
   "7d58eea9b7b3617b": "Não foi possível sincronizar os dados do ambiente.",
   "1f18ce565b54190e": [
     [
@@ -6376,13 +6441,13 @@
   "d6edfcc072b314f1": "Passkey verification failed. Try again.",
   "b482bb7343ab8d6e": "Invalid email or recovery code.",
   "1dd226029b6b53a9": "Verification timed out. Please try again.",
-  "8b5e700a42166815": "Não foi possível verificar a nova passkey (algoritmos suportados: ES256, EdDSA, RS256).",
-  "97162b95a86c9bb1": "Esta passkey já está registrada neste relay.",
-  "8b97f483becbde0b": "As passkeys não podem ser usadas neste endereço porque ele não corresponde ao domínio do relay. Abra a página de login do relay.",
-  "e37736b0033790d4": "Não há suporte para passkeys neste navegador.",
-  "4501be733e42dd25": "Já existe uma passkey registrada neste autenticador.",
-  "48c21d2a2d8f3d49": "Nenhuma passkey foi usada. Certifique-se de que há uma passkey registrada para este relay ou crie uma conta.",
-  "e196855a28afb913": "A criação da passkey foi cancelada ou expirou. Tente novamente.",
+  "8b5e700a42166815": "Could not verify the new passkey (supported algorithms: ES256, EdDSA, RS256).",
+  "97162b95a86c9bb1": "This passkey is already registered on this relay.",
+  "8b97f483becbde0b": "Passkeys cannot be used from this address because it does not match the relay domain. Open the relay sign-in page instead.",
+  "e37736b0033790d4": "Passkeys are not supported in this browser.",
+  "4501be733e42dd25": "A passkey is already registered on this authenticator.",
+  "48c21d2a2d8f3d49": "No passkey was used. Make sure a passkey is registered for this relay, or create an account.",
+  "e196855a28afb913": "Passkey creation was cancelled or timed out. Please try again.",
   "4e688fa6282aa370": "Could not load desktop session.",
   "dc7bb1b1ec1220cf": "Could not connect to OpenConnect.",
   "df5bf028621064e9": "Relay URL is not configured.",
@@ -6793,6 +6858,7 @@
   "646a8bc95b317f8c": "Copiar thread",
   "a9d175e987c826db": "Vincular pull request à thread",
   "521642b9445bb6f1": "Mostrar itens vinculados",
+  "1157f537c401b4c1": "Mostrar subagentes",
   "ee6c5844f9bfa854": "Compartilhar com convidado",
   "2d3d7b18b952105e": "Reiniciar a sessão do agente",
   "9f8126ae246984b2": "A sessão do agente será reiniciada",
@@ -7815,12 +7881,14 @@
   "8bd90cda18ebade3": "O branch desta thread ainda não tem pull request.",
   "a6eca6c52b605d23": "Esta thread não tem itens vinculados.",
   "7c0ef22b4d86d3b2": "Os dispositivos só estão disponíveis a partir de uma thread.",
+  "812a2837be6f89a7": "Esta conversa ainda não tem subagentes.",
   "55c60f20f43cc38d": "Disponível só no app para desktop.",
   "867cd06c54968cc5": "Disponível com um projeto aberto.",
   "087a6522627d7159": "Disponível para repositórios Git.",
   "73b40c54f292b3df": "Ainda não há pull request neste branch.",
   "e5fd2e5bc474f6f6": "Nenhum item vinculado disponível.",
   "386a6a7a91f8971f": "Disponível a partir de uma thread.",
+  "af78759c2937cec5": "Ainda não há subagentes nesta conversa.",
   "a431afada3e32d25": "Disponível após a primeira mensagem.",
   "e16e8202786b7d0a": "Ativar som da aba",
   "b9a80f392159f169": "Silenciar aba",
@@ -7831,6 +7899,8 @@
   "3b14d39c5094189f": "Itens vinculados",
   "1764defd1d3b1deb": "Dispositivo",
   "c3117cc485d775d5": "Acompanhe um iOS Simulator ou Android Emulator.",
+  "9a471246c0b75e69": "Subagentes",
+  "87c43dba480dd8e0": "Acompanhe e abra os subagentes em execução nesta conversa.",
   "e00d3a5841d2ccdc": "Faça uma pergunta paralela enquanto esta thread continua trabalhando.",
   "39727ba5f67a4a40": ["Thread em ", ["label"]],
   "f95dc5670367329e": "precisa de aprovação",
@@ -9488,8 +9558,8 @@
   "fe4e834cd36123fe": "Nenhum cliente móvel",
   "507f04596bb75012": "Instale o mncode no seu celular e entre no OpenConnect para receber notificações push e Live Activities.",
   "de111af2fe5653a6": "Não foi possível carregar os clientes móveis",
-  "0cbae9e38e2e1dee": "Não foi possível adicionar a passkey",
-  "40648e6a8960dc1b": "Passkey adicionada",
+  "0cbae9e38e2e1dee": "Could not add passkey",
+  "40648e6a8960dc1b": "Passkey added",
   "66899b17979ed5f1": "Could not load passkeys.",
   "fbb3dc4a58582780": "Passkey removed",
   "18b9ebe6c1f11d5b": "Could not remove passkey",
@@ -9503,7 +9573,7 @@
   "78a1a02732fc74e8": "Sair",
   "331d35dea790c645": "Passkeys",
   "e8327dd81211ca4e": "Registered passkeys for signing in to this account.",
-  "894896ab9ed59f64": "Adicionar passkey",
+  "894896ab9ed59f64": "Add passkey",
   "dca61fc48485631e": "Loading passkeys…",
   "c74b5ac3288dd5c5": "No passkeys registered.",
   "111a44209dc6e701": "Remover",
@@ -9526,15 +9596,15 @@
   "17e626c7b23f9992": "Save your recovery codes",
   "378ac1eff6096094": "Sign in to mncode OpenConnect",
   "6ecbe71877e7453c": [
-    "As passkeys deste relay estão vinculadas a",
+    "Passkeys for this relay are bound to",
     " ",
     {
       "i": 1,
       "v": "v"
     },
-    ". Abra a página de login do relay para registrar ou usar uma passkey a partir deste endereço."
+    ". Open the relay sign-in page to register or use a passkey from this address."
   ],
-  "09bc8b549b6e8cb2": "Abrir página de login do relay",
+  "09bc8b549b6e8cb2": "Open relay sign-in page",
   "7eb8ae2a4c288256": "Email or passkey",
   "dc282d0e587771e7": "Sign in with passkey",
   "25e5fbe77d7cc75c": "ou",
@@ -9750,11 +9820,11 @@
   "ee3bf3d8126dff0d": "Failed to submit answer",
   "f846fbf26e128276": "Failed to dismiss inbox item",
   "fb14ba309c3b9548": "Bot inbox",
-  "c8073bc70dba3476": "Ou digite uma resposta personalizada...",
+  "c8073bc70dba3476": "Or type a custom answer...",
   "c77c304b1c629b3b": "Type an answer...",
   "1b7c524fccf06537": "Precisam de você",
   "cfadc17cd3ded991": "Aprovação",
-  "6cb24609520cffac": "Pergunta",
+  "6cb24609520cffac": "Question",
   "1168d0b54232a485": "Falhou",
   "496f4b9a48eba645": "Concluído",
   "f1e5c1be1ac92361": "Aprovar",
@@ -9801,8 +9871,8 @@
   "ee123feca289dd32": "Save playbook",
   "c73b23b0d987520e": "No playbooks yet. Create a Markdown playbook to reuse across routines and runs.",
   "3fe420ed9b5bdb75": "Executar agora",
-  "1000a06df2f5a649": "Não foi possível copiar a URL do webhook",
-  "8b2e693256edb036": "URL do webhook copiada",
+  "1000a06df2f5a649": "Could not copy webhook URL",
+  "8b2e693256edb036": "Webhook URL copied",
   "54fefa7f8de71bef": "Fill in title, project, and prompt",
   "b515b120e848db0c": "Invalid schedule configuration",
   "0daf632d6b2ba52a": "Failed to save routine",
@@ -9829,7 +9899,7 @@
   "e8020e194fef6c8c": "Webhook",
   "64f5ea529291cec0": "Every N minutes",
   "0bac5d88e8d960f8": "Time of day (HH:MM)",
-  "fdcf5059c457da88": "Dias da semana (opcional; deixe vazio para diário)",
+  "fdcf5059c457da88": "Days of week (optional; leave empty for daily)",
   "cfae066a2cc19898": "Run at (ISO-8601 with offset)",
   "8a44c5586a8e67cf": "Playbook (optional)",
   "a87212dee280b4c9": "Nenhum",
@@ -9837,7 +9907,7 @@
   "05f622c56d4aff49": "No routines configured. Add a scheduled or webhook routine to automate this bot.",
   "2cd91261d56234e4": "Running...",
   "4280d924107bfeb7": "Run test",
-  "865a98a2d1bbf2de": "Copiar URL do webhook",
+  "865a98a2d1bbf2de": "Copy webhook URL",
   "81f7d1df60648124": "Failed to update assigned projects",
   "913d6feed3f97643": "Autonomous runs per hour must be between 1 and 500",
   "a8d30e446cf47129": "Failed to save global bot settings",
@@ -10556,6 +10626,13 @@
     "…"
   ],
   "c3e8cd9bf44e2f43": "Mostrando o que foi lido antes.",
+  "df5fdc7a4d8c2be3": [
+    "em ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "40feda290b02e463": ["Linguagem: ", ["language"]],
   "851e344cd1d660bb": "Desativar quebra de linha",
   "7680872380257a67": "Quebrar linhas",
@@ -10626,6 +10703,8 @@
     }
   ],
   "247271111f0b1553": ["Entrar em ", ["server"]],
+  "44217ed844aab32e": ["Não pedir novamente para entrar em ", ["server"]],
+  "7833bb766b06f6d4": "Não perguntar novamente",
   "03266c0790a8be16": ["Você entrou em ", ["server"]],
   "48247229e6c50b7f": [["server"], " precisa de login no mncode"],
   "40444c5493b45927": "O agente precisa deste login para usar o servidor. Você vai concluí-lo no seu navegador.",
@@ -10949,13 +11028,20 @@
   "9dae3452763e4151": "Atualize o servidor do mncode deste ambiente para navegar pelas issues.",
   "d11234c744676a1e": ["Mostrar ", ["label"]],
   "993dcd04611f9571": "Salvar com segurança",
+  "37369a29116b293b": "Voltar para subagentes",
   "c4e024a0269050de": ["Excluir o chat paralelo \"", ["title"], "\"?"],
   "a64b88f40d61fcbb": "Isso apaga permanentemente o histórico dele.",
   "a35ead4a249eb413": "Não foi possível excluir o chat paralelo",
+  "82da957e7e4f0b27": "Não foi possível parar o workflow",
+  "4366cec76d6e7174": "Não foi possível parar o subagente",
   "1c6364f171ad0ff0": "Adiciona este chat paralelo à próxima mensagem da thread principal.",
   "45c215da3febd92d": "Excluir chat paralelo",
   "62f78eb2a68beddf": "Fechar chat paralelo",
+  "8d085c9ed0273724": "Parar todo o fluxo de trabalho",
+  "e7f34f4a3a1ad8ad": "Parar subagente",
   "a5e57fdfde50aade": "Adicionar ao chat",
+  "70821a606b7a7b4f": "Parar todo o workflow",
+  "3237699bd13dd4bb": "Parar subagente",
   "492a438bf9dbd45d": "Este chat paralelo foi excluído.",
   "255a537ab23ddd2d": "Esta thread não está mais disponível.",
   "40e1974e273b1144": ["Skill ", ["label"]],
@@ -11380,7 +11466,6 @@
       }
     ]
   ],
-  "70821a606b7a7b4f": "Parar todo o workflow",
   "14172f88d51d8511": "Com falha",
   "2a61b633ec5035a5": "Nenhum agente ainda",
   "46a1f59b084a6fbe": "Iniciando",
@@ -11417,8 +11502,6 @@
   "2f1833ad03b2c8e2": "Agentes anteriores",
   "a5e8accd9ab1ecdd": "Não foi possível mesclar de volta",
   "23d9cb78e50a71b5": "Não foi possível desconectar a sessão do agente",
-  "4366cec76d6e7174": "Não foi possível parar o subagente",
-  "82da957e7e4f0b27": "Não foi possível parar o workflow",
   "7816664d19416de2": ["Mesclar de volta em ", ["parentTitle"]],
   "4573882893fc6858": "Mesclar de volta na conversa de origem",
   "7de8abc5df9004cc": "Conclua uma execução neste fork antes de mesclá-lo de volta",
@@ -11427,6 +11510,7 @@
   "70072b424c800470": ["Parar o subagente ", ["threadTitle"]],
   "010274c4de338057": ["Linhagem · ", ["runningCount"], " em execução"],
   "205aebd39280171b": "Linhagem",
+  "06dea1c0b1c820eb": "Abrir subagentes no painel",
   "e9cc11706d0f04d4": "Mais ações da thread",
   "e570baebc968676c": ["Chats paralelos · ", ["runningSideChats"], " em execução"],
   "f3867dc4375508d8": "Chats paralelos",
@@ -11437,14 +11521,6 @@
     },
     " falhou"
   ],
-  "df5fdc7a4d8c2be3": [
-    "em ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "3237699bd13dd4bb": "Parar subagente",
   "075398ac562d74b0": "Desconectar a sessão do agente",
   "dc702d4d869058ac": ["Não foi possível adicionar ", ["name"]],
   "e1aa7836151aae97": ["Repositório ", ["name"]],
@@ -11486,6 +11562,9 @@
   ],
   "92347683e33e9f02": "Encaminhar para esta máquina, para qualquer app aqui",
   "3c7763243445b28d": "Parar servidor",
+  "ab3eb29c2afd79f9": "Precisa de resposta",
+  "bb587c71ad619254": "Não foi possível carregar os subagentes",
+  "56a3cb02e961194c": "Nenhum subagente ainda",
   "98221e86b713e652": "Verificando…",
   "82bae19370780d87": "Verificar novamente",
   "16a8dea865f34121": "Projeto de destino",
@@ -16328,9 +16407,9 @@
   "615956181f960625": "Agent rules",
   "4333dd6cecb2ee80": "Changes apply to new sessions or restarted provider turns.",
   "bdaabd372ee29930": "The selected environments use different agent rule configurations.",
-  "38295a82b775d1b8": "ON: upstream strict mncode rules.",
+  "38295a82b775d1b8": "ON: upstream strict T3 rules.",
   "32df447cb59466c0": "OFF (default): mncode curated rules (7 disabled, 7 softened including transparent provider/CLI notice and 2-line neutral Device panel note, 10 structural kept).",
-  "8e90849879e88d6c": "Strict mncode rules",
+  "8e90849879e88d6c": "Strict T3 rules",
   "25fdc9e9b9453aea": "No active rules enabled.",
   "fd91dce5d21b1ce3": "Search rules by ID, title, provider, or text…",
   "a94d7a484aa0a950": "Search agent rules",
@@ -17265,7 +17344,7 @@
   "e9cf43def1fbb480": "Memory note title",
   "77c50a1f69298ad2": "Write durable project context. Secrets and tokens are rejected automatically.",
   "2cc852902fa3bbb6": "Memory note body",
-  "25d3ed7318620411": "Escopo de projeto da memória",
+  "25d3ed7318620411": "Memory project scope",
   "0aceaec518f56b60": "Provenance Memory Store",
   "3c9debac2f565ea0": "Search memory notes",
   "590e17e8f63fd8d6": [
@@ -17406,7 +17485,7 @@
   "c5d1771a84191f08": "Decision",
   "68196abfc18026cb": "Preference",
   "cb74ae783fe753d1": "Lesson",
-  "b674186b6c83c493": "Todos os projetos (global)",
+  "b674186b6c83c493": "All projects (global)",
   "36c6e69999cac2ae": "Save owner note",
   "d05f56d2129e990b": "Pesquisar",
   "cbd22b01b0edb0ea": "Show retracted",
@@ -20085,8 +20164,8 @@
       "count",
       "plural",
       {
-        "one": ["Strict mncode rules (", ["count"], " override)"],
-        "other": ["Strict mncode rules (", ["count"], " overrides)"]
+        "one": ["Strict T3 rules (", ["count"], " override)"],
+        "other": ["Strict T3 rules (", ["count"], " overrides)"]
       }
     ]
   ],
@@ -20213,7 +20292,7 @@
   "5b0e2687bc15a535": "Linhas de thread da barra lateral",
   "7ab7e47220db2448": "Estado padrão dos arquivos no diff",
   "705185649eb930eb": "Alterações de espaço em branco no diff",
-  "462923364881e9ec": "Abrir os painéis de pull requests e alterações proativamente",
+  "1108860eb12b1a2c": "Abrir os painéis de subagentes, pull requests e alterações proativamente",
   "086390aaf8ac8864": "Mostrar skills no menu de barra",
   "a8b9148b7c375981": "Editor de texto formatado",
   "707775b217e0ff0b": "Atalho de envio",
@@ -20325,7 +20404,7 @@
   "ff16061e72d7207b": "Redefinir o estado padrão dos arquivos no diff para o padrão",
   "2af9803f8d97f2e2": "Recolhido",
   "0f2f621b14cb9594": "Expandido",
-  "ac6e0ccffc526b89": "Abre primeiro os pull requests vinculados. Caso contrário, abre Alterações para edições em pelo menos 3 arquivos ou 50 linhas.",
+  "5343a6d5a58c9fee": "Abre primeiro os subagentes ativos e os pull requests vinculados. Caso contrário, abre Alterações para edições em pelo menos 3 arquivos ou 50 linhas.",
   "04f0afcb696860e0": "Redefinir os painéis proativos para o padrão",
   "d0f59e3bd18a620a": "Quando compactar uma thread do Claude ociosa com mais de 200.000 tokens: depois que você voltar, logo antes de o cache do prompt expirar ou nunca. Cada provedor Claude pode substituir isso.",
   "c4187917b1a58a7f": "Redefinir a compactação de threads ociosas para o padrão",
@@ -22943,7 +23022,7 @@
   "70b8c36ffa9244b8": "diff ignorar espaços edições padrão",
   "3d6868c98d7d9bc1": "recolhido expandido recolher expandir arquivos pull request pr aba código",
   "569646fa8c570d95": "empilhado dividido lado a lado unificado inline visualização",
-  "3e887183b5762f70": "proativo abrir automaticamente diff pull request pr painel direito agente conclusão",
+  "03f05e395eb0ecad": "proativo abrir automaticamente subagentes agentes diff pull request pr painel direito agente conclusão",
   "4a474a930795b92a": "menu de comandos cifrão $ barra /",
   "6f260bda07e34519": "editor de mensagens rich text tiptap negrito itálico markdown estilizado wysiwyg",
   "6aa85bf2d9d5f5e1": "enter return command ctrl várias linhas prompt nova linha editor de mensagens",

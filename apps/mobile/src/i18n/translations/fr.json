@@ -3861,6 +3861,7 @@
   "46537f0d9f731ba8": "Impossible d’ouvrir la page de connexion.",
   "26b95e1b582381ed": "Autorisez l’accès dans votre navigateur. Il ouvre ensuite une page qui peut ne pas se charger : copiez l’adresse de cette page et collez-la ici.",
   "08ace06c89b1257e": "Terminer la connexion",
+  "702686f194689cec": "Ne plus demander",
   "da64789fe051c23a": "Fichier",
   "59663bc2895bd020": "Fil introuvable",
   "c7e754bdace59255": ["Il a peut-être été supprimé ou n’est pas sur ", ["environment"], "."],
@@ -3944,7 +3945,7 @@
   "dbdf2bf688ab29ef": "Arrêter",
   "82da957e7e4f0b27": "Impossible d’arrêter le workflow",
   "00dc6c25d399e444": "Impossible d’arrêter l’agent",
-  "db457aeeb32629cc": "Aucun agent dans ce tour.",
+  "20102b1884591f73": "Pas encore d’agent",
   "c0ba1ec68e4e3faf": "Commande",
   "56a4f42d7088ad75": "Surveillance",
   "51501c6c2d5a471e": "Tâche en arrière-plan",
@@ -7410,6 +7411,11 @@
   "bc1e9f13486ec3a5": [["host"], " attend que quelqu’un approuve cet appareil"],
   "ed764784792868cb": [["host"], " utilise une ancienne version de mncode"],
   "1264a8595d7f54c0": "L’horloge de cet appareil est décalée",
+  "4b3c32488aeb6888": ["La session de cet appareil sur ", ["host"], " a expiré"],
+  "4f999b756625e3c9": ["L’accès de cet appareil à ", ["host"], " a été révoqué"],
+  "86de5dce1ae0b2f8": ["mncode sur ", ["host"], " n’a pas reçu la connexion de cet appareil"],
+  "1f7e309af212ae70": "OpenConnect a rejeté la preuve de connexion de cet appareil",
+  "32e23c2b34b19460": ["mncode sur ", ["host"], " a rejeté la preuve de connexion de cet appareil"],
   "046870e65868fd19": [["host"], " n’est pas associé à votre compte OpenConnect"],
   "0788e7ac48a8ee88": "OpenConnect a renvoyé une erreur",
   "9cb566bb725d2984": ["Le tunnel de ", ["host"], " est encore en cours de configuration"],
@@ -7426,6 +7432,7 @@
   "d80512b5fdf09245": "Cet appareil ne parvient pas à joindre OpenConnect",
   "8f820ec6dbabefd2": ["Cet appareil ne parvient pas à joindre le tunnel de ", ["host"]],
   "44deeafd6092f583": ["OpenConnect n’a pas pu joindre le tunnel de ", ["host"]],
+  "99764ff16fb386f2": ["Cet appareil n’a pas la permission d’accéder à ", ["host"]],
   "192c2395869619f3": ["mncode sur ", ["host"], " n’a pas accepté cet appareil"],
   "846b9a39e5d9fe55": ["mncode sur ", ["host"], " n’a pas répondu"],
   "bb54c41bcdcd711b": [
@@ -7461,6 +7468,45 @@
     ["host"],
     ", puis réessayez."
   ],
+  "6ea3dc3be1c2dc93": [
+    "La session de cet appareil sur ",
+    ["host"],
+    " a expiré. Réessayez, ou déconnectez-vous de OpenConnect puis reconnectez-vous."
+  ],
+  "296de0abdaad2844": [
+    "La session de cet appareil sur ",
+    ["host"],
+    " a expiré. Appairez-le à nouveau avec un nouveau lien d’appairage depuis ",
+    ["host"],
+    "."
+  ],
+  "055014fc8f5555d6": [
+    "L’accès de cet appareil à ",
+    ["host"],
+    " a été révoqué. Réessayez, ou approuvez à nouveau cet appareil sur ",
+    ["host"],
+    "."
+  ],
+  "f74bda2f439dc17e": [
+    "L’accès de cet appareil à ",
+    ["host"],
+    " a été révoqué. Appairez-le à nouveau avec un nouveau lien d’appairage depuis ",
+    ["host"],
+    "."
+  ],
+  "804b4fe4f5e57201": "Réessayez. Si l’échec persiste, déconnectez-vous de OpenConnect puis reconnectez-vous.",
+  "16c7db717f07a9cc": [
+    "Vérifiez si un proxy inverse devant ",
+    ["host"],
+    " supprime l’en-tête Authorization, ou appairez à nouveau cet appareil avec un nouveau lien d’appairage depuis ",
+    ["host"],
+    "."
+  ],
+  "f6b8265f592c9ff9": [
+    "Réessayez. Si l’échec persiste, vérifiez tout proxy entre cet appareil et ",
+    ["host"],
+    ", ou appairez cet appareil à nouveau."
+  ],
   "7195748239453f34": "Vérifiez que cet appareil est connecté au même compte OpenConnect que l’hôte.",
   "c40897294a1657b9": [
     "Sur ",
@@ -7489,6 +7535,23 @@
   "67649193b4f324cb": "Un VPN, un pare-feu ou un bloqueur de publicités sur cet appareil peut bloquer OpenConnect.",
   "78e71c35396e1200": "Un VPN, un pare-feu ou un filtre DNS sur cet appareil peut bloquer le tunnel.",
   "1a91e028fcc66d25": "Essayez un autre réseau, ou ajoutez une route directe comme une adresse Tailscale.",
+  "22afd94859c73113": [
+    "La connexion de cet appareil à ",
+    ["host"],
+    " n’accorde pas l’accès requis. Réessayez, ou déconnectez-vous de OpenConnect puis reconnectez-vous."
+  ],
+  "be9c037310085460": [
+    "La connexion de cet appareil à ",
+    ["host"],
+    " n’accorde pas l’accès requis. Appairez-le à nouveau avec un lien d’appairage depuis ",
+    ["host"],
+    " qui accorde les permissions nécessaires."
+  ],
+  "5b769a2771229070": [
+    "mncode sur ",
+    ["host"],
+    " n’a pas accepté la connexion de cet appareil. Réessayez, ou déconnectez-vous de OpenConnect puis reconnectez-vous."
+  ],
   "a13e24621d73dee1": [
     "La connexion de cet appareil à ",
     ["host"],
@@ -7524,6 +7587,9 @@
     ["expected"],
     "). Supprimez cette connexion et ajoutez-la à nouveau."
   ],
+  "57b997ea239b01eb": "L’environnement n’a reçu aucun identifiant pour cette requête.",
+  "4e35f20768655e8d": "La session de l’environnement a expiré.",
+  "3db2fe8775c0c11c": "La session de l’environnement a été révoquée.",
   "6a7eefcdebd51956": "Les identifiants de l’environnement ne sont pas valides.",
   "0a923bdf389555ac": "Les identifiants de l’environnement n’accordent pas l’accès requis.",
   "b554ce38015db36b": "L’environnement a rejeté la demande d’authentification.",
@@ -8120,6 +8186,8 @@
   "bebcd316dae945d9": "Cela retire uniquement les entrées de projet, pas les fichiers sur le disque.",
   "35dbd4fa0d95b57e": "Les autres entrées de ce projet regroupé ne sont pas affectées.",
   "0e54bead1984a4c7": "Cette action est irréversible.",
+  "dfed99393c514126": "Cette session d’environnement a expiré. Actualisez la page ou appairez cet appareil à nouveau.",
+  "e86e515f1ecc08b7": "Cette session d’environnement a été révoquée. Appairez cet appareil à nouveau pour rétablir l’accès.",
   "c5439400cf9d1960": "Cette session d’environnement n’est plus valide (invalid_credential). Actualisez la page ou quittez et rouvrez mncode.",
   "f35ed412353e4761": "L’environnement n’a pas répondu à la requête de PR.",
   "fbd8f6c6e68baa18": "L’environnement a été supprimé.",
@@ -12327,8 +12395,8 @@
   "96e7eff0afd7ffac": "Actualiser le diff actuel",
   "820fd1148807ab17": ["Agent rules · ", ["label"]],
   "615956181f960625": "Agent rules",
-  "8e90849879e88d6c": "Strict mncode rules",
-  "a0cb678553f984b8": "Enforce the full upstream mncode instruction set instead of curated defaults.",
+  "8e90849879e88d6c": "Strict T3 rules",
+  "a0cb678553f984b8": "Enforce the full upstream T3 instruction set instead of curated defaults.",
   "0657fd4ad74dd67e": [["enabled"], " of ", ["total"], " active · ", ["bytes"], " B"],
   "ffa6da6fe4708ce9": "Reset all overrides",
   "f07916833a366d6e": "Structural",
@@ -13216,7 +13284,7 @@
   "721cb639ea5ceb9c": "Agent géré par le fournisseur. Son travail apparaît dans la transcription.",
   "80c7d5ba3fa1bc47": "Ouvre le fil de cet agent",
   "1d6d80b2f96bbc4e": ["Ouvre une vue en lecture seule du fil de cet agent sur ", ["label"]],
-  "4c0433f2ec281a32": "Aucun agent dans ce tour.",
+  "2a61b633ec5035a5": "Pas encore d’agent",
   "9f8dd2a1ed8088ef": ["Réordonner ", ["title"]],
   "dc00611d101531f3": "Monter et Descendre réordonnent dans cette section. Les autres actions déplacent entre les sections.",
   "667bf02685203ecc": "Fermer l’organisation des fils",
@@ -13435,7 +13503,6 @@
     ]
   ],
   "ad759f5617a56aad": "Son fil n’est pas encore disponible",
-  "2a61b633ec5035a5": "Pas encore d’agent",
   "0ee67c40e79362f8": "Dossier de travail introuvable",
   "2df76011417604dd": "Cette conversation continuera dans un dossier vide. Son historique reste ici.",
   "9ed416604a3e6a5f": "L’historique de la conversation est conservé. Les fichiers restent dans leur dossier actuel.",
@@ -13814,7 +13881,7 @@
   "fd121a8a212b5242": "Cette connexion ne peut pas gérer les comptes des fournisseurs.",
   "808c9b0a602e6e89": "Dernières 24 heures",
   "dffc5fdf9ef947ab": "7 derniers jours",
-  "450531b3a2c36bf6": ["No requests through mncode in the last ", ["window"], "."],
+  "450531b3a2c36bf6": ["No requests through T3 in the last ", ["window"], "."],
   "bff8bbb9ee0665a7": "This environment could not report local compute usage.",
   "6f81bb0ae84feee8": ["TTFT p50/p95 ", ["value"], " (n=", ["count"], ")"],
   "8dc1f28218fdd6e5": ["decode p50 ", ["value"], " (n=", ["count"], ")"],

@@ -3806,6 +3806,7 @@
   "46537f0d9f731ba8": "Kunde inte öppna inloggningssidan.",
   "26b95e1b582381ed": "Godkänn åtkomsten i webbläsaren. Den öppnar sedan en sida som kanske inte laddas: kopiera sidans adress och klistra in den här.",
   "08ace06c89b1257e": "Slutför inloggningen",
+  "702686f194689cec": "Fråga inte igen",
   "da64789fe051c23a": "Fil",
   "59663bc2895bd020": "Tråden hittades inte",
   "c7e754bdace59255": ["Den kan vara borttagen eller inte finnas på ", ["environment"], "."],
@@ -3889,7 +3890,7 @@
   "dbdf2bf688ab29ef": "Stoppa",
   "82da957e7e4f0b27": "Kunde inte stoppa arbetsflödet",
   "00dc6c25d399e444": "Kunde inte stoppa agenten",
-  "db457aeeb32629cc": "Inga agenter i den här omgången.",
+  "20102b1884591f73": "Inga agenter än",
   "c0ba1ec68e4e3faf": "Kommando",
   "56a4f42d7088ad75": "Övervakare",
   "51501c6c2d5a471e": "Bakgrundsuppgift",
@@ -7340,6 +7341,11 @@
   "bc1e9f13486ec3a5": [["host"], " väntar på att någon ska godkänna den här enheten"],
   "ed764784792868cb": [["host"], " kör en äldre mncode"],
   "1264a8595d7f54c0": "Den här enhetens klocka går fel",
+  "4b3c32488aeb6888": ["Den här enhetens session på ", ["host"], " har gått ut"],
+  "4f999b756625e3c9": ["Den här enhetens åtkomst till ", ["host"], " har återkallats"],
+  "86de5dce1ae0b2f8": ["mncode på ", ["host"], " tog inte emot den här enhetens inloggning"],
+  "1f7e309af212ae70": "OpenConnect avvisade den här enhetens inloggningsbevis",
+  "32e23c2b34b19460": ["mncode på ", ["host"], " avvisade den här enhetens inloggningsbevis"],
   "046870e65868fd19": [["host"], " är inte länkad till ditt OpenConnect-konto"],
   "0788e7ac48a8ee88": "OpenConnect returnerade ett fel",
   "9cb566bb725d2984": ["Tunneln för ", ["host"], " håller fortfarande på att konfigureras"],
@@ -7356,6 +7362,7 @@
   "d80512b5fdf09245": "Den här enheten når inte OpenConnect",
   "8f820ec6dbabefd2": ["Den här enheten når inte tunneln för ", ["host"]],
   "44deeafd6092f583": ["OpenConnect kunde inte nå tunneln för ", ["host"]],
+  "99764ff16fb386f2": ["Den här enheten har inte behörighet att komma åt ", ["host"]],
   "192c2395869619f3": ["mncode på ", ["host"], " godtog inte den här enheten"],
   "846b9a39e5d9fe55": ["mncode på ", ["host"], " svarade inte"],
   "bb54c41bcdcd711b": [
@@ -7391,6 +7398,45 @@
     ["host"],
     " och försök sedan igen."
   ],
+  "6ea3dc3be1c2dc93": [
+    "Den här enhetens session på ",
+    ["host"],
+    " har gått ut. Försök igen, eller logga ut från OpenConnect och logga in igen."
+  ],
+  "296de0abdaad2844": [
+    "Den här enhetens session på ",
+    ["host"],
+    " har gått ut. Parkoppla den igen med en ny parkopplingslänk från ",
+    ["host"],
+    "."
+  ],
+  "055014fc8f5555d6": [
+    "Den här enhetens åtkomst till ",
+    ["host"],
+    " har återkallats. Försök igen, eller godkänn den här enheten igen på ",
+    ["host"],
+    "."
+  ],
+  "f74bda2f439dc17e": [
+    "Den här enhetens åtkomst till ",
+    ["host"],
+    " har återkallats. Parkoppla den igen med en ny parkopplingslänk från ",
+    ["host"],
+    "."
+  ],
+  "804b4fe4f5e57201": "Försök igen. Om det fortsätter att misslyckas, logga ut från OpenConnect och logga in igen.",
+  "16c7db717f07a9cc": [
+    "Kontrollera om en omvänd proxy framför ",
+    ["host"],
+    " tar bort Authorization-huvudet, eller parkoppla den här enheten igen med en ny parkopplingslänk från ",
+    ["host"],
+    "."
+  ],
+  "f6b8265f592c9ff9": [
+    "Försök igen. Om det fortsätter att misslyckas, kontrollera eventuella proxys mellan den här enheten och ",
+    ["host"],
+    ", eller parkoppla den här enheten igen."
+  ],
   "7195748239453f34": "Kontrollera att den här enheten är inloggad på samma OpenConnect-konto som värden.",
   "c40897294a1657b9": [
     "Öppna Inställningar > Delning och åtkomst på ",
@@ -7419,6 +7465,23 @@
   "67649193b4f324cb": "Ett VPN, en brandvägg eller en annonsblockerare på den här enheten kan blockera OpenConnect.",
   "78e71c35396e1200": "Ett VPN, en brandvägg eller ett DNS-filter på den här enheten kan blockera tunneln.",
   "1a91e028fcc66d25": "Prova ett annat nätverk eller lägg till en direkt rutt, till exempel en Tailscale-adress.",
+  "22afd94859c73113": [
+    "Den här enhetens inloggning till ",
+    ["host"],
+    " ger inte den åtkomst som krävs. Försök igen, eller logga ut från OpenConnect och logga in igen."
+  ],
+  "be9c037310085460": [
+    "Den här enhetens inloggning till ",
+    ["host"],
+    " ger inte den åtkomst som krävs. Parkoppla den igen med en parkopplingslänk från ",
+    ["host"],
+    " som ger de behörigheter som behövs."
+  ],
+  "5b769a2771229070": [
+    "mncode på ",
+    ["host"],
+    " godtog inte den här enhetens inloggning. Försök igen, eller logga ut från OpenConnect och logga in igen."
+  ],
   "a13e24621d73dee1": [
     "Den här enhetens inloggning till ",
     ["host"],
@@ -7454,6 +7517,9 @@
     ["expected"],
     "). Ta bort anslutningen och lägg till den igen."
   ],
+  "57b997ea239b01eb": "Miljön tog inte emot några autentiseringsuppgifter för den här begäran.",
+  "4e35f20768655e8d": "Miljösessionen har gått ut.",
+  "3db2fe8775c0c11c": "Miljösessionen har återkallats.",
   "6a7eefcdebd51956": "Miljöns autentiseringsuppgift är ogiltig.",
   "0a923bdf389555ac": "Miljöns autentiseringsuppgift ger inte den åtkomst som krävs.",
   "b554ce38015db36b": "Miljön avvisade autentiseringsbegäran.",
@@ -8004,6 +8070,8 @@
   "bebcd316dae945d9": "Det här tar bara bort projektposterna, inte filerna på disken.",
   "35dbd4fa0d95b57e": "Andra poster i det här grupperade projektet påverkas inte.",
   "0e54bead1984a4c7": "Den här åtgärden kan inte ångras.",
+  "dfed99393c514126": "Den här miljösessionen har gått ut. Uppdatera sidan eller parkoppla den här enheten igen.",
+  "e86e515f1ecc08b7": "Den här miljösessionen har återkallats. Parkoppla den här enheten igen för att återställa åtkomsten.",
   "c5439400cf9d1960": "Den här miljösessionen är inte längre giltig (invalid_credential). Uppdatera sidan eller avsluta och öppna mncode igen.",
   "f35ed412353e4761": "Miljön svarade inte på PR-begäran.",
   "fbd8f6c6e68baa18": "Miljön togs bort.",
@@ -12169,8 +12237,8 @@
   "96e7eff0afd7ffac": "Uppdatera aktuell diff",
   "820fd1148807ab17": ["Agent rules · ", ["label"]],
   "615956181f960625": "Agent rules",
-  "8e90849879e88d6c": "Strict mncode rules",
-  "a0cb678553f984b8": "Enforce the full upstream mncode instruction set instead of curated defaults.",
+  "8e90849879e88d6c": "Strict T3 rules",
+  "a0cb678553f984b8": "Enforce the full upstream T3 instruction set instead of curated defaults.",
   "0657fd4ad74dd67e": [["enabled"], " of ", ["total"], " active · ", ["bytes"], " B"],
   "ffa6da6fe4708ce9": "Reset all overrides",
   "f07916833a366d6e": "Structural",
@@ -13058,7 +13126,7 @@
   "721cb639ea5ceb9c": "Leverantörshanterad agent. Dess arbete visas i transkriptet.",
   "80c7d5ba3fa1bc47": "Öppnar agentens tråd",
   "1d6d80b2f96bbc4e": ["Öppnar en skrivskyddad vy av den här agentens tråd på ", ["label"]],
-  "4c0433f2ec281a32": "Inga agenter i den här omgången.",
+  "2a61b633ec5035a5": "Inga agenter än",
   "9f8dd2a1ed8088ef": ["Ändra ordning på ", ["title"]],
   "dc00611d101531f3": "Flytta upp och Flytta ned ändrar ordning inom avsnittet. Andra åtgärder flyttar mellan avsnitt.",
   "667bf02685203ecc": "Stäng ordna trådar",
@@ -13277,7 +13345,6 @@
     ]
   ],
   "ad759f5617a56aad": "Dess tråd är inte tillgänglig än",
-  "2a61b633ec5035a5": "Inga agenter än",
   "0ee67c40e79362f8": "Arbetsmappen saknas",
   "2df76011417604dd": "Tråden fortsätter i en tom mapp. Konversationen finns kvar här.",
   "9ed416604a3e6a5f": "Konversationen följer med tråden. Filerna ligger kvar i den nuvarande mappen.",
@@ -13648,7 +13715,7 @@
   "fd121a8a212b5242": "Den här anslutningen kan inte hantera leverantörskonton.",
   "808c9b0a602e6e89": "Senaste 24 timmarna",
   "dffc5fdf9ef947ab": "Senaste 7 dagarna",
-  "450531b3a2c36bf6": ["No requests through mncode in the last ", ["window"], "."],
+  "450531b3a2c36bf6": ["No requests through T3 in the last ", ["window"], "."],
   "bff8bbb9ee0665a7": "This environment could not report local compute usage.",
   "6f81bb0ae84feee8": ["TTFT p50/p95 ", ["value"], " (n=", ["count"], ")"],
   "8dc1f28218fdd6e5": ["decode p50 ", ["value"], " (n=", ["count"], ")"],

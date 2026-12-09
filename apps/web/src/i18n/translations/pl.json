@@ -3366,6 +3366,11 @@
   "bc1e9f13486ec3a5": [["host"], " czeka na zatwierdzenie tego urządzenia"],
   "ed764784792868cb": [["host"], " ma starszą wersję mncode"],
   "1264a8595d7f54c0": "Zegar tego urządzenia jest źle ustawiony",
+  "4b3c32488aeb6888": ["Sesja tego urządzenia na ", ["host"], " wygasła"],
+  "4f999b756625e3c9": ["Dostęp tego urządzenia do ", ["host"], " został odwołany"],
+  "86de5dce1ae0b2f8": ["mncode na ", ["host"], " nie otrzymał logowania tego urządzenia"],
+  "1f7e309af212ae70": "OpenConnect odrzuciło dowód logowania tego urządzenia",
+  "32e23c2b34b19460": ["mncode na ", ["host"], " odrzucił dowód logowania tego urządzenia"],
   "046870e65868fd19": [["host"], " nie jest powiązany z Twoim kontem OpenConnect"],
   "0788e7ac48a8ee88": "OpenConnect zwróciło błąd",
   "9cb566bb725d2984": ["Tunel hosta ", ["host"], " jest jeszcze konfigurowany"],
@@ -3382,6 +3387,7 @@
   "d80512b5fdf09245": "To urządzenie nie może połączyć się z OpenConnect",
   "8f820ec6dbabefd2": ["To urządzenie nie może połączyć się z tunelem hosta ", ["host"]],
   "44deeafd6092f583": ["OpenConnect nie mogło połączyć się z tunelem hosta ", ["host"]],
+  "99764ff16fb386f2": ["To urządzenie nie ma uprawnień do dostępu do ", ["host"]],
   "192c2395869619f3": ["mncode na ", ["host"], " nie zaakceptował tego urządzenia"],
   "846b9a39e5d9fe55": ["mncode na ", ["host"], " nie odpowiedział"],
   "bb54c41bcdcd711b": [
@@ -3417,6 +3423,45 @@
     ["host"],
     ", a następnie spróbuj ponownie."
   ],
+  "6ea3dc3be1c2dc93": [
+    "Sesja tego urządzenia na ",
+    ["host"],
+    " wygasła. Spróbuj ponownie albo wyloguj się z OpenConnect i zaloguj się ponownie."
+  ],
+  "296de0abdaad2844": [
+    "Sesja tego urządzenia na ",
+    ["host"],
+    " wygasła. Sparuj je ponownie z nowym linkiem parowania z ",
+    ["host"],
+    "."
+  ],
+  "055014fc8f5555d6": [
+    "Dostęp tego urządzenia do ",
+    ["host"],
+    " został odwołany. Spróbuj ponownie albo zatwierdź to urządzenie ponownie na ",
+    ["host"],
+    "."
+  ],
+  "f74bda2f439dc17e": [
+    "Dostęp tego urządzenia do ",
+    ["host"],
+    " został odwołany. Sparuj je ponownie z nowym linkiem parowania z ",
+    ["host"],
+    "."
+  ],
+  "804b4fe4f5e57201": "Spróbuj ponownie. Jeśli błąd nadal występuje, wyloguj się z OpenConnect i zaloguj się ponownie.",
+  "16c7db717f07a9cc": [
+    "Sprawdź, czy reverse proxy przed ",
+    ["host"],
+    " nie usuwa nagłówka Authorization, albo sparuj to urządzenie ponownie z nowym linkiem parowania z ",
+    ["host"],
+    "."
+  ],
+  "f6b8265f592c9ff9": [
+    "Spróbuj ponownie. Jeśli błąd nadal występuje, sprawdź ewentualne proxy między tym urządzeniem a ",
+    ["host"],
+    " albo sparuj to urządzenie ponownie."
+  ],
   "7195748239453f34": "Sprawdź, czy to urządzenie jest zalogowane na to samo konto OpenConnect co host.",
   "c40897294a1657b9": [
     "Na ",
@@ -3445,6 +3490,23 @@
   "67649193b4f324cb": "VPN, zapora sieciowa lub blokada reklam na tym urządzeniu może blokować OpenConnect.",
   "78e71c35396e1200": "VPN, zapora sieciowa lub filtr DNS na tym urządzeniu może blokować tunel.",
   "1a91e028fcc66d25": "Spróbuj innej sieci lub dodaj bezpośrednią trasę, na przykład adres Tailscale.",
+  "22afd94859c73113": [
+    "Logowanie tego urządzenia do ",
+    ["host"],
+    " nie przyznaje wymaganego dostępu. Spróbuj ponownie albo wyloguj się z OpenConnect i zaloguj się ponownie."
+  ],
+  "be9c037310085460": [
+    "Logowanie tego urządzenia do ",
+    ["host"],
+    " nie przyznaje wymaganego dostępu. Sparuj je ponownie za pomocą linku parowania z ",
+    ["host"],
+    ", który przyznaje potrzebne uprawnienia."
+  ],
+  "5b769a2771229070": [
+    "mncode na ",
+    ["host"],
+    " nie zaakceptował logowania tego urządzenia. Spróbuj ponownie albo wyloguj się z OpenConnect i zaloguj się ponownie."
+  ],
   "a13e24621d73dee1": [
     "Logowanie tego urządzenia do ",
     ["host"],
@@ -3477,6 +3539,9 @@
     ["expected"],
     "). Usuń to połączenie i dodaj je ponownie."
   ],
+  "57b997ea239b01eb": "Środowisko nie otrzymało poświadczeń dla tego żądania.",
+  "4e35f20768655e8d": "Sesja środowiska wygasła.",
+  "3db2fe8775c0c11c": "Sesja środowiska została odwołana.",
   "6a7eefcdebd51956": "Poświadczenie środowiska jest nieprawidłowe.",
   "0a923bdf389555ac": "Poświadczenie środowiska nie przyznaje wymaganego dostępu.",
   "b554ce38015db36b": "Środowisko odrzuciło żądanie uwierzytelnienia.",
@@ -4076,6 +4141,8 @@
   "bebcd316dae945d9": "To usuwa tylko wpisy projektów, nie pliki na dysku.",
   "35dbd4fa0d95b57e": "Inne wpisy w tym zgrupowanym projekcie pozostają nietknięte.",
   "0e54bead1984a4c7": "Tego działania nie można cofnąć.",
+  "dfed99393c514126": "Ta sesja środowiska wygasła. Odśwież stronę lub sparuj to urządzenie ponownie.",
+  "e86e515f1ecc08b7": "Ta sesja środowiska została odwołana. Sparuj to urządzenie ponownie, aby przywrócić dostęp.",
   "c5439400cf9d1960": "Ta sesja środowiska nie jest już ważna (invalid_credential). Odśwież stronę lub zamknij i otwórz ponownie mncode.",
   "f35ed412353e4761": "Środowisko nie odpowiedziało na żądanie PR.",
   "fbd8f6c6e68baa18": "Środowisko zostało usunięte.",
@@ -7088,13 +7155,13 @@
   "d6edfcc072b314f1": "Passkey verification failed. Try again.",
   "b482bb7343ab8d6e": "Invalid email or recovery code.",
   "1dd226029b6b53a9": "Verification timed out. Please try again.",
-  "8b5e700a42166815": "Nie udało się zweryfikować nowego klucza dostępu (obsługiwane algorytmy: ES256, EdDSA, RS256).",
-  "97162b95a86c9bb1": "Ten klucz dostępu jest już zarejestrowany na tym przekaźniku.",
-  "8b97f483becbde0b": "Nie można użyć kluczy dostępu z tego adresu, ponieważ nie pasuje on do domeny przekaźnika. Otwórz zamiast tego stronę logowania przekaźnika.",
-  "e37736b0033790d4": "Klucze dostępu nie są obsługiwane w tej przeglądarce.",
-  "4501be733e42dd25": "Klucz dostępu jest już zarejestrowany na tym uwierzytelniaczu.",
-  "48c21d2a2d8f3d49": "Nie użyto klucza dostępu. Upewnij się, że klucz dostępu jest zarejestrowany dla tego przekaźnika, lub utwórz konto.",
-  "e196855a28afb913": "Tworzenie klucza dostępu zostało anulowane lub przekroczyło limit czasu. Spróbuj ponownie.",
+  "8b5e700a42166815": "Could not verify the new passkey (supported algorithms: ES256, EdDSA, RS256).",
+  "97162b95a86c9bb1": "This passkey is already registered on this relay.",
+  "8b97f483becbde0b": "Passkeys cannot be used from this address because it does not match the relay domain. Open the relay sign-in page instead.",
+  "e37736b0033790d4": "Passkeys are not supported in this browser.",
+  "4501be733e42dd25": "A passkey is already registered on this authenticator.",
+  "48c21d2a2d8f3d49": "No passkey was used. Make sure a passkey is registered for this relay, or create an account.",
+  "e196855a28afb913": "Passkey creation was cancelled or timed out. Please try again.",
   "4e688fa6282aa370": "Could not load desktop session.",
   "dc7bb1b1ec1220cf": "Could not connect to OpenConnect.",
   "df5bf028621064e9": "Relay URL is not configured.",
@@ -7519,6 +7586,7 @@
   "646a8bc95b317f8c": "Skopiuj wątek",
   "a9d175e987c826db": "Powiąż pull request z wątkiem",
   "521642b9445bb6f1": "Pokaż powiązane elementy",
+  "1157f537c401b4c1": "Pokaż subagentów",
   "ee6c5844f9bfa854": "Udostępnij gościowi",
   "2d3d7b18b952105e": "Uruchom ponownie sesję agenta",
   "9f8126ae246984b2": "Sesja agenta zostanie uruchomiona ponownie",
@@ -8581,12 +8649,14 @@
   "8bd90cda18ebade3": "Gałąź tego wątku nie ma jeszcze pull requesta.",
   "a6eca6c52b605d23": "Ten wątek nie ma powiązanych elementów.",
   "7c0ef22b4d86d3b2": "Urządzenia są dostępne tylko z wątku.",
+  "812a2837be6f89a7": "Ten wątek nie ma jeszcze żadnych subagentów.",
   "55c60f20f43cc38d": "Dostępne tylko w aplikacji desktopowej.",
   "867cd06c54968cc5": "Dostępne, gdy projekt jest otwarty.",
   "087a6522627d7159": "Dostępne dla repozytoriów Git.",
   "73b40c54f292b3df": "Brak pull requesta na tej gałęzi.",
   "e5fd2e5bc474f6f6": "Brak dostępnych powiązanych elementów.",
   "386a6a7a91f8971f": "Dostępne z wątku.",
+  "af78759c2937cec5": "W tym wątku nie ma jeszcze subagentów.",
   "a431afada3e32d25": "Dostępne po pierwszej wiadomości.",
   "e16e8202786b7d0a": "Wznów dźwięk karty",
   "b9a80f392159f169": "Wycisz kartę",
@@ -8597,6 +8667,8 @@
   "3b14d39c5094189f": "Powiązane elementy",
   "1764defd1d3b1deb": "Urządzenie",
   "c3117cc485d775d5": "Oglądaj symulator iOS lub emulator Android.",
+  "9a471246c0b75e69": "Subagenci",
+  "87c43dba480dd8e0": "Obserwuj i otwieraj subagentów działających dla tego wątku.",
   "e00d3a5841d2ccdc": "Zadaj poboczne pytanie, podczas gdy ten wątek dalej pracuje.",
   "39727ba5f67a4a40": ["Wątek na ", ["label"]],
   "f95dc5670367329e": "wymaga zatwierdzenia",
@@ -10403,8 +10475,8 @@
   "fe4e834cd36123fe": "Brak klientów mobilnych",
   "507f04596bb75012": "Zainstaluj mncode na telefonie i zaloguj się do OpenConnect, aby otrzymywać powiadomienia push i Live Activities.",
   "de111af2fe5653a6": "Nie udało się wczytać klientów mobilnych",
-  "0cbae9e38e2e1dee": "Nie udało się dodać klucza dostępu",
-  "40648e6a8960dc1b": "Dodano klucz dostępu",
+  "0cbae9e38e2e1dee": "Could not add passkey",
+  "40648e6a8960dc1b": "Passkey added",
   "66899b17979ed5f1": "Could not load passkeys.",
   "fbb3dc4a58582780": "Passkey removed",
   "18b9ebe6c1f11d5b": "Could not remove passkey",
@@ -10418,7 +10490,7 @@
   "78a1a02732fc74e8": "Wyloguj się",
   "331d35dea790c645": "Passkeys",
   "e8327dd81211ca4e": "Registered passkeys for signing in to this account.",
-  "894896ab9ed59f64": "Dodaj klucz dostępu",
+  "894896ab9ed59f64": "Add passkey",
   "dca61fc48485631e": "Loading passkeys…",
   "c74b5ac3288dd5c5": "No passkeys registered.",
   "111a44209dc6e701": "Usuń",
@@ -10441,15 +10513,15 @@
   "17e626c7b23f9992": "Save your recovery codes",
   "378ac1eff6096094": "Sign in to mncode OpenConnect",
   "6ecbe71877e7453c": [
-    "Klucze dostępu dla tego przekaźnika są powiązane z",
+    "Passkeys for this relay are bound to",
     " ",
     {
       "i": 1,
       "v": "v"
     },
-    ". Otwórz stronę logowania przekaźnika, aby zarejestrować lub użyć klucza dostępu z tego adresu."
+    ". Open the relay sign-in page to register or use a passkey from this address."
   ],
-  "09bc8b549b6e8cb2": "Otwórz stronę logowania przekaźnika",
+  "09bc8b549b6e8cb2": "Open relay sign-in page",
   "7eb8ae2a4c288256": "Email or passkey",
   "dc282d0e587771e7": "Sign in with passkey",
   "25e5fbe77d7cc75c": "lub",
@@ -11495,6 +11567,13 @@
     "…"
   ],
   "c3e8cd9bf44e2f43": "Pokazuje to, co odczytano wcześniej.",
+  "df5fdc7a4d8c2be3": [
+    "na ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "40feda290b02e463": ["Język: ", ["language"]],
   "851e344cd1d660bb": "Wyłącz zawijanie wierszy",
   "7680872380257a67": "Zawijaj wiersze",
@@ -11566,6 +11645,8 @@
     " "
   ],
   "247271111f0b1553": ["Zaloguj się do ", ["server"]],
+  "44217ed844aab32e": ["Nie pytaj ponownie o logowanie do ", ["server"]],
+  "7833bb766b06f6d4": "Nie pytaj ponownie",
   "03266c0790a8be16": ["Zalogowano do ", ["server"]],
   "48247229e6c50b7f": [["server"], " wymaga zalogowania w mncode"],
   "40444c5493b45927": "Agent potrzebuje tego logowania, aby korzystać z serwera. Dokończysz je w przeglądarce.",
@@ -11899,13 +11980,20 @@
   "9dae3452763e4151": "Zaktualizuj serwer mncode tego środowiska, aby przeglądać zgłoszenia.",
   "d11234c744676a1e": ["Pokaż ", ["label"]],
   "993dcd04611f9571": "Zapisz bezpiecznie",
+  "37369a29116b293b": "Wróć do subagentów",
   "c4e024a0269050de": ["Usuń czat boczny \\\"", ["title"], "\\\"?"],
   "a64b88f40d61fcbb": "To trwale wyczyści jego historię rozmowy.",
   "a35ead4a249eb413": "Nie udało się usunąć czatu bocznego",
+  "82da957e7e4f0b27": "Nie udało się zatrzymać przepływu pracy",
+  "4366cec76d6e7174": "Nie udało się zatrzymać subagenta",
   "1c6364f171ad0ff0": "Dodaje ten czat boczny do następnej wiadomości głównego wątku.",
   "45c215da3febd92d": "Usuń czat boczny",
   "62f78eb2a68beddf": "Zamknij czat boczny",
+  "8d085c9ed0273724": "Zatrzymaj cały przepływ pracy",
+  "e7f34f4a3a1ad8ad": "Zatrzymaj subagenta",
   "a5e57fdfde50aade": "Dodaj do czatu",
+  "70821a606b7a7b4f": "Zatrzymaj cały przepływ pracy",
+  "3237699bd13dd4bb": "Zatrzymaj subagenta",
   "492a438bf9dbd45d": "Ten czat boczny został usunięty.",
   "255a537ab23ddd2d": "Ten wątek nie jest już dostępny.",
   "40e1974e273b1144": ["Umiejętność ", ["label"]],
@@ -12341,7 +12429,6 @@
       }
     ]
   ],
-  "70821a606b7a7b4f": "Zatrzymaj cały przepływ pracy",
   "14172f88d51d8511": "Niepowodzenie",
   "2a61b633ec5035a5": "Nie ma jeszcze agentów",
   "46a1f59b084a6fbe": "Rozpoczynanie",
@@ -12378,8 +12465,6 @@
   "2f1833ad03b2c8e2": "Poprzedni agenci",
   "a5e8accd9ab1ecdd": "Nie udało się scalić z powrotem",
   "23d9cb78e50a71b5": "Nie udało się rozłączyć sesji agenta",
-  "4366cec76d6e7174": "Nie udało się zatrzymać subagenta",
-  "82da957e7e4f0b27": "Nie udało się zatrzymać przepływu pracy",
   "7816664d19416de2": ["Scal z powrotem do ", ["parentTitle"]],
   "4573882893fc6858": "Scal z powrotem do rozmowy źródłowej",
   "7de8abc5df9004cc": "Zakończ uruchomienie w tym forku przed scaleniem z powrotem",
@@ -12388,6 +12473,7 @@
   "70072b424c800470": ["Zatrzymaj subagenta ", ["threadTitle"]],
   "010274c4de338057": ["Pochodzenie · ", ["runningCount"], " w toku"],
   "205aebd39280171b": "Pochodzenie",
+  "06dea1c0b1c820eb": "Otwórz subagentów w panelu",
   "e9cc11706d0f04d4": "Więcej akcji wątku",
   "e570baebc968676c": ["Czaty boczne · ", ["runningSideChats"], " w toku"],
   "f3867dc4375508d8": "Czaty boczne",
@@ -12398,14 +12484,6 @@
     },
     " zakończone niepowodzeniem"
   ],
-  "df5fdc7a4d8c2be3": [
-    "na ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "3237699bd13dd4bb": "Zatrzymaj subagenta",
   "075398ac562d74b0": "Rozłącz sesję agenta",
   "dc702d4d869058ac": ["Nie udało się dodać ", ["name"]],
   "e1aa7836151aae97": ["Repozytorium ", ["name"]],
@@ -12447,6 +12525,9 @@
   ],
   "92347683e33e9f02": "Przekieruj na ten komputer, dla dowolnej aplikacji tutaj",
   "3c7763243445b28d": "Zatrzymaj serwer",
+  "ab3eb29c2afd79f9": "Wymaga odpowiedzi",
+  "bb587c71ad619254": "Nie udało się załadować subagentów",
+  "56a3cb02e961194c": "Brak subagentów",
   "98221e86b713e652": "Sprawdzanie…",
   "82bae19370780d87": "Sprawdź ponownie",
   "16a8dea865f34121": "Projekt docelowy",
@@ -17640,9 +17721,9 @@
   "615956181f960625": "Agent rules",
   "4333dd6cecb2ee80": "Changes apply to new sessions or restarted provider turns.",
   "bdaabd372ee29930": "The selected environments use different agent rule configurations.",
-  "38295a82b775d1b8": "ON: upstream strict mncode rules.",
+  "38295a82b775d1b8": "ON: upstream strict T3 rules.",
   "32df447cb59466c0": "OFF (default): mncode curated rules (7 disabled, 7 softened including transparent provider/CLI notice and 2-line neutral Device panel note, 10 structural kept).",
-  "8e90849879e88d6c": "Strict mncode rules",
+  "8e90849879e88d6c": "Strict T3 rules",
   "25fdc9e9b9453aea": "No active rules enabled.",
   "fd91dce5d21b1ce3": "Search rules by ID, title, provider, or text…",
   "a94d7a484aa0a950": "Search agent rules",
@@ -21504,8 +21585,8 @@
       "count",
       "plural",
       {
-        "one": ["Strict mncode rules (", ["count"], " override)"],
-        "other": ["Strict mncode rules (", ["count"], " overrides)"]
+        "one": ["Strict T3 rules (", ["count"], " override)"],
+        "other": ["Strict T3 rules (", ["count"], " overrides)"]
       }
     ]
   ],
@@ -21636,7 +21717,7 @@
   "5b0e2687bc15a535": "Wiersze wątków na pasku bocznym",
   "7ab7e47220db2448": "Domyślny stan pliku w diffach",
   "705185649eb930eb": "Zmiany białych znaków w diffach",
-  "462923364881e9ec": "Proaktywnie otwieraj panele pull requestów i zmian",
+  "1108860eb12b1a2c": "Proaktywnie otwieraj panele subagentów, pull requestów i zmian",
   "086390aaf8ac8864": "Pokazuj umiejętności w menu slash",
   "a8b9148b7c375981": "Composer tekstu sformatowanego",
   "707775b217e0ff0b": "Skrót wysyłania",
@@ -21748,7 +21829,7 @@
   "ff16061e72d7207b": "Zresetuj domyślny stan pliku w diffach do domyślnego",
   "2af9803f8d97f2e2": "Zwinięte",
   "0f2f621b14cb9594": "Rozwinięte",
-  "ac6e0ccffc526b89": "Najpierw otwieraj powiązane pull requesty. Poza tym otwieraj Zmiany dla edycji w co najmniej 3 plikach lub 50 wierszach.",
+  "5343a6d5a58c9fee": "Najpierw otwieraj aktywnych subagentów i powiązane pull requesty. Poza tym otwieraj Zmiany dla edycji w co najmniej 3 plikach lub 50 wierszach.",
   "04f0afcb696860e0": "Zresetuj proaktywne panele do domyślnych",
   "d0f59e3bd18a620a": "Kiedy kompaktować bezczynny wątek Claude o ponad 200 000 tokenów: po Twoim powrocie, tuż przed wygaśnięciem jego cache promptów albo nigdy. Każdy dostawca Claude może to nadpisać.",
   "c4187917b1a58a7f": "Zresetuj kompaktowanie bezczynnych wątków do domyślnych",
@@ -24425,7 +24506,7 @@
   "70b8c36ffa9244b8": "diff ignoruj spacje edycje domyślne",
   "3d6868c98d7d9bc1": "zwinięty rozwinięty zwiń rozwiń pliki pull request pr zakładka kodu",
   "569646fa8c570d95": "pionowo podziel obok siebie ujednolicony w linii widok",
-  "3e887183b5762f70": "proaktywnie automatycznie otwórz diff pull request pr prawy panel agent zakończenie",
+  "03f05e395eb0ecad": "proaktywnie automatycznie otwórz subagenci agenci diff pull request pr prawy panel agent zakończenie",
   "4a474a930795b92a": "menu komend dolar $ ukośnik /",
   "6f260bda07e34519": "composer rich text tiptap pogrubienie kursywa markdown stylizowany wysiwyg",
   "6aa85bf2d9d5f5e1": "enter return komenda ctrl wielolinijkowy prompt nowa linia composer",
