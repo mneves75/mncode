@@ -58,6 +58,7 @@ const probeWith = Effect.fn("probeWith")(function* (input: {
   readonly script: string;
   readonly version?: string | null;
   readonly signedIn?: boolean;
+  readonly platform?: NodeJS.Platform;
 }) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -76,13 +77,13 @@ const probeWith = Effect.fn("probeWith")(function* (input: {
   const usage = yield* makeAntigravityUsageProbe({
     profileDirectory,
     authMethod: "oauth-personal",
-    environment: { PATH: "/usr/bin:/bin" },
+    environment: { PATH: "/usr/bin:/bin", HOME: root },
     executable: Effect.succeed({
       executablePath,
       version: input.version === undefined ? "1.5.22" : input.version,
     }),
-  });
-  return yield* usage.probe;
+  }).pipe(Effect.provideService(HostProcess.Platform, input.platform ?? "linux"));
+  return { limits: yield* usage.probe };
 });
 
 // The fake agy is a POSIX shell script.
@@ -91,7 +92,7 @@ describe("Antigravity usage limits", () => {
     it.effect("reads `agy usage --json` with the instance's sign-in", () =>
       Effect.gen(function* () {
         if (yield* HostProcess.isWindows) return;
-        const limits = yield* probeWith({
+        const { limits } = yield* probeWith({
           script: [
             `[ "$1 $2" = "usage --json" ] || exit 9`,
             `[ "$(cat "$HOME/.gemini/antigravity-cli/antigravity-oauth-token")" = instance-token ] || exit 8`,
@@ -160,7 +161,7 @@ describe("Antigravity usage limits", () => {
             },
           },
         };
-        const limits = yield* probeWith({
+        const { limits } = yield* probeWith({
           script: `printf '%s' ${shellQuote(JSON.stringify(payload))}`,
         });
         expect(limits.windows.map((window) => [window.id, window.label])).toEqual([
@@ -169,6 +170,26 @@ describe("Antigravity usage limits", () => {
           ["3p-5h", "Claude and GPT models · 5-hour"],
           ["3p-weekly", "Claude and GPT models · Weekly"],
         ]);
+      }).pipe(Effect.scoped),
+    );
+
+    // macOS agy keeps the sign-in in the login keychain, which it finds through the real home.
+    it.effect("reads a macOS keychain sign-in from the user's own home", () =>
+      Effect.gen(function* () {
+        if (yield* HostProcess.isWindows) return;
+        const script = [
+          `[ -e "$HOME/agy" ] || exit 8`,
+          `[ ! -e "$HOME/.gemini" ] || exit 7`,
+          `printf '%s' ${shellQuote(JSON.stringify(USAGE_OUTPUT))}`,
+        ].join("\n");
+        const mac = yield* probeWith({ script, signedIn: false, platform: "darwin" });
+        expect(mac.limits.unavailable).toBeUndefined();
+        expect(mac.limits.windows).toHaveLength(3);
+        const linux = yield* probeWith({ script, signedIn: false, platform: "linux" });
+        expect(linux.limits.unavailable).toMatchObject({
+          reason: "unsupported",
+          message: expect.stringContaining("Sign in"),
+        });
       }).pipe(Effect.scoped),
     );
 
@@ -203,7 +224,10 @@ describe("Antigravity usage limits", () => {
     ])("reports $name as unavailable", ({ script, version, expected }) =>
       Effect.gen(function* () {
         if (yield* HostProcess.isWindows) return;
-        const limits = yield* probeWith({ script, ...(version === undefined ? {} : { version }) });
+        const { limits } = yield* probeWith({
+          script,
+          ...(version === undefined ? {} : { version }),
+        });
         expect(limits.windows).toEqual([]);
         expect(limits.unavailable).toMatchObject(expected);
       }).pipe(Effect.scoped),
