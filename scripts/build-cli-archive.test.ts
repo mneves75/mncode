@@ -8,8 +8,10 @@ import * as Path from "effect/Path";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import { awaitCliNotarization, signMacArchiveContents } from "./build-cli-archive.ts";
+import { buildBunAotCompileArgs, buildBunAotServer } from "./build-bun-aot-server.ts";
 
 const signedEnv = {
   T3CODE_CLI_MAC_SIGN_IDENTITY: "Developer ID Application: Test (TEAM)",
@@ -216,5 +218,52 @@ it.layer(NodeServices.layer)("build-cli-archive notarization", (it) => {
       assert.equal(error._tag, "CliArchiveNotarizationRejectedError");
       assert.isTrue(notarySubcommands(stub.calls)[0]?.includes("--wait"));
     }).pipe(Effect.scoped),
+  );
+});
+
+it.layer(NodeServices.layer)("bun AOT build security and arch guards", (it) => {
+  it("disables all cwd config autoloading in bun build --compile args", () => {
+    const args = buildBunAotCompileArgs({
+      outfile: "/tmp/mncode-server",
+      defines: { __T3CODE_BUILD_CHANNEL__: '"latest"' },
+    });
+    for (const required of [
+      "build",
+      "--compile",
+      "--aot",
+      "--aot-allow-code-from-disk",
+      "--no-compile-autoload-dotenv",
+      "--no-compile-autoload-bunfig",
+      "--no-compile-autoload-tsconfig",
+      "--no-compile-autoload-package-json",
+      "./src/bin.ts",
+    ]) {
+      assert.isTrue(args.includes(required), `Missing ${required}`);
+    }
+    const outfileIndex = args.indexOf("--outfile");
+    assert.equal(args[outfileIndex + 1], "/tmp/mncode-server");
+    const defineIndex = args.indexOf("--define");
+    assert.equal(args[defineIndex + 1], '__T3CODE_BUILD_CHANNEL__="latest"');
+    assert.isTrue(args.includes("--external"));
+  });
+
+  it.effect("rejects targetArch mismatch against host architecture before compiling", () =>
+    Effect.gen(function* () {
+      const stub = stubSpawner(() => ({ exitCode: 0 }));
+      const error = yield* buildBunAotServer({
+        repoRoot: "/tmp/unused-repo",
+        outfile: "/tmp/unused-out/mncode-server",
+        targetArch: "arm64",
+      }).pipe(
+        Effect.provideService(HostProcess.Architecture, "x64"),
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, stub.spawner),
+        Effect.flip,
+      );
+      assert.equal(error._tag, "BunAotBuildError");
+      if (error._tag === "BunAotBuildError") {
+        assert.equal(error.step, "host-arch");
+      }
+      assert.deepEqual(stub.calls, []);
+    }),
   );
 });

@@ -57,6 +57,31 @@ function resolveBunExternalArgs(): Array<string> {
   return args;
 }
 
+export function buildBunAotCompileArgs(input: {
+  readonly outfile: string;
+  readonly defines: Readonly<Record<string, string>>;
+}): ReadonlyArray<string> {
+  const defineArgs = Object.entries(input.defines).flatMap(([key, value]) => [
+    "--define",
+    `${key}=${value}`,
+  ]);
+  return [
+    "build",
+    "--compile",
+    "--aot",
+    "--aot-allow-code-from-disk",
+    "--no-compile-autoload-dotenv",
+    "--no-compile-autoload-bunfig",
+    "--no-compile-autoload-tsconfig",
+    "--no-compile-autoload-package-json",
+    "./src/bin.ts",
+    "--outfile",
+    input.outfile,
+    ...resolveBunExternalArgs(),
+    ...defineArgs,
+  ];
+}
+
 const runCaptured = Effect.fn("bunAot.runCaptured")(function* (
   command: ChildProcess.StandardCommand,
   step: string,
@@ -169,10 +194,6 @@ export const buildBunAotServer = Effect.fn("bunAot.buildBunAotServer")(function*
       repoEnv.T3CODE_RELAY_CLIENT_OTLP_TRACES_TOKEN?.trim() ?? "",
     ),
   };
-  const defineArgs = Object.entries(defines).flatMap(([key, value]) => [
-    "--define",
-    `${key}=${value}`,
-  ]);
 
   const resolvedOutfile = path.resolve(input.repoRoot, input.outfile);
   yield* fs.makeDirectory(path.dirname(resolvedOutfile), { recursive: true });
@@ -202,21 +223,7 @@ export const buildBunAotServer = Effect.fn("bunAot.buildBunAotServer")(function*
         const result = yield* runCaptured(
           ChildProcess.make(
             bunOption.value,
-            [
-              "build",
-              "--compile",
-              "--aot",
-              "--aot-allow-code-from-disk",
-              "--no-compile-autoload-dotenv",
-              "--no-compile-autoload-bunfig",
-              "--no-compile-autoload-tsconfig",
-              "--no-compile-autoload-package-json",
-              "./src/bin.ts",
-              "--outfile",
-              resolvedOutfile,
-              ...resolveBunExternalArgs(),
-              ...defineArgs,
-            ],
+            buildBunAotCompileArgs({ outfile: resolvedOutfile, defines }),
             {
               cwd: serverDir,
               stdout: input.verbose ? "inherit" : "pipe",

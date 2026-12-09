@@ -2,6 +2,14 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.15-pr.16076.55] - 2026-12-09
+
+### Upstream Sync (`2d433c0666`), Post-Merge Regression Fixes & Bun AOT Security Tests
+
+- **Upstream sync (`2d433c0666`, 0 Behind `pingdotgg/t3code:main`):** Merged all commits through `2d433c0666` (`Orchestrator` non-blocking event log flushes, minimap reply retention, zero-width RTF non-break preservation, long-thread deletion fast path, accented whole-word find in chat, PR diff lockfile ordering, multi-repo PR card/tab polish, `V1` auto_vacuum migration fix, QUIC outage circuit breaker, and `mobile-nitro` draft attachment reader export).
+- **Post-merge parser & timeline hardening (`fix/merge-regressions-and-test-parity`):** Bounded repeated XML/document parsing, restored review comment loading, and aligned fork test suites.
+- **Bun AOT build security regression tests (`scripts/build-bun-aot-server.ts`, `scripts/build-cli-archive.test.ts`):** Extracted `buildBunAotCompileArgs` and added permanent unit assertions verifying `--no-compile-autoload-{dotenv,bunfig,tsconfig,package-json}` compile flags and `host-arch` mismatch rejection (`Bundler`/`targetArch`).
+
 ## [0.1.15-pr.16076.54] - 2026-12-09
 
 ### Upstream Sync (`38f0adf236`, 0 Behind `pingdotgg/t3code:main`) & Bun AOT macOS Backend/CLI
