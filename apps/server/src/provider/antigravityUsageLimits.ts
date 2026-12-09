@@ -117,7 +117,7 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
   readonly profileDirectory: string;
   readonly authMethod: AntigravitySettings["authMethod"];
   readonly environment: NodeJS.ProcessEnv;
-  /** Whether the instance needs sign-in; the macOS keychain every instance shares is then left alone. */
+  /** True until a session has signed in; the macOS keychain every instance shares is then left alone. */
   readonly signedOut: Effect.Effect<boolean>;
   /** The executable sessions use, held for the duration of the read. */
   readonly executable: Effect.Effect<

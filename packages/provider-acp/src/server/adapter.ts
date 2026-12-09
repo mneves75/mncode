@@ -9448,11 +9448,12 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                   params.toolCall.rawInput,
                   approvedCommand ?? parsedPermission.toolCall?.command,
                 );
-                // The card showed `approvedCommand`; raw input naming another command grants nothing.
+                // The card showed only `approvedCommand`; raw input adding a command, args or cwd grants nothing.
                 if (
                   approvedCommand === undefined ||
                   (executeTarget.command === approvedCommand &&
-                    (executeTarget.args?.length ?? 0) === 0)
+                    (executeTarget.args?.length ?? 0) === 0 &&
+                    executeTarget.cwd === undefined)
                 ) {
                   clientPolicyGrants.recordApproval({
                     toolKind: parsedPermission.kind,

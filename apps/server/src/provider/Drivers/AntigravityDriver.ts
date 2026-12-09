@@ -1087,13 +1087,13 @@ export const AntigravityDriver: ProviderDriver<
       };
     });
 
+    // Set once the provider exists; until a session has signed in, the instance counts as signed out.
+    let signedOut: Effect.Effect<boolean> = Effect.succeed(true);
     const usage = yield* makeAntigravityUsageProbe({
       profileDirectory,
       authMethod: auth.authMethod,
       environment: processEnvironment,
-      signedOut: Effect.suspend(() => provider.snapshot.getSnapshot).pipe(
-        Effect.map((snapshot) => snapshot.auth.status === "unauthenticated"),
-      ),
+      signedOut: Effect.suspend(() => signedOut),
       executable: installation.acquire(settings.binaryPath, processEnvironment),
     }).pipe(
       Effect.provideService(FileSystem.FileSystem, fileSystem),
@@ -1207,6 +1207,9 @@ export const AntigravityDriver: ProviderDriver<
           threadId,
         }),
     });
+    signedOut = provider.snapshot.getSnapshot.pipe(
+      Effect.map((snapshot) => snapshot.auth.status !== "authenticated"),
+    );
     const textGeneration = yield* makeAntigravityTextGeneration({
       profileDirectory,
       defaultModel,
