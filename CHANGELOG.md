@@ -2,6 +2,13 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.15-pr.16076.54] - 2026-12-09
+
+### Upstream Sync (`38f0adf236`, 0 Behind `pingdotgg/t3code:main`) & Bun AOT macOS Backend/CLI
+
+- **Upstream merge (`38f0adf236`):** Synced `pingdotgg/t3code` (`upstream/main`) to `0` commits behind upstream, resolving all i18n, provider (`ClaudeAdapterV2`, `provider-core`, `provider-cursor`, `provider-muse`, `provider-opencode`, `provider-pi`), web (`CommandPalette`, `Sidebar`, `LabsSettingsPanel`), mobile, and client-runtime updates while preserving `mncode` features (`BotsLayer`, `OpenConnect`, `agentRules`, `localDefaultCandidates`, `ScheduledTaskDispatchHooks`, and `ws@8.23.1`).
+- **Bun AOT server & CLI (`darwin-arm64`):** Built the native standalone CLI (`t3`) and embedded desktop sidecar (`Contents/Resources/bun-server/mncode-server`) with `bun build --compile --aot --aot-allow-code-from-disk`, adding shared runtime detection (`@t3tools/shared/standaloneExecutable`), `BunPtyAdapter` (`Bun.Terminal`, `proc.exited`) for terminal sessions under Bun, and O(1) JSC heap attribution (`process.memoryUsage().heapUsed` in `HeapAttribution.ts`), while keeping `ELECTRON_RUN_AS_NODE=1` (`app.asar/apps/server/dist/bin.mjs`) automatic fallback and an explicit `MNCODE_DISABLE_BUN_AOT_BACKEND=1` escape hatch.
+
 ## [0.1.15-pr.16076.53] - 2026-12-08
 
 ### Full Upstream Sync (`1d3cff3416`, 0 Behind `pingdotgg/t3code:main`) & macOS Desktop + CLI Release

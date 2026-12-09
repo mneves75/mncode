@@ -1,6 +1,7 @@
 // No T3 imports inside the string; resolve Pi and typebox from the user's Pi install.
 import { LEAN_MCP_TOOL_NAMES } from "@t3tools/provider-core/server/mcpToolProfile";
 import {
+  T3_CODE_BROWSER_TOOL_INSTRUCTIONS,
   T3_CODE_LEAN_ORCHESTRATION_INSTRUCTIONS,
   T3_CODE_ORCHESTRATION_INSTRUCTIONS,
 } from "@t3tools/provider-core/server/orchestrationInstructions";
@@ -9,6 +10,8 @@ import { PI_T3_CACHE_COMPACTION_SNIPPET } from "./cacheCompactionExtensionSource
 import { PI_T3_GATEWAY_PROVIDER_SNIPPET } from "./gatewayExtensionSource.ts";
 
 export const PI_T3_MCP_EXTENSION_FILENAME = "pi-t3-mcp-extension.ts";
+
+export const T3_MCP_BROWSER_TOOLS_ENV = "T3_MCP_BROWSER_TOOLS";
 
 export const T3_MCP_URL_ENV = "T3_MCP_URL";
 export const T3_MCP_BEARER_ENV = "T3_MCP_BEARER_TOKEN";
@@ -37,6 +40,8 @@ const EXTRA_ROOTS_ENV = ${JSON.stringify(T3_PI_EXTRA_ROOTS_ENV)};
 const EXTENSION_PATH_ENV = ${JSON.stringify(T3_PI_MCP_EXTENSION_PATH_ENV)};
 const TOOL_PROFILE_ENV = ${JSON.stringify(T3_PI_TOOL_PROFILE_ENV)};
 const LEAN_TOOLS = new Set(${JSON.stringify(LEAN_MCP_TOOL_NAMES)});
+const BROWSER_TOOLS_ENV = ${JSON.stringify(T3_MCP_BROWSER_TOOLS_ENV)};
+const BROWSER_INSTRUCTIONS = ${JSON.stringify(T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim())};
 const ORCHESTRATION_INSTRUCTIONS = ${JSON.stringify(T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim())};
 const LEAN_ORCHESTRATION_INSTRUCTIONS = ${JSON.stringify(T3_CODE_LEAN_ORCHESTRATION_INSTRUCTIONS.trim())};
 const PULL_REQUEST_LINKING_INSTRUCTIONS = ${JSON.stringify(PULL_REQUEST_LINKING_INSTRUCTIONS)};
@@ -741,9 +746,13 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
   // Keep guidance in the system prompt so leading slash commands still expand.
   pi.on("before_agent_start", (event, ctx) => {
     reconcileDiscovery(ctx);
-    const baseInstructions =
-      env(TOOL_PROFILE_ENV) === "lean" ? LEAN_ORCHESTRATION_INSTRUCTIONS : ORCHESTRATION_INSTRUCTIONS;
-    const instructions = baseInstructions + "\\n\\n" + PULL_REQUEST_LINKING_INSTRUCTIONS;
+    const isLean = env(TOOL_PROFILE_ENV) === "lean";
+    const baseInstructions = isLean ? LEAN_ORCHESTRATION_INSTRUCTIONS : ORCHESTRATION_INSTRUCTIONS;
+    const instructions =
+      baseInstructions +
+      "\\n\\n" +
+      PULL_REQUEST_LINKING_INSTRUCTIONS +
+      (!isLean && env(BROWSER_TOOLS_ENV) === "1" ? "\\n\\n" + BROWSER_INSTRUCTIONS : "");
     const sections = event.systemPromptOptions?.sections;
     if (sections && typeof sections === "object" && event.systemPromptOptions?.forceSystemPrompt === undefined) {
       // A full prompt override bypasses Pi's later section rendering.

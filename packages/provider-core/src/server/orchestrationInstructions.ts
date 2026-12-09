@@ -105,6 +105,10 @@ export function buildDeviceToolInstructionsWithToolSearch(
   );
 }
 
+export const T3_CODE_BROWSER_TOOL_INSTRUCTIONS = buildBrowserToolInstructions(
+  DEFAULT_AGENT_RULES_SETTINGS,
+);
+
 export const T3_CODE_ORCHESTRATION_INSTRUCTIONS = buildOrchestrationInstructions(
   DEFAULT_AGENT_RULES_SETTINGS,
 );
@@ -141,6 +145,7 @@ export interface T3AcpInstructionState {
   readonly interactionMode: ProviderInteractionMode;
   readonly hasT3Mcp: boolean;
   readonly hasDeviceTools: boolean;
+  readonly hasBrowserTools: boolean;
   readonly toolExposure?: McpToolExposureMode | undefined;
   readonly agentRules?: AgentRulesSettings | undefined;
 }
@@ -168,6 +173,7 @@ export function t3AcpPromptWithInstructions(input: {
     input.previousState?.interactionMode === input.state.interactionMode &&
     input.previousState.hasT3Mcp === input.state.hasT3Mcp &&
     input.previousState.hasDeviceTools === input.state.hasDeviceTools &&
+    input.previousState.hasBrowserTools === input.state.hasBrowserTools &&
     input.previousState.toolExposure === input.state.toolExposure &&
     sameAgentRules(input.previousState.agentRules, input.state.agentRules)
   ) {
@@ -175,7 +181,9 @@ export function t3AcpPromptWithInstructions(input: {
   }
   const rules = input.state.agentRules ?? DEFAULT_AGENT_RULES_SETTINGS;
   const modeSection = buildAcpModeInstructions(input.state.interactionMode, rules);
-  const browserSection = buildBrowserToolInstructions(rules).trim();
+  const browserSection = input.state.hasBrowserTools
+    ? buildBrowserToolInstructions(rules).trim()
+    : "";
   const deviceSection = input.state.hasDeviceTools
     ? buildDeviceToolInstructions("", rules).trim()
     : "";
@@ -201,14 +209,13 @@ export function t3AcpPromptWithInstructions(input: {
 
 const orchestrationInstructions = (
   hasDeviceTools: boolean,
+  hasBrowserTools: boolean,
   agentRules: AgentRulesSettings = DEFAULT_AGENT_RULES_SETTINGS,
 ) => {
   const orch = buildOrchestrationInstructions(agentRules);
-  const dev = hasDeviceTools ? buildDeviceToolInstructions("", agentRules) : "";
-  if (orch && dev) return `${orch}\n${dev}\n`;
-  if (orch) return orch;
-  if (dev) return `\n\n${dev}\n`;
-  return "";
+  const browser = hasBrowserTools ? buildBrowserToolInstructions(agentRules).trim() : "";
+  const dev = hasDeviceTools ? buildDeviceToolInstructions("", agentRules).trim() : "";
+  return [orch, browser ? `\n${browser}\n` : "", dev ? `\n${dev}\n` : ""].join("");
 };
 
 function prependT3OrchestrationInstructions(prompt: string, instructions: string): string {
@@ -222,8 +229,10 @@ export function t3OrchestrationPrompt(input: {
   readonly hasDeviceTools: boolean;
   /** Matches the advertised lean MCP catalog, which omits visual/browser tools. */
   readonly leanTools?: boolean;
+  readonly hasBrowserTools?: boolean;
   readonly orchestrationDelivered: boolean;
   readonly deviceInstructionsDelivered: boolean;
+  readonly browserInstructionsDelivered?: boolean;
   /** Guidance for this provider's own tools, sent until `providerInstructionsDelivered`. */
   readonly providerInstructions?: string;
   readonly providerInstructionsDelivered?: boolean;
@@ -231,14 +240,22 @@ export function t3OrchestrationPrompt(input: {
 }): string {
   if (!input.hasT3Mcp) return input.prompt;
   const rules = input.agentRules ?? DEFAULT_AGENT_RULES_SETTINGS;
+  const hasBrowserTools = !input.leanTools && input.hasBrowserTools === true;
   const instructions = [
     !input.orchestrationDelivered
       ? input.leanTools
         ? buildLeanOrchestrationInstructions(rules)
-        : orchestrationInstructions(input.hasDeviceTools, rules)
-      : !input.leanTools && input.hasDeviceTools && !input.deviceInstructionsDelivered
-        ? buildDeviceToolInstructions("", rules)
-        : undefined,
+        : orchestrationInstructions(input.hasDeviceTools, hasBrowserTools, rules)
+      : [
+          hasBrowserTools && input.browserInstructionsDelivered !== true
+            ? buildBrowserToolInstructions(rules).trim()
+            : undefined,
+          !input.leanTools && input.hasDeviceTools && !input.deviceInstructionsDelivered
+            ? buildDeviceToolInstructions("", rules)
+            : undefined,
+        ]
+          .filter((part): part is string => part !== undefined && part.trim().length > 0)
+          .join("\n\n"),
     input.providerInstructionsDelivered === true ? undefined : input.providerInstructions,
   ].flatMap((part) => (part === undefined || part.trim().length === 0 ? [] : [part.trim()]));
   return instructions.length === 0
@@ -249,9 +266,10 @@ export function t3OrchestrationPrompt(input: {
 export function t3OrchestrationSystemPrompt(
   hasT3Mcp: boolean,
   hasDeviceTools: boolean,
+  hasBrowserTools = false,
   agentRules: AgentRulesSettings = DEFAULT_AGENT_RULES_SETTINGS,
 ): string | undefined {
   if (!hasT3Mcp) return undefined;
-  const text = orchestrationInstructions(hasDeviceTools, agentRules).trim();
+  const text = orchestrationInstructions(hasDeviceTools, hasBrowserTools, agentRules).trim();
   return text.length > 0 ? text : undefined;
 }

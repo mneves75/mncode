@@ -23,6 +23,7 @@ import {
   createBuildConfig,
   DESKTOP_FILE_EXCLUSIONS,
   InvalidMacPasskeyRpDomainError,
+  MAC_BUN_SERVER_EXTRA_RESOURCES,
   MacPasskeySigningConfigurationResolutionError,
   MissingMacPasskeyProvisioningProfileError,
   packWindowsServerAsar,
@@ -1186,5 +1187,48 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         assert.equal(hash, `${NodeCrypto.createHash("sha256").update(source).digest("hex")}\n`);
       }),
     ),
+  );
+
+  it.effect("adds macOS Bun AOT bun-server to extraResources while excluding it from ASAR", () =>
+    Effect.gen(function* () {
+      const withBunServer = yield* createBuildConfig(
+        "mac",
+        "dmg",
+        "0.1.15-pr.16076.54",
+        false,
+        false,
+        undefined,
+        undefined,
+        false,
+        "arm64",
+        false,
+        false,
+        true,
+      );
+      const withoutBunServer = yield* createBuildConfig(
+        "mac",
+        "dmg",
+        "0.1.15-pr.16076.54",
+        false,
+        false,
+        undefined,
+        undefined,
+        false,
+        "arm64",
+        false,
+        false,
+        false,
+      );
+
+      assert.equal(MAC_BUN_SERVER_EXTRA_RESOURCES.length, 2);
+      assert.includeDeepMembers(withBunServer.extraResources as Array<unknown>, [
+        ...MAC_BUN_SERVER_EXTRA_RESOURCES,
+      ]);
+      for (const entry of MAC_BUN_SERVER_EXTRA_RESOURCES) {
+        assert.notIncludeDeepMembers(withoutBunServer.extraResources as Array<unknown>, [entry]);
+      }
+      assert.include(DESKTOP_FILE_EXCLUSIONS, "!apps/desktop/prod-resources/bun-server");
+      assert.include(DESKTOP_FILE_EXCLUSIONS, "!apps/desktop/prod-resources/bun-server/**/*");
+    }),
   );
 });

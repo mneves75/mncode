@@ -1,6 +1,6 @@
 /** Keep bundler externals and staged runtime dependency roots aligned. */
 // Filesystem-loaded externals need dependencies outside the bundle.
-const CLI_RUNTIME_EXTERNAL_PREFIXES = [
+export const CLI_RUNTIME_EXTERNAL_PREFIXES = [
   // Cursor ships computed Webpack imports and platform helper packages.
   "@cursor/sdk",
   // Playwright reads package.json and browsers.json beside its runtime modules.
@@ -28,7 +28,7 @@ const CLI_RUNTIME_EXTERNAL_PREFIXES = [
 ] as const;
 
 // Match Cursor dependency boundaries so zod does not externalize zod-to-json-schema.
-const CURSOR_RUNTIME_DEPENDENCIES = [
+export const CURSOR_RUNTIME_DEPENDENCIES = [
   "@bufbuild/protobuf",
   "@connectrpc/connect",
   "@connectrpc/connect-node",

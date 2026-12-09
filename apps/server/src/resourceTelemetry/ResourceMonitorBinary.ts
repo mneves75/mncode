@@ -1,4 +1,5 @@
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { runtimeBaseDir } from "@t3tools/shared/standaloneExecutable";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -136,13 +137,14 @@ const make = Effect.fn("resourceTelemetry.resourceMonitorBinary.make")(function*
   ].flatMap((crateDirectory) =>
     cargoOutputDirectories.map((directory) => path.join(crateDirectory, directory, executableName)),
   );
+  const baseDir = runtimeBaseDir(import.meta.dirname);
   const bundledCandidates =
     platformKey === undefined || rustTarget === undefined
       ? []
       : [
-          path.resolve(import.meta.dirname, "resource-monitor", platformKey, executableName),
-          path.resolve(import.meta.dirname, "resource-monitor", executableName),
-          path.resolve(import.meta.dirname, "../resource-monitor", executableName),
+          path.resolve(baseDir, "resource-monitor", platformKey, executableName),
+          path.resolve(baseDir, "resource-monitor", executableName),
+          path.resolve(baseDir, "../resource-monitor", executableName),
           ...sourceCandidates,
         ];
   if (overrideCandidates.length === 0 && bundledCandidates.length === 0) {

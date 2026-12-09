@@ -1,12 +1,12 @@
 // @effect-diagnostics nodeBuiltinImport:off - native inference and IPC cleanup need killable Promise boundaries outside the Effect runtime.
 import * as NodeChildProcess from "node:child_process";
-import * as NodeSea from "node:sea";
 import {
   bindAudioCpp,
   type AudioCppAlignedWord,
   type AudioCppAudio,
   type AudioCppSynthesisRequest,
 } from "@t3tools/audio-cpp";
+import { isStandaloneExecutable, runtimeModuleUrl } from "@t3tools/shared/standaloneExecutable";
 import {
   ENCODE_SLICE_SAMPLES,
   mp3Kbps,
@@ -30,7 +30,10 @@ const entry = `
   const wavAudio = ${wavAudio.toString()};
   const clips = new Map();
   const packageJson = (name) => {
-    const path = findPackageJSON(name, baseUrl);
+    const path =
+      typeof findPackageJSON === "function"
+        ? findPackageJSON(name, baseUrl)
+        : createRequire(baseUrl).resolve(name + "/package.json");
     if (!path) throw new Error("The " + name + " package is unavailable.");
     return path;
   };
@@ -148,13 +151,17 @@ export async function runLocalSynthesisWorker() {
   const run = new Function("baseUrl", `return (async () => {${entry}})();`) as (
     baseUrl: string,
   ) => Promise<void>;
-  await run(import.meta.url);
+  await run(runtimeModuleUrl(import.meta.url));
 }
 
 const workerArgs = () =>
-  NodeSea.isSea()
+  isStandaloneExecutable()
     ? ["__speech-worker", "synthesis"]
-    : ["--input-type=module", "-e", `const baseUrl = ${JSON.stringify(import.meta.url)};${entry}`];
+    : [
+        "--input-type=module",
+        "-e",
+        `const baseUrl = ${JSON.stringify(runtimeModuleUrl(import.meta.url))};${entry}`,
+      ];
 
 type Reply = {
   readonly type: "t3-synthesis-reply";

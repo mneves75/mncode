@@ -25,6 +25,7 @@ import {
 import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
 import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
 import { localDefaultCandidates } from "@t3tools/shared/serverSettings";
+import { resolveUnstartedThreadModelSelection } from "@t3tools/client-runtime/state/unstarted-thread-model";
 
 /** The contracts `disallowedProviderMessage` English, as translatable sentences. */
 function disallowedProviderText(organization: string | undefined, label: string): string {
@@ -333,6 +334,23 @@ export function resolveNewTaskModelSelection(input: {
   );
   return (
     (candidates.find((option) => option.isDefault) ?? candidates[0] ?? preferred)?.selection ?? null
+  );
+}
+
+/** The thread's model, or the first usable one when its unstarted seed's agent is missing. */
+export function resolveThreadModelSelection(
+  config: T3ServerConfig | null | undefined,
+  thread: Parameters<typeof resolveUnstartedThreadModelSelection>[0] & {
+    readonly projectId: ProjectId;
+  },
+): ModelSelection {
+  return resolveUnstartedThreadModelSelection(thread, config?.providers ?? [], () =>
+    resolveNewTaskModelSelection({
+      draftSelection: null,
+      projectDefaultSelection: null,
+      stickySelection: null,
+      modelOptions: buildModelOptions(config, null, undefined, thread.projectId),
+    }),
   );
 }
 

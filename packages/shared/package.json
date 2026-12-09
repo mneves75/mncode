@@ -773,6 +773,10 @@
     "./turnFoldReplies": {
       "types": "./src/turnFoldReplies.ts",
       "import": "./src/turnFoldReplies.ts"
+    },
+    "./standaloneExecutable": {
+      "types": "./src/standaloneExecutable.ts",
+      "import": "./src/standaloneExecutable.ts"
     }
   },
   "scripts": {

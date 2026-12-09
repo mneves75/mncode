@@ -1,7 +1,7 @@
 import * as NodeDnsPromises from "node:dns/promises";
-import * as NodeModule from "node:module";
 import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
+import { createDiskRequire } from "@t3tools/shared/standaloneExecutable";
 
 import type * as Undici from "undici";
 
@@ -85,8 +85,8 @@ const LSOF_LOCAL_LISTENER =
 const BARE_HOSTNAME_PATTERN =
   /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*\.?$/;
 
-// undici is external to the CLI bundle; Node single-executables load it from disk via createRequire.
-const requireUndici = NodeModule.createRequire(import.meta.url);
+// undici is external to the CLI bundle; single-executables load it from disk via createRequire.
+const requireUndici = createDiskRequire(import.meta.url);
 
 const LINK_LOCAL_V4 = new NodeNet.BlockList();
 LINK_LOCAL_V4.addSubnet("169.254.0.0", 16, "ipv4");

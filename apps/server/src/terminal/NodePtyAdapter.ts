@@ -1,5 +1,5 @@
-import * as NodeModule from "node:module";
 import * as NodeNet from "node:net";
+import { createDiskRequire } from "@t3tools/shared/standaloneExecutable";
 
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -36,7 +36,7 @@ class NodePtyCancelError extends Schema.TaggedError<NodePtyCancelError>()("NodeP
 type NodePtyModuleLoader = () => Promise<typeof import("node-pty")>;
 
 // node-pty's native addon stays external; single-executables need require to resolve disk modules and spawn helpers.
-const requireForNodePty = NodeModule.createRequire(import.meta.url);
+const requireForNodePty = createDiskRequire(import.meta.url);
 
 const loadNodePty: NodePtyModuleLoader = () =>
   Promise.resolve().then(() => requireForNodePty("node-pty") as typeof import("node-pty"));

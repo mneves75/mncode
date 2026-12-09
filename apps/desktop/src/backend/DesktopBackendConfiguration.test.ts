@@ -279,6 +279,75 @@ describe("DesktopBackendConfiguration", () => {
     ),
   );
 
+  it.effect("prefers packaged macOS Bun AOT backend and honors opt-out fallback", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const baseDir = yield* fileSystem.makeTempDirectoryScoped({
+        prefix: "t3-desktop-bun-aot-config-",
+      });
+      const resourcesPath = path.join(baseDir, "Resources");
+      const bunServerPath = path.join(resourcesPath, "bun-server", "mncode-server");
+      yield* fileSystem.makeDirectory(path.dirname(bunServerPath), { recursive: true });
+      yield* fileSystem.writeFileString(bunServerPath, "bun-aot");
+
+      const providePackagedMac = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        effect.pipe(
+          Effect.provide(
+            layerBackendConfiguration().pipe(
+              Layer.provideMerge(layerServerExposure),
+              Layer.provideMerge(DesktopAppSettings.layerTest()),
+              Layer.provideMerge(DesktopWslEnvironment.layerTest()),
+              Layer.provideMerge(DesktopWslServerTree.layerTest()),
+              Layer.provideMerge(
+                layerEnvironment(baseDir, {
+                  platform: "darwin",
+                  processArch: "arm64",
+                  isPackaged: true,
+                  resourcesPath,
+                }),
+              ),
+            ),
+          ),
+        );
+
+      const bunConfig = yield* providePackagedMac(
+        Effect.gen(function* () {
+          const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
+          return yield* configuration.resolvePrimary;
+        }).pipe(Effect.provideService(HostProcess.Environment, {})),
+      );
+      assert.equal(bunConfig.executablePath, bunServerPath);
+      assert.equal(bunConfig.entryPath, bunServerPath);
+      assert.deepEqual(bunConfig.args, ["--bootstrap-fd", "3"]);
+      assert.isUndefined(bunConfig.env.ELECTRON_RUN_AS_NODE);
+
+      const [optOutConfig, optOutEntryPath] = yield* providePackagedMac(
+        Effect.gen(function* () {
+          const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
+          const environment = yield* DesktopEnvironment.DesktopEnvironment;
+          return [yield* configuration.resolvePrimary, environment.backendEntryPath] as const;
+        }).pipe(
+          Effect.provideService(HostProcess.Environment, { MNCODE_DISABLE_BUN_AOT_BACKEND: "1" }),
+        ),
+      );
+      assert.equal(optOutConfig.executablePath, process.execPath);
+      assert.equal(optOutConfig.entryPath, optOutEntryPath);
+      assert.equal(optOutConfig.env.ELECTRON_RUN_AS_NODE, "1");
+
+      yield* fileSystem.remove(bunServerPath);
+      const missingBinaryConfig = yield* providePackagedMac(
+        Effect.gen(function* () {
+          const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
+          return yield* configuration.resolvePrimary;
+        }).pipe(Effect.provideService(HostProcess.Environment, {})),
+      );
+      assert.equal(missingBinaryConfig.executablePath, process.execPath);
+      assert.equal(missingBinaryConfig.entryPath, optOutEntryPath);
+      assert.equal(missingBinaryConfig.env.ELECTRON_RUN_AS_NODE, "1");
+    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+  );
+
   it.effect("resolveWsl pins a default-tracking run to the concrete default distro", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;

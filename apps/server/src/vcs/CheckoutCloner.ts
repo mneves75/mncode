@@ -1,6 +1,5 @@
-import * as NodeModule from "node:module";
-
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { createDiskRequire } from "@t3tools/shared/standaloneExecutable";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -29,7 +28,7 @@ export const CheckoutCloner = Context.Reference<
 >("t3/vcs/CheckoutCloner", { defaultValue: () => undefined });
 
 // A single-executable server resolves packages on disk only through `require`.
-const requireForFfi = NodeModule.createRequire(import.meta.url);
+const requireForFfi = createDiskRequire(import.meta.url);
 
 /** macOS `clonefile(2)`, which clones a folder hierarchy in the kernel; elsewhere nothing. */
 export const layer = Layer.effect(

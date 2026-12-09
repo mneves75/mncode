@@ -7,6 +7,7 @@ import * as NodeAsyncHooks from "node:async_hooks";
 import * as NodeFS from "node:fs";
 import * as NodeModule from "node:module";
 import * as NodeURL from "node:url";
+import { createDiskRequire } from "@t3tools/shared/standaloneExecutable";
 
 import type {
   WorkflowDefinitionChangeResult,
@@ -108,7 +109,7 @@ interface Evaluation {
 const evaluating = new NodeAsyncHooks.AsyncLocalStorage<Evaluation>();
 // Counts loads across runtimes: one started again would otherwise get back the modules of the last.
 let loads = 0;
-const required = NodeModule.createRequire(import.meta.url);
+const required = createDiskRequire(import.meta.url);
 
 // A load's `?n` reaches only the file itself, so a file it imports would keep its first version.
 // Packages keep theirs: they do not change while the server runs.
@@ -116,7 +117,7 @@ let reloadingImports: NodeModule.ModuleHooks | undefined;
 /** The local files each load imported or failed to find, by its `?n`, so a rescan sees a helper change. */
 const importsOf = new Map<string, Set<string>>();
 const reloadImports = () => {
-  reloadingImports ??= NodeModule.registerHooks({
+  reloadingImports ??= NodeModule.registerHooks?.({
     resolve(specifier, context, next) {
       const load = context.parentURL?.startsWith("file:")
         ? /\?\d+$/.exec(context.parentURL)?.[0]

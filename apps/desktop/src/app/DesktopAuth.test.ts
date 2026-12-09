@@ -75,6 +75,7 @@ const layerDesktopInstanceLinks = (
     openExternal: () => Effect.succeed(true),
     openSystemSettings: () => Effect.succeed(false),
     copyText: () => Effect.void,
+    showItemInFolder: () => Effect.void,
   },
   listeners = new Map<string, (...args: unknown[]) => void>(),
   stateDir = testRootDir,
@@ -167,6 +168,7 @@ function makeAuthTestLayer(options: {
       options.openExternal ? options.openExternal(String(url)) : Effect.succeed(true),
     openSystemSettings: () => Effect.succeed(false),
     copyText: () => Effect.void,
+    showItemInFolder: () => Effect.void,
   });
 
   const mainWindow = { id: 1 } as ElectronWindow.ElectronWindow["Service"] extends never
@@ -494,6 +496,7 @@ describe("DesktopInstanceLinks", () => {
             }),
           openSystemSettings: () => Effect.succeed(false),
           copyText: () => Effect.void,
+          showItemInFolder: () => Effect.void,
         });
         const listeners = new Map<string, (...args: unknown[]) => void>();
         const electronApp = {

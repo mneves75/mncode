@@ -1,6 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off - only node:v8 exposes a heap reading cheap enough to take per span.
 import * as NodeV8 from "node:v8";
 
+import { isBunRuntime } from "@t3tools/shared/standaloneExecutable";
 import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
 import * as Tracer from "effect/Tracer";
@@ -14,7 +15,11 @@ const SPIKE_COOLDOWN_SAMPLES = 60;
 const RECENT_SPANS = 32;
 const REPORTED_SPANS = 8;
 
-const readHeapUsed = () => NodeV8.getHeapStatistics().used_heap_size;
+// On Node, v8.getHeapStatistics() avoids RSS/external lookups; on Bun, node:v8 walks the
+// whole JSC heap (O(cells)), while process.memoryUsage().heapUsed reads the cached counter in O(1).
+const readHeapUsed = isBunRuntime()
+  ? () => process.memoryUsage().heapUsed
+  : () => NodeV8.getHeapStatistics().used_heap_size;
 
 interface Growth {
   readonly name: string;

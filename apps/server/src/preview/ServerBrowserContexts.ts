@@ -2,15 +2,15 @@
 import { INCOGNITO_BROWSER_PROFILE_ID } from "@t3tools/contracts";
 import { constVoid } from "effect/Function";
 import * as NodeFSP from "node:fs/promises";
-import * as NodeModule from "node:module";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import { createDiskRequire } from "@t3tools/shared/standaloneExecutable";
 import type { Browser, BrowserContext, CDPSession } from "playwright-core";
 
 import { sandboxDisabled } from "./PreviewBrowserHost.ts";
 
-// Playwright needs its files on disk. createRequire also resolves it from a Node SEA executable.
-const requirePlaywright = NodeModule.createRequire(import.meta.url);
+// Playwright needs its files on disk. createRequire also resolves it from standalone executables.
+const requirePlaywright = createDiskRequire(import.meta.url);
 const loadPlaywright = () =>
   requirePlaywright("playwright-core") as typeof import("playwright-core");
 

@@ -251,6 +251,7 @@ import {
 } from "../../provider/claudeUsageLimits.ts";
 import type { ManagedServerProvider } from "@t3tools/provider-core/server/snapshot";
 import {
+  buildBrowserToolInstructions,
   buildDeviceToolInstructionsWithToolSearch,
   buildOrchestrationInstructions,
 } from "@t3tools/provider-core/server/orchestrationInstructions";
@@ -2695,8 +2696,12 @@ const CLAUDE_SEND_TO_USER_INSTRUCTIONS = `
 Text you write before a tool call may reach the user only as a one-line summary. When the user must read something in full before your turn ends, such as a draft, a code block, or what a question you're about to ask refers to, send it with \`send_to_user\`. Put everything else in your final reply.
 `;
 
+// Claude reads a CLAUDE.md that names a missing browser CLI as the user asking for it, and installs it.
+const CLAUDE_NOT_INSTALLED_BROWSER_RULE =
+  "A browser tool that project docs name but that is not installed is no reason to switch: use preview, and do not install it.";
+
 // Native subagents start from their task, not this session's system prompt.
-const makeSubagentDeviceInstructions =
+const subagentInstructions =
   (additionalContext: string): HookCallback =>
   () =>
     Promise.resolve({
@@ -2724,6 +2729,8 @@ export function makeClaudeQueryOptions(input: {
   readonly mcpServers?: ClaudeQueryOptions["mcpServers"];
   readonly agentFeedback?: AgentFeedbackMode;
   readonly agentRules?: AgentRulesSettings | undefined;
+  /** The thread's T3 MCP session holds the `preview` capability. */
+  readonly browserToolsAvailable?: boolean;
   /** The thread's T3 MCP session holds the `device` capability. */
   readonly deviceToolsAvailable?: boolean;
   readonly tools?: ClaudeAgentSdkQueryTools;
@@ -2852,6 +2859,13 @@ export function makeClaudeQueryOptions(input: {
               : { ENABLE_TOOL_SEARCH: input.toolSearchOverride }),
           },
         } as ClaudeSdkSettings);
+  const browserInstructions =
+    input.mcpServers !== undefined && input.browserToolsAvailable === true;
+  const browserToolText = browserInstructions
+    ? buildBrowserToolInstructions(input.agentRules).trim()
+    : "";
+  const claudeBrowserInstructions =
+    browserToolText.length > 0 ? `${browserToolText} ${CLAUDE_NOT_INSTALLED_BROWSER_RULE}` : "";
   const deviceInstructions = input.mcpServers !== undefined && input.deviceToolsAvailable === true;
   const deviceToolInstructions = deviceInstructions
     ? buildDeviceToolInstructionsWithToolSearch(input.agentRules)
@@ -2860,6 +2874,10 @@ export function makeClaudeQueryOptions(input: {
     deviceInstructions &&
     deviceToolInstructions.length > 0 &&
     isAgentRuleEnabled("3.2", input.agentRules);
+  const subagentContextParts = [
+    ...(claudeBrowserInstructions.length > 0 ? [claudeBrowserInstructions] : []),
+    ...(attachSubagentDeviceHook ? [deviceToolInstructions] : []),
+  ];
   const custom7_1Text =
     input.agentRules?.overrides["7.1"]?.customText !== undefined
       ? getResolvedAgentRuleText("7.1", input.agentRules)
@@ -2945,17 +2963,18 @@ export function makeClaudeQueryOptions(input: {
             ? ""
             : buildOrchestrationInstructions(input.agentRules) +
               claudeExtra7_1 +
+              (claudeBrowserInstructions.length > 0 ? `\n${claudeBrowserInstructions}\n` : "") +
               (deviceToolInstructions.length > 0 ? `\n${deviceToolInstructions}\n` : "")),
         ...launchAppendSystemPrompt,
       ].join("\n\n"),
     },
-    ...(attachSubagentDeviceHook || input.onStop !== undefined
+    ...(subagentContextParts.length > 0 || input.onStop !== undefined
       ? {
           hooks: {
-            ...(attachSubagentDeviceHook
+            ...(subagentContextParts.length > 0
               ? {
                   SubagentStart: [
-                    { hooks: [makeSubagentDeviceInstructions(deviceToolInstructions)] },
+                    { hooks: [subagentInstructions(subagentContextParts.join("\n\n"))] },
                   ],
                 }
               : {}),
@@ -15254,6 +15273,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             ...(mcpOverrides.mcpServers === undefined
               ? {}
               : { mcpServers: mcpOverrides.mcpServers }),
+            browserToolsAvailable: mcpSession?.capabilities?.has("preview") === true,
             deviceToolsAvailable: mcpSession?.capabilities?.has("device") === true,
             permissionMode: queryPolicy.permissionMode,
             ...(queryPolicy.allowDangerouslySkipPermissions === undefined

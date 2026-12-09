@@ -13,7 +13,13 @@ import { DEVELOPMENT_ICON_OVERRIDES } from "../../../scripts/lib/brand-assets.ts
 import { cliAssets } from "../../../scripts/lib/cli-assets.ts";
 import { findEsmImportsOfExternalPackages } from "../../../scripts/lib/cli-executable-imports.ts";
 import rootPackageJson from "../../../package.json" with { type: "json" };
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
+import {
+  buildBunAotServer,
+  BunAotBuildError,
+  resolveBunBinary,
+} from "../../../scripts/build-bun-aot-server.ts";
 import {
   ServerCliBootstrapTooLargeError,
   ServerCliBuildAssetMissingError,
@@ -111,6 +117,12 @@ const buildExeCmd = Command.make(
       ),
       Flag.optional,
     ),
+    runtime: Flag.Literals("runtime", ["node", "bun-aot"]).pipe(
+      Flag.withDescription(
+        "Executable runtime (`bun-aot` defaults on darwin-arm64 when bun is installed; otherwise `node`).",
+      ),
+      Flag.optional,
+    ),
   },
   (config) =>
     Effect.gen(function* () {
@@ -118,9 +130,50 @@ const buildExeCmd = Command.make(
       const fs = yield* FileSystem.FileSystem;
       const repoRoot = yield* RepoRoot;
       const serverDir = path.join(repoRoot, "apps/server");
+      const env = yield* HostProcess.Environment;
+      const platform = yield* HostProcess.Platform;
+      const arch = yield* HostProcess.Architecture;
 
       yield* Effect.log("[cli] Building single-executable...");
       const target = Option.getOrUndefined(config.target);
+      const envRuntime = env.T3CODE_CLI_RUNTIME?.trim() || undefined;
+      if (envRuntime !== undefined && envRuntime !== "node" && envRuntime !== "bun-aot") {
+        return yield* new BunAotBuildError({
+          step: "resolve-runtime",
+          detail: `T3CODE_CLI_RUNTIME must be "node" or "bun-aot", got "${envRuntime}".`,
+        });
+      }
+      const requestedRuntime = Option.getOrUndefined(config.runtime) ?? envRuntime;
+      const bunBinary = yield* resolveBunBinary();
+      const nativeDarwinArm64 =
+        platform === "darwin" &&
+        arch === "arm64" &&
+        (target === undefined || target === "darwin-arm64");
+      const useBunAot =
+        requestedRuntime === "bun-aot" ||
+        (requestedRuntime === undefined && nativeDarwinArm64 && Option.isSome(bunBinary));
+
+      if (useBunAot) {
+        if (!nativeDarwinArm64) {
+          return yield* new BunAotBuildError({
+            step: "resolve-runtime",
+            detail: `--runtime bun-aot currently requires a darwin-arm64 host and target (got ${platform}-${arch}, target=${target ?? "host"}).`,
+          });
+        }
+        const executableName = target ? `t3-${target}` : "t3";
+        const outfile = path.join(serverDir, "dist-exe", executableName);
+        yield* buildBunAotServer({
+          repoRoot,
+          outfile,
+          ...(env.APP_VERSION?.trim() ? { buildVersion: env.APP_VERSION.trim() } : {}),
+          verbose: config.verbose,
+        });
+        yield* Effect.log(
+          `[cli] Built Bun AOT dist-exe/${executableName} (expects client/, resource-monitor/, and runtime-external node_modules beside it; scripts/build-cli-archive.ts assembles that tree)`,
+        );
+        return;
+      }
+
       const spawnCommand = yield* resolveSpawnCommand("vp", ["pack"]);
       const cliAssetDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-cli-asset-" });
       const pack = (packMode: "bundle" | "1") =>

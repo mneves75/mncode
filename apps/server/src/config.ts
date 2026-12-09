@@ -1,9 +1,11 @@
+import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as LogLevel from "effect/LogLevel";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -19,6 +21,7 @@ import {
 } from "@t3tools/shared/observability";
 import * as OtelEnvironment from "@t3tools/shared/otelEnvironment";
 import { type ReleaseChannel, releaseResourceAttributes } from "@t3tools/shared/releaseResource";
+import { runtimeBaseDir } from "@t3tools/shared/standaloneExecutable";
 import packageJson from "../package.json" with { type: "json" };
 
 // Official release workflows set this telemetry channel; other builds report dev.
@@ -285,7 +288,18 @@ export const layerTest = (cwd: string, baseDirOrPrefix: string | { readonly pref
 export const resolveStaticDir = Effect.fn(function* () {
   const { join, resolve } = yield* Path.Path;
   const { exists } = yield* FileSystem.FileSystem;
-  const bundledClient = resolve(join(import.meta.dirname, "client"));
+  const configuredStaticDir = yield* Config.option(Config.String("T3CODE_STATIC_DIR")).pipe(
+    Effect.orElseSucceed(() => Option.none<string>()),
+  );
+  if (Option.isSome(configuredStaticDir) && configuredStaticDir.value.trim()) {
+    const resolvedConfigured = resolve(configuredStaticDir.value.trim());
+    if (
+      yield* exists(join(resolvedConfigured, "index.html")).pipe(Effect.orElseSucceed(() => false))
+    ) {
+      return resolvedConfigured;
+    }
+  }
+  const bundledClient = resolve(join(runtimeBaseDir(import.meta.dirname), "client"));
   const bundledStat = yield* exists(join(bundledClient, "index.html")).pipe(
     Effect.orElseSucceed(() => false),
   );

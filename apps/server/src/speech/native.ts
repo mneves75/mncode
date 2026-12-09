@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off globalTimers:off - native inference and IPC cleanup need killable Promise boundaries outside the Effect runtime.
 import * as NodeChildProcess from "node:child_process";
-import * as NodeSea from "node:sea";
 import type { SpeechStreamText } from "@t3tools/contracts";
+import { isStandaloneExecutable, runtimeModuleUrl } from "@t3tools/shared/standaloneExecutable";
 import { createSpeechAudio } from "./audio.ts";
 
 // Inline the small child entry so the packaged CLI does not need a separate worker artifact.
@@ -210,7 +210,14 @@ const loaderEntry = `
     let speech;
     if (moduleUrl) speech = await import(moduleUrl);
     else {
-      const packagePath = findPackageJSON("transcribe-cpp", baseUrl);
+      const findPackage = (name, url) => {
+        if (typeof findPackageJSON === "function") {
+          const found = findPackageJSON(name, url);
+          if (found) return found;
+        }
+        return createRequire(url).resolve(name + "/package.json");
+      };
+      const packagePath = findPackage("transcribe-cpp", baseUrl);
       if (!packagePath) throw new Error("The native speech package is unavailable.");
       speech = createRequire(packagePath)(join(dirname(packagePath), "dist/index.js"));
     }
@@ -242,13 +249,13 @@ export async function runNativeSpeechWorker(mode: "discover" | "model", moduleUr
     "moduleUrl",
     `return (async () => {${loaderEntry}${mode === "discover" ? discoveryEntry : entry}})();`,
   ) as (baseUrl: string, moduleUrl?: string) => Promise<void>;
-  await run(import.meta.url, moduleUrl);
+  await run(runtimeModuleUrl(import.meta.url), moduleUrl);
 }
 
 function speechWorkerArgs(mode: "discover" | "model", moduleUrl?: string) {
-  if (NodeSea.isSea()) return ["__speech-worker", mode, ...(moduleUrl ? [moduleUrl] : [])];
+  if (isStandaloneExecutable()) return ["__speech-worker", mode, ...(moduleUrl ? [moduleUrl] : [])];
   // Normal Node and Electron hosts can evaluate the same entry without a sibling artifact.
-  const loader = `const baseUrl = ${JSON.stringify(import.meta.url)};
+  const loader = `const baseUrl = ${JSON.stringify(runtimeModuleUrl(import.meta.url))};
     const moduleUrl = process.argv[1];${loaderEntry}`;
   return [
     "--input-type=module",

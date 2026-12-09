@@ -535,11 +535,15 @@ const resolvePrimaryStartConfig = Effect.fn("desktop.backendConfiguration.resolv
   ): Effect.fn.Return<
     DesktopBackendManager.DesktopBackendStartConfig,
     never,
-    DesktopEnvironment.DesktopEnvironment | DesktopServerExposure.DesktopServerExposure
+    | DesktopEnvironment.DesktopEnvironment
+    | DesktopServerExposure.DesktopServerExposure
+    | FileSystem.FileSystem
   > {
     const environment = yield* DesktopEnvironment.DesktopEnvironment;
+    const fileSystem = yield* FileSystem.FileSystem;
     const serverExposure = yield* DesktopServerExposure.DesktopServerExposure;
     const backendExposure = yield* serverExposure.backendConfig;
+    const env = yield* HostProcess.Environment;
 
     const bootstrap = {
       mode: "desktop" as const,
@@ -563,6 +567,38 @@ const resolvePrimaryStartConfig = Effect.fn("desktop.backendConfiguration.resolv
       }),
       ...buildObservabilityFragment(input.observabilitySettings),
     };
+
+    const bunServerPath = environment.path.join(
+      environment.resourcesPath,
+      "bun-server",
+      "mncode-server",
+    );
+    const useBunAotBackend =
+      environment.isPackaged &&
+      environment.platform === "darwin" &&
+      env.MNCODE_DISABLE_BUN_AOT_BACKEND !== "1" &&
+      (yield* fileSystem.exists(bunServerPath).pipe(Effect.orElseSucceed(() => false)));
+
+    if (useBunAotBackend) {
+      return {
+        executablePath: bunServerPath,
+        args: ["--bootstrap-fd", "3"],
+        entryPath: bunServerPath,
+        cwd: environment.backendCwd,
+        env: {
+          ...backendChildEnvPatch(),
+          T3CODE_DESKTOP_SHELL_DISCOVERY_PENDING: "1",
+          T3CODE_CLI_PATH: Option.getOrUndefined(input.cliPath),
+          [DESKTOP_HOST_SCOPE_ENV]: input.hostScope,
+        },
+        extendEnv: true,
+        bootstrap,
+        bootstrapDelivery: "fd3",
+        httpBaseUrl: backendExposure.httpBaseUrl,
+        captureOutput: true,
+        preflightFailure: Option.none(),
+      } satisfies DesktopBackendManager.DesktopBackendStartConfig;
+    }
 
     return {
       executablePath: process.execPath,
@@ -891,6 +927,7 @@ export const make = Effect.gen(function* () {
     }).pipe(
       Effect.provideService(DesktopEnvironment.DesktopEnvironment, environment),
       Effect.provideService(DesktopServerExposure.DesktopServerExposure, serverExposure),
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
     );
   });
 

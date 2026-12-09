@@ -4,10 +4,20 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { it as effectIt } from "@effect/vitest";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
+import * as DesktopConfig from "./DesktopConfig.ts";
+import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import {
   type CliShimTarget,
+  install,
   isManagedCliShim,
   LEGACY_MARKERS,
   MARKER,
@@ -195,6 +205,70 @@ describe("renderCliShim", () => {
     expect(bare).toEqual([]);
     expect(lines).toContain('set "T3CODE_CLI_PATH=C:\\Users\\José\\.t3\\bin\\t3.cmd"');
   });
+
+  it("runs a standalone Bun AOT backend directly without ELECTRON_RUN_AS_NODE", () => {
+    const root = tempRoot();
+    const executable = NodePath.join(root, "Resources", "bun-server", "mncode-server");
+    writeExecutable(executable, REPORTER);
+    const shim = writeShim(root, { kind: "standalone", executable });
+    const result = run(shim, ["--version"]);
+    expect(result.status).toBe(3);
+    expect(result.stdout.split("\n")).toEqual([
+      `node= cli=${shim} home=${root}/home appimage=`,
+      "--version",
+      "",
+    ]);
+  });
+
+  effectIt.effect("install prefers standalone Bun AOT binary on darwin unless opted out", () =>
+    Effect.gen(function* () {
+      const root = tempRoot();
+      const home = NodePath.join(root, "home");
+      const resourcesPath = NodePath.join(root, "Resources");
+      const bunServer = NodePath.join(resourcesPath, "bun-server", "mncode-server");
+      writeExecutable(bunServer, REPORTER);
+
+      const layer = DesktopEnvironment.layer({
+        dirname: "/repo/apps/desktop/src",
+        homeDirectory: home,
+        platform: "darwin",
+        processArch: "arm64",
+        appVersion: "1.2.3",
+        appPath: NodePath.join(resourcesPath, "app.asar"),
+        isPackaged: true,
+        resourcesPath,
+        runningUnderArm64Translation: false,
+      }).pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            NodeServices.layer,
+            NodeCrypto.layer,
+            DesktopConfig.layerTest({ T3CODE_HOME: home }),
+          ),
+        ),
+      );
+
+      const installedLayer = Layer.mergeAll(layer, NodeServices.layer);
+      const installed = yield* install.pipe(
+        Effect.provide(installedLayer),
+        Effect.provideService(HostProcess.Environment, {}),
+      );
+      expect(Option.isSome(installed)).toBe(true);
+      const shimPath = Option.getOrThrow(installed);
+      const content = NodeFS.readFileSync(shimPath, "utf8");
+      expect(content).toContain(`app='${bunServer}'`);
+      expect(content).not.toContain("ELECTRON_RUN_AS_NODE=1");
+
+      const optOut = yield* install.pipe(
+        Effect.provide(installedLayer),
+        Effect.provideService(HostProcess.Environment, { MNCODE_DISABLE_BUN_AOT_BACKEND: "1" }),
+      );
+      expect(Option.isSome(optOut)).toBe(true);
+      const optOutContent = NodeFS.readFileSync(shimPath, "utf8");
+      expect(optOutContent).toContain("ELECTRON_RUN_AS_NODE=1");
+      expect(optOutContent).toContain("apps/server/dist/bin.mjs");
+    }),
+  );
 
   it("recognizes both current mncode and legacy T3 Code launcher markers", () => {
     expect(isManagedCliShim(`#!/bin/sh\n# ${MARKER}\n`)).toBe(true);

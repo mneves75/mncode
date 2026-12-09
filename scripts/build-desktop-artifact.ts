@@ -30,6 +30,7 @@ import {
   updateReleasePackageVersions,
 } from "./update-release-package-versions.ts";
 import { applyWebBrandAssets } from "./apply-web-brand-assets.ts";
+import { buildBunAotServer, resolveBunBinary } from "./build-bun-aot-server.ts";
 import {
   BRAND_ASSET_PATHS,
   resolveWebAssetBrandForChannel,
@@ -986,6 +987,8 @@ export const DESKTOP_FILE_EXCLUSIONS = [
   "!apps/desktop/prod-resources/apple-speech/**/*",
   "!apps/desktop/prod-resources/windows-server",
   "!apps/desktop/prod-resources/windows-server/**/*",
+  "!apps/desktop/prod-resources/bun-server",
+  "!apps/desktop/prod-resources/bun-server/**/*",
   "!apps/desktop/prod-resources/wsl-runtime.tar.gz",
   "!apps/desktop/prod-resources/wsl-runtime.tar.gz.sha256",
   "!apps/desktop/gnome-extension",
@@ -1120,6 +1123,14 @@ export const LINUX_REQUIRED_RESOURCE_EXECUTABLES = [
 ] as const;
 export const MAC_APPLE_SPEECH_EXTRA_RESOURCES = [
   { from: "apps/desktop/prod-resources/apple-speech", to: "apple-speech" },
+] as const;
+export const MAC_BUN_SERVER_EXTRA_RESOURCES = [
+  { from: "apps/desktop/prod-resources/bun-server", to: "bun-server" },
+  // electron-builder skips root `node_modules` in extraResources unless mapped as its own source root.
+  {
+    from: "apps/desktop/prod-resources/bun-server/node_modules",
+    to: "bun-server/node_modules",
+  },
 ] as const;
 
 export interface MacPasskeySigningConfiguration {
@@ -2793,6 +2804,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
   arch?: typeof BuildArch.Type,
   remoteRuntimeBundled = false,
   macLiquidGlassIconBundled = false,
+  macBunServerBundled = false,
 ) {
   const buildConfig: Record<string, unknown> = {
     afterPack: (yield* Path.Path).join(yield* RepoRoot, "scripts/prepare-server-compile-cache.cjs"),
@@ -2838,6 +2850,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       ...(platform === "mac" && macLiquidGlassIconBundled
         ? [{ from: "apps/desktop/prod-resources/Assets.car", to: "Assets.car" }]
         : []),
+      ...(platform === "mac" && macBunServerBundled ? MAC_BUN_SERVER_EXTRA_RESOURCES : []),
       ...(platform === "win" ? WINDOWS_SERVER_EXTRA_RESOURCES : []),
       ...(platform === "win" && wslRuntimeBundled ? WSL_RUNTIME_EXTRA_RESOURCES : []),
       ...(remoteRuntimeBundled ? [REMOTE_RUNTIME_EXTRA_RESOURCE] : []),
@@ -3138,6 +3151,157 @@ export const packWindowsServerAsar = Effect.fn("packWindowsServerAsar")(function
       cause: new Error(`expected native binaries at ${unpackedDirPath}, but none were unpacked`),
     });
   }
+});
+
+const pruneBunServerNodeModules = Effect.fn("desktopArtifact.pruneBunServerNodeModules")(function* (
+  rootDir: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const queue = [rootDir];
+  while (queue.length > 0) {
+    const currentDir = queue.pop();
+    if (currentDir === undefined) break;
+    const entries = yield* fs.readDirectory(currentDir).pipe(Effect.orElseSucceed(() => []));
+    for (const entry of entries) {
+      const child = path.join(currentDir, entry);
+      if (entry === ".bin") {
+        yield* fs.remove(child, { recursive: true, force: true });
+        continue;
+      }
+      const info = yield* fs.stat(child).pipe(Effect.option);
+      if (Option.isNone(info) || info.value.type !== "Directory") continue;
+      if (entry === "prebuilds") {
+        const prebuildEntries = yield* fs.readDirectory(child).pipe(Effect.orElseSucceed(() => []));
+        for (const prebuildEntry of prebuildEntries) {
+          if (prebuildEntry !== "darwin-arm64") {
+            yield* fs.remove(path.join(child, prebuildEntry), { recursive: true, force: true });
+          }
+        }
+        continue;
+      }
+      if (
+        path.basename(currentDir) === "@cursor" &&
+        entry.startsWith("sdk-") &&
+        entry !== "sdk-darwin-arm64"
+      ) {
+        yield* fs.remove(child, { recursive: true, force: true });
+        continue;
+      }
+      queue.push(child);
+    }
+  }
+});
+
+const stageMacBunServerSidecar = Effect.fn("stageMacBunServerSidecar")(function* (input: {
+  readonly stageBunServerDir: string;
+  readonly repoRoot: string;
+  readonly serverDistDir: string;
+  readonly appVersion: string;
+  readonly runtimeExternalDependencies: Record<string, string>;
+  readonly fffNodeVersion: string;
+  readonly allowBuilds: Record<string, boolean>;
+  readonly patchedDependencies: Record<string, string>;
+  readonly overrides: Record<string, string>;
+  readonly verbose: boolean;
+}) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+
+  yield* fs.remove(input.stageBunServerDir, { recursive: true, force: true });
+  yield* fs.makeDirectory(input.stageBunServerDir, { recursive: true });
+
+  yield* buildBunAotServer({
+    repoRoot: input.repoRoot,
+    outfile: path.join(input.stageBunServerDir, "mncode-server"),
+    buildVersion: input.appVersion,
+    verbose: input.verbose,
+  });
+
+  const clientDest = path.join(input.stageBunServerDir, "client");
+  yield* fs.copy(path.join(input.serverDistDir, "client"), clientDest);
+  const clientMaps = (yield* fs.readDirectory(clientDest, { recursive: true })).filter((entry) =>
+    entry.endsWith(".map"),
+  );
+  for (const mapFile of clientMaps) {
+    yield* fs.remove(path.join(clientDest, mapFile), { force: true });
+  }
+
+  const sidecarDependencies = {
+    ...input.runtimeExternalDependencies,
+    ...resolveFffNativeDependencies("mac", "arm64", input.fffNodeVersion),
+  };
+  const sidecarPatchedDependencies = createStagePatchedDependencies(
+    input.patchedDependencies,
+    sidecarDependencies,
+  );
+  const sidecarPackageJson = {
+    name: "t3code-bun-server",
+    version: input.appVersion,
+    private: true,
+    packageManager: rootPackageJson.packageManager,
+    dependencies: sidecarDependencies,
+  };
+  const sidecarPackageJsonString = yield* encodeJsonString(sidecarPackageJson);
+  yield* fs.writeFileString(
+    path.join(input.stageBunServerDir, "package.json"),
+    `${sidecarPackageJsonString}\n`,
+  );
+  const sidecarWorkspaceConfig = {
+    ...createStageWorkspaceConfig({
+      platform: "mac",
+      arch: "arm64",
+      allowBuilds: input.allowBuilds,
+      patchedDependencies: sidecarPatchedDependencies,
+      overrides: input.overrides,
+    }),
+    nodeLinker: "hoisted" as const,
+  };
+  const sidecarWorkspaceConfigString = yield* encodeStageWorkspaceConfig(sidecarWorkspaceConfig);
+  yield* fs.writeFileString(
+    path.join(input.stageBunServerDir, "pnpm-workspace.yaml"),
+    sidecarWorkspaceConfigString,
+  );
+  if (Object.keys(sidecarPatchedDependencies).length > 0) {
+    yield* fs.copy(
+      path.join(input.repoRoot, "patches"),
+      path.join(input.stageBunServerDir, "patches"),
+    );
+  }
+
+  yield* Effect.log("[desktop-artifact] Installing macOS Bun AOT runtime externals...");
+  const installCommand = yield* resolveSpawnCommand("vp", [...STAGE_INSTALL_ARGS]);
+  yield* runCommand(
+    ChildProcess.make(installCommand.command, installCommand.args, {
+      cwd: input.stageBunServerDir,
+      shell: installCommand.shell,
+    }),
+    { label: "vp install --prod (macOS Bun AOT sidecar)", verbose: input.verbose },
+  );
+
+  if (
+    yield* fs
+      .exists(path.join(input.stageBunServerDir, "node_modules/@napi-rs/keyring/index.js"))
+      .pipe(Effect.orElseSucceed(() => false))
+  ) {
+    yield* stageKeyringNativeBinaries(input.stageBunServerDir, "mac", "arm64");
+  }
+
+  for (const cleanupEntry of [
+    "package.json",
+    "pnpm-workspace.yaml",
+    "pnpm-lock.yaml",
+    "patches",
+    "node_modules/.pnpm",
+    "node_modules/.modules.yaml",
+    "node_modules/.pnpm-workspace-state-v1.json",
+  ]) {
+    yield* fs.remove(path.join(input.stageBunServerDir, cleanupEntry), {
+      recursive: true,
+      force: true,
+    });
+  }
+  yield* pruneBunServerNodeModules(path.join(input.stageBunServerDir, "node_modules"));
 });
 
 export const stageWindowsServerSidecar = Effect.fn("stageWindowsServerSidecar")(function* (input: {
@@ -3775,6 +3939,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
   const path = yield* Path.Path;
   const fs = yield* FileSystem.FileSystem;
   const hostPlatform = yield* HostProcess.Platform;
+  const env = yield* HostProcess.Environment;
   if (hostPlatform === "linux" && options.platform === "linux") {
     yield* preflightLinuxDesktopBuild(options.arch);
   }
@@ -4027,6 +4192,35 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
     yield* fs.copy(remoteRuntimeDir, path.join(stageProdResourcesDir, "remote-runtime"));
   }
 
+  let macBunServerBundled = false;
+  if (
+    options.platform === "mac" &&
+    options.arch === "arm64" &&
+    hostPlatform === "darwin" &&
+    env.MNCODE_DISABLE_BUN_AOT_BUILD !== "1"
+  ) {
+    const bunBinary = yield* resolveBunBinary();
+    if (Option.isSome(bunBinary)) {
+      yield* stageMacBunServerSidecar({
+        stageBunServerDir: path.join(stageProdResourcesDir, "bun-server"),
+        repoRoot,
+        serverDistDir: distDirs.serverDist,
+        appVersion,
+        runtimeExternalDependencies: resolvedServerRuntimeExternalDependencies,
+        fffNodeVersion: serverPackageJson.dependencies["@ff-labs/fff-node"],
+        allowBuilds: workspaceAllowBuilds,
+        patchedDependencies: workspacePatchedDependencies,
+        overrides: resolvedOverrides,
+        verbose: options.verbose,
+      });
+      macBunServerBundled = true;
+    } else {
+      yield* Effect.logWarning(
+        "[desktop-artifact] Bun binary not found; skipping macOS Bun AOT server sidecar.",
+      );
+    }
+  }
+
   const configuredMacPasskeySigning =
     options.platform === "mac" && options.signed
       ? yield* Effect.try({
@@ -4116,6 +4310,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
       options.arch,
       remoteRuntimeBundled,
       macLiquidGlassIconBundled,
+      macBunServerBundled,
     ),
     dependencies: stageDependencies,
     devDependencies: {

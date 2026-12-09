@@ -4,6 +4,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Random from "effect/Random";
 
+import * as HostProcess from "@t3tools/shared/HostProcess";
+
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import { makeComponentLogger } from "./DesktopObservability.ts";
 
@@ -29,6 +31,7 @@ const MOVED = "mncode has moved or been removed. Open the app once to update thi
 
 export type CliShimTarget =
   | { readonly kind: "appimage"; readonly appImage: string; readonly executableName: string }
+  | { readonly kind: "standalone"; readonly executable: string }
   | { readonly kind: "direct"; readonly executable: string; readonly entry: string }
   | { readonly kind: "windows"; readonly executable: string; readonly entry: string };
 
@@ -80,13 +83,16 @@ export const renderCliShim = (input: {
     `export T3CODE_CLI_PATH=${shellWord(input.shimPath)}`,
     `home=${shellWord(input.t3Home)}`,
     'export T3CODE_HOME="${T3CODE_HOME:-$home}"',
-    "export ELECTRON_RUN_AS_NODE=1",
+    ...(target.kind === "standalone" ? [] : ["export ELECTRON_RUN_AS_NODE=1"]),
     `app=${shellWord(target.kind === "appimage" ? target.appImage : target.executable)}`,
     'if [ ! -x "$app" ]; then',
     `  echo "${MOVED}" >&2`,
     "  exit 127",
     "fi",
   ];
+  if (target.kind === "standalone") {
+    return [...header, 'exec "$app" "$@"', ""].join("\n");
+  }
   if (target.kind === "direct") {
     return [...header, `exec "$app" ${shellWord(target.entry)} "$@"`, ""].join("\n");
   }
@@ -181,16 +187,25 @@ export const install = Effect.gen(function* () {
   const windows = environment.platform === "win32";
   const shimPath = launcherPath(environment);
   const entry = path.join(environment.serverRoot, SERVER_ENTRY);
+  const bunServerPath = path.join(environment.resourcesPath, "bun-server", "mncode-server");
+  const env = yield* HostProcess.Environment;
+  const useStandalone =
+    !windows &&
+    environment.platform === "darwin" &&
+    env.MNCODE_DISABLE_BUN_AOT_BACKEND !== "1" &&
+    (yield* fs.exists(bunServerPath).pipe(Effect.orElseSucceed(() => false)));
   const target: CliShimTarget = windows
     ? { kind: "windows", executable: process.execPath, entry }
-    : Option.match(environment.appImagePath, {
-        onSome: (appImage) => ({
-          kind: "appimage" as const,
-          appImage,
-          executableName: path.basename(process.execPath),
-        }),
-        onNone: () => ({ kind: "direct" as const, executable: process.execPath, entry }),
-      });
+    : useStandalone
+      ? { kind: "standalone" as const, executable: bunServerPath }
+      : Option.match(environment.appImagePath, {
+          onSome: (appImage) => ({
+            kind: "appimage" as const,
+            appImage,
+            executableName: path.basename(process.execPath),
+          }),
+          onNone: () => ({ kind: "direct" as const, executable: process.execPath, entry }),
+        });
   const content = renderCliShim({ target, shimPath, t3Home: environment.baseDir });
 
   return yield* Effect.gen(function* () {

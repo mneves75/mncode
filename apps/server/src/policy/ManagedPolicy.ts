@@ -4,7 +4,7 @@
  *
  * @module ManagedPolicy
  */
-import * as NodeModule from "node:module";
+import { createDiskRequire } from "@t3tools/shared/standaloneExecutable";
 
 import { ManagedPolicyDocument, type ManagedPolicySummary } from "@t3tools/contracts";
 import * as Config from "effect/Config";
@@ -210,7 +210,7 @@ const make = Effect.gen(function* () {
 });
 
 // A single-executable server resolves packages on disk only through `require`.
-const requireForFfi = NodeModule.createRequire(import.meta.url);
+const requireForFfi = createDiskRequire(import.meta.url);
 
 export const layer = Layer.effect(ManagedPolicy, make).pipe(
   Layer.provide(
