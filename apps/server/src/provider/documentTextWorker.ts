@@ -362,6 +362,10 @@ const PARTIAL_DROPPED = new Set([
   "endnote",
 ]);
 
+const MAX_XML_PART_NODES = 200_000;
+const MAX_DOCUMENT_XML_NODES = 400_000;
+const MAX_DOCUMENT_XML_CODE_UNITS = 2 * MAX_EXPANDED;
+
 function xml(
   source: string,
   extension: string,
@@ -379,11 +383,13 @@ function xml(
   let rootTagName: string | undefined;
   const openTags: SaxesTagPlain[] = [];
   const nodeLimit = new Truncation("XML node limit");
+  let partNodes = 0;
   const parser = new SaxesParser();
   if (extension === ".epub") Object.assign(parser.ENTITIES, characterEntities);
   parser.on("opentag", (tag) => {
     if (stack.length > 128) throw new Truncation("XML structure limit");
-    if (++budget.nodes > 200_000) throw nodeLimit;
+    if (++partNodes > MAX_XML_PART_NODES || ++budget.nodes > MAX_DOCUMENT_XML_NODES)
+      throw nodeLimit;
     openTags.push(tag);
     rootTagName ??= tag.name;
     const name = tag.name.split(":").at(-1)!;
@@ -769,6 +775,8 @@ function xml(
         .replaceAll(/\s+/g, " ")
         .trim();
       if (description) {
+        const labelSet = new Set(labels);
+        const firstLabel = labels[0];
         const altText: XmlNode = {
           name: "desc",
           attrs: {},
@@ -777,9 +785,9 @@ function xml(
           hasText: true,
         };
         node.children = node.children.flatMap((child) =>
-          typeof child === "string" || !labels.includes(child)
+          typeof child === "string" || !labelSet.has(child)
             ? [child]
-            : child === labels[0]
+            : child === firstLabel
               ? [altText]
               : [],
         );
@@ -1896,7 +1904,13 @@ async function* document(path: string, extension: string): AsyncGenerator<TextPa
     const skip = (name: string) =>
       notes.push(`\n[Skipped document part: ${name} (missing or invalid XML).]\n`);
     const xmlBudget = { nodes: 0 };
-    const parsed = new Map<string, XmlNode>();
+    let remainingXmlCodeUnits = MAX_DOCUMENT_XML_CODE_UNITS;
+    // Repeated references consume work even when the XML has few elements or is cached.
+    const chargeXmlWork = (source: string) => {
+      remainingXmlCodeUnits -= source.length;
+      if (remainingXmlCodeUnits < 0) throw new Truncation("XML text limit");
+    };
+    const parsed = new Map<string, { readonly tree: XmlNode; readonly nodes: number }>();
     const read = (
       name: string,
       wordStyles?: WordStyleRunHidden | "definitions",
@@ -1905,16 +1919,25 @@ async function* document(path: string, extension: string): AsyncGenerator<TextPa
       partial?: boolean,
     ): XmlNode => {
       const key = part(name);
+      const data = files.get(key);
+      if (data !== undefined) chargeXmlWork(data);
       const cacheable =
-        wordStyles === undefined && odfTextStyles === undefined && odfHiddenLayers === undefined;
-      const cacheKey = `${partial ? "text:" : "raw:"}${key}`;
+        !partial &&
+        wordStyles === undefined &&
+        odfTextStyles === undefined &&
+        odfHiddenLayers === undefined;
       if (cacheable) {
-        const cached = parsed.get(cacheKey);
-        if (cached !== undefined) return cached;
+        const cached = parsed.get(key);
+        if (cached !== undefined) {
+          if ((xmlBudget.nodes += cached.nodes) > MAX_DOCUMENT_XML_NODES) {
+            throw new Truncation("XML node limit");
+          }
+          return cached.tree;
+        }
       }
       try {
-        const data = files.get(key);
         if (!data) throw new Error("Missing document part");
+        const beforeNodes = xmlBudget.nodes;
         const tree = xml(
           data,
           extension,
@@ -1924,13 +1947,15 @@ async function* document(path: string, extension: string): AsyncGenerator<TextPa
           partial,
           xmlBudget,
         );
-        if (cacheable) parsed.set(cacheKey, tree);
+        if (cacheable) {
+          parsed.set(key, { tree, nodes: Math.max(1, xmlBudget.nodes - beforeNodes) });
+        }
         return tree;
       } catch (error) {
         if (error instanceof Truncation) throw error;
         skip(name);
         const empty: XmlNode = { name: "root", attrs: {}, children: [] };
-        if (cacheable) parsed.set(cacheKey, empty);
+        if (cacheable) parsed.set(key, { tree: empty, nodes: 1 });
         return empty;
       }
     };
@@ -2044,6 +2069,7 @@ async function* document(path: string, extension: string): AsyncGenerator<TextPa
       if (odfTextStyles) {
         const namedStyles = files.get(part("styles.xml"));
         if (namedStyles !== undefined) {
+          chargeXmlWork(namedStyles);
           try {
             xml(namedStyles, extension, undefined, odfTextStyles);
           } catch {
@@ -2057,6 +2083,7 @@ async function* document(path: string, extension: string): AsyncGenerator<TextPa
       const odfHiddenLayers = extension === ".odp" ? new Set<string>() : undefined;
       const layerStyles = odfHiddenLayers && files.get(part("styles.xml"));
       if (odfHiddenLayers && layerStyles !== undefined) {
+        chargeXmlWork(layerStyles);
         try {
           xml(layerStyles, extension, undefined, undefined, odfHiddenLayers);
         } catch {

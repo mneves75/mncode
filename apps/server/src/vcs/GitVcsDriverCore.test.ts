@@ -182,7 +182,8 @@ it.effect("runs background Git in its own lane so user commands never queue behi
     }).pipe(Effect.forkChild);
 
     yield* TestClock.adjust("2 seconds");
-    const started = yield* Queue.takeAll(starts);
+    const started = yield* Effect.forEach(Array.from({ length: 6 }), () => Queue.take(starts));
+    assert.isTrue(Option.isNone(yield* Queue.poll(starts)));
     assert.deepStrictEqual([...started].toSorted(), [
       "background",
       "background",
@@ -194,7 +195,10 @@ it.effect("runs background Git in its own lane so user commands never queue behi
     yield* Deferred.succeed(gate, undefined);
     assert.equal((yield* Fiber.join(background)).length, 12);
     assert.equal((yield* Fiber.join(foreground)).length, 4);
-  }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+  }).pipe(
+    Effect.provideService(HostProcess.Platform, "linux"),
+    Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+  ),
 );
 
 describe("Git output collection", () => {

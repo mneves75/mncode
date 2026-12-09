@@ -33,10 +33,12 @@ import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 
 import "~/index.css";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { trackRequiredChunkLoad } from "../../lib/chunkReloadGuard";
 import { environmentThreadDetails } from "../../state/threads";
 import { act, fakeTimers, render, stubGlobal } from "../../../test/render";
 import { RevertConfirmHost, openRevertConfirm } from "./ChatOverlayHosts";
 import { MessagesTimeline } from "./MessagesTimeline";
+import { ContextChipPopover } from "../contextChipParts";
 import { ScrollToEndButton } from "./TimelineOverlays";
 import { useTimelineFollow } from "./useTimelineFollow";
 import { resolveTimelineIsAtEnd } from "./MessagesTimeline.logic";
@@ -53,6 +55,8 @@ import { collectThreadFindRanges } from "./threadFindHighlights";
 import { __setClientSettingsForTests } from "../../hooks/useSettings";
 import { rememberTimelinePosition } from "./timelineScrollAnchoring";
 import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
+
+vi.mock(import("../../lib/chunkReloadGuard"), { spy: true });
 
 const environmentQuery = vi.hoisted(() => ({
   error: "Pull request not found" as string | null,
@@ -429,11 +433,20 @@ describe("MessagesTimeline work rows", () => {
         {...props}
         timelineEntries={[
           ...entries,
-          message("Streamed reply\n\n".repeat(40), { role: "assistant", runId }, "streamed"),
+          message(
+            `${"Streamed reply\n\n".repeat(40)}End of streamed reply`,
+            { role: "assistant", runId },
+            "streamed",
+          ),
         ]}
       />,
     );
-    await vi.waitFor(() => expect(distanceFromEnd()).toBeLessThan(2));
+    await vi.waitFor(() => {
+      const marker = screen.getByText("End of streamed reply").element().getBoundingClientRect();
+      const bounds = viewport.getBoundingClientRect();
+      expect(marker.top).toBeGreaterThanOrEqual(bounds.top);
+      expect(marker.bottom).toBeLessThanOrEqual(bounds.bottom);
+    });
   });
 
   it.each(["delegated", "legacy", "missing"] as const)(
@@ -816,9 +829,9 @@ describe("MessagesTimeline messages", () => {
     await vi.waitFor(() => {
       expect(screen.text()).toContain("Parent turn 29:");
       expect(end() - viewport.scrollTop).toBeLessThanOrEqual(1);
+      expect(shortfalls.length).toBeGreaterThan(0);
     });
 
-    expect(shortfalls.length).toBeGreaterThan(0);
     expect(shortfalls).toEqual(shortfalls.map(() => 0));
   });
 
@@ -1346,22 +1359,23 @@ describe("MessagesTimeline agent messages", () => {
 });
 
 describe("MessagesTimeline review comment context", () => {
+  const record = {
+    version: 1 as const,
+    kind: "review-comment" as const,
+    contextId: ComposerContextId.make("review-context"),
+    label: "app.ts L2",
+    sectionId: "diff-1",
+    sectionTitle: "Changes",
+    filePath: "src/app.ts",
+    startIndex: 2,
+    endIndex: 2,
+    rangeLabel: "L2",
+    text: "Why is this here?",
+    diff: "@@ -1,2 +1,2 @@\n const a = 1;\n-const b = 2;\n+const b = 3;",
+    fenceLanguage: "diff",
+  };
+
   it("opens a review comment chip with its diff region already mounted", async () => {
-    const record = {
-      version: 1 as const,
-      kind: "review-comment" as const,
-      contextId: ComposerContextId.make("review-context"),
-      label: "app.ts L2",
-      sectionId: "diff-1",
-      sectionTitle: "Changes",
-      filePath: "src/app.ts",
-      startIndex: 2,
-      endIndex: 2,
-      rangeLabel: "L2",
-      text: "Why is this here?",
-      diff: "@@ -1,2 +1,2 @@\n const a = 1;\n-const b = 2;\n+const b = 3;",
-      fenceLanguage: "diff",
-    };
     await using screen = await renderTimeline([
       message(`${formatComposerContextReference(record)} please check`, {
         context: { version: 1, records: [record] },
@@ -1385,6 +1399,48 @@ describe("MessagesTimeline review comment context", () => {
     expect(diffMountedWithPopup).toBe(true);
     await expect.element(page.getByText("Loading code...")).not.toBeInTheDocument();
     expect(document.querySelector("[data-slot=popover-popup] diffs-container")).not.toBeNull();
+  });
+
+  it("keeps the comment and plain diff available when its card cannot load", async () => {
+    vi.mocked(trackRequiredChunkLoad).mockRejectedValueOnce(new Error("chunk failed"));
+    await using screen = await renderTimeline([
+      message(`${formatComposerContextReference(record)} please check`, {
+        context: { version: 1, records: [record] },
+      }),
+    ]);
+
+    await click(screen.button(/^Review comment, .+\. Show details$/));
+
+    await expect.element(page.getByText(record.text)).toBeVisible();
+    await expect.element(page.getByText("+const b = 3;", { exact: false })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Reload app" })).toBeVisible();
+  });
+
+  it("cancels a pending beforeOpen when Escape is pressed before it settles", async () => {
+    let resolvePending!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      resolvePending = resolve;
+    });
+    await using screen = await render(
+      <ContextChipPopover
+        kind="review-comment"
+        icon={<span />}
+        label="Pending chip"
+        accessibleLabel="Pending chip"
+        beforeOpen={() => pending}
+      >
+        <p>Delayed body</p>
+      </ContextChipPopover>,
+    );
+
+    const chip = screen.getByRole("button", { name: /^Pending chip\. Show details$/ });
+    await chip.click();
+    await userEvent.keyboard("{Escape}");
+    await act(async () => resolvePending());
+
+    await expect.element(page.getByText("Delayed body")).not.toBeInTheDocument();
+    await chip.click();
+    await expect.element(page.getByText("Delayed body")).toBeVisible();
   });
 });
 

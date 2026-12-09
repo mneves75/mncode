@@ -828,6 +828,75 @@ describe("question answer paths", () => {
           absent: ["Partial", "Lost", "After"],
         })),
         {
+          ext: "xlsx",
+          bounded: true,
+          parts: {
+            "xl/workbook.xml":
+              '<workbook><sheet name="First" r:id="a"/><sheet name="Second" r:id="b"/><sheet name="Third" r:id="c"/></workbook>',
+            "xl/_rels/workbook.xml.rels":
+              '<Relationships><Relationship Id="a" Target="worksheets/a.xml"/><Relationship Id="b" Target="worksheets/b.xml"/><Relationship Id="c" Target="worksheets/c.xml"/></Relationships>',
+            "xl/worksheets/a.xml": `<worksheet><row><c><v>Sheet1Kept</v></c></row><row>${"<c/>".repeat(149_990)}</row></worksheet>`,
+            "xl/worksheets/b.xml": `<worksheet><row><c><v>Sheet2Middle</v></c></row><row>${"<c/>".repeat(149_990)}</row></worksheet>`,
+            "xl/worksheets/c.xml": `<worksheet><row>${"<c/>".repeat(149_990)}<c><v>Sheet3Dropped</v></c></row></worksheet>`,
+          },
+          expected: ["Sheet1Kept", "[Extracted text truncated at document extraction limits.]"],
+          absent: ["Sheet3Dropped"],
+        },
+        {
+          ext: "odt",
+          parts: {
+            "content.xml": `<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:text><draw:frame><draw:image/><svg:title>FirstLabel</svg:title>${"<svg:desc>x</svg:desc>".repeat(1_999)}</draw:frame></office:text></office:body></office:document-content>`,
+          },
+          expected: ["FirstLabel"],
+          absent: ["[Extracted text truncated"],
+        },
+        {
+          ext: "pptx",
+          bounded: true,
+          parts: {
+            "ppt/presentation.xml": `<presentation><sldIdLst>${Array.from(
+              { length: 65 },
+              (_, index) => `<sldId id="${index + 1}" r:id="reused"/>`,
+            ).join("")}</sldIdLst></presentation>`,
+            "ppt/_rels/presentation.xml.rels":
+              '<Relationships><Relationship Id="reused" Target="slides/shared.xml"/></Relationships>',
+            "ppt/slides/shared.xml": `<sld><p><r><t>Repeated slide text</t></r></p><!--${" ".repeat(1024 * 1024)}--></sld>`,
+          },
+          expected: [
+            "Repeated slide text",
+            "[Extracted text truncated at document extraction limits.]",
+          ],
+          absent: ["## Slide 65"],
+          occurrences: { text: "Repeated slide text", count: 63 },
+        },
+        {
+          ext: "pptx",
+          bounded: true,
+          parts: {
+            "ppt/presentation.xml":
+              '<presentation><sldIdLst><sldId id="1" r:id="s1"/><sldId id="2" r:id="s2"/><sldId id="3" r:id="s3"/><sldId id="4" r:id="s4"/></sldIdLst></presentation>',
+            "ppt/_rels/presentation.xml.rels":
+              '<Relationships><Relationship Id="s1" Target="slides/s1.xml"/><Relationship Id="s2" Target="slides/s2.xml"/><Relationship Id="s3" Target="slides/s3.xml"/><Relationship Id="s4" Target="slides/s4.xml"/></Relationships>',
+            "ppt/slides/s1.xml": "<sld><p><r><t>Slide1Text</t></r></p></sld>",
+            "ppt/slides/s2.xml": "<sld><p><r><t>Slide2Text</t></r></p></sld>",
+            "ppt/slides/s3.xml": "<sld><p><r><t>Slide3Text</t></r></p></sld>",
+            "ppt/slides/s4.xml": "<sld><p><r><t>Slide4ShouldNotRun</t></r></p></sld>",
+            "ppt/slides/_rels/s1.xml.rels":
+              '<Relationships><Relationship Id="n1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide" Target="../notesSlides/n1.xml"/></Relationships>',
+            "ppt/slides/_rels/s2.xml.rels":
+              '<Relationships><Relationship Id="n1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide" Target="../notesSlides/n1.xml"/></Relationships>',
+            "ppt/slides/_rels/s3.xml.rels":
+              '<Relationships><Relationship Id="n1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide" Target="../notesSlides/n1.xml"/></Relationships>',
+            "ppt/notesSlides/n1.xml": `<notes><p><r><t>CachedNoteText</t></r>${"<r/>".repeat(140_000)}</p></notes>`,
+          },
+          expected: [
+            "Slide1Text",
+            "CachedNoteText",
+            "[Extracted text truncated at document extraction limits.]",
+          ],
+          absent: ["Slide4ShouldNotRun"],
+        },
+        {
           ext: "ods",
           parts: {
             "content.xml":

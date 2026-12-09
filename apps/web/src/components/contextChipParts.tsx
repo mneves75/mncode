@@ -3,6 +3,7 @@ import { useGT } from "gt-react";
 import { CircleDashedIcon, FilmIcon, ImageIcon } from "lucide-react";
 import {
   useEffect,
+  useRef,
   useState,
   type ComponentProps,
   type CSSProperties,
@@ -65,12 +66,45 @@ export function ContextChipPopover(props: {
   accessibleLabel: string;
   /** Overrides the kind's accent color. */
   accent?: string | undefined;
+  beforeOpen?: (() => Promise<boolean | void>) | undefined;
   onPreload?: (() => void) | undefined;
   children: ReactNode;
 }) {
   const gt = useGT();
+  const [open, setOpen] = useState(false);
+  const openRequestIdRef = useRef(0);
+  const pendingOpenRef = useRef(false);
   return (
-    <Popover>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (next && props.beforeOpen) {
+          if (pendingOpenRef.current) {
+            openRequestIdRef.current += 1;
+            pendingOpenRef.current = false;
+            return;
+          }
+          const requestId = ++openRequestIdRef.current;
+          pendingOpenRef.current = true;
+          void props.beforeOpen().then(
+            (shouldOpen) => {
+              if (openRequestIdRef.current !== requestId) return;
+              pendingOpenRef.current = false;
+              if (shouldOpen !== false) setOpen(true);
+            },
+            () => {
+              if (openRequestIdRef.current !== requestId) return;
+              pendingOpenRef.current = false;
+              setOpen(true);
+            },
+          );
+          return;
+        }
+        openRequestIdRef.current += 1;
+        pendingOpenRef.current = false;
+        setOpen(next);
+      }}
+    >
       <PopoverTrigger
         render={
           <ContextChip
@@ -85,6 +119,12 @@ export function ContextChipPopover(props: {
             data-markdown-copy={props.copyMarkdown}
             onPointerEnter={props.onPreload}
             onFocus={props.onPreload}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && pendingOpenRef.current) {
+                openRequestIdRef.current += 1;
+                pendingOpenRef.current = false;
+              }
+            }}
           />
         }
       >

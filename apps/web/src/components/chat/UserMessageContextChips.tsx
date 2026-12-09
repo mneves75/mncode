@@ -11,7 +11,7 @@ import { readThreadShell } from "~/state/entities";
 import { COMPOSER_CONTEXT_KINDS } from "@t3tools/contracts";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
-import { lazy, Suspense, use, type ReactNode } from "react";
+import { use, useState, type ComponentProps, type ReactNode } from "react";
 import {
   type ChatFileAttachment,
   type ChatImageAttachment,
@@ -50,19 +50,74 @@ import {
   skillInstructionsOpener,
   skillPopoverDescription,
 } from "./SkillInlineText";
-import { preloadChunk, trackRequiredChunkLoad } from "../../lib/chunkReloadGuard";
+import { chunkLoadState, preloadChunk, trackRequiredChunkLoad } from "../../lib/chunkReloadGuard";
 import { TimelineRowCtx } from "./timelineRowContext";
 import { userMessageFileLabel } from "./TimelineUserMessageRow.logic";
+import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const loadUserMessageReviewCommentCard = () => import("./UserMessageReviewCommentCard");
 
-const LazyUserMessageReviewCommentCard = lazy(() =>
-  trackRequiredChunkLoad(loadUserMessageReviewCommentCard),
-);
+type UserMessageReviewCommentCardComponent =
+  typeof import("./UserMessageReviewCommentCard").default;
 
 function preloadUserMessageReviewCommentCard(): void {
   preloadChunk(loadUserMessageReviewCommentCard);
+}
+
+function UserMessageReviewCommentChip({
+  comment,
+  ...popover
+}: Omit<
+  ComponentProps<typeof UserMessageContextPopover>,
+  "children" | "beforeOpen" | "onPreload"
+> & {
+  comment: ComponentProps<UserMessageReviewCommentCardComponent>["comment"];
+}) {
+  const [Card, setCard] = useState<UserMessageReviewCommentCardComponent | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  return (
+    <UserMessageContextPopover
+      {...popover}
+      onPreload={preloadUserMessageReviewCommentCard}
+      beforeOpen={
+        Card
+          ? undefined
+          : async () => {
+              setLoadFailed(false);
+              try {
+                const module = await trackRequiredChunkLoad(loadUserMessageReviewCommentCard);
+                if (chunkLoadState.reloadScheduled) return false;
+                setCard(() => module.default);
+              } catch {
+                if (chunkLoadState.reloadScheduled) return false;
+                setLoadFailed(true);
+              }
+              return true;
+            }
+      }
+    >
+      {Card ? (
+        <Card comment={comment} />
+      ) : loadFailed ? (
+        <div className="space-y-2 rounded-lg border border-border/70 bg-background/70 p-3 text-xs">
+          <div className="space-y-1">
+            <div className="font-medium text-foreground">{comment.filePath}</div>
+            <div className="text-2xs text-muted-foreground">{comment.rangeLabel}</div>
+          </div>
+          {comment.text.length > 0 && (
+            <div className="wrap-break-word whitespace-pre-wrap text-sm">{comment.text}</div>
+          )}
+          {comment.diff.trim().length > 0 && (
+            <pre className="overflow-x-auto rounded-md bg-muted/40 p-2 text-xs">{comment.diff}</pre>
+          )}
+          <Button size="xs" variant="ghost" onClick={() => window.location.reload()}>
+            <T>Reload app</T>
+          </Button>
+        </div>
+      ) : null}
+    </UserMessageContextPopover>
+  );
 }
 
 function UserMessageMentionChip(props: {
@@ -494,7 +549,7 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
           );
         }
         return (
-          <UserMessageContextPopover
+          <UserMessageReviewCommentChip
             copyMarkdown={context.copyMarkdown}
             accessibleLabel={
               record.pullRequest
@@ -506,28 +561,22 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
             kind={isPullRequest ? PULL_REQUEST_CHIP_KINDS[pullRequestState] : "review-comment"}
             icon={isPullRequest ? <PullRequestGlyph.pullRequest /> : <MessageCircleIcon />}
             label={label}
-            onPreload={preloadUserMessageReviewCommentCard}
-          >
-            <Suspense fallback={null}>
-              <LazyUserMessageReviewCommentCard
-                comment={{
-                  id: record.contextId,
-                  sectionId: record.sectionId,
-                  sectionTitle: record.sectionTitle,
-                  filePath: record.filePath,
-                  startIndex: record.startIndex,
-                  endIndex: record.endIndex,
-                  rangeLabel: record.rangeLabel,
-                  text: record.text,
-                  diff: record.diff,
-                  ...(record.fenceLanguage !== undefined
-                    ? { fenceLanguage: record.fenceLanguage }
-                    : {}),
-                  ...(record.pullRequest !== undefined ? { pullRequest: record.pullRequest } : {}),
-                }}
-              />
-            </Suspense>
-          </UserMessageContextPopover>
+            comment={{
+              id: record.contextId,
+              sectionId: record.sectionId,
+              sectionTitle: record.sectionTitle,
+              filePath: record.filePath,
+              startIndex: record.startIndex,
+              endIndex: record.endIndex,
+              rangeLabel: record.rangeLabel,
+              text: record.text,
+              diff: record.diff,
+              ...(record.fenceLanguage !== undefined
+                ? { fenceLanguage: record.fenceLanguage }
+                : {}),
+              ...(record.pullRequest !== undefined ? { pullRequest: record.pullRequest } : {}),
+            }}
+          />
         );
       },
     },
