@@ -6440,6 +6440,13 @@
   "d6edfcc072b314f1": "Passkey verification failed. Try again.",
   "b482bb7343ab8d6e": "Invalid email or recovery code.",
   "1dd226029b6b53a9": "Verification timed out. Please try again.",
+  "8b5e700a42166815": "Der neue Passkey konnte nicht verifiziert werden (unterstützte Algorithmen: ES256, EdDSA, RS256).",
+  "97162b95a86c9bb1": "Dieser Passkey ist auf diesem Relay bereits registriert.",
+  "8b97f483becbde0b": "Passkeys können von dieser Adresse nicht verwendet werden, da sie nicht mit der Relay-Domain übereinstimmt. Öffnen Sie stattdessen die Anmeldeseite des Relays.",
+  "e37736b0033790d4": "Passkeys werden in diesem Browser nicht unterstützt.",
+  "4501be733e42dd25": "Auf diesem Authentifikator ist bereits ein Passkey registriert.",
+  "48c21d2a2d8f3d49": "Es wurde kein Passkey verwendet. Stellen Sie sicher, dass ein Passkey für dieses Relay registriert ist, oder erstellen Sie ein Konto.",
+  "e196855a28afb913": "Die Erstellung des Passkeys wurde abgebrochen oder ist abgelaufen. Bitte versuchen Sie es erneut.",
   "4e688fa6282aa370": "Could not load desktop session.",
   "dc7bb1b1ec1220cf": "Could not connect to OpenConnect.",
   "df5bf028621064e9": "Relay URL is not configured.",
@@ -9526,6 +9533,8 @@
   "fe4e834cd36123fe": "Keine mobilen Clients",
   "507f04596bb75012": "Installiere mncode auf deinem Smartphone und melde dich bei OpenConnect an, um Push-Benachrichtigungen und Live-Aktivitäten zu erhalten.",
   "de111af2fe5653a6": "Mobile Clients konnten nicht geladen werden",
+  "0cbae9e38e2e1dee": "Passkey konnte nicht hinzugefügt werden",
+  "40648e6a8960dc1b": "Passkey hinzugefügt",
   "66899b17979ed5f1": "Could not load passkeys.",
   "fbb3dc4a58582780": "Passkey removed",
   "18b9ebe6c1f11d5b": "Could not remove passkey",
@@ -9539,6 +9548,7 @@
   "78a1a02732fc74e8": "Abmelden",
   "331d35dea790c645": "Passkeys",
   "e8327dd81211ca4e": "Registered passkeys for signing in to this account.",
+  "894896ab9ed59f64": "Passkey hinzufügen",
   "dca61fc48485631e": "Loading passkeys…",
   "c74b5ac3288dd5c5": "No passkeys registered.",
   "111a44209dc6e701": "Entfernen",
@@ -9560,6 +9570,16 @@
   "971302b3eeb5e951": "Use a recovery code",
   "17e626c7b23f9992": "Save your recovery codes",
   "378ac1eff6096094": "Sign in to mncode OpenConnect",
+  "6ecbe71877e7453c": [
+    "Passkeys für dieses Relay sind an",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " gebunden. Öffnen Sie die Anmeldeseite des Relays, um einen Passkey von dieser Adresse zu registrieren oder zu verwenden."
+  ],
+  "09bc8b549b6e8cb2": "Anmeldeseite des Relays öffnen",
   "7eb8ae2a4c288256": "Email or passkey",
   "dc282d0e587771e7": "Sign in with passkey",
   "25e5fbe77d7cc75c": "oder",
@@ -9978,8 +9998,6 @@
   "392f151cfaf9c7cc": "Enter speichert den Zitatkommentar; Command/Ctrl+Enter speichert und sendet; Shift+Enter für eine neue Zeile.",
   "719979312f837062": "Optionalen Kommentar hinzufügen...",
   "5faaba2f94d48413": "Kommentar kürzen",
-  "3c8a9de1773bb67a": "Kommentar verwerfen?",
-  "abac141768d80661": "Weiter bearbeiten",
   "55ea4384a5bea291": "Speichern",
   "f4238bce6dd83f34": [
     "Kommentare können bis zu",
@@ -9990,6 +10008,9 @@
     },
     " Zeichen enthalten."
   ],
+  "3c8a9de1773bb67a": "Kommentar verwerfen?",
+  "97585565390197f6": "Verwerfen",
+  "abac141768d80661": "Weiter bearbeiten",
   "4ba4497d44b69930": "Die zitierte Antwort konnte nicht geöffnet werden",
   "9589508432b3f913": "Klicke auf das Zitat, um es erneut zu versuchen.",
   "6d81f52fa8882a54": "Der zitierte Text hat sich geändert",
@@ -21429,7 +21450,6 @@
       }
     }
   ],
-  "97585565390197f6": "Verwerfen",
   "9d751177d2dfe094": "Verbinden",
   "1be0173cb31a7f78": "Verwenden",
   "55691ca2a2110600": "Thread-Titel und andere generierte Texte",

@@ -5756,6 +5756,13 @@
   "d6edfcc072b314f1": "Passkey verification failed. Try again.",
   "b482bb7343ab8d6e": "Invalid email or recovery code.",
   "1dd226029b6b53a9": "Verification timed out. Please try again.",
+  "8b5e700a42166815": "无法验证新的通行密钥（支持的算法：ES256、EdDSA、RS256）。",
+  "97162b95a86c9bb1": "此通行密钥已在此中继服务上注册。",
+  "8b97f483becbde0b": "无法从此地址使用通行密钥，因为它与中继域名不匹配。请打开中继登录页面。",
+  "e37736b0033790d4": "此浏览器不支持通行密钥。",
+  "4501be733e42dd25": "此验证器上已注册通行密钥。",
+  "48c21d2a2d8f3d49": "未使用通行密钥。请确保已为此中继注册通行密钥，或创建新账户。",
+  "e196855a28afb913": "通行密钥创建已取消或超时，请重试。",
   "4e688fa6282aa370": "Could not load desktop session.",
   "dc7bb1b1ec1220cf": "Could not connect to OpenConnect.",
   "df5bf028621064e9": "Relay URL is not configured.",
@@ -8643,6 +8650,8 @@
   "fe4e834cd36123fe": "没有移动客户端",
   "507f04596bb75012": "在手机上安装 mncode 并登录 OpenConnect，即可收到推送通知和实时活动。",
   "de111af2fe5653a6": "无法加载移动客户端",
+  "0cbae9e38e2e1dee": "无法添加通行密钥",
+  "40648e6a8960dc1b": "已添加通行密钥",
   "66899b17979ed5f1": "Could not load passkeys.",
   "fbb3dc4a58582780": "Passkey removed",
   "18b9ebe6c1f11d5b": "Could not remove passkey",
@@ -8656,6 +8665,7 @@
   "78a1a02732fc74e8": "退出登录",
   "331d35dea790c645": "Passkeys",
   "e8327dd81211ca4e": "Registered passkeys for signing in to this account.",
+  "894896ab9ed59f64": "添加通行密钥",
   "dca61fc48485631e": "Loading passkeys…",
   "c74b5ac3288dd5c5": "No passkeys registered.",
   "111a44209dc6e701": "移除",
@@ -8677,6 +8687,16 @@
   "971302b3eeb5e951": "Use a recovery code",
   "17e626c7b23f9992": "Save your recovery codes",
   "378ac1eff6096094": "Sign in to mncode OpenConnect",
+  "6ecbe71877e7453c": [
+    "此中继服务的通行密钥已绑定到",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "。请打开中继登录页面以从此地址注册或使用通行密钥。"
+  ],
+  "09bc8b549b6e8cb2": "打开中继登录页面",
   "7eb8ae2a4c288256": "Email or passkey",
   "dc282d0e587771e7": "Sign in with passkey",
   "25e5fbe77d7cc75c": "或",
@@ -9092,8 +9112,6 @@
   "392f151cfaf9c7cc": "按 Enter 保存批注；按 Command/Ctrl+Enter 保存并发送；按 Shift+Enter 换行。",
   "719979312f837062": "添加批注（可选）…",
   "5faaba2f94d48413": "请缩短批注",
-  "3c8a9de1773bb67a": "放弃你的评论？",
-  "abac141768d80661": "继续编辑",
   "55ea4384a5bea291": "保存",
   "f4238bce6dd83f34": [
     "评论最多可包含",
@@ -9104,6 +9122,9 @@
     },
     " 个字符。"
   ],
+  "3c8a9de1773bb67a": "放弃你的评论？",
+  "97585565390197f6": "放弃",
+  "abac141768d80661": "继续编辑",
   "4ba4497d44b69930": "无法打开引用的回复",
   "9589508432b3f913": "请再次点击引用重试。",
   "6d81f52fa8882a54": "引用的原文已变化",
@@ -20016,7 +20037,6 @@
       }
     }
   ],
-  "97585565390197f6": "放弃",
   "9d751177d2dfe094": "连接",
   "1be0173cb31a7f78": "使用",
   "55691ca2a2110600": "会话标题和其他生成的文本",

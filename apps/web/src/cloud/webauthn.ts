@@ -20,6 +20,22 @@ interface PublicKeyCredentialExtendedConstructor {
     readonly rpId: string;
     readonly credentialId: string;
   }) => Promise<void>;
+  signalAllAcceptedCredentials?: (options: {
+    readonly rpId: string;
+    readonly userId: string;
+    readonly allAcceptedCredentialIds: ReadonlyArray<string>;
+  }) => Promise<void>;
+}
+
+const BASE64URL_REGEX = /^[A-Za-z0-9_-]+$/u;
+
+export function isValidBase64Url(value: string): boolean {
+  return (
+    typeof value === "string" &&
+    value.length > 0 &&
+    value.length % 4 !== 1 &&
+    BASE64URL_REGEX.test(value)
+  );
 }
 
 export function base64UrlToUint8Array(value: string): Uint8Array<ArrayBuffer> {
@@ -160,10 +176,32 @@ export function parseRequestOptions(
   };
 }
 
+export function isOriginCompatibleWithRpId(hostname: string, rpId: string): boolean {
+  const normalizedHost = hostname.trim().toLowerCase().replace(/\.$/u, "");
+  const normalizedRpId = rpId.trim().toLowerCase().replace(/\.$/u, "");
+  if (!normalizedHost || !normalizedRpId) return false;
+  if (normalizedHost === normalizedRpId) return true;
+  if (/^[\d.]+$/u.test(normalizedHost) || normalizedHost.includes(":")) {
+    return false;
+  }
+  return normalizedHost.endsWith(`.${normalizedRpId}`);
+}
+
 export async function serializeRegistrationCredential(
   credential: PublicKeyCredential,
 ): Promise<Record<string, unknown>> {
-  const response = credential.response as AuthenticatorAttestationResponse;
+  const response = credential.response as AuthenticatorAttestationResponse & {
+    getAuthenticatorData?: () => ArrayBuffer | null;
+  };
+  const transports = typeof response.getTransports === "function" ? response.getTransports() : [];
+  const authData =
+    typeof response.getAuthenticatorData === "function" ? response.getAuthenticatorData() : null;
+  const rawPublicKey = typeof response.getPublicKey === "function" ? response.getPublicKey() : null;
+  const publicKeyAlgorithm =
+    typeof response.getPublicKeyAlgorithm === "function"
+      ? response.getPublicKeyAlgorithm()
+      : undefined;
+
   const baseJson: Record<string, unknown> =
     typeof credential.toJSON === "function"
       ? (credential.toJSON() as unknown as Record<string, unknown>)
@@ -176,8 +214,14 @@ export async function serializeRegistrationCredential(
           response: {
             clientDataJSON: bufferSourceToBase64Url(response.clientDataJSON),
             attestationObject: bufferSourceToBase64Url(response.attestationObject),
-            transports:
-              typeof response.getTransports === "function" ? response.getTransports() : [],
+            transports,
+            ...(authData ? { authenticatorData: bufferSourceToBase64Url(authData) } : {}),
+            ...(rawPublicKey
+              ? {
+                  publicKey: bufferSourceToBase64Url(rawPublicKey),
+                  ...(publicKeyAlgorithm !== undefined ? { publicKeyAlgorithm } : {}),
+                }
+              : {}),
           },
         };
 
@@ -186,22 +230,30 @@ export async function serializeRegistrationCredential(
       ? ({ ...(baseJson.response as Record<string, unknown>) } as Record<string, unknown>)
       : {};
 
-  if (typeof response.getPublicKey === "function") {
-    const spki = response.getPublicKey();
-    const alg =
-      typeof response.getPublicKeyAlgorithm === "function" ? response.getPublicKeyAlgorithm() : -7;
-    if (spki && alg === -7 && typeof crypto !== "undefined" && crypto.subtle) {
+  if (typeof baseResp.authenticatorData !== "string" && authData) {
+    baseResp.authenticatorData = bufferSourceToBase64Url(authData);
+  }
+  if (typeof baseResp.publicKey !== "string" && rawPublicKey) {
+    baseResp.publicKey = bufferSourceToBase64Url(rawPublicKey);
+    if (publicKeyAlgorithm !== undefined) {
+      baseResp.publicKeyAlgorithm = publicKeyAlgorithm;
+    }
+  }
+
+  if (rawPublicKey) {
+    const alg = publicKeyAlgorithm ?? -7;
+    if (alg === -7 && typeof crypto !== "undefined" && crypto.subtle) {
       try {
         const cryptoKey = await crypto.subtle.importKey(
           "spki",
-          spki,
+          rawPublicKey,
           { name: "ECDSA", namedCurve: "P-256" },
           true,
           ["verify"],
         );
         baseResp.publicKeyJwk = await crypto.subtle.exportKey("jwk", cryptoKey);
       } catch {
-        // Ignore if browser cannot import SPKI; server verifier may parse attestationObject directly.
+        // Ignore if browser cannot import SPKI; server verifier parses attestationObject directly.
       }
     }
   }
@@ -239,11 +291,47 @@ export async function signalUnknownWebAuthnCredential(input: {
   readonly credentialId: string;
 }): Promise<void> {
   const ctor = getExtendedPublicKeyCredential();
-  if (typeof ctor?.signalUnknownCredential !== "function") return;
+  const rpId = input.rpId.trim();
+  if (
+    typeof ctor?.signalUnknownCredential !== "function" ||
+    !rpId ||
+    !isValidBase64Url(input.credentialId)
+  ) {
+    return;
+  }
   try {
-    await ctor.signalUnknownCredential(input);
-  } catch {
-    // Ignore unsupported Signal API failures.
+    await ctor.signalUnknownCredential({ rpId, credentialId: input.credentialId });
+  } catch (error) {
+    console.warn("signalUnknownCredential warning:", error);
+  }
+}
+
+export async function signalAllAcceptedWebAuthnCredentials(input: {
+  readonly rpId: string;
+  readonly userId: string;
+  readonly allAcceptedCredentialIds: ReadonlyArray<string>;
+}): Promise<void> {
+  const ctor = getExtendedPublicKeyCredential();
+  const rpId = input.rpId.trim();
+  if (
+    typeof ctor?.signalAllAcceptedCredentials !== "function" ||
+    !rpId ||
+    !isValidBase64Url(input.userId)
+  ) {
+    return;
+  }
+  if (!input.allAcceptedCredentialIds.every(isValidBase64Url)) {
+    console.warn("signalAllAcceptedCredentials skipped: invalid credential ID in list");
+    return;
+  }
+  try {
+    await ctor.signalAllAcceptedCredentials({
+      rpId,
+      userId: input.userId,
+      allAcceptedCredentialIds: input.allAcceptedCredentialIds,
+    });
+  } catch (error) {
+    console.warn("signalAllAcceptedCredentials warning:", error);
   }
 }
 

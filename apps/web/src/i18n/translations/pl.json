@@ -7088,6 +7088,13 @@
   "d6edfcc072b314f1": "Passkey verification failed. Try again.",
   "b482bb7343ab8d6e": "Invalid email or recovery code.",
   "1dd226029b6b53a9": "Verification timed out. Please try again.",
+  "8b5e700a42166815": "Nie udało się zweryfikować nowego klucza dostępu (obsługiwane algorytmy: ES256, EdDSA, RS256).",
+  "97162b95a86c9bb1": "Ten klucz dostępu jest już zarejestrowany na tym przekaźniku.",
+  "8b97f483becbde0b": "Nie można użyć kluczy dostępu z tego adresu, ponieważ nie pasuje on do domeny przekaźnika. Otwórz zamiast tego stronę logowania przekaźnika.",
+  "e37736b0033790d4": "Klucze dostępu nie są obsługiwane w tej przeglądarce.",
+  "4501be733e42dd25": "Klucz dostępu jest już zarejestrowany na tym uwierzytelniaczu.",
+  "48c21d2a2d8f3d49": "Nie użyto klucza dostępu. Upewnij się, że klucz dostępu jest zarejestrowany dla tego przekaźnika, lub utwórz konto.",
+  "e196855a28afb913": "Tworzenie klucza dostępu zostało anulowane lub przekroczyło limit czasu. Spróbuj ponownie.",
   "4e688fa6282aa370": "Could not load desktop session.",
   "dc7bb1b1ec1220cf": "Could not connect to OpenConnect.",
   "df5bf028621064e9": "Relay URL is not configured.",
@@ -10396,6 +10403,8 @@
   "fe4e834cd36123fe": "Brak klientów mobilnych",
   "507f04596bb75012": "Zainstaluj mncode na telefonie i zaloguj się do OpenConnect, aby otrzymywać powiadomienia push i Live Activities.",
   "de111af2fe5653a6": "Nie udało się wczytać klientów mobilnych",
+  "0cbae9e38e2e1dee": "Nie udało się dodać klucza dostępu",
+  "40648e6a8960dc1b": "Dodano klucz dostępu",
   "66899b17979ed5f1": "Could not load passkeys.",
   "fbb3dc4a58582780": "Passkey removed",
   "18b9ebe6c1f11d5b": "Could not remove passkey",
@@ -10409,6 +10418,7 @@
   "78a1a02732fc74e8": "Wyloguj się",
   "331d35dea790c645": "Passkeys",
   "e8327dd81211ca4e": "Registered passkeys for signing in to this account.",
+  "894896ab9ed59f64": "Dodaj klucz dostępu",
   "dca61fc48485631e": "Loading passkeys…",
   "c74b5ac3288dd5c5": "No passkeys registered.",
   "111a44209dc6e701": "Usuń",
@@ -10430,6 +10440,16 @@
   "971302b3eeb5e951": "Use a recovery code",
   "17e626c7b23f9992": "Save your recovery codes",
   "378ac1eff6096094": "Sign in to mncode OpenConnect",
+  "6ecbe71877e7453c": [
+    "Klucze dostępu dla tego przekaźnika są powiązane z",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Otwórz stronę logowania przekaźnika, aby zarejestrować lub użyć klucza dostępu z tego adresu."
+  ],
+  "09bc8b549b6e8cb2": "Otwórz stronę logowania przekaźnika",
   "7eb8ae2a4c288256": "Email or passkey",
   "dc282d0e587771e7": "Sign in with passkey",
   "25e5fbe77d7cc75c": "lub",
@@ -10851,8 +10871,6 @@
   "392f151cfaf9c7cc": "Enter zapisuje komentarz do cytatu; Command/Ctrl+Enter zapisuje i wysyła; Shift+Enter tworzy nową linię.",
   "719979312f837062": "Dodaj opcjonalny komentarz...",
   "5faaba2f94d48413": "Skróć komentarz",
-  "3c8a9de1773bb67a": "Odrzucić komentarz?",
-  "abac141768d80661": "Edytuj dalej",
   "55ea4384a5bea291": "Zapisz",
   "f4238bce6dd83f34": [
     "Komentarze mogą zawierać do",
@@ -10863,6 +10881,9 @@
     },
     " znaków."
   ],
+  "3c8a9de1773bb67a": "Odrzucić komentarz?",
+  "97585565390197f6": "Odrzuć",
+  "abac141768d80661": "Edytuj dalej",
   "4ba4497d44b69930": "Nie udało się otworzyć cytowanej odpowiedzi",
   "9589508432b3f913": "Kliknij cytat, aby ponowić.",
   "6d81f52fa8882a54": "Zacytowany tekst się zmienił",
@@ -22833,7 +22854,6 @@
       }
     }
   ],
-  "97585565390197f6": "Odrzuć",
   "9d751177d2dfe094": "Połącz",
   "1be0173cb31a7f78": "Użyj tego",
   "55691ca2a2110600": "Tytuły wątków i inny generowany tekst",

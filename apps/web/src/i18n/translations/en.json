@@ -6248,6 +6248,13 @@
   "d6edfcc072b314f1": "Passkey verification failed. Try again.",
   "b482bb7343ab8d6e": "Invalid email or recovery code.",
   "1dd226029b6b53a9": "Verification timed out. Please try again.",
+  "8b5e700a42166815": "Could not verify the new passkey (supported algorithms: ES256, EdDSA, RS256).",
+  "97162b95a86c9bb1": "This passkey is already registered on this relay.",
+  "8b97f483becbde0b": "Passkeys cannot be used from this address because it does not match the relay domain. Open the relay sign-in page instead.",
+  "e37736b0033790d4": "Passkeys are not supported in this browser.",
+  "4501be733e42dd25": "A passkey is already registered on this authenticator.",
+  "48c21d2a2d8f3d49": "No passkey was used. Make sure a passkey is registered for this relay, or create an account.",
+  "e196855a28afb913": "Passkey creation was cancelled or timed out. Please try again.",
   "4e688fa6282aa370": "Could not load desktop session.",
   "dc7bb1b1ec1220cf": "Could not connect to OpenConnect.",
   "df5bf028621064e9": "Relay URL is not configured.",
@@ -9296,6 +9303,8 @@
   "fe4e834cd36123fe": "No mobile clients",
   "507f04596bb75012": "Install mncode on your phone and sign in to OpenConnect to get push notifications and Live Activities.",
   "de111af2fe5653a6": "Could not load mobile clients",
+  "0cbae9e38e2e1dee": "Could not add passkey",
+  "40648e6a8960dc1b": "Passkey added",
   "66899b17979ed5f1": "Could not load passkeys.",
   "fbb3dc4a58582780": "Passkey removed",
   "18b9ebe6c1f11d5b": "Could not remove passkey",
@@ -9309,6 +9318,7 @@
   "78a1a02732fc74e8": "Sign out",
   "331d35dea790c645": "Passkeys",
   "e8327dd81211ca4e": "Registered passkeys for signing in to this account.",
+  "894896ab9ed59f64": "Add passkey",
   "dca61fc48485631e": "Loading passkeys…",
   "c74b5ac3288dd5c5": "No passkeys registered.",
   "111a44209dc6e701": "Remove",
@@ -9330,6 +9340,16 @@
   "971302b3eeb5e951": "Use a recovery code",
   "17e626c7b23f9992": "Save your recovery codes",
   "378ac1eff6096094": "Sign in to mncode OpenConnect",
+  "6ecbe71877e7453c": [
+    "Passkeys for this relay are bound to",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Open the relay sign-in page to register or use a passkey from this address."
+  ],
+  "09bc8b549b6e8cb2": "Open relay sign-in page",
   "7eb8ae2a4c288256": "Email or passkey",
   "dc282d0e587771e7": "Sign in with passkey",
   "25e5fbe77d7cc75c": "or",
@@ -9749,8 +9769,6 @@
   "392f151cfaf9c7cc": "Enter to save the citation comment; Command/Ctrl+Enter to save and send; Shift+Enter for a new line.",
   "719979312f837062": "Add an optional comment...",
   "5faaba2f94d48413": "Shorten comment",
-  "3c8a9de1773bb67a": "Discard your comment?",
-  "abac141768d80661": "Keep editing",
   "55ea4384a5bea291": "Save",
   "f4238bce6dd83f34": [
     "Comments can contain up to",
@@ -9761,6 +9779,9 @@
     },
     " characters."
   ],
+  "3c8a9de1773bb67a": "Discard your comment?",
+  "97585565390197f6": "Discard",
+  "abac141768d80661": "Keep editing",
   "4ba4497d44b69930": "Could not open the cited response",
   "9589508432b3f913": "Click the citation to try again.",
   "6d81f52fa8882a54": "The quoted text has changed",
@@ -21136,7 +21157,6 @@
       }
     }
   ],
-  "97585565390197f6": "Discard",
   "9d751177d2dfe094": "Connect",
   "1be0173cb31a7f78": "Use it",
   "55691ca2a2110600": "Thread titles and other generated text",

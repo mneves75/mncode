@@ -6321,6 +6321,13 @@
   "d6edfcc072b314f1": "Passkey verification failed. Try again.",
   "b482bb7343ab8d6e": "Invalid email or recovery code.",
   "1dd226029b6b53a9": "Verification timed out. Please try again.",
+  "8b5e700a42166815": "Det gick inte att verifiera den nya passnyckeln (algoritmer som stöds: ES256, EdDSA, RS256).",
+  "97162b95a86c9bb1": "Den här passnyckeln är redan registrerad på detta relä.",
+  "8b97f483becbde0b": "Passnycklar kan inte användas från den här adressen eftersom den inte matchar reläets domän. Öppna reläets inloggningssida i stället.",
+  "e37736b0033790d4": "Passnycklar stöds inte i den här webbläsaren.",
+  "4501be733e42dd25": "En passnyckel är redan registrerad på den här autentiseraren.",
+  "48c21d2a2d8f3d49": "Ingen passnyckel användes. Kontrollera att en passnyckel är registrerad för detta relä eller skapa ett konto.",
+  "e196855a28afb913": "Skapandet av passnyckeln avbröts eller tog för lång tid. Försök igen.",
   "4e688fa6282aa370": "Could not load desktop session.",
   "dc7bb1b1ec1220cf": "Could not connect to OpenConnect.",
   "df5bf028621064e9": "Relay URL is not configured.",
@@ -9395,6 +9402,8 @@
   "fe4e834cd36123fe": "Inga mobilklienter",
   "507f04596bb75012": "Installera mncode på telefonen och logga in på OpenConnect för att få push-aviseringar och liveaktiviteter.",
   "de111af2fe5653a6": "Kunde inte läsa in mobilklienter",
+  "0cbae9e38e2e1dee": "Det gick inte att lägga till passnyckeln",
+  "40648e6a8960dc1b": "Passnyckel har lagts till",
   "66899b17979ed5f1": "Could not load passkeys.",
   "fbb3dc4a58582780": "Passkey removed",
   "18b9ebe6c1f11d5b": "Could not remove passkey",
@@ -9408,6 +9417,7 @@
   "78a1a02732fc74e8": "Logga ut",
   "331d35dea790c645": "Passkeys",
   "e8327dd81211ca4e": "Registered passkeys for signing in to this account.",
+  "894896ab9ed59f64": "Lägg till passnyckel",
   "dca61fc48485631e": "Loading passkeys…",
   "c74b5ac3288dd5c5": "No passkeys registered.",
   "111a44209dc6e701": "Ta bort",
@@ -9429,6 +9439,16 @@
   "971302b3eeb5e951": "Use a recovery code",
   "17e626c7b23f9992": "Save your recovery codes",
   "378ac1eff6096094": "Sign in to mncode OpenConnect",
+  "6ecbe71877e7453c": [
+    "Passnycklar för detta relä är bundna till",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Öppna reläets inloggningssida för att registrera eller använda en passnyckel från den här adressen."
+  ],
+  "09bc8b549b6e8cb2": "Öppna reläets inloggningssida",
   "7eb8ae2a4c288256": "Email or passkey",
   "dc282d0e587771e7": "Sign in with passkey",
   "25e5fbe77d7cc75c": "eller",
@@ -9848,8 +9868,6 @@
   "392f151cfaf9c7cc": "Enter för att spara citatkommentaren; Command/Ctrl+Enter för att spara och skicka; Shift+Enter för ny rad.",
   "719979312f837062": "Lägg till en valfri kommentar...",
   "5faaba2f94d48413": "Korta ned kommentaren",
-  "3c8a9de1773bb67a": "Kasta din kommentar?",
-  "abac141768d80661": "Fortsätt redigera",
   "55ea4384a5bea291": "Spara",
   "f4238bce6dd83f34": [
     "Kommentarer får innehålla högst",
@@ -9860,6 +9878,9 @@
     },
     " tecken."
   ],
+  "3c8a9de1773bb67a": "Kasta din kommentar?",
+  "97585565390197f6": "Kasta",
+  "abac141768d80661": "Fortsätt redigera",
   "4ba4497d44b69930": "Kunde inte öppna det citerade svaret",
   "9589508432b3f913": "Klicka på citatet för att försöka igen.",
   "6d81f52fa8882a54": "Den citerade texten har ändrats",
@@ -21252,7 +21273,6 @@
       }
     }
   ],
-  "97585565390197f6": "Kasta",
   "9d751177d2dfe094": "Anslut",
   "1be0173cb31a7f78": "Använd den",
   "55691ca2a2110600": "Trådtitlar och annan genererad text",

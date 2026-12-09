@@ -2,6 +2,17 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.15-pr.16076.56] - 2026-12-09
+
+### OpenConnect WebAuthn Level 3 Hardening, Passkey Bootstrap UI & Signal API
+
+- **Backend WebAuthn L3 verification (`infra/openconnect/src/identity/AuthCore.ts`, `infra/openconnect/src/do/UserVaultDO.ts`, `infra/openconnect/src/worker.ts`):**
+  - Added server-side CBOR COSE key extraction from `attestationObject` supporting `ES256 (-7)`, `EdDSA (-8)`, and `RS256 (-257)` (>=2048-bit RSA) with strict duplicate-key, recursion-depth, `crossOrigin`, and trailing-byte checks.
+  - Distinguished backup-eligible synced passkeys (`BE = 1`) from hardware-bound passkeys (`BE = 0`) so synced multi-device passkeys do not suffer `signCount` lockouts, while keeping monotonic anti-clone protection for `BE = 0` and rejecting invalid `BS=1, BE=0` flag states.
+  - Added authenticated secondary passkey registration (`/v1/auth/passkeys/register/{options,verify}` with `transports` in `excludeCredentials`), enriched `GET /v1/auth/passkeys` with `{ rpId, userId, passkeys }` for WebAuthn Signal API synchronization, enriched 404 responses for `signalUnknownCredential`, exposed `GET /.well-known/webauthn` (Related Origin Requests), and redirected browser HTML `GET /` requests to `/auth/login`.
+  - Overhauled hosted `GET /auth/login` under strict nonce CSP with owner bootstrap setup, Conditional UI (`autocomplete="username webauthn"`), recovery-code sign-in/display, signed-in passkey listing/deletion, AAGUID UX hints, `signalUnknownCredential` error cleanup, and actionable `NotAllowedError` guidance.
+- **Web client (`apps/web/src/cloud/webauthn.ts`, `apps/web/src/cloud/openConnectAuth.tsx`, `apps/web/src/components/auth/OpenConnectSignInDialog.tsx`, `apps/web/src/components/auth/OpenConnectAccountDialog.tsx`):** Added inline passkey registration, `signalUnknownCredential` cleanup on failed registration verification, `signalAllAcceptedCredentials` sync on passkey load/delete, origin-to-`rpId` mismatch callout linking to `${relayUrl}/auth/login`, Conditional UI re-arming on cancel, and regenerated all 11 i18n locale catalogs.
+
 ## [0.1.15-pr.16076.55] - 2026-12-09
 
 ### Upstream Sync (`2d433c0666`), Post-Merge Regression Fixes & Bun AOT Security Tests

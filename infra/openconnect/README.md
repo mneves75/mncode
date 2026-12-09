@@ -8,7 +8,8 @@ Open-source, 100% Cloudflare-native replacement for T3 Connect.
   - Control plane: `relay.<domain>` (Cloudflare Worker + thin D1 index + per-user SQLite `UserVaultDO`).
   - Environment edge: `*.<envDomain>` (1st-level wildcard subdomain routed to per-environment SQLite + Hibernatable WebSocket `EnvironmentEdgeDO`). Uses Cloudflare's free Universal SSL (1st-level wildcard `*.<envDomain>`) with zero per-environment DNS API calls and full origin isolation for `/api/guest`, `/api/assets/*`, and `/mcp`. Any non-16-hex subdomain on `<envDomain>` passes transparently to its DNS origin so unrelated apps on the same zone remain unaffected.
 - **Zero External SaaS**
-  - Built-in WebAuthn/Passkeys, optional GitHub/Google/Apple OAuth, RFC 8628 Device Flow, OAuth 2.1 PKCE with rotating refresh tokens, Ed25519 JWKS, and WebCrypto ECDSA P-256 DPoP verification.
+  - Built-in WebAuthn Level 3 Passkeys (`ES256`, `EdDSA`, `RS256` >=2048-bit, Related Origin Requests at `/.well-known/webauthn`, and Signal API synchronization), optional GitHub/Google/Apple OAuth, RFC 8628 Device Flow, OAuth 2.1 PKCE with rotating refresh tokens, Ed25519 JWKS, and WebCrypto ECDSA P-256 DPoP verification.
+  - First-time owner passkey bootstrap runs directly on `GET /auth/login` when `passkeys_enabled` is active and no passkeys exist yet.
   - Zero Clerk, zero PlanetScale, zero Axiom.
 - **Blind-Relay E2EE + Binary Multiplexing**
   - `t3-rpc-v2` frames can be encrypted end-to-end (`e2ee_v1:p256-hkdf-aes256gcm`) between the client and the local T3 Code server. `EnvironmentEdgeDO` enforces authoritative `channelId` isolation without decrypting user prompts, code, or terminal output.

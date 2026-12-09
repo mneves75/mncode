@@ -4,6 +4,8 @@ import { CheckIcon, CopyIcon, KeyRoundIcon, ShieldAlertIcon } from "lucide-react
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { useCloudAuth } from "../../cloud/openConnectAuth";
+import { resolveCloudPublicConfig } from "../../cloud/publicConfig";
+import { isOriginCompatibleWithRpId } from "../../cloud/webauthn";
 import { Button } from "../ui/button";
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../ui/dialog";
 import { Input } from "../ui/input";
@@ -55,13 +57,23 @@ export function OpenConnectSignInDialog() {
 
   const conditionalAbortRef = useRef<AbortController | null>(null);
 
+  const relayUrl = resolveCloudPublicConfig().relayUrl?.replace(/\/+$/u, "") ?? null;
+  const passkeyOriginMismatch =
+    typeof window !== "undefined" &&
+    Boolean(discovery?.rp_id) &&
+    !isOriginCompatibleWithRpId(window.location.hostname, discovery!.rp_id);
+  const hardOriginMismatch =
+    passkeyOriginMismatch && typeof window !== "undefined" && window.location.protocol !== "https:";
+
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts and aborts WebAuthn conditional mediation alongside the visible sign-in input
   useEffect(() => {
     if (
       !signInOpen ||
       mode !== "signin" ||
+      pending ||
       !capabilities?.conditionalGet ||
-      discovery?.passkeys_enabled === false
+      discovery?.passkeys_enabled === false ||
+      hardOriginMismatch
     ) {
       return;
     }
@@ -80,7 +92,9 @@ export function OpenConnectSignInDialog() {
   }, [
     capabilities?.conditionalGet,
     discovery?.passkeys_enabled,
+    hardOriginMismatch,
     mode,
+    pending,
     signInOpen,
     signInWithPasskey,
   ]);
@@ -199,6 +213,27 @@ export function OpenConnectSignInDialog() {
               >
                 <ShieldAlertIcon className="mt-0.5 size-3.5 shrink-0" />
                 <span>{error}</span>
+              </div>
+            ) : null}
+
+            {passkeyOriginMismatch && (mode === "signin" || mode === "signup") && relayUrl ? (
+              <div className="space-y-2 rounded-lg border border-border bg-muted/32 p-3 text-xs text-muted-foreground">
+                <p>
+                  <T>
+                    Passkeys for this relay are bound to{" "}
+                    <Var>
+                      <span className="font-mono text-foreground">{discovery?.rp_id}</span>
+                    </Var>
+                    . Open the relay sign-in page to register or use a passkey from this address.
+                  </T>
+                </p>
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  render={<a href={`${relayUrl}/auth/login`} target="_blank" rel="noreferrer" />}
+                >
+                  <T>Open relay sign-in page</T>
+                </Button>
               </div>
             ) : null}
 

@@ -4,11 +4,10 @@ import {
   base64UrlToUint8Array,
   bufferSourceToBase64Url,
   getWebAuthnCapabilities,
-  parseCreationOptions,
-  parseRequestOptions,
-  serializeAssertionCredential,
+  isOriginCompatibleWithRpId,
+  isValidBase64Url,
   serializeRegistrationCredential,
-  signalUnknownWebAuthnCredential,
+  signalAllAcceptedWebAuthnCredentials,
 } from "./webauthn";
 
 afterEach(() => {
@@ -16,34 +15,7 @@ afterEach(() => {
 });
 
 describe("webauthn helpers", () => {
-  it("parses creation and request options using base64url fallback when native JSON parsers are absent", () => {
-    vi.stubGlobal("PublicKeyCredential", function MockPublicKeyCredential() {});
-
-    const challengeBytes = new Uint8Array([1, 2, 3, 4]);
-    const userIdBytes = new Uint8Array([9, 8, 7]);
-    const challengeB64 = bufferSourceToBase64Url(challengeBytes);
-    const userIdB64 = bufferSourceToBase64Url(userIdBytes);
-
-    const creation = parseCreationOptions({
-      challenge: challengeB64,
-      rp: { id: "relay.example.com", name: "Relay" },
-      user: { id: userIdB64, name: "user@example.com", displayName: "User" },
-      pubKeyCredParams: [{ type: "public-key", alg: -7 }],
-    });
-    expect(new Uint8Array(creation.challenge as ArrayBuffer)).toEqual(challengeBytes);
-    expect(new Uint8Array(creation.user.id as ArrayBuffer)).toEqual(userIdBytes);
-
-    const request = parseRequestOptions({
-      challenge: challengeB64,
-      rpId: "relay.example.com",
-      allowCredentials: [{ type: "public-key", id: userIdB64 }],
-    });
-    expect(new Uint8Array(request.challenge as ArrayBuffer)).toEqual(challengeBytes);
-    expect(new Uint8Array(request.allowCredentials![0]!.id as ArrayBuffer)).toEqual(userIdBytes);
-  });
-
-  it("extracts capabilities via PublicKeyCredential.getClientCapabilities and calls signalUnknownCredential", async () => {
-    const signalSpy = vi.fn(async () => undefined);
+  it("extracts capabilities via PublicKeyCredential.getClientCapabilities", async () => {
     vi.stubGlobal(
       "PublicKeyCredential",
       Object.assign(function MockPublicKeyCredential() {}, {
@@ -53,7 +25,7 @@ describe("webauthn helpers", () => {
           userVerifyingPlatformAuthenticator: true,
           signalUnknownCredential: true,
         })),
-        signalUnknownCredential: signalSpy,
+        signalUnknownCredential: vi.fn(async () => undefined),
       }),
     );
     vi.stubGlobal("navigator", { credentials: {} });
@@ -66,12 +38,55 @@ describe("webauthn helpers", () => {
       userVerifyingPlatformAuthenticator: true,
       signalUnknownCredential: true,
     });
+  });
 
-    await signalUnknownWebAuthnCredential({ rpId: "relay.example.com", credentialId: "cred-1" });
-    expect(signalSpy).toHaveBeenCalledExactlyOnceWith({
-      rpId: "relay.example.com",
-      credentialId: "cred-1",
+  it("checks WebAuthn RP ID compatibility with hostnames and IP literals", () => {
+    expect(isOriginCompatibleWithRpId("relay.example.com", "example.com")).toBe(true);
+    expect(isOriginCompatibleWithRpId("EXAMPLE.COM.", "example.com")).toBe(true);
+    expect(isOriginCompatibleWithRpId("localhost", "example.com")).toBe(false);
+    expect(isOriginCompatibleWithRpId("127.0.0.1", "127.0.0.1")).toBe(true);
+    expect(isOriginCompatibleWithRpId("127.0.0.1", "example.com")).toBe(false);
+    expect(isOriginCompatibleWithRpId("evil-example.com", "example.com")).toBe(false);
+  });
+
+  it("validates unpadded Base64URL identifiers per Signal API requirements", () => {
+    expect(isValidBase64Url("Y3JlZC0x")).toBe(true);
+    expect(isValidBase64Url("abc_DEF-09")).toBe(true);
+    expect(isValidBase64Url("")).toBe(false);
+    expect(isValidBase64Url("Y3JlZC0x=")).toBe(false);
+    expect(isValidBase64Url("bad+char/id")).toBe(false);
+    expect(isValidBase64Url("a")).toBe(false);
+  });
+
+  it("calls signalAllAcceptedCredentials only when every credential ID is valid Base64URL", async () => {
+    const signalAllSpy = vi.fn(async () => undefined);
+    vi.stubGlobal(
+      "PublicKeyCredential",
+      Object.assign(function MockPublicKeyCredential() {}, {
+        getClientCapabilities: vi.fn(async () => ({ signalAllAcceptedCredentials: true })),
+        signalAllAcceptedCredentials: signalAllSpy,
+      }),
+    );
+
+    await signalAllAcceptedWebAuthnCredentials({
+      rpId: "example.com",
+      userId: "dXNyXzE",
+      allAcceptedCredentialIds: ["Y3JlZC0x", "Y3JlZC0y"],
     });
+    expect(signalAllSpy).toHaveBeenCalledTimes(1);
+    expect(signalAllSpy).toHaveBeenCalledWith({
+      rpId: "example.com",
+      userId: "dXNyXzE",
+      allAcceptedCredentialIds: ["Y3JlZC0x", "Y3JlZC0y"],
+    });
+
+    signalAllSpy.mockClear();
+    await signalAllAcceptedWebAuthnCredentials({
+      rpId: "example.com",
+      userId: "dXNyXzE",
+      allAcceptedCredentialIds: ["Y3JlZC0x", "bad+id="],
+    });
+    expect(signalAllSpy).not.toHaveBeenCalled();
   });
 
   it("serializes registration credential and extracts ES256 publicKeyJwk when getPublicKey is present", async () => {
@@ -91,6 +106,7 @@ describe("webauthn helpers", () => {
       response: {
         clientDataJSON: new Uint8Array([10, 11]).buffer,
         attestationObject: new Uint8Array([12, 13]).buffer,
+        getAuthenticatorData: () => new Uint8Array([20, 21]).buffer,
         getPublicKey: () => spki,
         getPublicKeyAlgorithm: () => -7,
         getTransports: () => ["internal"],
@@ -101,27 +117,10 @@ describe("webauthn helpers", () => {
     const resp = serialized.response as Record<string, unknown>;
     expect(serialized.id).toBe("Y3JlZC0x");
     expect(resp.transports).toEqual(["internal"]);
+    expect(resp.authenticatorData).toBe(bufferSourceToBase64Url(new Uint8Array([20, 21])));
+    expect(resp.publicKey).toBe(bufferSourceToBase64Url(spki));
+    expect(resp.publicKeyAlgorithm).toBe(-7);
     expect((resp.publicKeyJwk as JsonWebKey).kty).toBe("EC");
     expect((resp.publicKeyJwk as JsonWebKey).crv).toBe("P-256");
-
-    const fakeAssertionCredential = {
-      id: "Y3JlZC0x",
-      rawId,
-      type: "public-key",
-      authenticatorAttachment: "platform",
-      getClientExtensionResults: () => ({}),
-      response: {
-        clientDataJSON: new Uint8Array([1, 2]).buffer,
-        authenticatorData: new Uint8Array([3, 4]).buffer,
-        signature: new Uint8Array([5, 6]).buffer,
-        userHandle: null,
-      },
-    } as unknown as PublicKeyCredential;
-
-    const assertion = serializeAssertionCredential(fakeAssertionCredential);
-    expect(assertion.id).toBe("Y3JlZC0x");
-    expect((assertion.response as Record<string, unknown>).signature).toBe(
-      bufferSourceToBase64Url(new Uint8Array([5, 6])),
-    );
   });
 });

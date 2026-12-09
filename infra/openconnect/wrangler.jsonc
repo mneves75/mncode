@@ -26,11 +26,12 @@
     "OPENCONNECT_RP_NAME": "mncode OpenConnect",
     "OPENCONNECT_SIGNUP_MODE": "owner_bootstrap_token",
     "OPENCONNECT_TRANSPORT_MODE": "edge_ws",
-    "OPENCONNECT_RELEASE_VERSION": "0.1.14-pr.16076.49",
+    "OPENCONNECT_RELEASE_VERSION": "0.1.15-pr.16076.56",
   },
   // Two-origin routing:
   // 1. Control & identity plane on relay.example.com
   // 2. Per-environment wildcard subdomain origin on *.env.example.com (1st-level wildcard = $0 Free Universal SSL)
+  // For cross-site WebAuthn Related Origin Requests, also route `example.com/.well-known/webauthn` to this Worker.
   "routes": [
     { "pattern": "relay.example.com/*", "zone_name": "example.com" },
     { "pattern": "*.env.example.com/*", "zone_name": "env.example.com" },
@@ -82,7 +83,7 @@
         "OPENCONNECT_RP_NAME": "mncode OpenConnect (Staging)",
         "OPENCONNECT_SIGNUP_MODE": "owner_bootstrap_token",
         "OPENCONNECT_TRANSPORT_MODE": "edge_ws",
-        "OPENCONNECT_RELEASE_VERSION": "0.1.14-pr.16076.49-beta1",
+        "OPENCONNECT_RELEASE_VERSION": "0.1.15-pr.16076.56-beta1",
       },
       "d1_databases": [
         {

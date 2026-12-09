@@ -317,7 +317,68 @@ async function createTestHarness() {
   return { env, edges, vaults, keys, indexDb };
 }
 
+function encodeAttestationObjectNone(authData: Uint8Array): Uint8Array {
+  const authLen = authData.byteLength;
+  const authHdr =
+    authLen < 24
+      ? [0x40 | authLen]
+      : authLen < 256
+        ? [0x58, authLen]
+        : [0x59, authLen >> 8, authLen & 0xff];
+  return new Uint8Array([
+    0xa3, // map(3)
+    0x63,
+    0x66,
+    0x6d,
+    0x74, // "fmt"
+    0x64,
+    0x6e,
+    0x6f,
+    0x6e,
+    0x65, // "none"
+    0x67,
+    0x61,
+    0x74,
+    0x74,
+    0x53,
+    0x74,
+    0x6d,
+    0x74, // "attStmt"
+    0xa0, // {}
+    0x68,
+    0x61,
+    0x75,
+    0x74,
+    0x68,
+    0x44,
+    0x61,
+    0x74,
+    0x61, // "authData"
+    ...authHdr,
+    ...authData,
+  ]);
+}
+
 async function makePasskeyRegistrationPayload(
+  challenge: string,
+  origin: string,
+  rpId = "example.com",
+) {
+  const created = await makeCoseAttestationRegistrationPayload(challenge, origin, rpId);
+  return {
+    credId: created.credId,
+    kp: created.kp,
+    credential: {
+      id: created.credId,
+      response: {
+        ...created.credential.response,
+        transports: ["internal"],
+      },
+    },
+  };
+}
+
+async function makeCoseAttestationRegistrationPayload(
   challenge: string,
   origin: string,
   rpId = "example.com",
@@ -326,17 +387,53 @@ async function makePasskeyRegistrationPayload(
     "sign",
     "verify",
   ]);
-  const spki = await crypto.subtle.exportKey("spki", kp.publicKey);
-  const credId = Base64Url.encode(crypto.getRandomValues(new Uint8Array(16)));
-  const clientDataJSON = Base64Url.encode(
-    new TextEncoder().encode(JSON.stringify({ type: "webauthn.create", challenge, origin })),
-  );
+  const jwk = await crypto.subtle.exportKey("jwk", kp.publicKey);
+  const xBytes = Base64Url.decode(jwk.x!);
+  const yBytes = Base64Url.decode(jwk.y!);
+  if (xBytes._tag !== "Success" || yBytes._tag !== "Success") {
+    throw new Error("Failed to decode exported P-256 JWK");
+  }
+  const rawCredId = crypto.getRandomValues(new Uint8Array(16));
+  const credId = Base64Url.encode(rawCredId);
+  // Minimal deterministic CBOR COSE_Key map { 1: 2 (EC2), 3: -7 (ES256), -1: 1 (P-256), -2: x, -3: y }
+  const coseKey = new Uint8Array([
+    0xa5, // map(5)
+    0x01,
+    0x02, // 1: 2
+    0x03,
+    0x26, // 3: -7
+    0x20,
+    0x01, // -1: 1
+    0x21,
+    0x58,
+    0x20,
+    ...xBytes.success, // -2: bytes(32)
+    0x22,
+    0x58,
+    0x20,
+    ...yBytes.success, // -3: bytes(32)
+  ]);
+
   const rpHash = new Uint8Array(
     await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rpId)),
   );
-  const authData = new Uint8Array(37);
+  const authData = new Uint8Array(55 + rawCredId.byteLength + coseKey.byteLength);
   authData.set(rpHash, 0);
-  authData[32] = 0x05; // UP | UV
+  authData[32] = 0x45; // UP | UV | AT
+  new DataView(authData.buffer).setUint32(33, 0, false);
+  // 16-byte AAGUID at 37..52 (0x11 repeated)
+  authData.fill(0x11, 37, 53);
+  new DataView(authData.buffer).setUint16(53, rawCredId.byteLength, false);
+  authData.set(rawCredId, 55);
+  authData.set(coseKey, 55 + rawCredId.byteLength);
+
+  // Minimal CBOR attestationObject { "fmt": "none", "attStmt": {}, "authData": bstr }
+  const attObj = encodeAttestationObjectNone(authData);
+  const clientDataJSON = Base64Url.encode(
+    new TextEncoder().encode(
+      JSON.stringify({ type: "webauthn.create", challenge, origin, crossOrigin: false }),
+    ),
+  );
   return {
     credId,
     kp,
@@ -344,10 +441,7 @@ async function makePasskeyRegistrationPayload(
       id: credId,
       response: {
         clientDataJSON,
-        authenticatorData: Base64Url.encode(authData),
-        publicKey: Base64Url.encode(new Uint8Array(spki)),
-        publicKeyAlgorithm: -7,
-        transports: ["internal"],
+        attestationObject: Base64Url.encode(attObj),
       },
     },
   };
@@ -361,6 +455,7 @@ async function makePasskeyAssertionPayload(
   rpId: string,
   counter: number,
   encodeDer = false,
+  userHandle?: string,
 ) {
   const clientDataBytes = new TextEncoder().encode(
     JSON.stringify({ type: "webauthn.get", challenge, origin }),
@@ -386,6 +481,7 @@ async function makePasskeyAssertionPayload(
       clientDataJSON: Base64Url.encode(clientDataBytes),
       authenticatorData: Base64Url.encode(authData),
       signature: Base64Url.encode(sig),
+      ...(userHandle !== undefined ? { userHandle } : {}),
     },
   };
 }
@@ -518,6 +614,7 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
     expect(unknownRes.status).toBe(404);
 
     // Real DER-encoded ES256 passkey assertion succeeds
+    const expectedUserHandle = Base64Url.encode(new TextEncoder().encode(signedUp.user.id));
     const assertion = await makePasskeyAssertionPayload(
       reg.credId,
       reg.kp.privateKey,
@@ -526,6 +623,7 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
       loginPk.rpId,
       1,
       true,
+      expectedUserHandle,
     );
     const loginRes = await handler(
       new Request("https://relay.example.com/v1/auth/passkey/login/verify", {
@@ -2083,7 +2181,8 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
         }),
         env,
       )
-    ).json()) as { access_token: string };
+    ).json()) as { access_token: string; user: { id: string } };
+    const expectedUserHandle = Base64Url.encode(new TextEncoder().encode(owner.user.id));
 
     // First login with counter=2 succeeds and advances stored counter to 2
     const l1 = (await (
@@ -2100,6 +2199,7 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
       l1.publicKey.rpId,
       2,
       true,
+      expectedUserHandle,
     );
     expect(
       (
@@ -2129,6 +2229,7 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
       l2.publicKey.rpId,
       0,
       true,
+      expectedUserHandle,
     );
     expect(
       (
@@ -2974,7 +3075,7 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
     let vault = new UserVaultStore(makeVaultState(), fakeEnv);
     expect(
       Number(vaultSql.exec(`SELECT version FROM schema_meta WHERE id = 1`).toArray()[0]?.version),
-    ).toBe(1);
+    ).toBe(2);
     const vaultIndexes = vaultSql
       .exec(`SELECT name FROM sqlite_master WHERE type = 'index'`)
       .toArray()
@@ -3238,5 +3339,1157 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
         )
       ).status,
     ).toBe(401);
+  });
+
+  it("verifies attestationObject COSE P-256 keys without client publicKeyJwk, rejects mismatches, enriches 404 Signal API, supports /v1/auth/passkeys/register/*, and renders bootstrap UI on /auth/login", async () => {
+    const { env } = await createTestHarness();
+    const handler = createOpenConnectFetchHandler();
+
+    // Before owner bootstrap, /auth/login exposes the owner bootstrap setup form alongside sign-in + recovery
+    const preBootstrapHtmlRes = await handler(
+      new Request("https://relay.example.com/auth/login"),
+      env,
+    );
+    expect(preBootstrapHtmlRes.status).toBe(200);
+    const preBootstrapHtml = await preBootstrapHtmlRes.text();
+    expect(preBootstrapHtml).toContain("Set up owner passkey");
+    expect(preBootstrapHtml).toContain("Sign in with Passkey");
+    expect(preBootstrapHtml).toContain("Sign in with recovery code");
+    expect(preBootstrapHtmlRes.headers.get("content-security-policy")).toContain("nonce-");
+
+    // 1. Signup with attestationObject-only CBOR COSE P-256 key (no publicKey/publicKeyJwk/authenticatorData)
+    const optRes = await handler(
+      new Request("https://relay.example.com/v1/auth/passkey/signup/options", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "https://relay.example.com" },
+        body: JSON.stringify({
+          email: "cose@example.com",
+          displayName: "Marcus",
+          bootstrapToken: "bootstrap-secret-123",
+        }),
+      }),
+      env,
+    );
+    expect(optRes.status).toBe(200);
+    const { signupTicket, publicKey } = (await optRes.json()) as {
+      signupTicket: string;
+      publicKey: { challenge: string; rp: { id: string } };
+    };
+
+    // Reject crossOrigin: true
+    const crossOriginReg = await makeCoseAttestationRegistrationPayload(
+      publicKey.challenge,
+      "https://relay.example.com",
+      publicKey.rp.id,
+    );
+    const crossOriginCred = {
+      ...crossOriginReg.credential,
+      response: {
+        ...crossOriginReg.credential.response,
+        clientDataJSON: Base64Url.encode(
+          new TextEncoder().encode(
+            JSON.stringify({
+              type: "webauthn.create",
+              challenge: publicKey.challenge,
+              origin: "https://relay.example.com",
+              crossOrigin: true,
+            }),
+          ),
+        ),
+      },
+    };
+    const crossOriginFail = await handler(
+      new Request("https://relay.example.com/v1/auth/passkey/signup/verify", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "https://relay.example.com" },
+        body: JSON.stringify({ signupTicket, credential: crossOriginCred }),
+      }),
+      env,
+    );
+    expect(crossOriginFail.status).toBe(400);
+
+    // Re-issue signup options and reject tampered publicKeyJwk mismatching COSE key
+    const optRes2 = await handler(
+      new Request("https://relay.example.com/v1/auth/passkey/signup/options", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "https://relay.example.com" },
+        body: JSON.stringify({
+          email: "cose@example.com",
+          displayName: "Marcus",
+          bootstrapToken: "bootstrap-secret-123",
+        }),
+      }),
+      env,
+    );
+    const opt2 = (await optRes2.json()) as {
+      signupTicket: string;
+      publicKey: { challenge: string };
+    };
+    const coseReg2 = await makeCoseAttestationRegistrationPayload(
+      opt2.publicKey.challenge,
+      "https://relay.example.com",
+    );
+    const otherKp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+      "sign",
+      "verify",
+    ]);
+    const otherJwk = await crypto.subtle.exportKey("jwk", otherKp.publicKey);
+    const tamperedFail = await handler(
+      new Request("https://relay.example.com/v1/auth/passkey/signup/verify", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "https://relay.example.com" },
+        body: JSON.stringify({
+          signupTicket: opt2.signupTicket,
+          credential: {
+            ...coseReg2.credential,
+            response: { ...coseReg2.credential.response, publicKeyJwk: otherJwk },
+          },
+        }),
+      }),
+      env,
+    );
+    expect(tamperedFail.status).toBe(400);
+
+    // Valid attestationObject-only registration succeeds and persists extracted AAGUID + key
+    const optRes3 = await handler(
+      new Request("https://relay.example.com/v1/auth/passkey/signup/options", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "https://relay.example.com" },
+        body: JSON.stringify({
+          email: "cose@example.com",
+          displayName: "Marcus",
+          bootstrapToken: "bootstrap-secret-123",
+        }),
+      }),
+      env,
+    );
+    const opt3 = (await optRes3.json()) as {
+      signupTicket: string;
+      publicKey: { challenge: string; user: { id: string } };
+    };
+    const expectedUserHandle = opt3.publicKey.user.id;
+    const coseReg3 = await makeCoseAttestationRegistrationPayload(
+      opt3.publicKey.challenge,
+      "https://relay.example.com",
+    );
+    const signupVerifyRes = await handler(
+      new Request("https://relay.example.com/v1/auth/passkey/signup/verify", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "https://relay.example.com" },
+        body: JSON.stringify({
+          signupTicket: opt3.signupTicket,
+          credential: coseReg3.credential,
+          label: "Safari Touch ID",
+        }),
+      }),
+      env,
+    );
+    expect(signupVerifyRes.status).toBe(201);
+    const sessionCookie = signupVerifyRes.headers.get("set-cookie")!.split(";")[0]!;
+
+    // Post-bootstrap /auth/login hides bootstrap signup form when signupMode=owner_bootstrap_token
+    const postBootstrapHtmlRes = await handler(
+      new Request("https://relay.example.com/auth/login?return_to=%2Fconnect%2Fdevice"),
+      env,
+    );
+    expect(postBootstrapHtmlRes.status).toBe(200);
+    const postBootstrapHtml = await postBootstrapHtmlRes.text();
+    expect(postBootstrapHtml).not.toContain('id="panel-signup"');
+    expect(postBootstrapHtml).toContain("Sign in with Passkey");
+
+    // Authenticated /auth/login (return_to=/) renders signed-in panel with Add Passkey
+    const signedInLoginHtml = await (
+      await handler(
+        new Request("https://relay.example.com/auth/login", {
+          headers: { cookie: sessionCookie },
+        }),
+        env,
+      )
+    ).text();
+    expect(signedInLoginHtml).toContain("Add Passkey");
+
+    // 2. Assertion with COSE-registered key succeeds; unknown credential 404 returns rpId + credentialId
+    const loginOpts = (await (
+      await handler(
+        new Request("https://relay.example.com/v1/auth/passkey/login/options", { method: "POST" }),
+        env,
+      )
+    ).json()) as { loginTicket: string; publicKey: { challenge: string; rpId: string } };
+
+    const unknownVerifyRes = await handler(
+      new Request("https://relay.example.com/v1/auth/passkey/login/verify", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "https://relay.example.com" },
+        body: JSON.stringify({
+          loginTicket: loginOpts.loginTicket,
+          credential: { id: "missing-cred-xyz", response: {} },
+        }),
+      }),
+      env,
+    );
+    expect(unknownVerifyRes.status).toBe(404);
+    expect(await unknownVerifyRes.json()).toEqual({
+      error: "credential_not_found",
+      rpId: "example.com",
+      credentialId: "missing-cred-xyz",
+    });
+
+    const loginAssertion = await makePasskeyAssertionPayload(
+      coseReg3.credId,
+      coseReg3.kp.privateKey,
+      loginOpts.publicKey.challenge,
+      "https://relay.example.com",
+      loginOpts.publicKey.rpId,
+      1,
+      true,
+      expectedUserHandle,
+    );
+    const loginVerifyRes = await handler(
+      new Request("https://relay.example.com/v1/auth/passkey/login/verify", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "https://relay.example.com" },
+        body: JSON.stringify({ loginTicket: loginOpts.loginTicket, credential: loginAssertion }),
+      }),
+      env,
+    );
+    expect(loginVerifyRes.status).toBe(200);
+    const loginData = (await loginVerifyRes.json()) as { access_token: string };
+
+    // 3. Authenticated passkey registration adds a second passkey & excludes the first
+    expect(
+      (
+        await handler(
+          new Request("https://relay.example.com/v1/auth/passkeys/register/options", {
+            method: "POST",
+          }),
+          env,
+        )
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await handler(
+          new Request("https://relay.example.com/v1/auth/passkeys/register/options", {
+            method: "POST",
+            headers: {
+              cookie: sessionCookie,
+              origin: "https://evil.example",
+              "content-type": "application/json",
+            },
+            body: "{}",
+          }),
+          env,
+        )
+      ).status,
+    ).toBe(403);
+
+    const regOptsRes = await handler(
+      new Request("https://relay.example.com/v1/auth/passkeys/register/options", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${loginData.access_token}`,
+          "content-type": "application/json",
+        },
+        body: "{}",
+      }),
+      env,
+    );
+    expect(regOptsRes.status).toBe(200);
+    const regOpts = (await regOptsRes.json()) as {
+      registerTicket: string;
+      publicKey: {
+        challenge: string;
+        excludeCredentials: Array<{ id: string }>;
+      };
+    };
+    expect(regOpts.publicKey.excludeCredentials.map((c) => c.id)).toContain(coseReg3.credId);
+
+    const secondPasskey = await makeCoseAttestationRegistrationPayload(
+      regOpts.publicKey.challenge,
+      "https://relay.example.com",
+    );
+    const regVerRes = await handler(
+      new Request("https://relay.example.com/v1/auth/passkeys/register/verify", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${loginData.access_token}`,
+          origin: "https://relay.example.com",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          registerTicket: regOpts.registerTicket,
+          credential: secondPasskey.credential,
+          label: "YubiKey 5",
+        }),
+      }),
+      env,
+    );
+    expect(regVerRes.status).toBe(201);
+
+    // Duplicate registration of the same credential returns 409
+    const regOptsRes2 = await handler(
+      new Request("https://relay.example.com/v1/auth/passkeys/register/options", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${loginData.access_token}`,
+          "content-type": "application/json",
+        },
+        body: "{}",
+      }),
+      env,
+    );
+    const regOpts2 = (await regOptsRes2.json()) as {
+      registerTicket: string;
+      publicKey: { challenge: string };
+    };
+    // Reuse existing credentialId inside a fresh attested credential payload by sending coseReg3's credentialId
+    const dupRegCred = await (async () => {
+      const rawIdRes = Base64Url.decode(coseReg3.credId);
+      if (rawIdRes._tag !== "Success") throw new Error("decode failed");
+      const rawId = rawIdRes.success;
+      const kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+        "sign",
+        "verify",
+      ]);
+      const jwk = await crypto.subtle.exportKey("jwk", kp.publicKey);
+      const xB = Base64Url.decode(jwk.x!);
+      const yB = Base64Url.decode(jwk.y!);
+      if (xB._tag !== "Success" || yB._tag !== "Success") throw new Error("decode failed");
+      const coseKey = new Uint8Array([
+        0xa5,
+        0x01,
+        0x02,
+        0x03,
+        0x26,
+        0x20,
+        0x01,
+        0x21,
+        0x58,
+        0x20,
+        ...xB.success,
+        0x22,
+        0x58,
+        0x20,
+        ...yB.success,
+      ]);
+      const rpHash = new Uint8Array(
+        await crypto.subtle.digest("SHA-256", new TextEncoder().encode("example.com")),
+      );
+      const ad = new Uint8Array(55 + rawId.byteLength + coseKey.byteLength);
+      ad.set(rpHash, 0);
+      ad[32] = 0x45;
+      new DataView(ad.buffer).setUint16(53, rawId.byteLength, false);
+      ad.set(rawId, 55);
+      ad.set(coseKey, 55 + rawId.byteLength);
+      const attObj = encodeAttestationObjectNone(ad);
+      return {
+        id: coseReg3.credId,
+        response: {
+          clientDataJSON: Base64Url.encode(
+            new TextEncoder().encode(
+              JSON.stringify({
+                type: "webauthn.create",
+                challenge: regOpts2.publicKey.challenge,
+                origin: "https://relay.example.com",
+              }),
+            ),
+          ),
+          attestationObject: Base64Url.encode(attObj),
+        },
+      };
+    })();
+    const dupRes = await handler(
+      new Request("https://relay.example.com/v1/auth/passkeys/register/verify", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${loginData.access_token}`,
+          origin: "https://relay.example.com",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ registerTicket: regOpts2.registerTicket, credential: dupRegCred }),
+      }),
+      env,
+    );
+    expect(dupRes.status).toBe(409);
+
+    // Second passkey can sign in too
+    const secondLoginOpts = (await (
+      await handler(
+        new Request("https://relay.example.com/v1/auth/passkey/login/options", { method: "POST" }),
+        env,
+      )
+    ).json()) as { loginTicket: string; publicKey: { challenge: string; rpId: string } };
+    const secondAssertion = await makePasskeyAssertionPayload(
+      secondPasskey.credId,
+      secondPasskey.kp.privateKey,
+      secondLoginOpts.publicKey.challenge,
+      "https://relay.example.com",
+      secondLoginOpts.publicKey.rpId,
+      1,
+      true,
+      expectedUserHandle,
+    );
+    const secondLoginRes = await handler(
+      new Request("https://relay.example.com/v1/auth/passkey/login/verify", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "https://relay.example.com" },
+        body: JSON.stringify({
+          loginTicket: secondLoginOpts.loginTicket,
+          credential: secondAssertion,
+        }),
+      }),
+      env,
+    );
+    expect(secondLoginRes.status).toBe(200);
+  });
+
+  it("supports EdDSA (-8) & RS256 (-257) COSE keys, BE=1 immutability, discoverable userHandle checks, /.well-known/webauthn, RFC 9110 Accept redirect, and strict attestationObject checks", async () => {
+    const { env } = await createTestHarness();
+    const extendedEnv: OpenConnectEnv = {
+      ...env,
+      OPENCONNECT_APP_ORIGINS:
+        "https://app.example.com,https://app.alpha.test,https://sub.beta.test,https://c.gamma.test,https://d.delta.test,https://e.epsilon.test,https://f.zeta.test,https://a.co.uk,https://b.co.uk,http://localhost:5733,https://sub.example.com",
+    };
+    const handler = createOpenConnectFetchHandler();
+
+    // 1. Root GET `/` negotiates Accept case-insensitively with q>0 (RFC 9110)
+    const browserRootRes = await handler(
+      new Request("https://relay.example.com/", {
+        headers: { accept: "application/json;q=0.5, Text/HTML;q=0.9" },
+      }),
+      extendedEnv,
+    );
+    expect(browserRootRes.status).toBe(302);
+    expect(browserRootRes.headers.get("location")).toBe("https://relay.example.com/auth/login");
+
+    const zeroQHtmlRes = await handler(
+      new Request("https://relay.example.com/", {
+        headers: { accept: "text/html;q=0, application/json" },
+      }),
+      extendedEnv,
+    );
+    expect(zeroQHtmlRes.status).toBe(401);
+
+    const apiRootRes = await handler(new Request("https://relay.example.com/"), extendedEnv);
+    expect(apiRootRes.status).toBe(401);
+
+    // 2. `/.well-known/webauthn` excludes localhost, HTTP, and same-site rpId subdomains, preserving PSL multi-label origins
+    const rorRes = await handler(
+      new Request("https://relay.example.com/.well-known/webauthn"),
+      extendedEnv,
+    );
+    expect(rorRes.status).toBe(200);
+    expect(rorRes.headers.get("cache-control")).toBe("public, max-age=300");
+    const rorBody = (await rorRes.json()) as { origins: string[] };
+    expect(rorBody.origins).toEqual([
+      "https://app.alpha.test",
+      "https://sub.beta.test",
+      "https://c.gamma.test",
+      "https://d.delta.test",
+      "https://e.epsilon.test",
+      "https://f.zeta.test",
+      "https://a.co.uk",
+      "https://b.co.uk",
+    ]);
+
+    function encodeCborHeader(major: number, len: number): Uint8Array {
+      if (len < 24) return new Uint8Array([(major << 5) | len]);
+      if (len < 256) return new Uint8Array([(major << 5) | 24, len]);
+      return new Uint8Array([(major << 5) | 25, len >> 8, len & 0xff]);
+    }
+    function encodeCborBytes(bytes: Uint8Array): Uint8Array {
+      const hdr = encodeCborHeader(2, bytes.byteLength);
+      const out = new Uint8Array(hdr.byteLength + bytes.byteLength);
+      out.set(hdr, 0);
+      out.set(bytes, hdr.byteLength);
+      return out;
+    }
+    async function buildAttestationCredential(opts: {
+      challenge: string;
+      origin: string;
+      rpId: string;
+      flags: number;
+      coseKey: Uint8Array;
+      trailingGarbage?: Uint8Array;
+      transports?: string[];
+    }) {
+      const rawCredId = crypto.getRandomValues(new Uint8Array(16));
+      const credId = Base64Url.encode(rawCredId);
+      const rpHash = new Uint8Array(
+        await crypto.subtle.digest("SHA-256", new TextEncoder().encode(opts.rpId)),
+      );
+      const trailing = opts.trailingGarbage ?? new Uint8Array(0);
+      const authData = new Uint8Array(
+        55 + rawCredId.byteLength + opts.coseKey.byteLength + trailing.byteLength,
+      );
+      authData.set(rpHash, 0);
+      authData[32] = opts.flags;
+      new DataView(authData.buffer).setUint32(33, 5, false);
+      new DataView(authData.buffer).setUint16(53, rawCredId.byteLength, false);
+      authData.set(rawCredId, 55);
+      authData.set(opts.coseKey, 55 + rawCredId.byteLength);
+      authData.set(trailing, 55 + rawCredId.byteLength + opts.coseKey.byteLength);
+
+      const attObj = encodeAttestationObjectNone(authData);
+      return {
+        credId,
+        credential: {
+          id: credId,
+          response: {
+            clientDataJSON: Base64Url.encode(
+              new TextEncoder().encode(
+                JSON.stringify({
+                  type: "webauthn.create",
+                  challenge: opts.challenge,
+                  origin: opts.origin,
+                }),
+              ),
+            ),
+            attestationObject: Base64Url.encode(attObj),
+            ...(opts.transports ? { transports: opts.transports } : {}),
+          },
+        },
+      };
+    }
+
+    // 3. Register primary synced passkey (Ed25519 COSE alg -8, BE=1 BS=1 AT=1 UV=1 UP=1 -> 0x5d)
+    const signupOpts = (await (
+      await handler(
+        new Request("https://relay.example.com/v1/auth/passkey/signup/options", {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: "https://relay.example.com" },
+          body: JSON.stringify({
+            email: "l3@example.com",
+            displayName: "EdDSA Owner",
+            bootstrapToken: "bootstrap-secret-123",
+          }),
+        }),
+        extendedEnv,
+      )
+    ).json()) as {
+      signupTicket: string;
+      publicKey: { challenge: string; pubKeyCredParams: Array<{ alg: number }> };
+    };
+    expect(signupOpts.publicKey.pubKeyCredParams.map((p) => p.alg)).toEqual([-7, -8, -257]);
+
+    const edKp = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, [
+      "sign",
+      "verify",
+    ])) as CryptoKeyPair;
+    const edJwk = await crypto.subtle.exportKey("jwk", edKp.publicKey);
+    const edXRes = Base64Url.decode(edJwk.x!);
+    if (edXRes._tag !== "Success") throw new Error("Ed25519 x decode failed");
+    const edCose = new Uint8Array([
+      0xa4, // map(4): { 1: 1 (OKP), 3: -8 (EdDSA), -1: 6 (Ed25519), -2: x }
+      0x01,
+      0x01,
+      0x03,
+      0x27,
+      0x20,
+      0x06,
+      0x21,
+      0x58,
+      0x20,
+      ...edXRes.success,
+    ]);
+
+    // Reject standalone authenticatorData/publicKey without attestationObject, non-empty attStmt on none, AT=0, and non-map ED
+    const createClientDataJSON = Base64Url.encode(
+      new TextEncoder().encode(
+        JSON.stringify({
+          type: "webauthn.create",
+          challenge: signupOpts.publicKey.challenge,
+          origin: "https://relay.example.com",
+        }),
+      ),
+    );
+    const standaloneReg = await handler(
+      new Request("https://relay.example.com/v1/auth/passkey/signup/verify", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "https://relay.example.com" },
+        body: JSON.stringify({
+          signupTicket: signupOpts.signupTicket,
+          credential: {
+            id: Base64Url.encode(crypto.getRandomValues(new Uint8Array(16))),
+            response: {
+              clientDataJSON: createClientDataJSON,
+              authenticatorData: Base64Url.encode(new Uint8Array(37)),
+              publicKeyJwk: await crypto.subtle.exportKey("jwk", edKp.publicKey),
+            },
+          },
+        }),
+      }),
+      extendedEnv,
+    );
+    expect(standaloneReg.status).toBe(400);
+
+    // Reject trailing garbage bytes when ED (0x80) flag is unset, and reject non-map extension data when ED is set
+    const edNonMapReg = await buildAttestationCredential({
+      challenge: signupOpts.publicKey.challenge,
+      origin: "https://relay.example.com",
+      rpId: "example.com",
+      flags: 0xd5, // UP | UV | AT | BE | ED with CBOR uint(1) instead of extension map
+      coseKey: edCose,
+      trailingGarbage: new Uint8Array([0x01]),
+    });
+    const edNonMapRes = await handler(
+      new Request("https://relay.example.com/v1/auth/passkey/signup/verify", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "https://relay.example.com" },
+        body: JSON.stringify({
+          signupTicket: signupOpts.signupTicket,
+          credential: edNonMapReg.credential,
+        }),
+      }),
+      extendedEnv,
+    );
+    expect(edNonMapRes.status).toBe(400);
+
+    const noAtReg = await buildAttestationCredential({
+      challenge: signupOpts.publicKey.challenge,
+      origin: "https://relay.example.com",
+      rpId: "example.com",
+      flags: 0x05, // AT unset
+      coseKey: edCose,
+    });
+    expect(
+      (
+        await handler(
+          new Request("https://relay.example.com/v1/auth/passkey/signup/verify", {
+            method: "POST",
+            headers: { "content-type": "application/json", origin: "https://relay.example.com" },
+            body: JSON.stringify({
+              signupTicket: signupOpts.signupTicket,
+              credential: noAtReg.credential,
+            }),
+          }),
+          extendedEnv,
+        )
+      ).status,
+    ).toBe(400);
+
+    // Reject non-empty attStmt when fmt is "none"
+    const rawAttNone = Base64Url.decode(
+      (
+        await buildAttestationCredential({
+          challenge: signupOpts.publicKey.challenge,
+          origin: "https://relay.example.com",
+          rpId: "example.com",
+          flags: 0x5d,
+          coseKey: edCose,
+        })
+      ).credential.response.attestationObject,
+    );
+    if (rawAttNone._tag !== "Success") throw new Error("attObj decode failed");
+    const attStmtIdx = 19; // offset of 0xa0 ("attStmt": {})
+    const badAttBytes = new Uint8Array(rawAttNone.success.byteLength + 3);
+    badAttBytes.set(rawAttNone.success.slice(0, attStmtIdx), 0);
+    badAttBytes.set([0xa1, 0x61, 0x78, 0x01], attStmtIdx); // { "x": 1 }
+    badAttBytes.set(rawAttNone.success.slice(attStmtIdx + 1), attStmtIdx + 4);
+    expect(
+      (
+        await handler(
+          new Request("https://relay.example.com/v1/auth/passkey/signup/verify", {
+            method: "POST",
+            headers: { "content-type": "application/json", origin: "https://relay.example.com" },
+            body: JSON.stringify({
+              signupTicket: signupOpts.signupTicket,
+              credential: {
+                id: edNonMapReg.credId,
+                response: {
+                  clientDataJSON: createClientDataJSON,
+                  attestationObject: Base64Url.encode(badAttBytes),
+                },
+              },
+            }),
+          }),
+          extendedEnv,
+        )
+      ).status,
+    ).toBe(400);
+
+    const badTrailingReg = await buildAttestationCredential({
+      challenge: signupOpts.publicKey.challenge,
+      origin: "https://relay.example.com",
+      rpId: "example.com",
+      flags: 0x5d,
+      coseKey: edCose,
+      trailingGarbage: new Uint8Array([0x01, 0x02]),
+    });
+    const trailingRes = await handler(
+      new Request("https://relay.example.com/v1/auth/passkey/signup/verify", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "https://relay.example.com" },
+        body: JSON.stringify({
+          signupTicket: signupOpts.signupTicket,
+          credential: badTrailingReg.credential,
+        }),
+      }),
+      extendedEnv,
+    );
+    expect(trailingRes.status).toBe(400);
+
+    // Re-issue signup options & succeed with clean Ed25519 BE=1 synced passkey
+    const edOpts = (await (
+      await handler(
+        new Request("https://relay.example.com/v1/auth/passkey/signup/options", {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: "https://relay.example.com" },
+          body: JSON.stringify({
+            email: "l3@example.com",
+            displayName: "EdDSA Owner",
+            bootstrapToken: "bootstrap-secret-123",
+          }),
+        }),
+        extendedEnv,
+      )
+    ).json()) as { signupTicket: string; publicKey: { challenge: string } };
+    const edReg = await buildAttestationCredential({
+      challenge: edOpts.publicKey.challenge,
+      origin: "https://relay.example.com",
+      rpId: "example.com",
+      flags: 0x5d,
+      coseKey: edCose,
+      transports: ["hybrid", "internal"],
+    });
+    const edVerifyRes = await handler(
+      new Request("https://relay.example.com/v1/auth/passkey/signup/verify", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "https://relay.example.com" },
+        body: JSON.stringify({ signupTicket: edOpts.signupTicket, credential: edReg.credential }),
+      }),
+      extendedEnv,
+    );
+    expect(edVerifyRes.status).toBe(201);
+    const edSession = (await edVerifyRes.json()) as { access_token: string };
+
+    // 4. Verified GET /v1/auth/passkeys returns rpId, unpadded base64url userId, & no-store
+    const listRes = await handler(
+      new Request("https://relay.example.com/v1/auth/passkeys", {
+        headers: { authorization: `Bearer ${edSession.access_token}` },
+      }),
+      extendedEnv,
+    );
+    expect(listRes.status).toBe(200);
+    expect(listRes.headers.get("cache-control")).toBe("no-store");
+    const listBody = (await listRes.json()) as {
+      rpId: string;
+      userId: string;
+      passkeys: Array<{ credentialId: string }>;
+    };
+    expect(listBody.rpId).toBe("example.com");
+    expect(listBody.userId).toMatch(/^[A-Za-z0-9_-]+$/u);
+    expect(listBody.passkeys.map((p) => p.credentialId)).toEqual([edReg.credId]);
+
+    // 5. Synced Ed25519 passkey (BE=1) preserves stored BE, supports non-monotonic counters, rejects BE flip,
+    // rejects missing/mismatched userHandle, and rejects invalid BS=1, BE=0 flags (401)
+    async function signRawAssertion(opts: {
+      credId: string;
+      key: CryptoKey;
+      alg: "Ed25519" | "RS256";
+      challenge: string;
+      flags: number;
+      counter: number;
+      userHandle?: string;
+    }) {
+      const rpHash = new Uint8Array(
+        await crypto.subtle.digest("SHA-256", new TextEncoder().encode("example.com")),
+      );
+      const authData = new Uint8Array(37);
+      authData.set(rpHash, 0);
+      authData[32] = opts.flags;
+      new DataView(authData.buffer).setUint32(33, opts.counter, false);
+      const clientDataBytes = new TextEncoder().encode(
+        JSON.stringify({
+          type: "webauthn.get",
+          challenge: opts.challenge,
+          origin: "https://relay.example.com",
+        }),
+      );
+      const clientDataHash = new Uint8Array(await crypto.subtle.digest("SHA-256", clientDataBytes));
+      const signed = new Uint8Array(authData.byteLength + clientDataHash.byteLength);
+      signed.set(authData, 0);
+      signed.set(clientDataHash, authData.byteLength);
+      const sig = new Uint8Array(
+        await crypto.subtle.sign(
+          opts.alg === "Ed25519" ? { name: "Ed25519" } : { name: "RSASSA-PKCS1-v1_5" },
+          opts.key,
+          signed,
+        ),
+      );
+      return {
+        id: opts.credId,
+        response: {
+          clientDataJSON: Base64Url.encode(clientDataBytes),
+          authenticatorData: Base64Url.encode(authData),
+          signature: Base64Url.encode(sig),
+          ...(opts.userHandle !== undefined ? { userHandle: opts.userHandle } : {}),
+        },
+      };
+    }
+
+    const edLoginOpts = (await (
+      await handler(
+        new Request("https://relay.example.com/v1/auth/passkey/login/options", { method: "POST" }),
+        extendedEnv,
+      )
+    ).json()) as { loginTicket: string; publicKey: { challenge: string } };
+    const syncedDropRes = await handler(
+      new Request("https://relay.example.com/v1/auth/passkey/login/verify", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "https://relay.example.com" },
+        body: JSON.stringify({
+          loginTicket: edLoginOpts.loginTicket,
+          credential: await signRawAssertion({
+            credId: edReg.credId,
+            key: edKp.privateKey,
+            alg: "Ed25519",
+            challenge: edLoginOpts.publicKey.challenge,
+            flags: 0x1d, // UP | UV | BE | BS
+            counter: 0, // lower than stored 5 -> allowed for stored BE=1
+            userHandle: listBody.userId,
+          }),
+        }),
+      }),
+      extendedEnv,
+    );
+    expect(syncedDropRes.status).toBe(200);
+
+    // Reject missing userHandle and mismatched userHandle on discoverable login
+    const missingUhOpts = (await (
+      await handler(
+        new Request("https://relay.example.com/v1/auth/passkey/login/options", { method: "POST" }),
+        extendedEnv,
+      )
+    ).json()) as { loginTicket: string; publicKey: { challenge: string } };
+    expect(
+      (
+        await handler(
+          new Request("https://relay.example.com/v1/auth/passkey/login/verify", {
+            method: "POST",
+            headers: { "content-type": "application/json", origin: "https://relay.example.com" },
+            body: JSON.stringify({
+              loginTicket: missingUhOpts.loginTicket,
+              credential: await signRawAssertion({
+                credId: edReg.credId,
+                key: edKp.privateKey,
+                alg: "Ed25519",
+                challenge: missingUhOpts.publicKey.challenge,
+                flags: 0x1d,
+                counter: 0,
+              }),
+            }),
+          }),
+          extendedEnv,
+        )
+      ).status,
+    ).toBe(401);
+
+    const wrongUhOpts = (await (
+      await handler(
+        new Request("https://relay.example.com/v1/auth/passkey/login/options", { method: "POST" }),
+        extendedEnv,
+      )
+    ).json()) as { loginTicket: string; publicKey: { challenge: string } };
+    expect(
+      (
+        await handler(
+          new Request("https://relay.example.com/v1/auth/passkey/login/verify", {
+            method: "POST",
+            headers: { "content-type": "application/json", origin: "https://relay.example.com" },
+            body: JSON.stringify({
+              loginTicket: wrongUhOpts.loginTicket,
+              credential: await signRawAssertion({
+                credId: edReg.credId,
+                key: edKp.privateKey,
+                alg: "Ed25519",
+                challenge: wrongUhOpts.publicKey.challenge,
+                flags: 0x1d,
+                counter: 0,
+                userHandle: Base64Url.encode(new TextEncoder().encode("usr_wrong")),
+              }),
+            }),
+          }),
+          extendedEnv,
+        )
+      ).status,
+    ).toBe(401);
+
+    // Reject BE=1 credential flipping to BE=0 in assertion
+    const beDropOpts = (await (
+      await handler(
+        new Request("https://relay.example.com/v1/auth/passkey/login/options", { method: "POST" }),
+        extendedEnv,
+      )
+    ).json()) as { loginTicket: string; publicKey: { challenge: string } };
+    expect(
+      (
+        await handler(
+          new Request("https://relay.example.com/v1/auth/passkey/login/verify", {
+            method: "POST",
+            headers: { "content-type": "application/json", origin: "https://relay.example.com" },
+            body: JSON.stringify({
+              loginTicket: beDropOpts.loginTicket,
+              credential: await signRawAssertion({
+                credId: edReg.credId,
+                key: edKp.privateKey,
+                alg: "Ed25519",
+                challenge: beDropOpts.publicKey.challenge,
+                flags: 0x05, // BE=0 despite BE=1 at registration
+                counter: 6,
+                userHandle: listBody.userId,
+              }),
+            }),
+          }),
+          extendedEnv,
+        )
+      ).status,
+    ).toBe(401);
+
+    const badFlagsOpts = (await (
+      await handler(
+        new Request("https://relay.example.com/v1/auth/passkey/login/options", { method: "POST" }),
+        extendedEnv,
+      )
+    ).json()) as { loginTicket: string; publicKey: { challenge: string } };
+    const badFlagsRes = await handler(
+      new Request("https://relay.example.com/v1/auth/passkey/login/verify", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "https://relay.example.com" },
+        body: JSON.stringify({
+          loginTicket: badFlagsOpts.loginTicket,
+          credential: await signRawAssertion({
+            credId: edReg.credId,
+            key: edKp.privateKey,
+            alg: "Ed25519",
+            challenge: badFlagsOpts.publicKey.challenge,
+            flags: 0x15, // UP | UV | BS without BE -> invalid
+            counter: 6,
+            userHandle: listBody.userId,
+          }),
+        }),
+      }),
+      extendedEnv,
+    );
+    expect(badFlagsRes.status).toBe(401);
+
+    // 6. Register hardware-bound RS256 (-257, 2048-bit, BE=0) secondary passkey, reject 1024-bit RSA,
+    // verify `excludeCredentials` preserves stored `transports`, & verify BE=0 enforces monotonic counter
+    const regOptsRes = await handler(
+      new Request("https://relay.example.com/v1/auth/passkeys/register/options", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${edSession.access_token}`,
+          "content-type": "application/json",
+        },
+        body: "{}",
+      }),
+      extendedEnv,
+    );
+    const regOpts = (await regOptsRes.json()) as {
+      registerTicket: string;
+      publicKey: {
+        challenge: string;
+        pubKeyCredParams: Array<{ alg: number }>;
+        excludeCredentials: Array<{ id: string; transports?: string[] }>;
+      };
+    };
+    expect(regOpts.publicKey.pubKeyCredParams.map((p) => p.alg)).toEqual([-7, -8, -257]);
+    expect(regOpts.publicKey.excludeCredentials).toEqual([
+      { type: "public-key", id: edReg.credId, transports: ["hybrid", "internal"] },
+    ]);
+
+    function encodeRsaCose(n: Uint8Array, e: Uint8Array): Uint8Array {
+      const k1 = new Uint8Array([0x01, 0x03]); // 1: 3 (RSA)
+      const k2 = new Uint8Array([0x03, 0x39, 0x01, 0x00]); // 3: -257 (RS256)
+      const k3 = new Uint8Array([0x20, ...encodeCborBytes(n)]); // -1: n
+      const k4 = new Uint8Array([0x21, ...encodeCborBytes(e)]); // -2: e
+      const out = new Uint8Array(1 + k1.byteLength + k2.byteLength + k3.byteLength + k4.byteLength);
+      out[0] = 0xa4;
+      let p = 1;
+      for (const part of [k1, k2, k3, k4]) {
+        out.set(part, p);
+        p += part.byteLength;
+      }
+      return out;
+    }
+
+    const weakRsaKp = (await crypto.subtle.generateKey(
+      {
+        name: "RSASSA-PKCS1-v1_5",
+        modulusLength: 1024,
+        publicExponent: new Uint8Array([1, 0, 1]),
+        hash: "SHA-256",
+      },
+      true,
+      ["sign", "verify"],
+    )) as CryptoKeyPair;
+    const weakJwk = await crypto.subtle.exportKey("jwk", weakRsaKp.publicKey);
+    const weakN = Base64Url.decode(weakJwk.n!);
+    const weakE = Base64Url.decode(weakJwk.e!);
+    if (weakN._tag !== "Success" || weakE._tag !== "Success") throw new Error("RSA decode failed");
+    const weakReg = await buildAttestationCredential({
+      challenge: regOpts.publicKey.challenge,
+      origin: "https://relay.example.com",
+      rpId: "example.com",
+      flags: 0x45,
+      coseKey: encodeRsaCose(weakN.success, weakE.success),
+    });
+    const weakVerifyRes = await handler(
+      new Request("https://relay.example.com/v1/auth/passkeys/register/verify", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${edSession.access_token}`,
+          origin: "https://relay.example.com",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          registerTicket: regOpts.registerTicket,
+          credential: weakReg.credential,
+        }),
+      }),
+      extendedEnv,
+    );
+    expect(weakVerifyRes.status).toBe(400);
+
+    const regOptsRes2 = await handler(
+      new Request("https://relay.example.com/v1/auth/passkeys/register/options", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${edSession.access_token}`,
+          "content-type": "application/json",
+        },
+        body: "{}",
+      }),
+      extendedEnv,
+    );
+    const regOpts2 = (await regOptsRes2.json()) as {
+      registerTicket: string;
+      publicKey: { challenge: string };
+    };
+    const rsaKp = (await crypto.subtle.generateKey(
+      {
+        name: "RSASSA-PKCS1-v1_5",
+        modulusLength: 2048,
+        publicExponent: new Uint8Array([1, 0, 1]),
+        hash: "SHA-256",
+      },
+      true,
+      ["sign", "verify"],
+    )) as CryptoKeyPair;
+    const rsaJwk = await crypto.subtle.exportKey("jwk", rsaKp.publicKey);
+    const rsaN = Base64Url.decode(rsaJwk.n!);
+    const rsaE = Base64Url.decode(rsaJwk.e!);
+    if (rsaN._tag !== "Success" || rsaE._tag !== "Success") throw new Error("RSA decode failed");
+    const rsaReg = await buildAttestationCredential({
+      challenge: regOpts2.publicKey.challenge,
+      origin: "https://relay.example.com",
+      rpId: "example.com",
+      flags: 0x45, // UP | UV | AT (BE=0 hardware bound)
+      coseKey: encodeRsaCose(rsaN.success, rsaE.success),
+    });
+    const rsaVerifyRes = await handler(
+      new Request("https://relay.example.com/v1/auth/passkeys/register/verify", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${edSession.access_token}`,
+          origin: "https://relay.example.com",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          registerTicket: regOpts2.registerTicket,
+          credential: rsaReg.credential,
+          label: "TPM RS256",
+        }),
+      }),
+      extendedEnv,
+    );
+    expect(rsaVerifyRes.status).toBe(201);
+
+    // Hardware RS256 login fails when signCount <= stored (5), succeeds when > stored (6)
+    // Reject hardware-bound BE=0 credential escalating to BE=1 in assertion to bypass monotonic counter
+    const rsaBeEscalationOpts = (await (
+      await handler(
+        new Request("https://relay.example.com/v1/auth/passkey/login/options", { method: "POST" }),
+        extendedEnv,
+      )
+    ).json()) as { loginTicket: string; publicKey: { challenge: string } };
+    expect(
+      (
+        await handler(
+          new Request("https://relay.example.com/v1/auth/passkey/login/verify", {
+            method: "POST",
+            headers: { "content-type": "application/json", origin: "https://relay.example.com" },
+            body: JSON.stringify({
+              loginTicket: rsaBeEscalationOpts.loginTicket,
+              credential: await signRawAssertion({
+                credId: rsaReg.credId,
+                key: rsaKp.privateKey,
+                alg: "RS256",
+                challenge: rsaBeEscalationOpts.publicKey.challenge,
+                flags: 0x1d, // forged BE=1 despite stored BE=0
+                counter: 0,
+                userHandle: listBody.userId,
+              }),
+            }),
+          }),
+          extendedEnv,
+        )
+      ).status,
+    ).toBe(401);
+
+    const rsaLoginFailOpts = (await (
+      await handler(
+        new Request("https://relay.example.com/v1/auth/passkey/login/options", { method: "POST" }),
+        extendedEnv,
+      )
+    ).json()) as { loginTicket: string; publicKey: { challenge: string } };
+    const rsaFailRes = await handler(
+      new Request("https://relay.example.com/v1/auth/passkey/login/verify", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "https://relay.example.com" },
+        body: JSON.stringify({
+          loginTicket: rsaLoginFailOpts.loginTicket,
+          credential: await signRawAssertion({
+            credId: rsaReg.credId,
+            key: rsaKp.privateKey,
+            alg: "RS256",
+            challenge: rsaLoginFailOpts.publicKey.challenge,
+            flags: 0x05, // BE=0
+            counter: 5, // equal to stored 5 -> clone rejected
+            userHandle: listBody.userId,
+          }),
+        }),
+      }),
+      extendedEnv,
+    );
+    expect(rsaFailRes.status).toBe(401);
+
+    const rsaLoginOkOpts = (await (
+      await handler(
+        new Request("https://relay.example.com/v1/auth/passkey/login/options", { method: "POST" }),
+        extendedEnv,
+      )
+    ).json()) as { loginTicket: string; publicKey: { challenge: string } };
+    const rsaOkRes = await handler(
+      new Request("https://relay.example.com/v1/auth/passkey/login/verify", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "https://relay.example.com" },
+        body: JSON.stringify({
+          loginTicket: rsaLoginOkOpts.loginTicket,
+          credential: await signRawAssertion({
+            credId: rsaReg.credId,
+            key: rsaKp.privateKey,
+            alg: "RS256",
+            challenge: rsaLoginOkOpts.publicKey.challenge,
+            flags: 0x05,
+            counter: 6,
+            userHandle: listBody.userId,
+          }),
+        }),
+      }),
+      extendedEnv,
+    );
+    expect(rsaOkRes.status).toBe(200);
   });
 });

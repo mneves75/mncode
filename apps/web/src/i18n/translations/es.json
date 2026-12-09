@@ -6378,6 +6378,13 @@
   "d6edfcc072b314f1": "Passkey verification failed. Try again.",
   "b482bb7343ab8d6e": "Invalid email or recovery code.",
   "1dd226029b6b53a9": "Verification timed out. Please try again.",
+  "8b5e700a42166815": "No se pudo verificar la nueva clave de acceso (algoritmos compatibles: ES256, EdDSA, RS256).",
+  "97162b95a86c9bb1": "Esta clave de acceso ya está registrada en este relay.",
+  "8b97f483becbde0b": "No se pueden usar claves de acceso desde esta dirección porque no coincide con el dominio del relay. Abre la página de inicio de sesión del relay.",
+  "e37736b0033790d4": "Este navegador no admite claves de acceso.",
+  "4501be733e42dd25": "Ya hay una clave de acceso registrada en este autenticador.",
+  "48c21d2a2d8f3d49": "No se usó ninguna clave de acceso. Asegúrate de tener una registrada para este relay o crea una cuenta.",
+  "e196855a28afb913": "La creación de la clave de acceso se canceló o agotó el tiempo de espera. Inténtalo de nuevo.",
   "4e688fa6282aa370": "Could not load desktop session.",
   "dc7bb1b1ec1220cf": "Could not connect to OpenConnect.",
   "df5bf028621064e9": "Relay URL is not configured.",
@@ -9443,6 +9450,8 @@
   "fe4e834cd36123fe": "No hay clientes móviles",
   "507f04596bb75012": "Instala mncode en tu teléfono e inicia sesión en OpenConnect para recibir notificaciones push y Actividades en directo.",
   "de111af2fe5653a6": "No se pudieron cargar los clientes móviles",
+  "0cbae9e38e2e1dee": "No se pudo añadir la clave de acceso",
+  "40648e6a8960dc1b": "Clave de acceso añadida",
   "66899b17979ed5f1": "Could not load passkeys.",
   "fbb3dc4a58582780": "Passkey removed",
   "18b9ebe6c1f11d5b": "Could not remove passkey",
@@ -9456,6 +9465,7 @@
   "78a1a02732fc74e8": "Cerrar sesión",
   "331d35dea790c645": "Passkeys",
   "e8327dd81211ca4e": "Registered passkeys for signing in to this account.",
+  "894896ab9ed59f64": "Añadir clave de acceso",
   "dca61fc48485631e": "Loading passkeys…",
   "c74b5ac3288dd5c5": "No passkeys registered.",
   "111a44209dc6e701": "Quitar",
@@ -9477,6 +9487,16 @@
   "971302b3eeb5e951": "Use a recovery code",
   "17e626c7b23f9992": "Save your recovery codes",
   "378ac1eff6096094": "Sign in to mncode OpenConnect",
+  "6ecbe71877e7453c": [
+    "Las claves de acceso de este relay están vinculadas a",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Abre la página de inicio de sesión del relay para registrar o usar una clave de acceso desde esta dirección."
+  ],
+  "09bc8b549b6e8cb2": "Abrir página de inicio de sesión del relay",
   "7eb8ae2a4c288256": "Email or passkey",
   "dc282d0e587771e7": "Sign in with passkey",
   "25e5fbe77d7cc75c": "o",
@@ -9896,8 +9916,6 @@
   "392f151cfaf9c7cc": "Enter para guardar el comentario de la cita; Command/Ctrl+Enter para guardar y enviar; Shift+Enter para una línea nueva.",
   "719979312f837062": "Añade un comentario opcional...",
   "5faaba2f94d48413": "Acortar comentario",
-  "3c8a9de1773bb67a": "¿Descartar tu comentario?",
-  "abac141768d80661": "Seguir editando",
   "55ea4384a5bea291": "Guardar",
   "f4238bce6dd83f34": [
     "Los comentarios pueden tener hasta",
@@ -9908,6 +9926,9 @@
     },
     " caracteres."
   ],
+  "3c8a9de1773bb67a": "¿Descartar tu comentario?",
+  "97585565390197f6": "Descartar",
+  "abac141768d80661": "Seguir editando",
   "4ba4497d44b69930": "No se pudo abrir la respuesta citada",
   "9589508432b3f913": "Haz clic en la cita para volver a intentarlo.",
   "6d81f52fa8882a54": "El texto citado ha cambiado",
@@ -21362,7 +21383,6 @@
       }
     }
   ],
-  "97585565390197f6": "Descartar",
   "9d751177d2dfe094": "Conectar",
   "1be0173cb31a7f78": "Usarlo",
   "55691ca2a2110600": "Títulos de hilos y otros textos generados",

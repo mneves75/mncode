@@ -34,13 +34,39 @@ export { EnvironmentEdgeDO, UserVaultDO };
 const ENDPOINT_KEY_REGEX = /^[0-9a-f]{16}$/u;
 const MAX_WEBHOOK_BODY_BYTES = 1_048_576;
 const INTERNAL_HEADER = "x-openconnect-internal";
-const DEFAULT_RELEASE_VERSION = "0.1.13-pr.16076.44";
+const DEFAULT_RELEASE_VERSION = "0.1.15-pr.16076.56";
 const DEFAULT_APPLE_APP_IDS: ReadonlyArray<string> = [];
 const DPOP_EXCHANGE_SCOPES = new Set([
   "environment:connect",
   "environment:status",
   "mobile:registration",
 ]);
+
+function acceptsHtml(acceptHeader: string | null): boolean {
+  if (!acceptHeader) return false;
+  for (const rawRange of acceptHeader.split(",")) {
+    const parts = rawRange.trim().split(";");
+    const mediaType = (parts[0] ?? "").trim().toLowerCase();
+    if (mediaType !== "text/html") continue;
+    let q = 1;
+    let validQ = true;
+    for (let i = 1; i < parts.length; i++) {
+      const param = parts[i]!.trim();
+      const eq = param.indexOf("=");
+      if (eq === -1) continue;
+      if (param.slice(0, eq).trim().toLowerCase() === "q") {
+        const parsed = Number(param.slice(eq + 1).trim());
+        if (Number.isNaN(parsed) || parsed < 0 || parsed > 1) {
+          validQ = false;
+          break;
+        }
+        q = parsed;
+      }
+    }
+    if (validQ && q > 0) return true;
+  }
+  return false;
+}
 
 function parseEnvSubdomain(hostname: string, envDomain: string): string | null {
   const normalizedHost = hostname.trim().toLowerCase().replace(/\.$/u, "");
@@ -280,6 +306,15 @@ export function createOpenConnectFetchHandler(options?: {
     }
 
     // Authenticated Relay Client API (`/v1/environments`, `/v1/client/*`, `/v2/client/*`, `/v1/mobile/*`)
+    if (
+      request.method === "GET" &&
+      url.pathname === "/" &&
+      !request.headers.has("authorization") &&
+      acceptsHtml(request.headers.get("accept"))
+    ) {
+      return Response.redirect(new URL("/auth/login", url.origin).toString(), 302);
+    }
+
     const bearer = parseAuthorizationHeader(request);
     if (!bearer) {
       return withHeaders(

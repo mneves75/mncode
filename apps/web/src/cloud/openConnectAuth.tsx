@@ -24,11 +24,13 @@ import {
   createRegistrationCredential,
   getAssertionCredential,
   getWebAuthnCapabilities,
+  isOriginCompatibleWithRpId,
   isWebAuthnFallbackError,
   parseCreationOptions,
   parseRequestOptions,
   serializeAssertionCredential,
   serializeRegistrationCredential,
+  signalAllAcceptedWebAuthnCredentials,
   signalUnknownWebAuthnCredential,
   type WebAuthnCapabilities,
 } from "./webauthn";
@@ -86,6 +88,7 @@ export interface OpenConnectAuthContextValue {
     readonly recoveryCode: string;
   }) => Promise<OpenConnectAuthResult>;
   readonly startSocialSignIn: (provider: OpenConnectOAuthProvider, redirectUri?: string) => void;
+  readonly registerPasskey: (input?: { readonly label?: string }) => Promise<OpenConnectAuthResult>;
   readonly listPasskeys: () => Promise<ReadonlyArray<OpenConnectPasskeySummary>>;
   readonly deletePasskey: (credentialId: string) => Promise<void>;
   readonly deleteAccount: () => Promise<void>;
@@ -145,6 +148,10 @@ const NOOP_AUTH_CONTEXT: OpenConnectAuthContextValue = {
     message: m(msg("OpenConnect is not configured.")),
   }),
   startSocialSignIn: () => {},
+  registerPasskey: async () => ({
+    ok: false,
+    message: m(msg("OpenConnect is not configured.")),
+  }),
   listPasskeys: async () => [],
   deletePasskey: async () => {},
   deleteAccount: async () => {},
@@ -158,6 +165,28 @@ async function readJsonSafe<T>(response: Response): Promise<T | null> {
   } catch {
     return null;
   }
+}
+
+async function postPasskeyVerification(input: {
+  readonly url: string;
+  readonly headers?: Record<string, string>;
+  readonly body: Record<string, unknown>;
+  readonly rpId: string;
+  readonly credentialId: string;
+}): Promise<Response> {
+  const res = await fetch(input.url, {
+    method: "POST",
+    credentials: "include",
+    headers: { ...input.headers, "content-type": "application/json" },
+    body: JSON.stringify(input.body),
+  });
+  if ((res.status === 400 || res.status === 403) && input.credentialId) {
+    void signalUnknownWebAuthnCredential({
+      rpId: input.rpId,
+      credentialId: input.credentialId,
+    });
+  }
+  return res;
 }
 
 function errorMessageForCode(code: string | undefined, fallback: string): string {
@@ -183,8 +212,65 @@ function errorMessageForCode(code: string | undefined, fallback: string): string
       return m(msg("Invalid email or recovery code."));
     case "challenge_expired":
       return m(msg("Verification timed out. Please try again."));
+    case "webauthn_verification_failed":
+      return m(
+        msg("Could not verify the new passkey (supported algorithms: ES256, EdDSA, RS256)."),
+      );
+    case "credential_already_registered":
+      return m(msg("This passkey is already registered on this relay."));
     default:
       return fallback;
+  }
+}
+
+function webAuthnErrorMessage(
+  error: unknown,
+  kind: "signin" | "signup",
+  fallback: string,
+): {
+  readonly cancelled?: boolean;
+  readonly errorCode?: string;
+  readonly message?: string;
+} {
+  if (!(error instanceof Error)) {
+    return { message: fallback };
+  }
+  switch (error.name) {
+    case "AbortError":
+      return { cancelled: true, errorCode: "AbortError" };
+    case "SecurityError":
+      return {
+        errorCode: "SecurityError",
+        message: m(
+          msg(
+            "Passkeys cannot be used from this address because it does not match the relay domain. Open the relay sign-in page instead.",
+          ),
+        ),
+      };
+    case "NotSupportedError":
+      return {
+        errorCode: "NotSupportedError",
+        message: m(msg("Passkeys are not supported in this browser.")),
+      };
+    case "InvalidStateError":
+      return {
+        errorCode: "InvalidStateError",
+        message: m(msg("A passkey is already registered on this authenticator.")),
+      };
+    case "NotAllowedError":
+      return {
+        errorCode: "NotAllowedError",
+        message:
+          kind === "signin"
+            ? m(
+                msg(
+                  "No passkey was used. Make sure a passkey is registered for this relay, or create an account.",
+                ),
+              )
+            : m(msg("Passkey creation was cancelled or timed out. Please try again.")),
+      };
+    default:
+      return { message: error.message };
   }
 }
 
@@ -452,6 +538,8 @@ export function OpenConnectAuthProvider({ children }: { readonly children: React
     if (!relayUrl) {
       return { ok: false, message: m(msg("Relay URL is not configured.")) };
     }
+    const isPassiveMediation =
+      options?.mediation === "conditional" || options?.uiMode === "immediate";
     try {
       const optsRes = await fetch(`${relayUrl}/v1/auth/passkey/login/options`, {
         method: "POST",
@@ -502,7 +590,10 @@ export function OpenConnectAuthProvider({ children }: { readonly children: React
         const errBody = await readJsonSafe<ErrorResponseBody>(verifyRes);
         const rpId = errBody?.rpId ?? discovery?.rp_id ?? new URL(relayUrl).hostname;
         const credentialId = errBody?.credentialId ?? String(serialized.id ?? "");
-        if (credentialId) {
+        if (
+          credentialId &&
+          (errBody?.error === "credential_not_found" || errBody?.error === "unknown_credential")
+        ) {
           void signalUnknownWebAuthnCredential({ rpId, credentialId });
         }
         return {
@@ -529,7 +620,7 @@ export function OpenConnectAuthProvider({ children }: { readonly children: React
       setSignInOpen(false);
       return { ok: true };
     } catch (error) {
-      if (isWebAuthnFallbackError(error)) {
+      if (isPassiveMediation && isWebAuthnFallbackError(error)) {
         return {
           ok: false,
           cancelled: true,
@@ -538,7 +629,7 @@ export function OpenConnectAuthProvider({ children }: { readonly children: React
       }
       return {
         ok: false,
-        message: error instanceof Error ? error.message : m(msg("Passkey sign-in failed.")),
+        ...webAuthnErrorMessage(error, "signin", m(msg("Passkey sign-in failed."))),
       };
     }
   };
@@ -591,17 +682,20 @@ export function OpenConnectAuthProvider({ children }: { readonly children: React
         return { ok: false, cancelled: true };
       }
       const serialized = await serializeRegistrationCredential(credential);
+      const publicKeyRp = optsData.publicKey.rp as { readonly id?: string } | undefined;
+      const signalRpId = publicKeyRp?.id ?? discovery?.rp_id ?? new URL(relayUrl).hostname;
+      const credentialId = String(serialized.id ?? "");
 
-      const verifyRes = await fetch(`${relayUrl}/v1/auth/passkey/signup/verify`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
+      const verifyRes = await postPasskeyVerification({
+        url: `${relayUrl}/v1/auth/passkey/signup/verify`,
+        rpId: signalRpId,
+        credentialId,
+        body: {
           signupTicket: optsData.signupTicket,
           credential: serialized,
           label: input.label ?? m(msg("Primary Passkey")),
           clientId: WEB_CLIENT_ID,
-        }),
+        },
       });
       if (!verifyRes.ok) {
         const errBody = await readJsonSafe<ErrorResponseBody>(verifyRes);
@@ -621,12 +715,9 @@ export function OpenConnectAuthProvider({ children }: { readonly children: React
         recoveryCodes: sessionData.recovery_codes ?? [],
       };
     } catch (error) {
-      if (isWebAuthnFallbackError(error)) {
-        return { ok: false, cancelled: true };
-      }
       return {
         ok: false,
-        message: error instanceof Error ? error.message : m(msg("Passkey registration failed.")),
+        ...webAuthnErrorMessage(error, "signup", m(msg("Passkey registration failed."))),
       };
     }
   };
@@ -702,7 +793,17 @@ export function OpenConnectAuthProvider({ children }: { readonly children: React
       return;
     }
     const mode = options?.mode ?? "signin";
-    if (mode === "signin" && capabilities?.immediateGet && (discovery?.passkeys_enabled ?? true)) {
+    const hardOriginMismatch =
+      typeof window !== "undefined" &&
+      Boolean(discovery?.rp_id) &&
+      window.location.protocol !== "https:" &&
+      !isOriginCompatibleWithRpId(window.location.hostname, discovery!.rp_id);
+    if (
+      mode === "signin" &&
+      !hardOriginMismatch &&
+      capabilities?.immediateGet &&
+      (discovery?.passkeys_enabled ?? true)
+    ) {
       void signInWithPasskey({ uiMode: "immediate" }).then((result) => {
         if (!result.ok) {
           setSignInInitialMode("signin");
@@ -745,6 +846,78 @@ export function OpenConnectAuthProvider({ children }: { readonly children: React
     return token ? { authorization: `Bearer ${token}` } : {};
   };
 
+  const registerPasskey = async (input?: {
+    readonly label?: string;
+  }): Promise<OpenConnectAuthResult> => {
+    if (!relayUrl) {
+      return { ok: false, message: m(msg("Relay URL is not configured.")) };
+    }
+    try {
+      const headers = await authedHeaders();
+      const optsRes = await fetch(`${relayUrl}/v1/auth/passkeys/register/options`, {
+        method: "POST",
+        credentials: "include",
+        headers: { ...headers, "content-type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      if (!optsRes.ok) {
+        const errBody = await readJsonSafe<ErrorResponseBody>(optsRes);
+        return {
+          ok: false,
+          ...(errBody?.error ? { errorCode: errBody.error } : {}),
+          message: errorMessageForCode(
+            errBody?.error,
+            m(msg("Could not start passkey registration.")),
+          ),
+        };
+      }
+      const optsData = await readJsonSafe<{
+        readonly registerTicket: string;
+        readonly publicKey: Record<string, unknown>;
+      }>(optsRes);
+      if (!optsData?.registerTicket || !optsData.publicKey) {
+        return { ok: false, message: m(msg("Invalid passkey registration options.")) };
+      }
+      const credential = await createRegistrationCredential({
+        publicKey: parseCreationOptions(optsData.publicKey),
+      });
+      if (!credential) {
+        return { ok: false, cancelled: true };
+      }
+      const serialized = await serializeRegistrationCredential(credential);
+      const publicKeyRp = optsData.publicKey.rp as { readonly id?: string } | undefined;
+      const signalRpId = publicKeyRp?.id ?? discovery?.rp_id ?? new URL(relayUrl).hostname;
+      const credentialId = String(serialized.id ?? "");
+
+      const verifyRes = await postPasskeyVerification({
+        url: `${relayUrl}/v1/auth/passkeys/register/verify`,
+        headers,
+        rpId: signalRpId,
+        credentialId,
+        body: {
+          registerTicket: optsData.registerTicket,
+          credential: serialized,
+          ...(input?.label?.trim() ? { label: input.label.trim() } : {}),
+        },
+      });
+      if (!verifyRes.ok) {
+        const errBody = await readJsonSafe<ErrorResponseBody>(verifyRes);
+        return {
+          ok: false,
+          ...(errBody?.error ? { errorCode: errBody.error } : {}),
+          message: errorMessageForCode(errBody?.error, m(msg("Passkey registration failed."))),
+        };
+      }
+      await refreshSession();
+      return { ok: true };
+    } catch (error) {
+      return {
+        ok: false,
+        ...webAuthnErrorMessage(error, "signup", m(msg("Passkey registration failed."))),
+      };
+    }
+  };
+
   const listPasskeys = async (): Promise<ReadonlyArray<OpenConnectPasskeySummary>> => {
     if (!relayUrl) return [];
     const headers = await authedHeaders();
@@ -757,9 +930,19 @@ export function OpenConnectAuthProvider({ children }: { readonly children: React
       throw new Error(`Could not load passkeys (${res.status}).`);
     }
     const body = await readJsonSafe<{
+      readonly rpId?: string;
+      readonly userId?: string;
       readonly passkeys?: ReadonlyArray<OpenConnectPasskeySummary>;
     }>(res);
-    return body?.passkeys ?? [];
+    const passkeys = body?.passkeys ?? [];
+    if (body?.rpId && body.userId) {
+      void signalAllAcceptedWebAuthnCredentials({
+        rpId: body.rpId,
+        userId: body.userId,
+        allAcceptedCredentialIds: passkeys.map((item) => item.credentialId),
+      });
+    }
+    return passkeys;
   };
 
   const deletePasskey = async (credentialId: string) => {
@@ -773,6 +956,7 @@ export function OpenConnectAuthProvider({ children }: { readonly children: React
     if (!res.ok) {
       throw new Error(`Could not remove passkey (${res.status}).`);
     }
+    await listPasskeys().catch(() => []);
     await refreshSession();
   };
 
@@ -825,6 +1009,7 @@ export function OpenConnectAuthProvider({ children }: { readonly children: React
     signUpWithPasskey,
     signInWithRecoveryCode,
     startSocialSignIn,
+    registerPasskey,
     listPasskeys,
     deletePasskey,
     deleteAccount,

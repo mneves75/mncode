@@ -32,6 +32,7 @@ export interface StoredPasskeyRow {
   readonly credentialId: string;
   readonly publicKeyJson: string;
   readonly counter: number;
+  readonly backupEligible?: boolean | null;
   readonly transportsJson: string;
   readonly aaguid: string | null;
   readonly label: string;
@@ -57,7 +58,7 @@ export interface VaultEnvironmentLinkRow {
   readonly updatedAt: string;
 }
 
-const VAULT_SCHEMA_VERSION = 1;
+const VAULT_SCHEMA_VERSION = 2;
 const DPOP_PRUNE_ALARM_DELAY_MS = 10 * 60 * 1_000;
 const DELETION_RETRY_DELAY_MS = 60 * 1_000;
 const MAX_CACHED_DPOP_JTIS = 2_048;
@@ -118,6 +119,7 @@ export class UserVaultStore {
         credential_id TEXT PRIMARY KEY,
         public_key_json TEXT NOT NULL,
         counter INTEGER NOT NULL DEFAULT 0,
+        backup_eligible INTEGER,
         transports_json TEXT NOT NULL DEFAULT '[]',
         aaguid TEXT,
         label TEXT NOT NULL DEFAULT 'Passkey',
@@ -229,6 +231,10 @@ export class UserVaultStore {
         ON deletion_outbox(created_at)
         WHERE completed_at IS NULL;
     `);
+    const passkeyColumns = this.sql.exec(`PRAGMA table_info(passkey_credentials)`).toArray();
+    if (!passkeyColumns.some((col) => col.name === "backup_eligible")) {
+      this.sql.exec(`ALTER TABLE passkey_credentials ADD COLUMN backup_eligible INTEGER`);
+    }
     this.sql.exec(
       `INSERT INTO schema_meta (id, version) VALUES (1, ?)
        ON CONFLICT(id) DO UPDATE SET version = excluded.version`,
@@ -384,13 +390,16 @@ export class UserVaultStore {
 
   addPasskey(input: StoredPasskeyRow): void {
     this.assertNotDeleted();
+    const backupEligibleDb =
+      input.backupEligible === true ? 1 : input.backupEligible === false ? 0 : null;
     this.sql.exec(
       `INSERT INTO passkey_credentials
-       (credential_id, public_key_json, counter, transports_json, aaguid, label, created_at, last_used_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+       (credential_id, public_key_json, counter, backup_eligible, transports_json, aaguid, label, created_at, last_used_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       input.credentialId,
       input.publicKeyJson,
       input.counter,
+      backupEligibleDb,
       input.transportsJson,
       input.aaguid,
       input.label,
@@ -409,6 +418,10 @@ export class UserVaultStore {
       credentialId: String(row.credential_id),
       publicKeyJson: String(row.public_key_json),
       counter: Number(row.counter),
+      backupEligible:
+        row.backup_eligible === null || row.backup_eligible === undefined
+          ? null
+          : Number(row.backup_eligible) === 1,
       transportsJson: String(row.transports_json),
       aaguid: typeof row.aaguid === "string" ? row.aaguid : null,
       label: String(row.label),
@@ -421,12 +434,18 @@ export class UserVaultStore {
     this.assertNotDeleted();
     const existing = this.getPasskey(credentialId);
     if (!existing) return false;
-    if ((counter > 0 || existing.counter > 0) && counter <= existing.counter) {
+    const allowNonMonotonic = existing.backupEligible === true;
+    if (
+      !allowNonMonotonic &&
+      (counter > 0 || existing.counter > 0) &&
+      counter <= existing.counter
+    ) {
       return false;
     }
+    const nextCounter = Math.max(counter, existing.counter);
     this.sql.exec(
       `UPDATE passkey_credentials SET counter = ?, last_used_at = ? WHERE credential_id = ?`,
-      counter,
+      nextCounter,
       nowIso,
       credentialId,
     );
@@ -446,6 +465,32 @@ export class UserVaultStore {
         createdAt: String(row.created_at),
         lastUsedAt: typeof row.last_used_at === "string" ? row.last_used_at : null,
       }));
+  }
+
+  listPasskeyDescriptors(): ReadonlyArray<{
+    readonly credentialId: string;
+    readonly transports: ReadonlyArray<string>;
+  }> {
+    return this.sql
+      .exec(
+        `SELECT credential_id, transports_json FROM passkey_credentials ORDER BY created_at ASC`,
+      )
+      .toArray()
+      .map((row) => {
+        let transports: ReadonlyArray<string> = [];
+        try {
+          const parsed = JSON.parse(String(row.transports_json ?? "[]"));
+          if (Array.isArray(parsed)) {
+            transports = parsed.filter((t): t is string => typeof t === "string" && t.length > 0);
+          }
+        } catch {
+          transports = [];
+        }
+        return {
+          credentialId: String(row.credential_id),
+          transports,
+        };
+      });
   }
 
   deletePasskey(credentialId: string): boolean {
@@ -1129,6 +1174,7 @@ export class UserVaultDO implements DurableObject {
             credentialId: String(body.credentialId),
             publicKeyJson: String(body.publicKeyJson),
             counter: Number(body.counter ?? 0),
+            backupEligible: typeof body.backupEligible === "boolean" ? body.backupEligible : null,
             transportsJson: String(body.transportsJson ?? "[]"),
             aaguid: typeof body.aaguid === "string" ? body.aaguid : null,
             label: String(body.label ?? "Passkey"),
@@ -1149,6 +1195,12 @@ export class UserVaultDO implements DurableObject {
           return Response.json({ ok }, { status: ok ? 200 : 409 });
         }
         case "/internal/passkeys/list":
+          if (url.searchParams.get("includeTransports") === "1") {
+            return Response.json({
+              passkeys: this.store.listPasskeys(),
+              descriptors: this.store.listPasskeyDescriptors(),
+            });
+          }
           return Response.json({ passkeys: this.store.listPasskeys() });
         case "/internal/passkeys/delete":
           return Response.json({ deleted: this.store.deletePasskey(String(body.credentialId)) });

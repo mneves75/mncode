@@ -452,6 +452,8 @@ describe("OpenConnect Security & Property Invariants (OC-01..05, AASA)", () => {
       { method: "GET", path: "/v2/client/devices" },
       { method: "GET", path: "/v1/client/devices" },
       { method: "GET", path: "/v1/auth/passkeys" },
+      { method: "POST", path: "/v1/auth/passkeys/register/options", body: "{}" },
+      { method: "POST", path: "/v1/auth/passkeys/register/verify", body: "{}" },
       { method: "DELETE", path: "/v1/auth/passkeys/cred-1" },
       { method: "DELETE", path: "/v1/auth/account" },
       {

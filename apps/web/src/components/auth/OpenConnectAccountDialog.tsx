@@ -1,9 +1,18 @@
 import type { OpenConnectPasskeySummary } from "@t3tools/contracts/openconnect";
 import { T, useGT, useMessages } from "gt-react";
-import { KeyRoundIcon, LogOutIcon, Trash2Icon, UserIcon } from "lucide-react";
+import {
+  ExternalLinkIcon,
+  KeyRoundIcon,
+  LogOutIcon,
+  PlusIcon,
+  Trash2Icon,
+  UserIcon,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { type OpenConnectAccountPageUrl, useCloudAuth } from "../../cloud/openConnectAuth";
+import { resolveCloudPublicConfig } from "../../cloud/publicConfig";
+import { isOriginCompatibleWithRpId } from "../../cloud/webauthn";
 import { cn } from "../../lib/utils";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -26,14 +35,52 @@ function formatOptionalDate(iso: string | null): string | null {
 }
 
 function OpenConnectAccountOverviewPage() {
-  const { account, signOut, listPasskeys, deletePasskey, deleteAccount } = useCloudAuth();
+  const {
+    account,
+    discovery,
+    capabilities,
+    isElectronBridge,
+    signOut,
+    registerPasskey,
+    listPasskeys,
+    deletePasskey,
+    deleteAccount,
+  } = useCloudAuth();
   const gt = useGT();
   const [passkeys, setPasskeys] = useState<ReadonlyArray<OpenConnectPasskeySummary> | null>(null);
   const [passkeysRefreshing, setPasskeysRefreshing] = useState(false);
   const [passkeysError, setPasskeysError] = useState<string | null>(null);
+  const [addingPasskey, setAddingPasskey] = useState(false);
   const [deletingPasskeyId, setDeletingPasskeyId] = useState<string | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
+
+  const relayUrl = resolveCloudPublicConfig().relayUrl?.replace(/\/+$/u, "") ?? null;
+  const canRegisterInline =
+    !isElectronBridge &&
+    Boolean(capabilities?.supported) &&
+    (!discovery?.rp_id ||
+      (typeof window !== "undefined" &&
+        isOriginCompatibleWithRpId(window.location.hostname, discovery.rp_id)));
+
+  const handleAddPasskey = async () => {
+    if (addingPasskey) return;
+    setAddingPasskey(true);
+    const result = await registerPasskey();
+    setAddingPasskey(false);
+    if (!result.ok) {
+      if (!result.cancelled) {
+        toastManager.add({
+          type: "error",
+          title: gt`Could not add passkey`,
+          description: result.message,
+        });
+      }
+      return;
+    }
+    await loadPasskeys();
+    toastManager.add({ type: "success", title: gt`Passkey added` });
+  };
 
   const loadPasskeys = async () => {
     setPasskeysRefreshing(true);
@@ -144,13 +191,35 @@ function OpenConnectAccountOverviewPage() {
 
         <OpenConnectProfileRow icon={<KeyRoundIcon className="size-4" />}>
           <div className="space-y-3">
-            <div>
-              <h3 className="text-sm leading-4.5 font-medium text-foreground">
-                <T>Passkeys</T>
-              </h3>
-              <p className="mt-0.5 text-xs leading-4.5 text-muted-foreground">
-                <T>Registered passkeys for signing in to this account.</T>
-              </p>
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h3 className="text-sm leading-4.5 font-medium text-foreground">
+                  <T>Passkeys</T>
+                </h3>
+                <p className="mt-0.5 text-xs leading-4.5 text-muted-foreground">
+                  <T>Registered passkeys for signing in to this account.</T>
+                </p>
+              </div>
+              {canRegisterInline ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={addingPasskey}
+                  onClick={() => void handleAddPasskey()}
+                >
+                  <PlusIcon className="size-3.5" />
+                  <T>Add passkey</T>
+                </Button>
+              ) : relayUrl ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  render={<a href={`${relayUrl}/auth/login`} target="_blank" rel="noreferrer" />}
+                >
+                  <ExternalLinkIcon className="size-3.5" />
+                  <T>Add passkey</T>
+                </Button>
+              ) : null}
             </div>
             {passkeysError ? (
               <p className="text-xs text-destructive-foreground" role="alert">

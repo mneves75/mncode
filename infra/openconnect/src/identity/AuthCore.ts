@@ -100,10 +100,29 @@ function validateRequestedScopesForClient(
   return scopes;
 }
 
+const MAX_CBOR_DEPTH = 8;
+const MAX_RELATED_WEBAUTHN_ORIGINS = 20;
+const SUPPORTED_ATTESTATION_FORMATS = new Set([
+  "none",
+  "packed",
+  "apple",
+  "android-key",
+  "android-safetynet",
+  "fido-u2f",
+  "tpm",
+  "compound",
+]);
+const SUPPORTED_PUB_KEY_CRED_PARAMS = [
+  { type: "public-key", alg: -7 },
+  { type: "public-key", alg: -8 },
+  { type: "public-key", alg: -257 },
+] as const;
+
 export interface VerifiedWebAuthnRegistration {
   readonly credentialId: string;
   readonly publicKeyJson: string;
   readonly counter: number;
+  readonly backupEligible?: boolean;
   readonly transports: ReadonlyArray<string>;
   readonly aaguid: string | null;
 }
@@ -111,6 +130,7 @@ export interface VerifiedWebAuthnRegistration {
 export interface VerifiedWebAuthnAssertion {
   readonly ok: boolean;
   readonly newCounter: number;
+  readonly backupEligible?: boolean;
 }
 
 export interface WebAuthnVerifier {
@@ -128,6 +148,8 @@ export interface WebAuthnVerifier {
     readonly expectedRpId: string;
     readonly storedPublicKeyJson: string;
     readonly storedCounter: number;
+    readonly storedBackupEligible?: boolean | null;
+    readonly expectedUserHandle?: string;
     readonly requireUserVerification: boolean;
   }): Promise<VerifiedWebAuthnAssertion>;
 }
@@ -158,7 +180,8 @@ function readCborHeader(
   return null;
 }
 
-function skipCborItem(buf: Uint8Array, offset: number): number | null {
+function skipCborItem(buf: Uint8Array, offset: number, depth = 0): number | null {
+  if (depth > MAX_CBOR_DEPTH) return null;
   const hdr = readCborHeader(buf, offset);
   if (!hdr) return null;
   if (hdr.major === 0 || hdr.major === 1 || hdr.major === 7) return hdr.next;
@@ -166,56 +189,345 @@ function skipCborItem(buf: Uint8Array, offset: number): number | null {
     return hdr.next + hdr.arg <= buf.byteLength ? hdr.next + hdr.arg : null;
   }
   if (hdr.major === 4) {
+    if (hdr.arg > buf.byteLength - hdr.next) return null;
     let pos = hdr.next;
     for (let i = 0; i < hdr.arg; i++) {
-      const nextPos = skipCborItem(buf, pos);
+      const nextPos = skipCborItem(buf, pos, depth + 1);
       if (nextPos === null) return null;
       pos = nextPos;
     }
     return pos;
   }
   if (hdr.major === 5) {
+    if (hdr.arg > (buf.byteLength - hdr.next) / 2) return null;
     let pos = hdr.next;
     for (let i = 0; i < hdr.arg * 2; i++) {
-      const nextPos = skipCborItem(buf, pos);
+      const nextPos = skipCborItem(buf, pos, depth + 1);
       if (nextPos === null) return null;
       pos = nextPos;
     }
     return pos;
   }
-  if (hdr.major === 6) return skipCborItem(buf, hdr.next);
+  if (hdr.major === 6) return skipCborItem(buf, hdr.next, depth + 1);
   return null;
 }
 
-function extractAuthDataFromAttestationObject(cbor: Uint8Array): Uint8Array | null {
+function parseAttestationObject(cbor: Uint8Array): { readonly authData: Uint8Array } | null {
   const hdr = readCborHeader(cbor, 0);
-  if (!hdr || hdr.major !== 5) return null;
+  if (!hdr || hdr.major !== 5 || hdr.arg > (cbor.byteLength - hdr.next) / 2) return null;
   let pos = hdr.next;
   const decoder = new TextDecoder();
+  const seenKeys = new Set<string>();
+  let authData: Uint8Array | null = null;
+  let fmt: string | null = null;
+  let attStmtEntries: number | null = null;
+
   for (let i = 0; i < hdr.arg; i++) {
     const keyHdr = readCborHeader(cbor, pos);
     if (!keyHdr || keyHdr.major !== 3 || keyHdr.next + keyHdr.arg > cbor.byteLength) return null;
     const key = decoder.decode(cbor.subarray(keyHdr.next, keyHdr.next + keyHdr.arg));
+    if (seenKeys.has(key)) return null;
+    seenKeys.add(key);
     const valPos = keyHdr.next + keyHdr.arg;
     if (key === "authData") {
       const valHdr = readCborHeader(cbor, valPos);
       if (!valHdr || valHdr.major !== 2 || valHdr.next + valHdr.arg > cbor.byteLength) {
         return null;
       }
-      return cbor.subarray(valHdr.next, valHdr.next + valHdr.arg);
+      authData = cbor.subarray(valHdr.next, valHdr.next + valHdr.arg);
+      pos = valHdr.next + valHdr.arg;
+    } else if (key === "fmt") {
+      const valHdr = readCborHeader(cbor, valPos);
+      if (!valHdr || valHdr.major !== 3 || valHdr.next + valHdr.arg > cbor.byteLength) {
+        return null;
+      }
+      fmt = decoder.decode(cbor.subarray(valHdr.next, valHdr.next + valHdr.arg));
+      pos = valHdr.next + valHdr.arg;
+    } else if (key === "attStmt") {
+      const valHdr = readCborHeader(cbor, valPos);
+      if (!valHdr || valHdr.major !== 5) return null;
+      attStmtEntries = valHdr.arg;
+      const nextPos = skipCborItem(cbor, valPos, 0);
+      if (nextPos === null) return null;
+      pos = nextPos;
+    } else {
+      const nextPos = skipCborItem(cbor, valPos, 0);
+      if (nextPos === null) return null;
+      pos = nextPos;
     }
-    const nextPos = skipCborItem(cbor, valPos);
-    if (nextPos === null) return null;
-    pos = nextPos;
+  }
+  if (
+    pos !== cbor.byteLength ||
+    !authData ||
+    !fmt ||
+    !SUPPORTED_ATTESTATION_FORMATS.has(fmt) ||
+    attStmtEntries === null
+  ) {
+    return null;
+  }
+  if (fmt === "none" && attStmtEntries !== 0) {
+    return null;
+  }
+  return { authData };
+}
+
+function readCborInt(
+  buf: Uint8Array,
+  offset: number,
+): { readonly value: number; readonly next: number } | null {
+  const hdr = readCborHeader(buf, offset);
+  if (!hdr) return null;
+  if (hdr.major === 0) return { value: hdr.arg, next: hdr.next };
+  if (hdr.major === 1) return { value: -1 - hdr.arg, next: hdr.next };
+  return null;
+}
+
+function readCborBytes(
+  buf: Uint8Array,
+  offset: number,
+): { readonly bytes: Uint8Array; readonly next: number } | null {
+  const hdr = readCborHeader(buf, offset);
+  if (!hdr || hdr.major !== 2 || hdr.next + hdr.arg > buf.byteLength) return null;
+  return { bytes: buf.subarray(hdr.next, hdr.next + hdr.arg), next: hdr.next + hdr.arg };
+}
+
+function trimLeadingZeros(bytes: Uint8Array): Uint8Array {
+  let idx = 0;
+  while (idx < bytes.byteLength && bytes[idx] === 0) idx++;
+  return bytes.subarray(idx);
+}
+
+function validateRsaModulusAndExponent(nBytes: Uint8Array, eBytes: Uint8Array): boolean {
+  const n = trimLeadingZeros(nBytes);
+  const e = trimLeadingZeros(eBytes);
+  if (n.byteLength === 0 || e.byteLength === 0 || e.byteLength > 8) return false;
+  const nBits = (n.byteLength - 1) * 8 + (32 - Math.clz32(n[0]!));
+  if (nBits < 2048 || nBits > 8192) return false;
+  let eVal = 0n;
+  for (const byte of e) eVal = (eVal << 8n) | BigInt(byte);
+  return eVal >= 3n && (eVal & 1n) === 1n;
+}
+
+function extractAttestedCredentialFromAuthData(authData: Uint8Array): {
+  readonly credentialId: string;
+  readonly alg: number;
+  readonly jwk: JsonWebKey;
+} | null {
+  if (authData.byteLength < 55 || (authData[32]! & 0x40) === 0) return null;
+  const credIdLen = new DataView(authData.buffer, authData.byteOffset + 53, 2).getUint16(0, false);
+  const coseOffset = 55 + credIdLen;
+  if (credIdLen === 0 || coseOffset >= authData.byteLength) return null;
+  const credentialId = Base64Url.encode(authData.subarray(55, coseOffset));
+
+  const mapHdr = readCborHeader(authData, coseOffset);
+  if (!mapHdr || mapHdr.major !== 5 || mapHdr.arg > (authData.byteLength - mapHdr.next) / 2) {
+    return null;
+  }
+  let pos = mapHdr.next;
+  let kty: number | null = null;
+  let alg: number | null = null;
+  let crv: number | null = null;
+  let nBytes: Uint8Array | null = null;
+  let eBytes: Uint8Array | null = null;
+  let xBytes: Uint8Array | null = null;
+  let yBytes: Uint8Array | null = null;
+  const seenKeys = new Set<number>();
+
+  for (let i = 0; i < mapHdr.arg; i++) {
+    const keyInt = readCborInt(authData, pos);
+    if (!keyInt || seenKeys.has(keyInt.value)) return null;
+    seenKeys.add(keyInt.value);
+    pos = keyInt.next;
+    if (keyInt.value === 1) {
+      const val = readCborInt(authData, pos);
+      if (!val) return null;
+      kty = val.value;
+      pos = val.next;
+    } else if (keyInt.value === 3) {
+      const val = readCborInt(authData, pos);
+      if (!val) return null;
+      alg = val.value;
+      pos = val.next;
+    } else if (keyInt.value === -1) {
+      const nextHdr = readCborHeader(authData, pos);
+      if (!nextHdr) return null;
+      if (nextHdr.major === 2) {
+        const val = readCborBytes(authData, pos);
+        if (!val) return null;
+        nBytes = val.bytes;
+        pos = val.next;
+      } else {
+        const val = readCborInt(authData, pos);
+        if (!val) return null;
+        crv = val.value;
+        pos = val.next;
+      }
+    } else if (keyInt.value === -2) {
+      const val = readCborBytes(authData, pos);
+      if (!val) return null;
+      xBytes = val.bytes;
+      eBytes = val.bytes;
+      pos = val.next;
+    } else if (keyInt.value === -3) {
+      const val = readCborBytes(authData, pos);
+      if (!val) return null;
+      yBytes = val.bytes;
+      pos = val.next;
+    } else {
+      const nextPos = skipCborItem(authData, pos, 0);
+      if (nextPos === null) return null;
+      pos = nextPos;
+    }
+  }
+
+  const hasExtensions = (authData[32]! & 0x80) !== 0;
+  if (!hasExtensions) {
+    if (pos !== authData.byteLength) return null;
+  } else {
+    const extHdr = readCborHeader(authData, pos);
+    if (!extHdr || extHdr.major !== 5) return null;
+    if (skipCborItem(authData, pos, 0) !== authData.byteLength) return null;
+  }
+
+  if (
+    kty === 2 &&
+    alg === -7 &&
+    crv === 1 &&
+    xBytes?.byteLength === 32 &&
+    yBytes?.byteLength === 32
+  ) {
+    return {
+      credentialId,
+      alg: -7,
+      jwk: {
+        kty: "EC",
+        crv: "P-256",
+        x: Base64Url.encode(xBytes),
+        y: Base64Url.encode(yBytes),
+      },
+    };
+  }
+  if (kty === 1 && alg === -8 && crv === 6 && xBytes?.byteLength === 32) {
+    return {
+      credentialId,
+      alg: -8,
+      jwk: {
+        kty: "OKP",
+        crv: "Ed25519",
+        x: Base64Url.encode(xBytes),
+      },
+    };
+  }
+  if (
+    kty === 3 &&
+    alg === -257 &&
+    nBytes &&
+    eBytes &&
+    validateRsaModulusAndExponent(nBytes, eBytes)
+  ) {
+    return {
+      credentialId,
+      alg: -257,
+      jwk: {
+        kty: "RSA",
+        alg: "RS256",
+        n: Base64Url.encode(trimLeadingZeros(nBytes)),
+        e: Base64Url.encode(trimLeadingZeros(eBytes)),
+      },
+    };
   }
   return null;
+}
+
+async function validateWebAuthnJwk(jwk: JsonWebKey | undefined): Promise<JsonWebKey | null> {
+  if (!jwk) return null;
+  if (
+    jwk.kty === "EC" &&
+    jwk.crv === "P-256" &&
+    typeof jwk.x === "string" &&
+    typeof jwk.y === "string"
+  ) {
+    const imported = await crypto.subtle.importKey(
+      "jwk",
+      { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y, ext: true },
+      { name: "ECDSA", namedCurve: "P-256" },
+      true,
+      ["verify"],
+    );
+    const exported = await crypto.subtle.exportKey("jwk", imported);
+    if (!exported.x || !exported.y) return null;
+    return { kty: "EC", crv: "P-256", x: exported.x, y: exported.y };
+  }
+  if (jwk.kty === "OKP" && jwk.crv === "Ed25519" && typeof jwk.x === "string") {
+    const imported = await crypto.subtle.importKey(
+      "jwk",
+      { kty: "OKP", crv: "Ed25519", x: jwk.x, ext: true },
+      { name: "Ed25519" },
+      true,
+      ["verify"],
+    );
+    const exported = await crypto.subtle.exportKey("jwk", imported);
+    if (!exported.x) return null;
+    return { kty: "OKP", crv: "Ed25519", x: exported.x };
+  }
+  if (jwk.kty === "RSA" && typeof jwk.n === "string" && typeof jwk.e === "string") {
+    const nDec = Base64Url.decode(jwk.n);
+    const eDec = Base64Url.decode(jwk.e);
+    if (nDec._tag !== "Success" || eDec._tag !== "Success") return null;
+    if (!validateRsaModulusAndExponent(nDec.success, eDec.success)) return null;
+    const imported = await crypto.subtle.importKey(
+      "jwk",
+      { kty: "RSA", alg: "RS256", n: jwk.n, e: jwk.e, ext: true },
+      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+      true,
+      ["verify"],
+    );
+    const exported = await crypto.subtle.exportKey("jwk", imported);
+    if (!exported.n || !exported.e) return null;
+    return { kty: "RSA", alg: "RS256", n: exported.n, e: exported.e };
+  }
+  return null;
+}
+
+async function importSpkiWebAuthnJwk(spkiB64: string, alg = -7): Promise<JsonWebKey | null> {
+  if (alg !== -7 && alg !== -8 && alg !== -257) return null;
+  const spki = Base64Url.decode(spkiB64);
+  if (spki._tag !== "Success") return null;
+  const importAlg: EcKeyImportParams | RsaHashedImportParams | { readonly name: "Ed25519" } =
+    alg === -7
+      ? { name: "ECDSA", namedCurve: "P-256" }
+      : alg === -8
+        ? { name: "Ed25519" }
+        : { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
+  const imported = await crypto.subtle.importKey(
+    "spki",
+    toArrayBuffer(spki.success),
+    importAlg,
+    true,
+    ["verify"],
+  );
+  const exported = await crypto.subtle.exportKey("jwk", imported);
+  return validateWebAuthnJwk(exported);
+}
+
+function jwksMatch(a: JsonWebKey, b: JsonWebKey): boolean {
+  if (a.kty !== b.kty) return false;
+  if (a.kty === "EC") return a.crv === b.crv && a.x === b.x && a.y === b.y;
+  if (a.kty === "OKP") return a.crv === b.crv && a.x === b.x;
+  if (a.kty === "RSA") return a.n === b.n && a.e === b.e;
+  return false;
 }
 
 async function verifyAuthenticatorData(input: {
   readonly authData: Uint8Array;
   readonly expectedRpId: string;
   readonly requireUserVerification: boolean;
-}): Promise<{ readonly counter: number; readonly aaguid: string | null } | null> {
+}): Promise<{
+  readonly counter: number;
+  readonly aaguid: string | null;
+  readonly backupEligible: boolean;
+  readonly backupState: boolean;
+} | null> {
   if (input.authData.byteLength < 37) return null;
   const expectedRpHash = new Uint8Array(
     await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input.expectedRpId)),
@@ -226,6 +538,9 @@ async function verifyAuthenticatorData(input: {
   const flags = input.authData[32]!;
   const userPresent = (flags & 0x01) !== 0;
   const userVerified = (flags & 0x04) !== 0;
+  const backupEligible = (flags & 0x08) !== 0;
+  const backupState = (flags & 0x10) !== 0;
+  if (backupState && !backupEligible) return null;
   if (!userPresent || (input.requireUserVerification && !userVerified)) {
     return null;
   }
@@ -240,11 +555,11 @@ async function verifyAuthenticatorData(input: {
     ).join("");
     aaguid = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
   }
-  return { counter, aaguid };
+  return { counter, aaguid, backupEligible, backupState };
 }
 
 /**
- * Native WebCrypto WebAuthn/FIDO2 verifier (P-256 ES256) compatible with Cloudflare Workers Free
+ * Native WebCrypto WebAuthn/FIDO2 verifier (ES256, EdDSA, RS256) compatible with Cloudflare Workers Free
  * 10 ms CPU ceiling. Can be swapped for `@simplewebauthn/server` via `AuthCore` constructor option.
  */
 const defaultWebCryptoWebAuthnVerifier: WebAuthnVerifier = {
@@ -260,16 +575,24 @@ const defaultWebCryptoWebAuthnVerifier: WebAuthnVerifier = {
         readonly type?: string;
         readonly challenge?: string;
         readonly origin?: string;
+        readonly crossOrigin?: boolean;
       };
       if (
         clientData.type !== "webauthn.create" ||
         clientData.challenge !== input.expectedChallenge ||
-        clientData.origin !== input.expectedOrigin
+        clientData.origin !== input.expectedOrigin ||
+        clientData.crossOrigin === true
       ) {
         return null;
       }
 
-      let authDataBytes: Uint8Array | null = null;
+      if (typeof resp.attestationObject !== "string") return null;
+      const decodedAtt = Base64Url.decode(resp.attestationObject);
+      if (decodedAtt._tag !== "Success") return null;
+      const parsedAtt = parseAttestationObject(decodedAtt.success);
+      if (!parsedAtt) return null;
+      const authDataBytes = parsedAtt.authData;
+
       const rawAuthDataB64 =
         typeof resp.authenticatorData === "string"
           ? resp.authenticatorData
@@ -278,14 +601,17 @@ const defaultWebCryptoWebAuthnVerifier: WebAuthnVerifier = {
             : "";
       if (rawAuthDataB64) {
         const decodedAuth = Base64Url.decode(rawAuthDataB64);
-        if (decodedAuth._tag !== "Success") return null;
-        authDataBytes = decodedAuth.success;
-      } else if (typeof resp.attestationObject === "string") {
-        const decodedAtt = Base64Url.decode(resp.attestationObject);
-        if (decodedAtt._tag !== "Success") return null;
-        authDataBytes = extractAuthDataFromAttestationObject(decodedAtt.success);
+        if (
+          decodedAuth._tag !== "Success" ||
+          decodedAuth.success.byteLength !== authDataBytes.byteLength
+        ) {
+          return null;
+        }
+        for (let i = 0; i < authDataBytes.byteLength; i++) {
+          if (decodedAuth.success[i] !== authDataBytes[i]) return null;
+        }
       }
-      if (!authDataBytes) return null;
+
       const verifiedAuthData = await verifyAuthenticatorData({
         authData: authDataBytes,
         expectedRpId: input.expectedRpId,
@@ -293,44 +619,25 @@ const defaultWebCryptoWebAuthnVerifier: WebAuthnVerifier = {
       });
       if (!verifiedAuthData) return null;
 
-      let validatedJwk: JsonWebKey | null = null;
+      let providedJwk: JsonWebKey | null = null;
       if (typeof resp.publicKey === "string") {
-        if (resp.publicKeyAlgorithm !== undefined && resp.publicKeyAlgorithm !== -7) {
-          return null;
-        }
-        const spki = Base64Url.decode(resp.publicKey);
-        if (spki._tag !== "Success") return null;
-        const imported = await crypto.subtle.importKey(
-          "spki",
-          toArrayBuffer(spki.success),
-          { name: "ECDSA", namedCurve: "P-256" },
-          true,
-          ["verify"],
-        );
-        const exported = await crypto.subtle.exportKey("jwk", imported);
-        if (!exported.x || !exported.y) return null;
-        validatedJwk = { kty: "EC", crv: "P-256", x: exported.x, y: exported.y };
-      } else {
-        const publicKeyJwk = resp.publicKeyJwk as JsonWebKey | undefined;
-        if (
-          !publicKeyJwk ||
-          publicKeyJwk.kty !== "EC" ||
-          publicKeyJwk.crv !== "P-256" ||
-          typeof publicKeyJwk.x !== "string" ||
-          typeof publicKeyJwk.y !== "string"
-        ) {
-          return null;
-        }
-        const imported = await crypto.subtle.importKey(
-          "jwk",
-          { kty: "EC", crv: "P-256", x: publicKeyJwk.x, y: publicKeyJwk.y, ext: true },
-          { name: "ECDSA", namedCurve: "P-256" },
-          true,
-          ["verify"],
-        );
-        const exported = await crypto.subtle.exportKey("jwk", imported);
-        if (!exported.x || !exported.y) return null;
-        validatedJwk = { kty: "EC", crv: "P-256", x: exported.x, y: exported.y };
+        const alg = typeof resp.publicKeyAlgorithm === "number" ? resp.publicKeyAlgorithm : -7;
+        providedJwk = await importSpkiWebAuthnJwk(resp.publicKey, alg);
+        if (!providedJwk) return null;
+      } else if (resp.publicKeyJwk !== undefined) {
+        providedJwk = await validateWebAuthnJwk(resp.publicKeyJwk as JsonWebKey | undefined);
+        if (!providedJwk) return null;
+      }
+
+      if ((authDataBytes[32]! & 0x40) === 0 || authDataBytes.byteLength <= 55) {
+        return null;
+      }
+      const attested = extractAttestedCredentialFromAuthData(authDataBytes);
+      if (!attested || attested.credentialId !== id) return null;
+      const attestedJwk = await validateWebAuthnJwk(attested.jwk);
+      if (!attestedJwk) return null;
+      if (providedJwk && !jwksMatch(providedJwk, attestedJwk)) {
+        return null;
       }
 
       const transports = Array.isArray(resp.transports)
@@ -339,8 +646,9 @@ const defaultWebCryptoWebAuthnVerifier: WebAuthnVerifier = {
       const aaguid = typeof resp.aaguid === "string" ? resp.aaguid : verifiedAuthData.aaguid;
       return {
         credentialId: id,
-        publicKeyJson: JSON.stringify(validatedJwk),
+        publicKeyJson: JSON.stringify(attestedJwk),
         counter: verifiedAuthData.counter,
+        backupEligible: verifiedAuthData.backupEligible,
         transports,
         aaguid,
       };
@@ -371,11 +679,13 @@ const defaultWebCryptoWebAuthnVerifier: WebAuthnVerifier = {
         readonly type?: string;
         readonly challenge?: string;
         readonly origin?: string;
+        readonly crossOrigin?: boolean;
       };
       if (
         clientData.type !== "webauthn.get" ||
         clientData.challenge !== input.expectedChallenge ||
-        clientData.origin !== input.expectedOrigin
+        clientData.origin !== input.expectedOrigin ||
+        clientData.crossOrigin === true
       ) {
         return { ok: false, newCounter: input.storedCounter };
       }
@@ -387,13 +697,28 @@ const defaultWebCryptoWebAuthnVerifier: WebAuthnVerifier = {
       if (!verifiedAuthData) {
         return { ok: false, newCounter: input.storedCounter };
       }
-      const counter = verifiedAuthData.counter;
-      if ((counter > 0 || input.storedCounter > 0) && counter <= input.storedCounter) {
+      if (
+        input.expectedUserHandle &&
+        (typeof resp.userHandle !== "string" ||
+          resp.userHandle.length === 0 ||
+          !timingSafeEqual(resp.userHandle, input.expectedUserHandle))
+      ) {
         return { ok: false, newCounter: input.storedCounter };
       }
-
-      const p1363Sig = derEcdsaToP1363(sigBytes.success);
-      if (!p1363Sig) {
+      if (
+        input.storedBackupEligible !== null &&
+        input.storedBackupEligible !== undefined &&
+        verifiedAuthData.backupEligible !== input.storedBackupEligible
+      ) {
+        return { ok: false, newCounter: input.storedCounter };
+      }
+      const allowNonMonotonic = input.storedBackupEligible === true;
+      const counter = verifiedAuthData.counter;
+      if (
+        !allowNonMonotonic &&
+        (counter > 0 || input.storedCounter > 0) &&
+        counter <= input.storedCounter
+      ) {
         return { ok: false, newCounter: input.storedCounter };
       }
 
@@ -407,20 +732,54 @@ const defaultWebCryptoWebAuthnVerifier: WebAuthnVerifier = {
       signedData.set(clientDataHash, authDataBytes.success.byteLength);
 
       const jwk = JSON.parse(input.storedPublicKeyJson) as JsonWebKey;
-      const key = await crypto.subtle.importKey(
-        "jwk",
-        jwk,
-        { name: "ECDSA", namedCurve: "P-256" },
-        false,
-        ["verify"],
-      );
-      const ok = await crypto.subtle.verify(
-        { name: "ECDSA", hash: "SHA-256" },
-        key,
-        toArrayBuffer(p1363Sig),
-        signedData.buffer,
-      );
-      return { ok, newCounter: Math.max(counter, input.storedCounter) };
+      let ok = false;
+      if (jwk.kty === "EC" && jwk.crv === "P-256") {
+        const p1363Sig = derEcdsaToP1363(sigBytes.success);
+        if (!p1363Sig) return { ok: false, newCounter: input.storedCounter };
+        const key = await crypto.subtle.importKey(
+          "jwk",
+          jwk,
+          { name: "ECDSA", namedCurve: "P-256" },
+          false,
+          ["verify"],
+        );
+        ok = await crypto.subtle.verify(
+          { name: "ECDSA", hash: "SHA-256" },
+          key,
+          toArrayBuffer(p1363Sig),
+          signedData.buffer,
+        );
+      } else if (jwk.kty === "OKP" && jwk.crv === "Ed25519") {
+        const key = await crypto.subtle.importKey("jwk", jwk, { name: "Ed25519" }, false, [
+          "verify",
+        ]);
+        ok = await crypto.subtle.verify(
+          { name: "Ed25519" },
+          key,
+          toArrayBuffer(sigBytes.success),
+          signedData.buffer,
+        );
+      } else if (jwk.kty === "RSA") {
+        const key = await crypto.subtle.importKey(
+          "jwk",
+          { ...jwk, alg: "RS256" },
+          { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+          false,
+          ["verify"],
+        );
+        ok = await crypto.subtle.verify(
+          { name: "RSASSA-PKCS1-v1_5" },
+          key,
+          toArrayBuffer(sigBytes.success),
+          signedData.buffer,
+        );
+      }
+
+      return {
+        ok,
+        newCounter: Math.max(counter, input.storedCounter),
+        backupEligible: verifiedAuthData.backupEligible,
+      };
     } catch {
       return { ok: false, newCounter: input.storedCounter };
     }
@@ -1015,6 +1374,34 @@ export class AuthCore {
     return this.issuer;
   }
 
+  private relatedWebAuthnOrigins(): ReadonlyArray<string> {
+    const rpId = this.env.OPENCONNECT_RP_ID.trim().toLowerCase().replace(/\.$/u, "");
+    const origins: Array<string> = [];
+    const seenOrigins = new Set<string>();
+
+    for (const raw of this.allowedAppOrigins) {
+      let parsed: URL;
+      try {
+        parsed = new URL(raw);
+      } catch {
+        continue;
+      }
+      if (parsed.protocol !== "https:") continue;
+      const host = parsed.hostname.trim().toLowerCase().replace(/\.$/u, "");
+      if (!host || host === "localhost" || /^[\d.]+$/u.test(host) || host.includes(":")) {
+        continue;
+      }
+      if (host === rpId || host.endsWith(`.${rpId}`)) {
+        continue;
+      }
+      if (seenOrigins.has(parsed.origin)) continue;
+      seenOrigins.add(parsed.origin);
+      origins.push(parsed.origin);
+      if (origins.length >= MAX_RELATED_WEBAUTHN_ORIGINS) break;
+    }
+    return origins;
+  }
+
   async handleRequest(request: Request): Promise<Response | null> {
     const url = new URL(request.url);
     const path = url.pathname;
@@ -1025,6 +1412,12 @@ export class AuthCore {
       return Response.json(this.discoveryDocument(), {
         headers: { "cache-control": "public, max-age=300" },
       });
+    }
+    if (method === "GET" && path === "/.well-known/webauthn") {
+      return Response.json(
+        { origins: this.relatedWebAuthnOrigins() },
+        { headers: { "cache-control": "public, max-age=300" } },
+      );
     }
     if (method === "GET" && path === "/oauth/jwks.json") {
       return Response.json(await this.jwksDocument(), {
@@ -1113,7 +1506,7 @@ export class AuthCore {
               name: body.email ?? body.displayName ?? userId,
               displayName: body.displayName ?? body.email ?? "Owner",
             },
-            pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+            pubKeyCredParams: SUPPORTED_PUB_KEY_CRED_PARAMS,
             authenticatorSelection: {
               residentKey: "required",
               requireResidentKey: true,
@@ -1216,6 +1609,7 @@ export class AuthCore {
           credentialId: verified.credentialId,
           publicKeyJson: verified.publicKeyJson,
           counter: verified.counter,
+          backupEligible: verified.backupEligible ?? null,
           transportsJson: JSON.stringify(verified.transports),
           aaguid: verified.aaguid,
           label: body.label ?? "Primary Passkey",
@@ -1340,7 +1734,12 @@ export class AuthCore {
       if (!ticket) return Response.json({ error: "invalid_login_ticket" }, { status: 400 });
 
       const credId = typeof body.credential?.id === "string" ? body.credential.id : "";
-      if (!credId) return Response.json({ error: "credential_not_found" }, { status: 404 });
+      if (!credId) {
+        return Response.json(
+          { error: "credential_not_found", rpId: this.env.OPENCONNECT_RP_ID, credentialId: "" },
+          { status: 404 },
+        );
+      }
 
       const db = indexDbPrimary(this.env);
       const indexRow = await db
@@ -1349,7 +1748,10 @@ export class AuthCore {
         .first<{ user_id: string }>();
       // Explicit HTTP 404 triggers `PublicKeyCredential.signalUnknownCredential()` on the browser!
       if (!indexRow) {
-        return Response.json({ error: "credential_not_found" }, { status: 404 });
+        return Response.json(
+          { error: "credential_not_found", rpId: this.env.OPENCONNECT_RP_ID, credentialId: credId },
+          { status: 404 },
+        );
       }
 
       const nowSec = Math.floor(Date.now() / 1_000);
@@ -1368,10 +1770,17 @@ export class AuthCore {
         `https://vault.internal/internal/passkeys/get?credentialId=${encodeURIComponent(credId)}`,
       );
       const { passkey } = (await passkeyRes.json()) as {
-        readonly passkey: { readonly publicKeyJson: string; readonly counter: number } | null;
+        readonly passkey: {
+          readonly publicKeyJson: string;
+          readonly counter: number;
+          readonly backupEligible?: boolean | null;
+        } | null;
       };
       if (!passkey) {
-        return Response.json({ error: "credential_not_found" }, { status: 404 });
+        return Response.json(
+          { error: "credential_not_found", rpId: this.env.OPENCONNECT_RP_ID, credentialId: credId },
+          { status: 404 },
+        );
       }
 
       const assertion = await this.webAuthn.verifyAssertion({
@@ -1381,6 +1790,8 @@ export class AuthCore {
         expectedRpId: this.env.OPENCONNECT_RP_ID,
         storedPublicKeyJson: passkey.publicKeyJson,
         storedCounter: passkey.counter,
+        storedBackupEligible: passkey.backupEligible ?? null,
+        expectedUserHandle: Base64Url.encode(new TextEncoder().encode(indexRow.user_id)),
         requireUserVerification: ticket.expectedUv === "required",
       });
       if (!assertion.ok) {
@@ -1390,7 +1801,10 @@ export class AuthCore {
       const counterRes = await vault.fetch("https://vault.internal/internal/passkeys/counter", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ credentialId: credId, counter: assertion.newCounter }),
+        body: JSON.stringify({
+          credentialId: credId,
+          counter: assertion.newCounter,
+        }),
       });
       if (counterRes.status === 403) {
         return Response.json({ error: "account_deleted" }, { status: 403 });
@@ -1468,8 +1882,45 @@ export class AuthCore {
       if (!returnTo) {
         return Response.json({ error: "invalid_return_to" }, { status: 400 });
       }
+      const db = indexDbPrimary(this.env);
+      let needsOwnerBootstrap = false;
+      if (this.signupMode === "owner_bootstrap_token") {
+        const existingPasskey = await db
+          .prepare(`SELECT 1 AS has_any FROM passkeys_by_cred_id LIMIT 1`)
+          .first<{ has_any: number }>();
+        needsOwnerBootstrap = !existingPasskey;
+      }
+      const canSignUp =
+        this.signupMode === "open" || this.signupMode === "invite_only" || needsOwnerBootstrap;
+
+      let signedInUser: OpenConnectUserProfile | null = null;
+      if (returnTo === "/" && this.readCookieValue(request, SESSION_COOKIE_NAME)) {
+        const cookieUser = await this.readSessionCookieUser(request, hint);
+        if (cookieUser && !cookieUser.deleted) {
+          const vault = getUserVaultStub(this.env, cookieUser.userId, hint);
+          const profileRes = await vault.fetch(
+            `https://vault.internal/internal/profile/get?userId=${encodeURIComponent(cookieUser.userId)}`,
+          );
+          const profileData = (await profileRes.json()) as {
+            readonly profile: OpenConnectUserProfile | null;
+            readonly deleted?: boolean;
+          };
+          if (!profileData.deleted && profileData.profile) {
+            signedInUser = profileData.profile;
+          }
+        }
+      }
+
       const nonce = randomBase64Url(16);
-      return this.renderLoginHtmlResponse(returnTo, nonce);
+      return this.renderLoginHtmlResponse({
+        returnTo,
+        nonce,
+        signupMode: this.signupMode,
+        canSignUp,
+        needsOwnerBootstrap,
+        rpId: this.env.OPENCONNECT_RP_ID,
+        signedInUser,
+      });
     }
 
     if (method === "GET" && path === "/connect/device") {
@@ -1782,7 +2233,257 @@ export class AuthCore {
         return Response.json({ error: "invalid_scope" }, { status: 403 });
       }
       const vault = getUserVaultStub(this.env, authResult.userId, hint);
-      return vault.fetch("https://vault.internal/internal/passkeys/list");
+      const listRes = await vault.fetch("https://vault.internal/internal/passkeys/list");
+      const listData = (await listRes.json()) as { readonly passkeys?: ReadonlyArray<unknown> };
+      return Response.json(
+        {
+          rpId: this.env.OPENCONNECT_RP_ID,
+          userId: Base64Url.encode(new TextEncoder().encode(authResult.userId)),
+          passkeys: listData.passkeys ?? [],
+        },
+        { headers: { "cache-control": "no-store" } },
+      );
+    }
+
+    if (method === "POST" && path === "/v1/auth/passkeys/register/options") {
+      const authResult = await this.authenticateFromHeaderOrCookie(request, hint);
+      if (authResult.status === "deleted") {
+        return Response.json({ error: "account_deleted" }, { status: 403 });
+      }
+      if (authResult.status !== "ok") {
+        return Response.json(
+          { error: "unauthorized" },
+          {
+            status: 401,
+            ...(authResult.wwwAuthenticate
+              ? { headers: { "www-authenticate": authResult.wwwAuthenticate } }
+              : {}),
+          },
+        );
+      }
+      if (
+        authResult.mode === "cookie" &&
+        !this.isAllowedCookieMutationRequest(request, {
+          allowedOrigins: [this.issuer, ...this.allowedAppOrigins],
+          requireJsonContentType: true,
+        })
+      ) {
+        return Response.json({ error: "csrf_rejected" }, { status: 403 });
+      }
+      if (!this.isAccountManagementAuthorized(authResult)) {
+        return Response.json({ error: "invalid_scope" }, { status: 403 });
+      }
+      const vault = getUserVaultStub(this.env, authResult.userId, hint);
+      const [profileRes, listRes] = await Promise.all([
+        vault.fetch(
+          `https://vault.internal/internal/profile/get?userId=${encodeURIComponent(authResult.userId)}`,
+        ),
+        vault.fetch("https://vault.internal/internal/passkeys/list?includeTransports=1"),
+      ]);
+      const profileData = (await profileRes.json()) as {
+        readonly profile: OpenConnectUserProfile | null;
+        readonly deleted?: boolean;
+      };
+      if (profileData.deleted) {
+        return Response.json({ error: "account_deleted" }, { status: 403 });
+      }
+      if (!profileData.profile) {
+        return Response.json({ error: "unauthorized" }, { status: 401 });
+      }
+      const listData = (await listRes.json()) as {
+        readonly passkeys?: ReadonlyArray<{ readonly credentialId: string }>;
+        readonly descriptors?: ReadonlyArray<{
+          readonly credentialId: string;
+          readonly transports: ReadonlyArray<string>;
+        }>;
+      };
+      const descriptorList =
+        listData.descriptors ??
+        (listData.passkeys ?? []).map((item) => ({
+          credentialId: item.credentialId,
+          transports: [] as ReadonlyArray<string>,
+        }));
+      const challenge = randomBase64Url(32);
+      const nowSec = Math.floor(Date.now() / 1_000);
+      await vault.fetch("https://vault.internal/internal/challenge/save", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          challenge,
+          kind: "register",
+          expectedUv: "preferred",
+          expiresAtSeconds: nowSec + CHALLENGE_TTL_SECONDS,
+        }),
+      });
+      const registerTicket = await signEd25519Jwt({
+        privateKeyPem: this.env.OPENCONNECT_SIGNING_PRIVATE_KEY_PEM,
+        typ: "openconnect-passkey-register+jwt",
+        payload: {
+          iss: this.issuer,
+          aud: this.issuer,
+          sub: authResult.userId,
+          challenge,
+          iat: nowSec,
+          exp: nowSec + CHALLENGE_TTL_SECONDS,
+        },
+      });
+      return Response.json(
+        {
+          registerTicket,
+          publicKey: {
+            challenge,
+            rp: {
+              id: this.env.OPENCONNECT_RP_ID,
+              name: this.env.OPENCONNECT_RP_NAME ?? "mncode OpenConnect",
+            },
+            user: {
+              id: Base64Url.encode(new TextEncoder().encode(authResult.userId)),
+              name:
+                profileData.profile.email ?? profileData.profile.displayName ?? authResult.userId,
+              displayName: profileData.profile.displayName ?? profileData.profile.email ?? "Owner",
+            },
+            pubKeyCredParams: SUPPORTED_PUB_KEY_CRED_PARAMS,
+            excludeCredentials: descriptorList.map((item) => ({
+              type: "public-key",
+              id: item.credentialId,
+              ...(item.transports.length > 0 ? { transports: item.transports } : {}),
+            })),
+            authenticatorSelection: {
+              residentKey: "required",
+              requireResidentKey: true,
+              userVerification: "preferred",
+            },
+            timeout: 120_000,
+          },
+        },
+        { headers: { "cache-control": "no-store" } },
+      );
+    }
+
+    if (method === "POST" && path === "/v1/auth/passkeys/register/verify") {
+      const authResult = await this.authenticateFromHeaderOrCookie(request, hint);
+      if (authResult.status === "deleted") {
+        return Response.json({ error: "account_deleted" }, { status: 403 });
+      }
+      if (authResult.status !== "ok") {
+        return Response.json(
+          { error: "unauthorized" },
+          {
+            status: 401,
+            ...(authResult.wwwAuthenticate
+              ? { headers: { "www-authenticate": authResult.wwwAuthenticate } }
+              : {}),
+          },
+        );
+      }
+      if (
+        authResult.mode === "cookie" &&
+        !this.isAllowedCookieMutationRequest(request, {
+          allowedOrigins: [this.issuer, ...this.allowedAppOrigins],
+          requireJsonContentType: true,
+        })
+      ) {
+        return Response.json({ error: "csrf_rejected" }, { status: 403 });
+      }
+      if (!this.isAccountManagementAuthorized(authResult)) {
+        return Response.json({ error: "invalid_scope" }, { status: 403 });
+      }
+      const body = (await request.json().catch(() => ({}))) as {
+        readonly registerTicket?: string;
+        readonly credential?: Record<string, unknown>;
+        readonly label?: string;
+      };
+      if (
+        typeof body.registerTicket !== "string" ||
+        !body.credential ||
+        typeof body.credential !== "object"
+      ) {
+        return Response.json({ error: "invalid_register_ticket" }, { status: 400 });
+      }
+      const ticket = await verifyEd25519Jwt<{
+        readonly sub: string;
+        readonly challenge: string;
+      }>({
+        publicKeyPem: this.env.OPENCONNECT_SIGNING_PUBLIC_KEY_PEM,
+        token: body.registerTicket,
+        expectedTyp: "openconnect-passkey-register+jwt",
+        expectedIssuer: this.issuer,
+        expectedAudience: this.issuer,
+      });
+      if (!ticket || ticket.sub !== authResult.userId) {
+        return Response.json({ error: "invalid_register_ticket" }, { status: 400 });
+      }
+      const vault = getUserVaultStub(this.env, authResult.userId, hint);
+      const challengeRes = await vault.fetch("https://vault.internal/internal/challenge/consume", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ challenge: ticket.challenge, kind: "register" }),
+      });
+      const { challenge: consumed } = (await challengeRes.json()) as {
+        readonly challenge: { readonly expectedUv: "preferred" | "required" } | null;
+      };
+      if (!consumed) {
+        return Response.json({ error: "challenge_expired" }, { status: 400 });
+      }
+      const verified = await this.webAuthn.verifyRegistration({
+        response: body.credential,
+        expectedChallenge: ticket.challenge,
+        expectedOrigin: this.resolveExpectedWebAuthnOrigin(request),
+        expectedRpId: this.env.OPENCONNECT_RP_ID,
+        requireUserVerification: consumed.expectedUv === "required",
+      });
+      if (!verified) {
+        return Response.json({ error: "webauthn_verification_failed" }, { status: 400 });
+      }
+      const db = indexDbPrimary(this.env);
+      const existingCred = await db
+        .prepare(`SELECT user_id FROM passkeys_by_cred_id WHERE credential_id = ?`)
+        .bind(verified.credentialId)
+        .first<{ user_id: string }>();
+      if (existingCred) {
+        return Response.json({ error: "credential_already_registered" }, { status: 409 });
+      }
+      const nowIso = new Date().toISOString();
+      const label =
+        typeof body.label === "string" && body.label.trim() ? body.label.trim() : "Passkey";
+      const addRes = await vault.fetch("https://vault.internal/internal/passkeys/add", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          credentialId: verified.credentialId,
+          publicKeyJson: verified.publicKeyJson,
+          counter: verified.counter,
+          backupEligible: verified.backupEligible ?? null,
+          transportsJson: JSON.stringify(verified.transports),
+          aaguid: verified.aaguid,
+          label,
+        }),
+      });
+      if (addRes.status === 403) {
+        return Response.json({ error: "account_deleted" }, { status: 403 });
+      }
+      if (!addRes.ok) {
+        return Response.json({ error: "passkey_registration_failed" }, { status: 500 });
+      }
+      await db
+        .prepare(
+          `INSERT INTO passkeys_by_cred_id (credential_id, user_id, created_at) VALUES (?, ?, ?)`,
+        )
+        .bind(verified.credentialId, authResult.userId, nowIso)
+        .run();
+      return Response.json(
+        {
+          ok: true,
+          passkey: {
+            credentialId: verified.credentialId,
+            label,
+            aaguid: verified.aaguid,
+            createdAt: nowIso,
+            lastUsedAt: null,
+          },
+        },
+        { status: 201, headers: { "cache-control": "no-store" } },
+      );
     }
 
     if (method === "DELETE" && path.startsWith("/v1/auth/passkeys/")) {
@@ -2639,7 +3340,17 @@ export class AuthCore {
       .replace(/'/gu, "&#39;");
   }
 
-  private renderLoginHtmlResponse(returnTo: string, nonce: string): Response {
+  private renderLoginHtmlResponse(input: {
+    readonly returnTo: string;
+    readonly nonce: string;
+    readonly signupMode: OpenConnectSignupMode;
+    readonly canSignUp: boolean;
+    readonly needsOwnerBootstrap: boolean;
+    readonly rpId: string;
+    readonly signedInUser: OpenConnectUserProfile | null;
+  }): Response {
+    const { returnTo, nonce, signupMode, canSignUp, needsOwnerBootstrap, rpId, signedInUser } =
+      input;
     const providers = this.enabledProviders();
     const providerLinks = providers
       .map((p) => {
@@ -2649,7 +3360,79 @@ export class AuthCore {
         return `<a class="btn" href="${this.escapeHtml(href)}">Continue with ${this.escapeHtml(p)}</a>`;
       })
       .join("");
-    const safeReturnJson = JSON.stringify(returnTo).replace(/</gu, "\\u003c");
+    const safeConfigJson = JSON.stringify({
+      returnTo,
+      signupMode,
+      canSignUp,
+      needsOwnerBootstrap,
+      rpId,
+      initialView: signedInUser
+        ? "signed-in"
+        : needsOwnerBootstrap && canSignUp
+          ? "signup"
+          : "signin",
+      signedInUser: signedInUser
+        ? {
+            id: signedInUser.id,
+            email: signedInUser.email,
+            displayName: signedInUser.displayName,
+            passkeyCount: signedInUser.passkeyCount,
+          }
+        : null,
+    })
+      .replace(/</gu, "\\u003c")
+      .replace(/>/gu, "\\u003e");
+    const initialView = signedInUser
+      ? "signed-in"
+      : needsOwnerBootstrap && canSignUp
+        ? "signup"
+        : "signin";
+    const signInClass = initialView === "signin" ? "panel" : "panel hidden";
+    const signUpClass = initialView === "signup" ? "panel" : "panel hidden";
+    const signedInClass = initialView === "signed-in" ? "panel" : "panel hidden";
+    const signedInIdentity = signedInUser
+      ? signedInUser.displayName || signedInUser.email || signedInUser.id
+      : "";
+    const tokenFieldHtml =
+      signupMode === "owner_bootstrap_token"
+        ? `<div class="field">
+<label for="signup-token">Owner bootstrap token</label>
+<input id="signup-token" class="mono" type="password" required autocomplete="off" placeholder="Enter OPENCONNECT_BOOTSTRAP_TOKEN">
+</div>`
+        : signupMode === "invite_only"
+          ? `<div class="field">
+<label for="signup-token">Invite code</label>
+<input id="signup-token" class="mono" type="text" required autocomplete="off" placeholder="Enter invite code">
+</div>`
+          : "";
+    const bootstrapCalloutHtml = needsOwnerBootstrap
+      ? `<div class="callout">No passkey is registered on this relay yet. Enter your owner bootstrap token to create your first passkey.</div>`
+      : "";
+    const signupSectionHtml = canSignUp
+      ? `<section id="panel-signup" class="${signUpClass}">
+<h1>${needsOwnerBootstrap ? "Set up owner passkey" : "Create OpenConnect passkey"}</h1>
+${bootstrapCalloutHtml}
+<form id="signup-form" class="stack">
+<div class="field">
+<label for="signup-name">Display name</label>
+<input id="signup-name" type="text" autocomplete="name" placeholder="Your name">
+</div>
+<div class="field">
+<label for="signup-email">Email</label>
+<input id="signup-email" type="email" autocomplete="email" placeholder="you@example.com">
+</div>
+${tokenFieldHtml}
+<button id="signup-submit-btn" class="btn btn-primary" type="submit">Create Passkey</button>
+</form>
+<div class="links">
+<button id="to-signin-from-signup" class="link-btn" type="button">Already have a passkey? Sign in</button>
+</div>
+</section>`
+      : "";
+    const createLinkHtml = canSignUp
+      ? `<button id="to-signup-btn" class="link-btn" type="button">${needsOwnerBootstrap ? "Set up owner passkey" : "Create passkey"}</button>`
+      : "";
+
     const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -2657,65 +3440,848 @@ export class AuthCore {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sign in — OpenConnect</title>
 <style nonce="${nonce}">
-body{font-family:system-ui,-apple-system,sans-serif;background:#0b0d12;color:#f3f4f6;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0}
-main{width:100%;max-width:380px;padding:24px;border:1px solid #232734;border-radius:12px;background:#121620}
-h1{font-size:18px;margin:0 0 16px}
-.btn{display:block;width:100%;box-sizing:border-box;padding:10px 14px;margin:8px 0;border-radius:8px;border:1px solid #2e3446;background:#1b2130;color:#f3f4f6;text-align:center;text-decoration:none;font-size:14px;cursor:pointer}
-.err{color:#fca5a5;font-size:13px;margin-top:10px}
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+::selection{background:#2563eb;color:#f8fafc}
+body{font-family:system-ui,-apple-system,sans-serif;background:#0b0d12;color:#f3f4f6;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:16px;scrollbar-color:#2e3446 #0b0d12}
+main{width:100%;max-width:420px;padding:24px;border:1px solid #232734;border-radius:12px;background:#121620}
+h1{font-size:18px;font-weight:600;margin:0 0 14px;line-height:1.3;text-wrap:balance}
+h2{font-size:13px;font-weight:600;margin:0;color:#e5e7eb}
+p{margin:0 0 12px;font-size:13px;line-height:1.5;color:#9ca3af}
+.stack{display:flex;flex-direction:column;gap:12px}
+.field{display:flex;flex-direction:column;gap:6px}
+label{font-size:12px;font-weight:500;color:#cbd5e1}
+input{width:100%;padding:9px 11px;border-radius:8px;border:1px solid #2e3446;background:#0b0d12;color:#f3f4f6;caret-color:#93c5fd;font-size:14px}
+input::placeholder{color:#8f9aa8}
+input:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid #93c5fd;outline-offset:2px}
+.hint{font-size:12px;line-height:1.4;color:#9ca3af}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.btn{display:block;width:100%;padding:10px 14px;margin:0;border-radius:8px;border:1px solid #2e3446;background:#1b2130;color:#f3f4f6;text-align:center;text-decoration:none;font-size:14px;font-weight:500;cursor:pointer}
+.btn:hover:not(:disabled){background:#242c3f}
+.btn:disabled{opacity:0.6;cursor:not-allowed}
+.btn-primary{background:#f3f4f6;border-color:#f3f4f6;color:#0b0d12}
+.btn-primary:hover:not(:disabled){background:#e5e7eb}
+.btn + .btn{margin-top:8px}
+.callout{margin:0 0 14px;padding:10px 12px;border-radius:8px;border:1px solid #2e3446;background:#171c29;color:#d1d5db;font-size:12px;line-height:1.45}
+.links{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid #232734}
+.link-btn{padding:2px 0;border:0;background:transparent;color:#9ca3af;font-size:12px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.link-btn:hover{color:#f3f4f6}
+.codes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px;border-radius:8px;border:1px solid #232734;background:#0b0d12;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;font-variant-numeric:tabular-nums;margin-bottom:14px}
+.code-item{padding:4px 6px;border-radius:4px;background:#151a26;text-align:center}
+.pk-section{margin:0 0 16px;padding:12px;border-radius:8px;border:1px solid #232734;background:#0b0d12}
+.pk-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.pk-count{font-size:12px;color:#9ca3af;font-variant-numeric:tabular-nums}
+.pk-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.pk-empty{font-size:12px;color:#9ca3af}
+.pk-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:6px;border:1px solid #1f2433;background:#121620}
+.pk-meta{min-width:0;display:flex;flex-direction:column;gap:2px}
+.pk-name{font-size:13px;font-weight:500;color:#f3f4f6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-sub{font-size:12px;color:#9ca3af;font-variant-numeric:tabular-nums}
+.pk-remove{flex-shrink:0;padding:6px 10px;border-radius:6px;border:1px solid #2e3446;background:#1b2130;color:#fca5a5;font-size:12px;font-weight:500;cursor:pointer}
+.pk-remove:hover:not(:disabled){background:#2a1b24;border-color:#7f1d1d}
+.pk-remove:disabled{opacity:0.6;cursor:not-allowed}
+.actions{display:flex;gap:8px}
+.actions .btn{margin:0}
+.err{color:#fca5a5;font-size:13px;line-height:1.45;margin-top:12px;min-height:18px}
+.ok{color:#86efac;font-size:13px;line-height:1.45;margin-top:12px;min-height:18px}
+.hidden{display:none}
+@media (pointer:coarse){.btn,.link-btn,.pk-remove{min-height:44px}}
 </style>
 </head>
 <body>
 <main>
+<section id="panel-signin" class="${signInClass}">
 <h1>Sign in to OpenConnect</h1>
-<button id="passkey-btn" class="btn" type="button">Sign in with Passkey</button>
+<div class="stack">
+<div class="field">
+<label for="signin-username">Passkey autofill (optional)</label>
+<input id="signin-username" type="text" autocomplete="username webauthn" autofocus aria-describedby="signin-autofill-hint" placeholder="Focus to select a saved passkey">
+<span id="signin-autofill-hint" class="hint">Choose a saved passkey from browser autofill or continue below.</span>
+</div>
+<button id="passkey-btn" class="btn btn-primary" type="button">Sign in with Passkey</button>
 ${providerLinks}
-<div id="status" class="err" role="status"></div>
+</div>
+<div class="links">
+${createLinkHtml}
+<button id="to-recovery-btn" class="link-btn" type="button">Use recovery code</button>
+</div>
+</section>
+${signupSectionHtml}
+<section id="panel-recovery" class="panel hidden">
+<h1>Sign in with recovery code</h1>
+<form id="recovery-form" class="stack">
+<div class="field">
+<label for="recovery-email">Email</label>
+<input id="recovery-email" type="email" required autocomplete="email" placeholder="you@example.com">
+</div>
+<div class="field">
+<label for="recovery-code">Recovery code</label>
+<input id="recovery-code" class="mono" type="text" required autocomplete="one-time-code" placeholder="XXXXX-XXXXX">
+</div>
+<button id="recovery-submit-btn" class="btn btn-primary" type="submit">Sign in with Recovery Code</button>
+</form>
+<div class="links">
+<button id="to-signin-from-recovery" class="link-btn" type="button">Back to passkey sign-in</button>
+</div>
+</section>
+<section id="panel-recovery-codes" class="panel hidden">
+<h1>Save your recovery codes</h1>
+<p>Store these one-time recovery codes in a safe place. Each code can sign you in once if you lose access to your passkeys, and they will not be shown again.</p>
+<div id="recovery-codes-grid" class="codes"></div>
+<div class="actions">
+<button id="copy-codes-btn" class="btn" type="button">Copy codes</button>
+<button id="continue-codes-btn" class="btn btn-primary" type="button">Continue</button>
+</div>
+</section>
+<section id="panel-signed-in" class="${signedInClass}">
+<h1>Signed in to OpenConnect</h1>
+<p id="signed-in-summary">${this.escapeHtml(signedInIdentity ? `Signed in as ${signedInIdentity}.` : "Session active.")}</p>
+<div id="passkeys-section" class="pk-section">
+<div class="pk-head">
+<h2>Registered passkeys</h2>
+<span id="passkey-count" class="pk-count"></span>
+</div>
+<ul id="passkey-list" class="pk-list"></ul>
+</div>
+<form id="add-passkey-form" class="stack">
+<div class="field">
+<label for="passkey-label">New passkey label (optional)</label>
+<input id="passkey-label" type="text" autocomplete="off" placeholder="MacBook / iPhone / Security key">
+</div>
+<button id="add-passkey-btn" class="btn btn-primary" type="submit">Add Passkey</button>
+<button id="signout-btn" class="btn" type="button">Sign out</button>
+</form>
+</section>
+<div id="status" class="err" role="status" aria-live="polite"></div>
 </main>
 <script nonce="${nonce}">
 (function(){
-  const returnTo = ${safeReturnJson};
-  const btn = document.getElementById("passkey-btn");
+  const cfg = ${safeConfigJson};
   const statusEl = document.getElementById("status");
+  const panels = {
+    signin: document.getElementById("panel-signin"),
+    signup: document.getElementById("panel-signup"),
+    recovery: document.getElementById("panel-recovery"),
+    "recovery-codes": document.getElementById("panel-recovery-codes"),
+    "signed-in": document.getElementById("panel-signed-in"),
+  };
+  const AAGUID_NAMES = {
+    "fbfc3007-154e-4ecc-8c0b-6e020557d7bd": "iCloud Keychain",
+    "adce0002-35bc-c60a-648b-0b25f1f05503": "Chrome on macOS",
+    "ea9b8d66-4d01-1d21-3ce4-b6b48cb575d4": "Google Password Manager",
+    "bada5566-a7aa-401f-bd96-45619a55120d": "1Password",
+    "476a0267-0c87-4361-9988-3f8681f38068": "Proton Pass",
+    "d548826e-79b4-db40-a3d8-11116f7e8349": "Bitwarden",
+    "08987058-cadc-4b81-b6e1-30de50dcbe96": "Windows Hello",
+    "531126d6-e717-415c-9320-3d9aa6981239": "Dashlane",
+    "2fc0579f-8113-47ea-b116-bb5a8db9202a": "YubiKey 5",
+  };
+  let inFlight = false;
+  let activeAbort = null;
+  let conditionalAbort = null;
+  let issuedCodes = [];
+  let pendingSignedInUser = null;
+
+  const setStatus = (msg, isOk) => {
+    statusEl.className = isOk ? "ok" : "err";
+    statusEl.textContent = msg || "";
+  };
+
+  const setBusy = (busy) => {
+    inFlight = busy;
+    const buttons = document.querySelectorAll("button");
+    for (let i = 0; i < buttons.length; i++) {
+      buttons[i].disabled = busy;
+    }
+  };
+
+  const isValidB64u = (v) =>
+    typeof v === "string" && v.length > 0 && v.length % 4 !== 1 && /^[A-Za-z0-9_-]+$/.test(v);
+
+  const signalUnknown = (rpId, credId) => {
+    if (
+      typeof PublicKeyCredential === "function" &&
+      typeof PublicKeyCredential.signalUnknownCredential === "function" &&
+      typeof rpId === "string" &&
+      rpId.length > 0 &&
+      isValidB64u(credId)
+    ) {
+      PublicKeyCredential.signalUnknownCredential({ rpId: rpId, credentialId: credId }).catch((err) => {
+        console.warn("signalUnknownCredential failed:", err);
+      });
+    }
+  };
+
+  const signalAllAccepted = (rpId, userId, credIds) => {
+    if (
+      typeof PublicKeyCredential === "function" &&
+      typeof PublicKeyCredential.signalAllAcceptedCredentials === "function" &&
+      typeof rpId === "string" &&
+      rpId.length > 0 &&
+      isValidB64u(userId) &&
+      Array.isArray(credIds)
+    ) {
+      if (!credIds.every(isValidB64u)) {
+        console.warn("signalAllAcceptedCredentials skipped: invalid credential ID in list");
+        return;
+      }
+      PublicKeyCredential.signalAllAcceptedCredentials({
+        rpId: rpId,
+        userId: userId,
+        allAcceptedCredentialIds: credIds,
+      }).catch((err) => {
+        console.warn("signalAllAcceptedCredentials failed:", err);
+      });
+    }
+  };
+
+  const abortConditional = () => {
+    if (conditionalAbort) {
+      conditionalAbort.abort();
+      conditionalAbort = null;
+    }
+  };
+
+  const supportsConditionalGet = async () => {
+    if (typeof PublicKeyCredential !== "function" || !navigator.credentials) return false;
+    if (typeof PublicKeyCredential.getClientCapabilities === "function") {
+      try {
+        const caps = await PublicKeyCredential.getClientCapabilities();
+        return Boolean(caps.conditionalGet);
+      } catch {
+        // fallback below
+      }
+    }
+    if (typeof PublicKeyCredential.isConditionalMediationAvailable === "function") {
+      return PublicKeyCredential.isConditionalMediationAvailable().catch(() => false);
+    }
+    return false;
+  };
+
+  const showPanel = (name) => {
+    abortConditional();
+    if (activeAbort) {
+      activeAbort.abort();
+      activeAbort = null;
+    }
+    setStatus("", false);
+    const keys = Object.keys(panels);
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[i];
+      const el = panels[key];
+      if (!el) continue;
+      if (key === name) el.classList.remove("hidden");
+      else el.classList.add("hidden");
+    }
+    if (name === "signin") {
+      void armConditionalSignIn();
+    } else if (name === "signed-in") {
+      void loadPasskeys();
+    }
+  };
+
   const b64uToBuf = (v) => {
     const pad = v.replace(/-/g, "+").replace(/_/g, "/");
     const bin = atob(pad + "=".repeat((4 - (pad.length % 4)) % 4));
     return Uint8Array.from(bin, (c) => c.charCodeAt(0));
   };
+
   const bufToB64u = (buf) => {
     const bytes = new Uint8Array(buf);
     let bin = "";
     for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
     return btoa(bin).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
   };
-  btn.addEventListener("click", async () => {
-    statusEl.textContent = "";
-    try {
-      const optRes = await fetch("/v1/auth/passkey/login/options", { method: "POST" });
-      if (!optRes.ok) throw new Error("Failed to start passkey login");
-      const { loginTicket, publicKey } = await optRes.json();
-      publicKey.challenge = b64uToBuf(publicKey.challenge);
-      const cred = await navigator.credentials.get({ publicKey });
-      if (!cred) throw new Error("Cancelled");
-      const resp = cred.response;
-      const payload = {
-        id: cred.id,
-        response: {
-          clientDataJSON: bufToB64u(resp.clientDataJSON),
-          authenticatorData: bufToB64u(resp.authenticatorData),
-          signature: bufToB64u(resp.signature),
-        },
-      };
-      const verRes = await fetch("/v1/auth/passkey/login/verify", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ loginTicket, credential: payload }),
-      });
-      if (!verRes.ok) throw new Error("Passkey verification failed");
-      window.location.assign(returnTo);
-    } catch (err) {
-      statusEl.textContent = err instanceof Error ? err.message : "Sign-in failed";
+
+  const mapServerError = (code, fallback) => {
+    switch (code) {
+      case "bootstrap_token_invalid":
+        return "Invalid owner bootstrap token.";
+      case "owner_already_bootstrapped":
+        return "An owner passkey is already set up. Sign in instead.";
+      case "invite_code_required":
+        return "An invite code is required.";
+      case "invite_code_invalid":
+        return "Invalid or expired invite code.";
+      case "credential_not_found":
+      case "unknown_credential":
+        return "This passkey is not registered for this relay. Create a passkey or sign in with a recovery code.";
+      case "credential_already_registered":
+        return "This passkey is already registered on this relay.";
+      case "invalid_assertion":
+        return "Passkey signature verification failed. Please try again.";
+      case "webauthn_verification_failed":
+        return "Could not verify the passkey (supported algorithms: ES256, EdDSA, RS256).";
+      case "invalid_recovery_code":
+        return "Invalid email or recovery code.";
+      case "challenge_expired":
+        return "Sign-in challenge expired. Please try again.";
+      case "account_deleted":
+        return "This OpenConnect account has been deleted.";
+      default:
+        return fallback;
     }
-  });
+  };
+
+  const mapWebAuthnError = (err, mode) => {
+    if (!(err instanceof Error)) return "WebAuthn operation failed.";
+    if (err.name === "AbortError") return "";
+    if (err.name === "NotAllowedError") {
+      return mode === "signup"
+        ? "Passkey creation was cancelled or timed out. Please try again."
+        : "No passkey was selected or the request was blocked. This usually happens if no passkey is registered for " +
+            cfg.rpId +
+            " yet, or if conflicting password manager extensions (such as multiple passkey managers) intercepted the prompt. Register a passkey, disable conflicting extensions, or use a recovery code.";
+    }
+    if (err.name === "SecurityError") {
+      return "Passkeys cannot run on this origin for " + cfg.rpId + ". Open https://" + cfg.rpId + " or the configured relay origin directly.";
+    }
+    if (err.name === "InvalidStateError") {
+      return "A passkey for this account already exists on this authenticator.";
+    }
+    if (err.name === "NotSupportedError") {
+      return "Passkeys are not supported in this browser or device.";
+    }
+    return err.message;
+  };
+
+  const parseGetOptions = (raw) => {
+    if (typeof PublicKeyCredential !== "undefined" && typeof PublicKeyCredential.parseRequestOptionsFromJSON === "function") {
+      return PublicKeyCredential.parseRequestOptionsFromJSON(raw);
+    }
+    const copy = Object.assign({}, raw, { challenge: b64uToBuf(raw.challenge) });
+    if (Array.isArray(raw.allowCredentials)) {
+      copy.allowCredentials = raw.allowCredentials.map((c) => Object.assign({}, c, { id: b64uToBuf(c.id) }));
+    }
+    return copy;
+  };
+
+  const parseCreateOptions = (raw) => {
+    if (typeof PublicKeyCredential !== "undefined" && typeof PublicKeyCredential.parseCreationOptionsFromJSON === "function") {
+      return PublicKeyCredential.parseCreationOptionsFromJSON(raw);
+    }
+    const copy = Object.assign({}, raw, {
+      challenge: b64uToBuf(raw.challenge),
+      user: Object.assign({}, raw.user, { id: b64uToBuf(raw.user.id) }),
+    });
+    if (Array.isArray(raw.excludeCredentials)) {
+      copy.excludeCredentials = raw.excludeCredentials.map((c) => Object.assign({}, c, { id: b64uToBuf(c.id) }));
+    }
+    return copy;
+  };
+
+  const serializeCreateCredential = (cred) => {
+    const resp = cred.response;
+    const base = typeof cred.toJSON === "function"
+      ? cred.toJSON()
+      : {
+          id: cred.id,
+          rawId: bufToB64u(cred.rawId),
+          type: cred.type,
+          response: {
+            clientDataJSON: bufToB64u(resp.clientDataJSON),
+            attestationObject: bufToB64u(resp.attestationObject),
+            transports: typeof resp.getTransports === "function" ? resp.getTransports() : [],
+          },
+        };
+    const r = Object.assign({}, base.response || {});
+    if (!r.clientDataJSON && resp.clientDataJSON) r.clientDataJSON = bufToB64u(resp.clientDataJSON);
+    if (!r.attestationObject && resp.attestationObject) r.attestationObject = bufToB64u(resp.attestationObject);
+    if (!r.authenticatorData && typeof resp.getAuthenticatorData === "function") {
+      const ad = resp.getAuthenticatorData();
+      if (ad) r.authenticatorData = bufToB64u(ad);
+    }
+    if (!r.publicKey && typeof resp.getPublicKey === "function") {
+      const pk = resp.getPublicKey();
+      if (pk) {
+        r.publicKey = bufToB64u(pk);
+        if (typeof resp.getPublicKeyAlgorithm === "function") {
+          r.publicKeyAlgorithm = resp.getPublicKeyAlgorithm();
+        }
+      }
+    }
+    return Object.assign({}, base, { id: cred.id, response: r });
+  };
+
+  const serializeGetCredential = (cred) => {
+    if (typeof cred.toJSON === "function") return cred.toJSON();
+    const resp = cred.response;
+    return {
+      id: cred.id,
+      rawId: bufToB64u(cred.rawId),
+      type: cred.type,
+      response: {
+        clientDataJSON: bufToB64u(resp.clientDataJSON),
+        authenticatorData: bufToB64u(resp.authenticatorData),
+        signature: bufToB64u(resp.signature),
+        userHandle: resp.userHandle ? bufToB64u(resp.userHandle) : undefined,
+      },
+    };
+  };
+
+  const formatShortDate = (iso) => {
+    if (!iso) return "";
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString();
+  };
+
+  const renderPasskeyList = (list) => {
+    const ul = document.getElementById("passkey-list");
+    const countEl = document.getElementById("passkey-count");
+    if (!ul) return;
+    ul.textContent = "";
+    if (countEl) countEl.textContent = list.length + (list.length === 1 ? " key" : " keys");
+    if (!list.length) {
+      const li = document.createElement("li");
+      li.className = "pk-empty";
+      li.textContent = "No passkeys registered.";
+      ul.appendChild(li);
+      return;
+    }
+    for (let i = 0; i < list.length; i++) {
+      const item = list[i];
+      const li = document.createElement("li");
+      li.className = "pk-item";
+      const meta = document.createElement("div");
+      meta.className = "pk-meta";
+      const nameEl = document.createElement("span");
+      nameEl.className = "pk-name";
+      const providerHint =
+        item.aaguid && item.aaguid !== "00000000-0000-0000-0000-000000000000"
+          ? AAGUID_NAMES[item.aaguid] || ""
+          : "";
+      nameEl.textContent = providerHint ? item.label + " (" + providerHint + ")" : item.label;
+      const subEl = document.createElement("span");
+      subEl.className = "pk-sub";
+      const created = formatShortDate(item.createdAt);
+      const lastUsed = formatShortDate(item.lastUsedAt);
+      subEl.textContent = lastUsed
+        ? "Added " + created + " - Last used " + lastUsed
+        : created
+          ? "Added " + created
+          : "";
+      meta.appendChild(nameEl);
+      if (subEl.textContent) meta.appendChild(subEl);
+      const removeBtn = document.createElement("button");
+      removeBtn.type = "button";
+      removeBtn.className = "pk-remove";
+      removeBtn.textContent = "Remove";
+      removeBtn.addEventListener("click", () => void deletePasskeyById(item.credentialId));
+      li.appendChild(meta);
+      li.appendChild(removeBtn);
+      ul.appendChild(li);
+    }
+  };
+
+  async function loadPasskeys() {
+    if (panels["signed-in"] && panels["signed-in"].classList.contains("hidden")) return;
+    try {
+      const res = await fetch("/v1/auth/passkeys", { credentials: "same-origin" });
+      if (!res.ok) return;
+      const data = await res.json().catch(() => ({}));
+      const list = Array.isArray(data.passkeys) ? data.passkeys : [];
+      renderPasskeyList(list);
+      signalAllAccepted(
+        data.rpId || cfg.rpId,
+        data.userId || "",
+        list.map((p) => p.credentialId),
+      );
+    } catch {
+      // Non-fatal passkey list load warning.
+    }
+  }
+
+  async function deletePasskeyById(credId) {
+    if (inFlight || !credId) return;
+    setStatus("", false);
+    setBusy(true);
+    try {
+      const res = await fetch("/v1/auth/passkeys/" + encodeURIComponent(credId), {
+        method: "DELETE",
+        credentials: "same-origin",
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        setStatus(mapServerError(errData.error, "Could not remove passkey."), false);
+        return;
+      }
+      await loadPasskeys();
+      setStatus("Passkey removed.", true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const finishAuthenticatedSession = (user) => {
+    abortConditional();
+    if (cfg.returnTo && cfg.returnTo !== "/") {
+      window.location.assign(cfg.returnTo);
+      return;
+    }
+    const summaryEl = document.getElementById("signed-in-summary");
+    if (summaryEl) {
+      const name = user && (user.displayName || user.email || user.id);
+      summaryEl.textContent = name ? "Signed in as " + name + "." : "Session active.";
+    }
+    showPanel("signed-in");
+    setStatus("Signed in successfully.", true);
+  };
+
+  const ensureWebAuthn = () => {
+    if (typeof PublicKeyCredential !== "function" || !navigator.credentials) {
+      throw new Error("Passkeys are not available in this browser.");
+    }
+  };
+
+  const verifyLoginAssertion = async (loginTicket, cred, fallbackRpId) => {
+    const payload = serializeGetCredential(cred);
+    const verRes = await fetch("/v1/auth/passkey/login/verify", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ loginTicket, credential: payload }),
+    });
+    if (verRes.status === 404) {
+      const errData = await verRes.json().catch(() => ({}));
+      if (errData.error === "credential_not_found") {
+        signalUnknown(errData.rpId || fallbackRpId || cfg.rpId, errData.credentialId || payload.id);
+      }
+      setStatus(mapServerError(errData.error, "This passkey is not registered on this relay."), false);
+      return false;
+    }
+    if (!verRes.ok) {
+      const errData = await verRes.json().catch(() => ({}));
+      setStatus(mapServerError(errData.error, "Passkey verification failed."), false);
+      return false;
+    }
+    const sessionData = await verRes.json().catch(() => ({}));
+    finishAuthenticatedSession(sessionData.user);
+    return true;
+  };
+
+  async function armConditionalSignIn() {
+    if (!panels.signin || panels.signin.classList.contains("hidden") || inFlight) return;
+    if (!(await supportsConditionalGet())) return;
+    if (panels.signin.classList.contains("hidden") || inFlight) return;
+    abortConditional();
+    const ctrl = new AbortController();
+    conditionalAbort = ctrl;
+    let shouldRearm = false;
+    try {
+      const optRes = await fetch("/v1/auth/passkey/login/options", {
+        method: "POST",
+        credentials: "same-origin",
+        signal: ctrl.signal,
+      });
+      if (!optRes.ok) return;
+      const { loginTicket, publicKey } = await optRes.json();
+      if (ctrl.signal.aborted || panels.signin.classList.contains("hidden")) return;
+      const cred = await navigator.credentials.get({
+        publicKey: parseGetOptions(publicKey),
+        mediation: "conditional",
+        signal: ctrl.signal,
+      });
+      if (!cred) {
+        shouldRearm = true;
+        return;
+      }
+      if (inFlight) return;
+      setBusy(true);
+      try {
+        const ok = await verifyLoginAssertion(loginTicket, cred, publicKey.rpId);
+        if (!ok) shouldRearm = true;
+      } finally {
+        setBusy(false);
+      }
+    } catch {
+      // Passive conditional UI ignores abort/fallback errors.
+    } finally {
+      if (conditionalAbort === ctrl) {
+        conditionalAbort = null;
+      }
+      if (
+        shouldRearm &&
+        !ctrl.signal.aborted &&
+        !inFlight &&
+        panels.signin &&
+        !panels.signin.classList.contains("hidden")
+      ) {
+        void armConditionalSignIn();
+      }
+    }
+  }
+
+  const passkeyBtn = document.getElementById("passkey-btn");
+  if (passkeyBtn) {
+    passkeyBtn.addEventListener("click", async () => {
+      if (inFlight) return;
+      abortConditional();
+      setStatus("", false);
+      setBusy(true);
+      activeAbort = new AbortController();
+      let signedIn = false;
+      try {
+        ensureWebAuthn();
+        const optRes = await fetch("/v1/auth/passkey/login/options", {
+          method: "POST",
+          credentials: "same-origin",
+          signal: activeAbort.signal,
+        });
+        if (!optRes.ok) {
+          const errData = await optRes.json().catch(() => ({}));
+          throw new Error(mapServerError(errData.error, "Failed to start passkey sign-in."));
+        }
+        const { loginTicket, publicKey } = await optRes.json();
+        const cred = await navigator.credentials.get({
+          publicKey: parseGetOptions(publicKey),
+          signal: activeAbort.signal,
+        });
+        if (!cred) return;
+        signedIn = await verifyLoginAssertion(loginTicket, cred, publicKey.rpId);
+      } catch (err) {
+        const msg = mapWebAuthnError(err, "signin");
+        if (msg) setStatus(msg, false);
+      } finally {
+        activeAbort = null;
+        setBusy(false);
+        if (!signedIn && panels.signin && !panels.signin.classList.contains("hidden")) {
+          void armConditionalSignIn();
+        }
+      }
+    });
+  }
+
+  const signupForm = document.getElementById("signup-form");
+  if (signupForm) {
+    signupForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (inFlight) return;
+      setStatus("", false);
+      setBusy(true);
+      activeAbort = new AbortController();
+      try {
+        ensureWebAuthn();
+        const displayName = (document.getElementById("signup-name")?.value || "").trim();
+        const email = (document.getElementById("signup-email")?.value || "").trim();
+        const tokenVal = (document.getElementById("signup-token")?.value || "").trim();
+        const reqBody = {};
+        if (displayName) reqBody.displayName = displayName;
+        if (email) reqBody.email = email;
+        if (cfg.signupMode === "owner_bootstrap_token" && tokenVal) reqBody.bootstrapToken = tokenVal;
+        if (cfg.signupMode === "invite_only" && tokenVal) reqBody.inviteCode = tokenVal;
+
+        const optRes = await fetch("/v1/auth/passkey/signup/options", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(reqBody),
+          signal: activeAbort.signal,
+        });
+        if (!optRes.ok) {
+          const errData = await optRes.json().catch(() => ({}));
+          setStatus(mapServerError(errData.error, "Could not start passkey setup."), false);
+          return;
+        }
+        const { signupTicket, publicKey } = await optRes.json();
+        const cred = await navigator.credentials.create({
+          publicKey: parseCreateOptions(publicKey),
+          signal: activeAbort.signal,
+        });
+        if (!cred) return;
+        const payload = serializeCreateCredential(cred);
+        const targetRpId = (publicKey.rp && publicKey.rp.id) || cfg.rpId;
+        const verRes = await fetch("/v1/auth/passkey/signup/verify", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            signupTicket,
+            credential: payload,
+            label: "Primary Passkey",
+          }),
+        });
+        if (!verRes.ok) {
+          if (verRes.status === 400 || verRes.status === 403) {
+            signalUnknown(targetRpId, payload.id);
+          }
+          const errData = await verRes.json().catch(() => ({}));
+          setStatus(mapServerError(errData.error, "Passkey registration failed."), false);
+          return;
+        }
+        const sessionData = await verRes.json().catch(() => ({}));
+        if (Array.isArray(sessionData.recovery_codes) && sessionData.recovery_codes.length > 0) {
+          issuedCodes = sessionData.recovery_codes;
+          pendingSignedInUser = sessionData.user || null;
+          const grid = document.getElementById("recovery-codes-grid");
+          if (grid) {
+            grid.textContent = "";
+            for (let i = 0; i < issuedCodes.length; i++) {
+              const cell = document.createElement("div");
+              cell.className = "code-item";
+              cell.textContent = issuedCodes[i];
+              grid.appendChild(cell);
+            }
+          }
+          showPanel("recovery-codes");
+          setStatus("Passkey created. Save your recovery codes before continuing.", true);
+          return;
+        }
+        finishAuthenticatedSession(sessionData.user);
+      } catch (err) {
+        const msg = mapWebAuthnError(err, "signup");
+        if (msg) setStatus(msg, false);
+      } finally {
+        activeAbort = null;
+        setBusy(false);
+      }
+    });
+  }
+
+  const recoveryForm = document.getElementById("recovery-form");
+  if (recoveryForm) {
+    recoveryForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (inFlight) return;
+      setStatus("", false);
+      setBusy(true);
+      try {
+        const email = (document.getElementById("recovery-email")?.value || "").trim();
+        const recoveryCode = (document.getElementById("recovery-code")?.value || "").trim();
+        const res = await fetch("/v1/auth/recovery/verify", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ email, recoveryCode }),
+        });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          setStatus(mapServerError(errData.error, "Recovery sign-in failed."), false);
+          return;
+        }
+        const sessionData = await res.json().catch(() => ({}));
+        finishAuthenticatedSession(sessionData.user);
+      } catch (err) {
+        setStatus(err instanceof Error ? err.message : "Recovery sign-in failed.", false);
+      } finally {
+        setBusy(false);
+      }
+    });
+  }
+
+  const addPasskeyForm = document.getElementById("add-passkey-form");
+  if (addPasskeyForm) {
+    addPasskeyForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (inFlight) return;
+      setStatus("", false);
+      setBusy(true);
+      activeAbort = new AbortController();
+      try {
+        ensureWebAuthn();
+        const optRes = await fetch("/v1/auth/passkeys/register/options", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: "{}",
+          signal: activeAbort.signal,
+        });
+        if (!optRes.ok) {
+          const errData = await optRes.json().catch(() => ({}));
+          setStatus(mapServerError(errData.error, "Could not start passkey registration."), false);
+          return;
+        }
+        const { registerTicket, publicKey } = await optRes.json();
+        const cred = await navigator.credentials.create({
+          publicKey: parseCreateOptions(publicKey),
+          signal: activeAbort.signal,
+        });
+        if (!cred) return;
+        const payload = serializeCreateCredential(cred);
+        const label = (document.getElementById("passkey-label")?.value || "").trim();
+        const targetRpId = (publicKey.rp && publicKey.rp.id) || cfg.rpId;
+        const verRes = await fetch("/v1/auth/passkeys/register/verify", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            registerTicket,
+            credential: payload,
+            ...(label ? { label } : {}),
+          }),
+        });
+        if (!verRes.ok) {
+          if (verRes.status === 400 || verRes.status === 403) {
+            signalUnknown(targetRpId, payload.id);
+          }
+          const errData = await verRes.json().catch(() => ({}));
+          setStatus(mapServerError(errData.error, "Passkey registration failed."), false);
+          return;
+        }
+        const labelInput = document.getElementById("passkey-label");
+        if (labelInput) labelInput.value = "";
+        await loadPasskeys();
+        setStatus("Passkey added to your account.", true);
+      } catch (err) {
+        const msg = mapWebAuthnError(err, "signup");
+        if (msg) setStatus(msg, false);
+      } finally {
+        activeAbort = null;
+        setBusy(false);
+      }
+    });
+  }
+
+  const signoutBtn = document.getElementById("signout-btn");
+  if (signoutBtn) {
+    signoutBtn.addEventListener("click", async () => {
+      if (inFlight) return;
+      setBusy(true);
+      try {
+        await fetch("/v1/auth/logout", {
+          method: "POST",
+          credentials: "same-origin",
+        });
+        showPanel("signin");
+        setStatus("Signed out.", true);
+      } finally {
+        setBusy(false);
+      }
+    });
+  }
+
+  const copyCodesBtn = document.getElementById("copy-codes-btn");
+  if (copyCodesBtn) {
+    copyCodesBtn.addEventListener("click", async () => {
+      if (!issuedCodes.length || !navigator.clipboard) return;
+      await navigator.clipboard.writeText(issuedCodes.join("\\n")).catch(() => undefined);
+      setStatus("Recovery codes copied to clipboard.", true);
+    });
+  }
+
+  const continueCodesBtn = document.getElementById("continue-codes-btn");
+  if (continueCodesBtn) {
+    continueCodesBtn.addEventListener("click", () => {
+      const signedInUser = pendingSignedInUser;
+      pendingSignedInUser = null;
+      issuedCodes = [];
+      finishAuthenticatedSession(signedInUser);
+    });
+  }
+
+  const bindNav = (id, target) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("click", () => showPanel(target));
+  };
+  bindNav("to-signup-btn", "signup");
+  bindNav("to-recovery-btn", "recovery");
+  bindNav("to-signin-from-signup", "signin");
+  bindNav("to-signin-from-recovery", "signin");
+
+  if (cfg.initialView === "signin") {
+    void armConditionalSignIn();
+  } else if (cfg.initialView === "signed-in") {
+    void loadPasskeys();
+  }
 })();
 </script>
 </body>
