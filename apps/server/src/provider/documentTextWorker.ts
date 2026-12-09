@@ -364,6 +364,7 @@ const PARTIAL_DROPPED = new Set([
 
 const MAX_XML_PART_NODES = 200_000;
 const MAX_DOCUMENT_XML_NODES = 400_000;
+const MAX_DOCUMENT_XML_CODE_UNITS = 2 * MAX_EXPANDED;
 
 function xml(
   source: string,
@@ -773,9 +774,9 @@ function xml(
         .join(" ")
         .replaceAll(/\s+/g, " ")
         .trim();
-      const labelSet = new Set(labels);
-      const firstLabel = labels[0];
       if (description) {
+        const labelSet = new Set(labels);
+        const firstLabel = labels[0];
         const altText: XmlNode = {
           name: "desc",
           attrs: {},
@@ -1901,6 +1902,12 @@ async function* document(path: string, extension: string): AsyncGenerator<TextPa
     const skip = (name: string) =>
       notes.push(`\n[Skipped document part: ${name} (missing or invalid XML).]\n`);
     const xmlBudget = { nodes: 0 };
+    let remainingXmlCodeUnits = MAX_DOCUMENT_XML_CODE_UNITS;
+    // Repeated references consume work even when the XML has few elements or is cached.
+    const chargeXmlWork = (source: string) => {
+      remainingXmlCodeUnits -= source.length;
+      if (remainingXmlCodeUnits < 0) throw new Truncation("XML text limit");
+    };
     const parsed = new Map<string, { readonly tree: XmlNode; readonly nodes: number }>();
     const read = (
       name: string,
@@ -1910,6 +1917,8 @@ async function* document(path: string, extension: string): AsyncGenerator<TextPa
       partial?: boolean,
     ): XmlNode => {
       const key = part(name);
+      const data = files.get(key);
+      if (data !== undefined) chargeXmlWork(data);
       const cacheable =
         !partial &&
         wordStyles === undefined &&
@@ -1925,7 +1934,6 @@ async function* document(path: string, extension: string): AsyncGenerator<TextPa
         }
       }
       try {
-        const data = files.get(key);
         if (!data) throw new Error("Missing document part");
         const beforeNodes = xmlBudget.nodes;
         const tree = xml(
@@ -2059,6 +2067,7 @@ async function* document(path: string, extension: string): AsyncGenerator<TextPa
       if (odfTextStyles) {
         const namedStyles = files.get(part("styles.xml"));
         if (namedStyles !== undefined) {
+          chargeXmlWork(namedStyles);
           try {
             xml(namedStyles, extension, undefined, odfTextStyles);
           } catch {
@@ -2072,6 +2081,7 @@ async function* document(path: string, extension: string): AsyncGenerator<TextPa
       const odfHiddenLayers = extension === ".odp" ? new Set<string>() : undefined;
       const layerStyles = odfHiddenLayers && files.get(part("styles.xml"));
       if (odfHiddenLayers && layerStyles !== undefined) {
+        chargeXmlWork(layerStyles);
         try {
           xml(layerStyles, extension, undefined, undefined, odfHiddenLayers);
         } catch {

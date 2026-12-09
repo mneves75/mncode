@@ -441,7 +441,12 @@ describe("MessagesTimeline work rows", () => {
         ]}
       />,
     );
-    await expect.element(screen.getByText("End of streamed reply")).toBeInViewport({ ratio: 1 });
+    await vi.waitFor(() => {
+      const marker = screen.getByText("End of streamed reply").element().getBoundingClientRect();
+      const bounds = viewport.getBoundingClientRect();
+      expect(marker.top).toBeGreaterThanOrEqual(bounds.top);
+      expect(marker.bottom).toBeLessThanOrEqual(bounds.bottom);
+    });
   });
 
   it.each(["delegated", "legacy", "missing"] as const)(
@@ -824,9 +829,9 @@ describe("MessagesTimeline messages", () => {
     await vi.waitFor(() => {
       expect(screen.text()).toContain("Parent turn 29:");
       expect(end() - viewport.scrollTop).toBeLessThanOrEqual(1);
+      expect(shortfalls.length).toBeGreaterThan(0);
     });
 
-    expect(shortfalls.length).toBeGreaterThan(0);
     expect(shortfalls).toEqual(shortfalls.map(() => 0));
   });
 

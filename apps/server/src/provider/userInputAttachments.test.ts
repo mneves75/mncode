@@ -842,6 +842,25 @@ describe("question answer paths", () => {
           ext: "pptx",
           bounded: true,
           parts: {
+            "ppt/presentation.xml": `<presentation><sldIdLst>${Array.from(
+              { length: 65 },
+              (_, index) => `<sldId id="${index + 1}" r:id="reused"/>`,
+            ).join("")}</sldIdLst></presentation>`,
+            "ppt/_rels/presentation.xml.rels":
+              '<Relationships><Relationship Id="reused" Target="slides/shared.xml"/></Relationships>',
+            "ppt/slides/shared.xml": `<sld><p><r><t>Repeated slide text</t></r></p><!--${" ".repeat(1024 * 1024)}--></sld>`,
+          },
+          expected: [
+            "Repeated slide text",
+            "[Extracted text truncated at document extraction limits.]",
+          ],
+          absent: ["## Slide 65"],
+          occurrences: { text: "Repeated slide text", count: 63 },
+        },
+        {
+          ext: "pptx",
+          bounded: true,
+          parts: {
             "ppt/presentation.xml":
               '<presentation><sldIdLst><sldId id="1" r:id="s1"/><sldId id="2" r:id="s2"/><sldId id="3" r:id="s3"/><sldId id="4" r:id="s4"/></sldIdLst></presentation>',
             "ppt/_rels/presentation.xml.rels":
