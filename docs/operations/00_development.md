@@ -81,6 +81,12 @@ vp run dist:desktop:win
 
 Run `vp run dist:desktop:artifact --help` for `--arch`, `--signed`, and `--keep-stage`.
 
+An unsigned macOS build is signed ad hoc, so its code identity changes with every build and macOS
+asks again for every privacy permission and Keychain item. Pass `--signed` with a Developer ID
+certificate in the keychain to keep them across updates. No Apple Team ID or provisioning profile is
+needed for that; set both only to enable in-app browser passkeys. Keep the Team ID in the gitignored
+`.env.local`, never in a tracked file.
+
 ### Linux AppImage prerequisites
 
 Build on Linux (the browser-secret helper links against `libsecret`). Install Rust stable (`rustup`), C/C++ build tools, `libsecret` dev headers, `pkg-config`, ImageMagick, and Electron runtime libs (`gtk3`, `nss`, `alsa`, `gbm`):

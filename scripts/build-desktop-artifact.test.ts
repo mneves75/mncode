@@ -23,10 +23,12 @@ import {
   createBuildConfig,
   DESKTOP_FILE_EXCLUSIONS,
   InvalidMacPasskeyRpDomainError,
+  isMacPasskeySigningConfigured,
   MAC_BUN_SERVER_EXTRA_RESOURCES,
   MacPasskeySigningConfigurationResolutionError,
   MissingMacPasskeyProvisioningProfileError,
   packWindowsServerAsar,
+  renderMacHardenedRuntimeEntitlements,
   renderMacPasskeyEntitlements,
   resolveMacFileExclusions,
   resolveMacWebAuthnEntitlements,
@@ -1067,6 +1069,53 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       /<key>com\.apple\.developer\.web-browser\.public-key-credential<\/key>\s*<true\/>/u,
     );
   });
+
+  it.effect(
+    "signs macOS builds without a provisioning profile when no passkey signing is set",
+    () =>
+      Effect.gen(function* () {
+        // A fork or local build has a signing certificate but no Associated Domains profile.
+        assert.isFalse(
+          isMacPasskeySigningConfigured({ T3CODE_RELAY_URL: "https://relay.example.com" }),
+        );
+        assert.isTrue(isMacPasskeySigningConfigured({ T3CODE_APPLE_TEAM_ID: "ABC1234567" }));
+        assert.isTrue(
+          isMacPasskeySigningConfigured({
+            T3CODE_MACOS_PROVISIONING_PROFILE: "/tmp/t3code.provisionprofile",
+          }),
+        );
+
+        const entitlements = renderMacHardenedRuntimeEntitlements();
+        for (const key of [
+          "com.apple.security.cs.allow-jit",
+          "com.apple.security.cs.allow-unsigned-executable-memory",
+          "com.apple.security.cs.disable-library-validation",
+          "com.apple.security.automation.apple-events",
+          "com.apple.security.device.camera",
+          "com.apple.security.device.audio-input",
+        ]) {
+          assert.include(entitlements, `<key>${key}</key>`);
+        }
+        // macOS kills an app that claims these without a provisioning profile.
+        for (const restricted of [
+          "application-identifier",
+          "team-identifier",
+          "associated-domains",
+          "keychain-access-groups",
+          "public-key-credential",
+        ]) {
+          assert.notInclude(entitlements, restricted);
+        }
+
+        const config = yield* createBuildConfig("mac", "dir", "1.2.3", true, false, undefined, {
+          entitlementsPath: "/stage/entitlements.mac.plist",
+        });
+        assert.nestedPropertyVal(config, "mac.entitlements", "/stage/entitlements.mac.plist");
+        assert.match(String((config.mac as { sign?: unknown }).sign), /scripts\/sign-macos\.ts$/u);
+        assert.notNestedProperty(config, "mac.provisioningProfile");
+        assert.nestedPropertyVal(config, "electronFuses.resetAdHocDarwinSignature", false);
+      }),
+  );
 
   it("rejects incomplete macOS passkey signing configuration", () => {
     const captureError = (env: Readonly<Record<string, string | undefined>>) => {

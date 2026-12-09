@@ -4,7 +4,9 @@ All notable changes to **mncode** are documented in this file.
 
 ## [0.1.15-pr.16076.57] - 2026-12-09
 
-### Upstream Sync (`be8b9d800d`, 0 Behind `pingdotgg/t3code:main`)
+### Upstream Sync (`be8b9d800d`, 0 Behind `pingdotgg/t3code:main`) & Stable macOS Signing Identity
+
+- **macOS updates keep their permissions (`scripts/build-desktop-artifact.ts`, `scripts/verify-mac-signing-identity.ts`):** Local builds were signed ad hoc, so each build had a new `cdhash` identity and macOS asked again for every privacy permission and the Keychain item. `--signed` now works with only a Developer ID certificate in the keychain: without an Apple Team ID and provisioning profile it signs with the unrestricted hardened-runtime entitlements and leaves in-app browser passkeys off. The new verifier checks every Mach-O in a bundle for a certificate-based designated requirement and that a new build satisfies the previous build's requirement.
 
 - **Upstream merge (92 commits through `be8b9d800d`):** Synced `pingdotgg/t3code` (`upstream/main`) to `0` commits behind upstream: reconnecting with thousands of threads no longer freezes the app (memoized sidebar rows and sorting context), expired and revoked sessions are reported on `401` with a structured `credentialFailureReason`, connection diagnosis explains missing, expired, revoked and forbidden access, ACP approvals name files and commands instead of generic summaries, and the Windows shell-open worker.
 - **Conflict resolution:** Kept the fork's `t3-rpc-v2` first-frame WebSocket auth and adopted upstream's credential failure reason; kept the fork's `cwd` disclosure in ACP approval details on top of upstream's subject and file-path details; kept both `noname-acp` and `__shell-open` CLI subcommands; reapplied upstream's sidebar memoization on the fork's sidebar layout; regenerated i18n catalogs with `brand:sync`.
