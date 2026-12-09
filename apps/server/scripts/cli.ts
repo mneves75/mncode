@@ -166,6 +166,7 @@ const buildExeCmd = Command.make(
           repoRoot,
           outfile,
           ...(env.APP_VERSION?.trim() ? { buildVersion: env.APP_VERSION.trim() } : {}),
+          targetArch: "arm64",
           verbose: config.verbose,
         });
         yield* Effect.log(

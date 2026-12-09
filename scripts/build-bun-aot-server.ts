@@ -99,6 +99,7 @@ export const buildBunAotServer = Effect.fn("bunAot.buildBunAotServer")(function*
   readonly repoRoot: string;
   readonly outfile: string;
   readonly buildVersion?: string;
+  readonly targetArch?: "arm64" | "x64";
   readonly telemetryChannel?: string;
   readonly verbose?: boolean;
 }) {
@@ -107,6 +108,13 @@ export const buildBunAotServer = Effect.fn("bunAot.buildBunAotServer")(function*
   const env = yield* HostProcess.Environment;
   const hostPlatform = yield* HostProcess.Platform;
   const hostArch = yield* HostProcess.Architecture;
+
+  if (input.targetArch !== undefined && hostArch !== input.targetArch) {
+    return yield* new BunAotBuildError({
+      step: "host-arch",
+      detail: `Bun AOT build for ${input.targetArch} requires a matching host architecture (got ${hostArch}).`,
+    });
+  }
 
   const bunOption = yield* resolveBunBinary();
   if (Option.isNone(bunOption)) {
@@ -199,6 +207,10 @@ export const buildBunAotServer = Effect.fn("bunAot.buildBunAotServer")(function*
               "--compile",
               "--aot",
               "--aot-allow-code-from-disk",
+              "--no-compile-autoload-dotenv",
+              "--no-compile-autoload-bunfig",
+              "--no-compile-autoload-tsconfig",
+              "--no-compile-autoload-package-json",
               "./src/bin.ts",
               "--outfile",
               resolvedOutfile,
@@ -278,7 +290,7 @@ export const buildBunAotServer = Effect.fn("bunAot.buildBunAotServer")(function*
       }),
       "lipo-archs",
     );
-    const expectedArch = hostArch === "arm64" ? "arm64" : "x86_64";
+    const expectedArch = (input.targetArch ?? hostArch) === "arm64" ? "arm64" : "x86_64";
     if (lipoResult.exitCode !== 0 || lipoResult.stdout.trim() !== expectedArch) {
       return yield* new BunAotBuildError({
         step: "lipo-archs",

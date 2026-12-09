@@ -3215,6 +3215,7 @@ const stageMacBunServerSidecar = Effect.fn("stageMacBunServerSidecar")(function*
     repoRoot: input.repoRoot,
     outfile: path.join(input.stageBunServerDir, "mncode-server"),
     buildVersion: input.appVersion,
+    targetArch: "arm64",
     verbose: input.verbose,
   });
 
@@ -3939,6 +3940,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
   const path = yield* Path.Path;
   const fs = yield* FileSystem.FileSystem;
   const hostPlatform = yield* HostProcess.Platform;
+  const hostArch = yield* HostProcess.Architecture;
   const env = yield* HostProcess.Environment;
   if (hostPlatform === "linux" && options.platform === "linux") {
     yield* preflightLinuxDesktopBuild(options.arch);
@@ -4197,6 +4199,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
     options.platform === "mac" &&
     options.arch === "arm64" &&
     hostPlatform === "darwin" &&
+    hostArch === "arm64" &&
     env.MNCODE_DISABLE_BUN_AOT_BUILD !== "1"
   ) {
     const bunBinary = yield* resolveBunBinary();
