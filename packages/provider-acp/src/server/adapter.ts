@@ -474,6 +474,8 @@ type AcpPromptOutcomeCheck = (
 export interface AcpApprovalPresentation {
   readonly requestKind?: ProviderRequestKind;
   readonly prompt?: string;
+  /** The command the card shows, read from a vendor field; accepting an execute card grants it. */
+  readonly command?: string;
 }
 
 export interface AcpAdapterV2Flavor {
@@ -640,7 +642,7 @@ export interface AcpAdapterV2Flavor {
   readonly approvalOptions?: (
     request: EffectAcpSchema.RequestPermissionRequest,
   ) => ReadonlyArray<ProviderApprovalOption>;
-  /** Overrides card kind or prompt from vendor-specific permission fields without altering policy grants. */
+  /** Overrides card kind or prompt from vendor-specific permission fields. */
   readonly approvalPresentation?: (
     request: EffectAcpSchema.RequestPermissionRequest,
     parsed: AcpPermissionRequest,
@@ -8374,6 +8376,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             turnItem,
           });
           return {
+            approvedCommand: presentation?.command,
             context,
             decision,
             nativeResponseAcknowledgement,
@@ -9415,6 +9418,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                 decision: pendingDecision,
                 requestId,
                 transportRequestId: pendingTransportRequestId,
+                approvedCommand,
               } = admitted.value.pending;
               const parsedPermission = parsePermissionRequest(params);
               const answered = yield* Deferred.await(pendingDecision).pipe(
@@ -9442,7 +9446,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               if (decision === "accept" || decision === "acceptForSession") {
                 const executeTarget = extractAcpExecuteApprovalTarget(
                   params.toolCall.rawInput,
-                  parsedPermission.toolCall?.command,
+                  approvedCommand ?? parsedPermission.toolCall?.command,
                 );
                 clientPolicyGrants.recordApproval({
                   toolKind: parsedPermission.kind,

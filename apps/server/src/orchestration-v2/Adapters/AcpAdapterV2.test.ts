@@ -6432,7 +6432,7 @@ describe("AcpAdapterV2", () => {
       const terminalExit = yield* createTerminal(
         {
           sessionId: "mock-session-1",
-          command: "git status",
+          command,
         },
         { requestId: "id-only-permission-terminal", method: "terminal/create" },
       ).pipe(Effect.exit);

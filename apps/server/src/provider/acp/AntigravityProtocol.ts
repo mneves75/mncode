@@ -863,7 +863,7 @@ export function antigravityApprovalPresentation(
       ? tracked.approvalCommand
       : requestCommand;
   if (command !== undefined) {
-    return { prompt: command };
+    return { prompt: command, command };
   }
   if (
     (parsed.kind === "edit" || parsed.kind === "delete" || parsed.kind === "move") &&
