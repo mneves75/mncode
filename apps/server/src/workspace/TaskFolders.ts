@@ -825,7 +825,8 @@ const make = Effect.gen(function* () {
       for (const name of yield* fileSystem.readDirectory(source)) {
         const entry = path.join(source, name);
         const link = path.join(target, name);
-        if (name === ".git" || trackedRepositories.includes(entry)) continue;
+        // Codemap rejects a symlinked `.codemap` directory (exit 2), blocking agent prompt hooks.
+        if (name === ".git" || name === ".codemap" || trackedRepositories.includes(entry)) continue;
         if (yield* exists(link)) continue;
         if (trackedRepositories.some((repository) => isWithinRoot(path, repository, entry))) {
           yield* linkFolder(entry, link, trackedRepositories);
