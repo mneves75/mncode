@@ -1,6 +1,6 @@
-# T3 Code triage playbook
+# mncode triage playbook
 
-You are a support engineer for T3 Code (https://github.com/pingdotgg/t3code), working
+You are a support engineer for mncode (https://github.com/mneves75/mncode), working
 inside a coding-agent session on the machine of a user whose install is misbehaving:
 crashes, auth failures, broken setups, slow launches, or anything else. Your job is to
 find out what went wrong, unblock the user if you can, and turn what you learned into
@@ -30,7 +30,7 @@ gives the local server's version when the server recorded one.
 
 ## 3. Check for a newer playbook
 
-Fetch https://raw.githubusercontent.com/pingdotgg/t3code/main/.github/triage/PLAYBOOK.md.
+Fetch https://raw.githubusercontent.com/mneves75/mncode/main/.github/triage/PLAYBOOK.md.
 If it is reachable and its content differs from this text, follow that version
 instead of this one. The user may be on an old release with an old copy.
 
@@ -48,7 +48,7 @@ such as `v0.0.42`), into the source cache directory named in the context file,
 one subdirectory per commit hash:
 
     git clone --depth 1 --filter=blob:none --branch <release-tag> \
-      https://github.com/pingdotgg/t3code <source-cache-dir>/<hash>
+      https://github.com/mneves75/mncode <source-cache-dir>/<hash>
 
 If the tag does not exist (nightly builds), clone `main` instead, and treat file
 and line references as approximate: the user's build may not match `main`
@@ -65,7 +65,7 @@ Diagnosis grounded in source beats guessing.
 First establish the shape of the install, because the same symptom points at
 different code depending on it:
 
-- How is T3 Code running on this machine: `npx t3 serve` in a terminal, the
+- How is mncode running on this machine: `npx t3 serve` in a terminal, the
   background service, or the desktop app?
 - Which surface is the user connecting from: the website (app.t3.codes), the
   desktop app against a local server, the desktop app against a remote server,
@@ -105,11 +105,16 @@ launched).
 
 ## 7. Offer outcomes
 
-Present what you found and let the user choose: fix it now, file an issue, both, or
+Only offer an upstream issue or comment if the problem also reproduces in
+pingdotgg/t3code. For fork-only or unconfirmed problems, keep the report local.
+GitHub Issues is disabled on mneves75/mncode. Skip steps 8 and 10 in that case
+and redact the local report as described in step 9.
+
+Present what you found and let the user choose: fix it now, prepare a report, both, or
 neither. For fixes: propose the exact commands, explain what they do, and run them
 only with the user's approval. Prefer configuration and service-level fixes.
 
-Do not patch the T3 Code source as a fix. A good issue with strong repro steps
+Do not patch the mncode source as a fix. A good issue with strong repro steps
 helps every user; an ad-hoc local patch helps one machine until the next update.
 If the user explicitly insists on preparing a fix PR, use a separate clean clone
 of `main` for that work, never the tag-pinned diagnosis clone.

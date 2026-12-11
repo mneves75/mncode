@@ -396,7 +396,7 @@ describe("AntigravityAdapterV2 profile MCP wait", () => {
           random,
           fileSystem,
           path,
-          host: undefined as never,
+          host: yield* ProviderHost.ProviderHost,
           selfInvocation: undefined as never,
           makeRuntime: ({ profileMcpLogFile }) =>
             Effect.gen(function* () {
@@ -440,7 +440,7 @@ describe("AntigravityAdapterV2 profile MCP wait", () => {
           assert.lengthOf(requests, 2);
           assert.deepEqual(calls, ["prompt"]);
         }
-      }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+      }).pipe(Effect.scoped, Effect.provide(layerSession)),
   );
 });
 
@@ -556,7 +556,7 @@ describe("AntigravityAdapterV2 plugin MCP wait", () => {
         random,
         fileSystem,
         path,
-        host: undefined as never,
+        host: yield* ProviderHost.ProviderHost,
         selfInvocation: undefined as never,
         makeRuntime: ({ profileMcpLogFile }) =>
           Effect.gen(function* () {
@@ -589,7 +589,7 @@ describe("AntigravityAdapterV2 plugin MCP wait", () => {
       assert.deepEqual(calls, []);
       yield* runtime.cancel;
       yield* Fiber.join(prompt);
-    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+    }).pipe(Effect.scoped, Effect.provide(layerSession)),
   );
 });
 

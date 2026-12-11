@@ -1,4 +1,4 @@
-import { ClaudeSettings } from "@t3tools/contracts";
+import { ClaudeSettings, DEFAULT_AGENT_SAFETY_CONFIG } from "@t3tools/contracts";
 import {
   forkSession,
   query,
@@ -464,6 +464,32 @@ function makeClaudeQueryOpenFrame(
   };
 }
 
+function withReplayAgentSafety(frame: unknown): unknown {
+  // Recordings from upstream predate the fork's default caps, which must reach each SDK query.
+  if (typeof frame !== "object" || frame === null || Reflect.get(frame, "type") !== "query.open") {
+    return frame;
+  }
+  const open = frame as ClaudeQueryOpenFrame;
+  const { settings } = open.options;
+  if (typeof settings === "string") return frame;
+  return {
+    ...open,
+    options: {
+      ...open.options,
+      settings: {
+        ...settings,
+        env: {
+          CLAUDE_CODE_MAX_SUBAGENTS_PER_SESSION: String(
+            DEFAULT_AGENT_SAFETY_CONFIG.maxLiveDelegatesPerStretch,
+          ),
+          CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH: String(DEFAULT_AGENT_SAFETY_CONFIG.maxDepth),
+          ...settings?.env,
+        },
+      },
+    },
+  };
+}
+
 function makeClaudePromptOfferFrame(message: SDKUserMessage): ClaudePromptOfferFrame {
   return {
     type: "prompt.offer",
@@ -731,7 +757,7 @@ function makeReplayQueryRunner(
       );
     }
 
-    const expected = entry.frame;
+    const expected = withReplayAgentSafety(entry.frame);
     const expectedUuid = promptOfferUuid(expected);
     const actualUuid = promptOfferUuid(actual);
     if (

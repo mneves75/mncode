@@ -44,6 +44,7 @@ import {
   makePersistedServerRuntimeState,
   persistServerRuntimeState,
 } from "../serverRuntimeState.ts";
+import { persistLiveServerRuntimeState } from "../testUtils/liveServerRuntime.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
@@ -303,7 +304,7 @@ it.effect("tells the user to pass --force when a live server refuses a nonempty 
   Effect.gen(function* () {
     const { baseDir, project } = yield* makeProjectLookupFixture();
     const snapshot = yield* readProjects(baseDir);
-    yield* persistServerRuntimeState({
+    yield* persistLiveServerRuntimeState({
       path: NodePath.join(baseDir, "userdata", "server-runtime.json"),
       state: yield* makePersistedServerRuntimeState({
         config: { host: "127.0.0.1", devUrl: undefined },

@@ -1,6 +1,10 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { CodexSettings, type ProviderReplayTranscript } from "@t3tools/contracts";
+import {
+  CodexSettings,
+  DEFAULT_AGENT_SAFETY_CONFIG,
+  type ProviderReplayTranscript,
+} from "@t3tools/contracts";
 import * as CodexClient from "effect-codex-app-server/client";
 import type * as CodexError from "effect-codex-app-server/errors";
 import * as CodexReplay from "effect-codex-app-server/replay";
@@ -44,6 +48,39 @@ export const CodexOrchestratorReplayHarnessError = Schema.Union([
   ProviderAdapterDriverCreateError,
 ]);
 export type CodexOrchestratorReplayHarnessError = typeof CodexOrchestratorReplayHarnessError.Type;
+
+export function withCodexReplayAgentSafety(
+  transcript: CodexReplay.CodexAppServerReplayTranscript,
+): CodexReplay.CodexAppServerReplayTranscript {
+  // Upstream transcripts predate the fork's live agent safety settings.
+  const key = "agents.max_concurrent_threads_per_session";
+  const entries = transcript.entries.map((entry) => {
+    if (entry.type !== "expect_outbound" || !Predicate.isObject(entry.frame)) return entry;
+    const { method, params } = entry.frame;
+    if (
+      (method !== "thread/start" && method !== "thread/resume" && method !== "thread/fork") ||
+      !Predicate.isObject(params) ||
+      !Predicate.isObject(params.config) ||
+      key in params.config
+    ) {
+      return entry;
+    }
+    return {
+      ...entry,
+      frame: {
+        ...entry.frame,
+        params: {
+          ...params,
+          config: {
+            ...params.config,
+            [key]: DEFAULT_AGENT_SAFETY_CONFIG.maxLiveDelegatesPerStretch,
+          },
+        },
+      },
+    };
+  });
+  return { ...transcript, entries };
+}
 
 export function withCodexReplayChildMetadata(
   client: CodexClient.CodexAppServerClient["Service"],
@@ -102,7 +139,7 @@ export function layer(input: {
 }) {
   const layerReplay =
     input.driver === undefined
-      ? CodexReplay.layerReplay(input.transcript)
+      ? CodexReplay.layerReplay(withCodexReplayAgentSafety(input.transcript))
       : CodexReplay.layerReplayWithDriver(input.driver);
   const layerReplayClientFactory = Layer.succeed(CodexAdapterV2.CodexAppServerClientFactory, {
     open: (openInput) =>
@@ -179,7 +216,7 @@ export const CodexOrchestratorReplayHarness: OrchestratorV2ProviderReplayHarness
           yield* Effect.addFinalizer(() => Effect.sync(() => replayGate.releaseAll()));
         }
         const driver = yield* CodexReplay.makeReplayDriver(
-          transcript,
+          withCodexReplayAgentSafety(transcript),
           replayGate === undefined
             ? {}
             : {

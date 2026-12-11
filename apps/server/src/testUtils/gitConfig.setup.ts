@@ -1,3 +1,8 @@
+import * as NodeOS from "node:os";
+
+// User Git config can start fsmonitor sockets in copied repositories or change split-index behavior.
+process.env.GIT_CONFIG_GLOBAL ??= NodeOS.devNull;
+
 // Override inherited autocrlf, signing and init-branch settings through env so every git child gets stable fixtures.
 const entries: ReadonlyArray<readonly [key: string, value: string]> = [
   ["core.autocrlf", "false"],

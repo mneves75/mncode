@@ -1,8 +1,11 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Executes the shipped Pi extension at its native JavaScript boundary.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
+import * as NodeFSP from "node:fs/promises";
 import * as NodeModule from "node:module";
+import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import * as NodeURL from "node:url";
 import * as NodeVM from "node:vm";
 import { PI_T3_MCP_EXTENSION_SOURCE } from "./mcpExtensionSource.ts";
 
@@ -64,6 +67,8 @@ export async function loadMcpBridge(
     readonly activatesOnRegistration?: boolean;
     readonly allowsTool?: (name: string) => boolean;
     readonly runtimeMode?: string | undefined;
+    readonly cwd?: string;
+    readonly builtins?: ReadonlyArray<string>;
     readonly extraRoots?: ReadonlyArray<string> | undefined;
     readonly toolProfile?: string;
     readonly inputSchema?: Record<string, unknown>;
@@ -106,6 +111,8 @@ export async function loadMcpBridge(
   );
   await NodeVM.runInNewContext(`${source}\nt3McpExtension(pi)`, {
     process: {
+      cwd: () => options.cwd ?? process.cwd(),
+      platform: NodePath.sep === "\\" ? "win32" : "posix",
       env: {
         T3_MCP_BROWSER_TOOLS: options.browserToolsAvailable ? "1" : "0",
         T3_MCP_URL: "http://fixture.invalid/mcp",
@@ -120,7 +127,10 @@ export async function loadMcpBridge(
     AbortSignal,
     NodeCrypto,
     NodeFS,
+    NodeFSP,
+    NodeOS,
     NodePath,
+    NodeURL,
     Type: { Unsafe: (schema: unknown) => schema },
     fetch: async (
       url: string,
@@ -172,6 +182,10 @@ export async function loadMcpBridge(
       },
       getAllTools: () => [
         ...tools.map((tool) => ({ name: tool.name, sourceInfo: { path: bridgeSourcePath } })),
+        ...(options.builtins ?? []).map((name) => ({
+          name,
+          sourceInfo: { source: "builtin", path: `builtin:${name}` },
+        })),
         ...(options.toolSearchAvailable &&
         !options.toolSearchDisabled &&
         (options.allowsTool?.("tool_search") ?? true)

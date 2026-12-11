@@ -92,6 +92,7 @@ it.effect("reuses a finished clone without fetching", () =>
     yield* triage.prepare({ client: {} });
 
     assert.deepEqual(commands, ["ls-remote", "rev-parse"]);
+    assert.include(yield* readContext, "Repo: https://github.com/mneves75/mncode");
     assert.include(yield* readContext, "The server cloned the source for its own version");
   }).pipe(Effect.provide(TestLayer)),
 );

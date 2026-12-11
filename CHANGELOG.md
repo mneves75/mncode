@@ -7,6 +7,8 @@ All notable changes to **mncode** are documented in this file.
 - Merged 306 upstream commits through `5769aab5fc`, including the GPT-6.3 Astra default for Codex, citation editor actions and high-contrast fixes.
 - Added the project-local [mncode-team skill](.agents/skills/mncode-team/SKILL.md) for model selection, isolated work, independent review and tracking delegated tasks. It uses existing mncode tools without installing global plugins or scheduling background jobs.
 - Kept OpenConnect as the fork's relay and adopted upstream's combined format, lint and type check in CI.
+- Fixed restoring empty nested workspaces on case-insensitive volumes and updated provider replay checks for mncode prompts and delegation limits.
+- Triage now looks up mncode release tags in this fork and keeps fork-only reports local.
 
 ## [0.1.15-pr.16076.58] - 2026-12-11
 

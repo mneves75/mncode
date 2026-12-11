@@ -166,7 +166,7 @@ function canonicalJson(value: unknown): string {
 export function shouldSyncFile(filePath: string): boolean {
   const base = NodePath.basename(filePath);
   if (SKIP_FILES.has(base)) return false;
-  if (base.includes(".test.") || base.includes(".spec.")) return false;
+  if (/\.(test|spec|fixture)\./.test(base)) return false;
   if (!ALLOWED_EXTENSIONS.has(NodePath.extname(base))) return false;
   const parts = filePath.split(NodePath.sep);
   return !parts.some((part) => SKIP_DIRS.has(part));

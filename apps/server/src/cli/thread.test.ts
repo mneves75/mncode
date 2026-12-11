@@ -162,7 +162,7 @@ it.effect("list shows that a thread is waiting for an answer, not only that it i
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-thread-list-" });
-    yield* persistServerRuntimeState({
+    yield* persistLiveServerRuntimeState({
       path: path.join(baseDir, "userdata", "server-runtime.json"),
       state: yield* makePersistedServerRuntimeState({
         config: { host: "127.0.0.1", devUrl: undefined },
@@ -251,7 +251,7 @@ it.effect("send answers the question a thread waits on instead of queuing behind
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-thread-send-" });
-    yield* persistServerRuntimeState({
+    yield* persistLiveServerRuntimeState({
       path: path.join(baseDir, "userdata", "server-runtime.json"),
       state: yield* makePersistedServerRuntimeState({
         config: { host: "127.0.0.1", devUrl: undefined },
@@ -302,7 +302,7 @@ it.effect("send answers the question a thread waits on instead of queuing behind
     );
     assert.strictEqual(
       error.message,
-      `Thread ${threadId} is waiting on 2 questions. Answer them in T3 Code.`,
+      `Thread ${threadId} is waiting on 2 questions. Answer them in mncode.`,
     );
     assert.deepStrictEqual(calls.at(-1)?.args, {
       action: "read",

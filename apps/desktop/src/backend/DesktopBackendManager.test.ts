@@ -12,6 +12,7 @@ import {
 } from "@t3tools/shared/databaseMigrationLog";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NetService from "@t3tools/shared/Net";
+import { SpawnExecutableResolution } from "@t3tools/shared/shell";
 import { assert, describe, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -442,6 +443,7 @@ describe("DesktopBackendManager", () => {
 
   it.effect("publishes the WSL backend on Windows Tailscale once loopback forwarding is up", () =>
     Effect.gen(function* () {
+      const tailscaleExecutable = "C:\\Program Files\\Tailscale\\tailscale.exe";
       const backendExit = yield* Deferred.make<ChildProcessSpawner.ExitCode>();
       const published = yield* Deferred.make<void>();
       const loopbackProbed = yield* Ref.make(false);
@@ -465,7 +467,7 @@ describe("DesktopBackendManager", () => {
           if (command.command === "wsl.exe") {
             return makeProcess({ exitCode: Deferred.await(backendExit) });
           }
-          assert.equal(command.command, "tailscale.exe");
+          assert.equal(command.command, tailscaleExecutable);
           const args = command.args;
           let stdout = "";
           if (args[0] === "status") {
@@ -519,6 +521,9 @@ describe("DesktopBackendManager", () => {
       const services = Layer.mergeAll(
         Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
         Layer.succeed(HostProcess.Platform, "win32"),
+        Layer.succeed(SpawnExecutableResolution, (command) =>
+          command === "tailscale.exe" ? tailscaleExecutable : undefined,
+        ),
         Layer.mock(NetService.NetService, {
           hasListenerOnHost: (port) => Effect.succeed(port === 3773),
         }),

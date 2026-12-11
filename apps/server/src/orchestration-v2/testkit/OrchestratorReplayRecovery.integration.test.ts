@@ -289,7 +289,9 @@ describe("orchestrator replay recovery", () => {
         );
         yield* fs.makeDirectory(tempDir, { recursive: true });
         const dbPath = path.join(tempDir, "state.sqlite");
-        const driver = yield* CodexReplay.makeReplayDriver(transcript);
+        const driver = yield* CodexReplay.makeReplayDriver(
+          CodexAdapterV2Testkit.withCodexReplayAgentSafety(transcript),
+        );
         const materialized = yield* materializeFixtureInput({
           scenario: "provider_thread_resume",
           fixtureInput: {

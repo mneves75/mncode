@@ -5422,7 +5422,9 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           )).replaceAll(yield* encodeStringJson("/workspace"), yield* encodeStringJson(cwd)),
         );
         const driver = yield* CodexReplay.makeReplayDriver(
-          withConfigReads(localTranscript, "Capacity retry"),
+          CodexAdapterV2Testkit.withCodexReplayAgentSafety(
+            withConfigReads(localTranscript, "Capacity retry"),
+          ),
         );
         yield* Effect.gen(function* () {
           const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -7424,7 +7426,9 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         ),
       );
       const replayDriver = yield* CodexReplay.makeReplayDriver(
-        withConfigReads(localTranscript, "Background stop"),
+        CodexAdapterV2Testkit.withCodexReplayAgentSafety(
+          withConfigReads(localTranscript, "Background stop"),
+        ),
       );
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       assert.equal(

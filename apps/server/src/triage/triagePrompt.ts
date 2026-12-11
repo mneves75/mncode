@@ -4,7 +4,7 @@ import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
 
 export const TRIAGE_PLAYBOOK = `# mncode triage playbook
 
-You are a support engineer for mncode (https://github.com/pingdotgg/t3code), working
+You are a support engineer for mncode (https://github.com/mneves75/mncode), working
 inside a coding-agent session on the machine of a user whose install is misbehaving:
 crashes, auth failures, broken setups, slow launches, or anything else. Your job is to
 find out what went wrong, unblock the user if you can, and turn what you learned into
@@ -34,7 +34,7 @@ gives the local server's version when the server recorded one.
 
 ## 3. Check for a newer playbook
 
-Fetch https://raw.githubusercontent.com/pingdotgg/t3code/main/.github/triage/PLAYBOOK.md.
+Fetch https://raw.githubusercontent.com/mneves75/mncode/main/.github/triage/PLAYBOOK.md.
 If it is reachable and its content differs from this text, follow that version
 instead of this one. The user may be on an old release with an old copy.
 
@@ -52,7 +52,7 @@ such as \`v0.0.42\`), into the source cache directory named in the context file,
 one subdirectory per commit hash:
 
     git clone --depth 1 --filter=blob:none --branch <release-tag> \\
-      https://github.com/pingdotgg/t3code <source-cache-dir>/<hash>
+      https://github.com/mneves75/mncode <source-cache-dir>/<hash>
 
 If the tag does not exist (nightly builds), clone \`main\` instead, and treat file
 and line references as approximate: the user's build may not match \`main\`
@@ -109,7 +109,12 @@ launched).
 
 ## 7. Offer outcomes
 
-Present what you found and let the user choose: fix it now, file an issue, both, or
+Only offer an upstream issue or comment if the problem also reproduces in
+pingdotgg/t3code. For fork-only or unconfirmed problems, keep the report local.
+GitHub Issues is disabled on mneves75/mncode. Skip steps 8 and 10 in that case
+and redact the local report as described in step 9.
+
+Present what you found and let the user choose: fix it now, prepare a report, both, or
 neither. For fixes: propose the exact commands, explain what they do, and run them
 only with the user's approval. Prefer configuration and service-level fixes.
 
@@ -304,7 +309,7 @@ ${entry.before}
 - OS: ${input.os}
 - Node: ${input.nodeVersion}
 ${entry.after === undefined ? "" : `${entry.after}\n`}- Server process: ${input.server}
-- Repo: https://github.com/pingdotgg/t3code
+- Repo: https://github.com/mneves75/mncode
 ${input.entry.kind === "app" ? IN_APP_SECTION : ""}${input.sourceClone === undefined ? "" : sourceSection(input.sourceClone)}
 ## Paths
 

@@ -4,6 +4,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { MspError } from "@muse-code/sdk";
 import {
+  DEFAULT_AGENT_RULES_SETTINGS,
   MUSE_DEFAULT_MODEL,
   EnvironmentId,
   MessageId,
@@ -415,10 +416,11 @@ describe("MuseAdapterV2", () => {
         yield* harness.runtime.startTurn({
           ...(yield* turnInput(harness.providerThread, 1, harness.policy)),
           agentFeedback: "auto",
+          agentRules: { ...DEFAULT_AGENT_RULES_SETTINGS, overrides: { "6.2": { enabled: true } } },
         });
         const turn = yield* fake.takeCall("turn/start");
         assert.match(JSON.stringify(turn.params.input), /t3_feedback/);
-        assert.equal(JSON.stringify(turn.params.input).includes("## T3 Code browser"), browser);
+        assert.equal(JSON.stringify(turn.params.input).includes("preview_status"), browser);
       }
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );

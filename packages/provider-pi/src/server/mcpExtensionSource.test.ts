@@ -101,20 +101,20 @@ describe("Pi orchestration prompt section", () => {
       assert.isTrue(result!.systemPrompt.startsWith(`${event.systemPrompt}\n\n`));
       assert.include(result!.systemPrompt, "orchestrator_capabilities");
       assert.include(result!.systemPrompt, PULL_REQUEST_LINKING_INSTRUCTIONS);
-      assert.include(result!.systemPrompt, "## T3 Code browser");
+      assert.include(result!.systemPrompt, "preview_status");
       const withoutBrowser = await loadMcpBridge();
       assert.notInclude(
         (await withoutBrowser.handlers.get("before_agent_start")!(event, {
           ui: { notify: assert.fail },
         }))!.systemPrompt,
-        "## T3 Code browser",
+        "preview_status",
       );
       const sections = {};
       await hook(
         { systemPrompt: "base", systemPromptOptions: { sections } },
         { ui: { notify: assert.fail } },
       );
-      assert.include(JSON.stringify(sections), "## T3 Code browser");
+      assert.include(JSON.stringify(sections), "preview_status");
     }
   });
 
@@ -686,13 +686,16 @@ describe("Pi tool discovery permissions", () => {
   it("auto-accepts edits strictly within cwd or T3_PI_EXTRA_ROOTS and asks for escapes, symlinks, and .git", async () => {
     const tempBase = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-pi-contain-"));
     try {
-      const workspace = NodePath.join(tempBase, "workspace");
-      const extraRoot = NodePath.join(tempBase, "extra-root");
-      const outside = NodePath.join(tempBase, "outside");
+      const realBase = await NodeFSP.realpath(tempBase);
+      const workspace = NodePath.join(realBase, "workspace");
+      const extraRoot = NodePath.join(realBase, "extra-root");
+      const outside = NodePath.join(realBase, "outside");
       await NodeFSP.mkdir(NodePath.join(workspace, "src"), { recursive: true });
       await NodeFSP.mkdir(NodePath.join(workspace, ".git", "hooks"), { recursive: true });
       await NodeFSP.mkdir(extraRoot, { recursive: true });
       await NodeFSP.mkdir(outside, { recursive: true });
+      await NodeFSP.writeFile(NodePath.join(workspace, "src", "app.ts"), "");
+      await NodeFSP.writeFile(NodePath.join(workspace, ".gitignore"), "");
       await NodeFSP.writeFile(NodePath.join(outside, "secret.txt"), "x");
       await NodeFSP.symlink(
         NodePath.join(outside, "secret.txt"),
@@ -706,6 +709,8 @@ describe("Pi tool discovery permissions", () => {
 
       const bridge = await loadMcpBridge({
         runtimeMode: "auto-accept-edits",
+        cwd: workspace,
+        builtins: ["edit", "write"],
         extraRoots: [extraRoot],
       });
       const hook = bridge.handlers.get("tool_call") as unknown as (
@@ -729,7 +734,7 @@ describe("Pi tool discovery permissions", () => {
         { toolName: "write", input: { filePath: NodePath.join(extraRoot, "shared.ts") } },
         { toolName: "edit", input: { path: ".gitignore" } },
       ]) {
-        assert.isUndefined(await hook(allowed, ctx));
+        assert.isUndefined(await hook(allowed, ctx), JSON.stringify(allowed));
       }
       assert.equal(confirmations.length, 0);
 
