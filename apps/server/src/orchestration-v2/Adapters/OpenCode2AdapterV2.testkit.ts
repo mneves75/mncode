@@ -264,6 +264,7 @@ export const replayServer = (
     const server = OpenCode2Server.OpenCode2Server.of({
       withConnection: (use) => use(connection),
       forget: Effect.void,
+      closeIdle: Effect.void,
       connections: Stream.never,
     });
     return options?.borrowers === undefined ? server : counted(server, options.borrowers);

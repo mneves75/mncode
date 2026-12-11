@@ -150,7 +150,12 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
     const hasTokenFile = yield* fs.exists(tokenPath);
     if (!hasTokenFile) {
       yield* fs.remove(usageTokenPath, { force: true });
-      if (platform !== "darwin" || (yield* input.signedOut)) {
+      // Personal sign-ins only: for Gemini Enterprise, agy reports buckets that ignore the shared quota pool.
+      if (
+        platform !== "darwin" ||
+        input.authMethod !== "oauth-personal" ||
+        (yield* input.signedOut)
+      ) {
         return makeUnavailableUsageLimits({
           checkedAt,
           reason: "unsupported",
@@ -175,6 +180,8 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
       yield* fs.copyFile(tokenPath, usageTokenPath);
       yield* fs.chmod(usageTokenPath, 0o600);
     }
+    // No token file means the CLI keeps the sign-in itself (the 1.5 CLI prefers an unlocked macOS
+    // Keychain), so it reads from the real home. A signed-out CLI answers "Please sign in".
     const env = antigravityUsageEnvironment(
       input.environment,
       hasTokenFile ? usageHome : undefined,

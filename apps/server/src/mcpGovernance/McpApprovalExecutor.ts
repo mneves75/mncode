@@ -1,6 +1,7 @@
 import {
   type AgentProfile,
   EnvironmentId,
+  managedCapabilityDenial,
   type McpApprovalRecord,
   ProviderInstanceId,
   RuntimeMode,
@@ -319,7 +320,9 @@ const make = Effect.gen(function* () {
             client: undefined,
             capabilities,
             issuedAt: yield* Clock.currentTimeMillis,
-            linkedEnvironments: liveSettings.linkedEnvironmentsEnabled,
+            linkedEnvironments:
+              managedCapabilityDenial(settingsService.managedPolicy, "linkedEnvironments") ===
+              undefined,
             agentFeedback: liveSettings.agentFeedback.mode,
             workflows: liveSettings.workflowsEnabled,
           };

@@ -28,13 +28,11 @@ const isRecord = (value: unknown): value is Json =>
 
 /** T3's tools as its MCP server lists them, for one variant of the session. */
 const mcpTools = (variant: OpenCodeVariant) =>
-  visibleT3Tools({ subagent: variant.subagent, links: variant.links, profile: "full" }).map(
-    (tool) => ({
-      name: tool.name.replace(/^mcp__t3-code__/, ""),
-      description: tool.description,
-      inputSchema: tool.input_schema,
-    }),
-  );
+  visibleT3Tools({ subagent: variant.subagent, profile: "full" }).map((tool) => ({
+    name: tool.name.replace(/^mcp__t3-code__/, ""),
+    description: tool.description,
+    inputSchema: tool.input_schema,
+  }));
 
 /**
  * The model stub. Requests with tools are agent turns: the first answers with `first`, later ones

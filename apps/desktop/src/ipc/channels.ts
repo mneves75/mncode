@@ -168,3 +168,4 @@ export const OPENCONNECT_AUTH_SIGN_OUT_CHANNEL = "desktop:openconnect-auth-sign-
 export const OPENCONNECT_AUTH_STATE_CHANGE_CHANNEL = "desktop:openconnect-auth-state-change";
 export const IS_CUSTOM_FRONTEND_CHANNEL = "desktop:is-custom-frontend";
 export const RESTORE_BUNDLED_FRONTEND_CHANNEL = "desktop:restore-bundled-frontend";
+export const CHOOSE_CUSTOM_FRONTEND_CHANNEL = "desktop:choose-custom-frontend";
