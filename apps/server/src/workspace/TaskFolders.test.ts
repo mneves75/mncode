@@ -114,6 +114,8 @@ it.live("lays a plain wrapper out as links around its repositories' worktrees", 
       const unpicked = yield* repository("shop/unpicked");
       yield* fileSystem.makeDirectory(path.join(shop, "notes"));
       yield* fileSystem.makeDirectory(path.join(shop, ".git-not"));
+      yield* fileSystem.makeDirectory(path.join(shop, ".codemap"));
+      yield* fileSystem.writeFileString(path.join(shop, ".codemap", "config.json"), "{}\n");
       yield* fileSystem.writeFileString(path.join(shop, "AGENTS.md"), "root rules\n");
       yield* fileSystem.writeFileString(path.join(shop, "services", "README.md"), "services\n");
       const unborn = path.join(shop, "unborn");
@@ -163,6 +165,8 @@ it.live("lays a plain wrapper out as links around its repositories' worktrees", 
       // So is a chosen one with no commit yet, which has nothing to branch from.
       assert.isFalse(yield* fileSystem.exists(path.join(root, "unborn")));
       assert.isFalse(yield* fileSystem.exists(path.join(root, ".git")));
+      assert.isFalse(yield* fileSystem.exists(path.join(root, ".codemap")));
+      assert.isFalse(yield* isLink(path.join(root, ".codemap")));
       for (const worktree of [path.join(root, "services", "api"), path.join(root, "web")]) {
         assert.equal(yield* run(worktree, "symbolic-ref", "--short", "HEAD"), "feature");
       }
