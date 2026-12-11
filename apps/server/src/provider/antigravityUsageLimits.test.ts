@@ -297,6 +297,7 @@ describe("Antigravity usage limits", () => {
           authMethod: authMethod ?? "oauth-personal",
           environment: { PATH: "/usr/bin:/bin", HOME: USER_HOME },
           executable: Effect.die("not spawned"),
+          signedOut: Effect.succeed(false),
         });
         expect(yield* usage.accountEmail).toBe(expected);
       }).pipe(Effect.scoped),
