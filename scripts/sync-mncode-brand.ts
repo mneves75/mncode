@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off - One-shot repo maintenance script; synchronous Node APIs keep it fast and self-contained.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- One-shot repo maintenance script; synchronous Node APIs keep it fast and self-contained.
 // Synchronizes user-facing "T3 Code" / "Electron" display strings to "mncode" and migrates
 // all gt-i18n locale catalogs across apps/{web,mobile,desktop} after merging upstream/main.
 import * as NodeChildProcess from "node:child_process";

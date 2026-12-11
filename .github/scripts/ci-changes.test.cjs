@@ -58,7 +58,6 @@ test("treats specs/tla and inert GitHub templates/workflows as inert", () => {
   ]) {
     const result = decide([file], packages, false);
     assert.deepEqual(result.affected, [], file);
-    assert.equal(result.outputs.typecheck, false, file);
     assert.equal(result.outputs.build, false, file);
     assert.equal(result.outputs.test, false, file);
     assert.equal(result.outputs.test_server, false, file);
@@ -70,8 +69,6 @@ test("scopes infra/openconnect edits to t3code-openconnect without desktop/serve
   const result = decide(["infra/openconnect/src/worker.ts"], packages, false);
 
   assert.deepEqual(result.affected, ["t3code-openconnect"]);
-  assert.equal(result.outputs.typecheck, true);
-  assert.equal(result.outputs.typecheck_packages, "t3code-openconnect");
   assert.equal(result.outputs.test, true);
   assert.equal(result.outputs.test_packages, "t3code-openconnect");
   assert.equal(result.outputs.build, false);
@@ -103,8 +100,7 @@ test("fails open on unknown root/unmapped files", () => {
   const packages = readWorkspace();
   const result = decide(["unknown/file.txt"], packages, false);
 
-  assert.equal(result.outputs.typecheck, true);
-  assert.equal(result.outputs.typecheck_packages, "");
+  assert.deepEqual(result.affected, packages.map((pkg) => pkg.name).sort());
   assert.equal(result.outputs.test, true);
   assert.equal(result.outputs.test_packages, "");
   assert.equal(result.outputs.build, true);

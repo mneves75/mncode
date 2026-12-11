@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - runs inside pre-ready Electron setup, before app services exist.
+// oxlint-disable effecttsgo/node-builtin-import -- runs inside pre-ready Electron setup, before app services exist.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { LEGACY_LINUX_DESKTOP_ENTRIES } from "@t3tools/shared/productIdentity";

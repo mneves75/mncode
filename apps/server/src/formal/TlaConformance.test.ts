@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Test harness spawns native everystate binary against temp JSONL traces.
+// oxlint-disable effecttsgo/node-builtin-import -- Test harness spawns native everystate binary against temp JSONL traces.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";

@@ -1,10 +1,6 @@
 name: CI changes
 description: Decide which CI jobs a change needs. See .github/scripts/ci-changes.cjs.
 outputs:
-  typecheck:
-    value: ${{ steps.detect.outputs.typecheck }}
-  typecheck_packages:
-    value: ${{ steps.detect.outputs.typecheck_packages }}
   build:
     value: ${{ steps.detect.outputs.build }}
   desktop_launch:

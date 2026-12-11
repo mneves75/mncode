@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalFetchInEffect:off - Hosted handoff test uses a real localhost listener without an OpenAI account.
+// oxlint-disable effecttsgo/node-builtin-import -- Hosted handoff test uses a real localhost listener without an OpenAI account.
 import * as PlatformNodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
@@ -490,6 +490,7 @@ describe("DesktopInstanceLinks", () => {
                 code: "test-code",
                 client_id: "oaiapp_test",
               }).toString();
+              // oxlint-disable-next-line effecttsgo/global-fetch-in-effect -- Simulate the browser hitting the native loopback listener.
               const response = await fetch(callback, { redirect: "manual" });
               delivered.resolve(response.headers.get("location")!);
               return true;

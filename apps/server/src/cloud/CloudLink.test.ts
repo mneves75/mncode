@@ -1,6 +1,6 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Effect's Crypto has no generateKeyPairSync.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Effect's Crypto has no generateKeyPairSync.
 import * as NodeCrypto from "node:crypto";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Local test HTTP server exercises redirect behavior.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Local test HTTP server exercises redirect behavior.
 import * as NodeHttp from "node:http";
 import { EnvironmentId } from "@t3tools/contracts";
 import { RELAY_MINT_REQUEST_TYP, signRelayJwt } from "@t3tools/shared/relayJwt";
@@ -159,16 +159,16 @@ const withService = <A, E>(
         address: NetAddress.inetAddressFromIpStringUnsafe("127.0.0.1", 3773),
       }),
       Layer.mock(ServerConfig.ServerConfig)({} as ServerConfig.ServerConfig["Service"]),
-      Layer.succeed(
-        HttpClient.HttpClient,
-        HttpClient.make((request) =>
-          options.onHttpRequest
-            ? Effect.succeed(
-                HttpClientResponse.fromWeb(request, options.onHttpRequest(request.url, stored)),
-              )
-            : Effect.die("unused"),
-        ),
-      ),
+      options.onHttpRequest
+        ? Layer.succeed(
+            HttpClient.HttpClient,
+            HttpClient.make((request) =>
+              Effect.succeed(
+                HttpClientResponse.fromWeb(request, options.onHttpRequest!(request.url, stored)),
+              ),
+            ),
+          )
+        : FetchHttpClient.layer,
       NodeServices.layer,
       NodePlatformCrypto.layer,
     );
@@ -461,7 +461,7 @@ it.effect(
               events.push("applyConfig(null)");
               secretsClearedBeforeStop =
                 !stored.has(CLOUD_LINKED_USER_ID) && !stored.has(CLOUD_MINT_PUBLIC_KEY);
-              // @effect-diagnostics-next-line globalErrorInEffectFailure:off -- Test simulates an arbitrary shutdown error.
+              // oxlint-disable-next-line effecttsgo/global-error-in-effect-failure -- Test simulates an arbitrary shutdown error.
               return yield* Effect.fail(new Error("delayed shutdown failure"));
             }) as never,
         }),

@@ -769,7 +769,7 @@ export class EnvironmentEdgeCore {
       }),
     );
 
-    // @effect-diagnostics-next-line globalTimers:off - Durable Object HTTP head deadline guard.
+    // oxlint-disable-next-line effecttsgo/global-timers -- Durable Object HTTP head deadline guard.
     const headTimer = setTimeout(() => {
       if (this.pendingHttp.has(channelId)) {
         this.cleanupHttpStream(channelId, new Error("upstream_http_timeout"));

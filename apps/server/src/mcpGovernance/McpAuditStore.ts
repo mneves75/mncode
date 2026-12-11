@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- pure synchronous audit UUID generation
+// oxlint-disable effecttsgo/node-builtin-import -- pure synchronous audit UUID generation
 import * as NodeCrypto from "node:crypto";
 
 import {

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- temp fake server script in live test
+// oxlint-disable effecttsgo/node-builtin-import -- temp fake server script in live test
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

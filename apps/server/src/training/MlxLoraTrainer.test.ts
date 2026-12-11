@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- temp subprocess fixtures in live test
+// oxlint-disable effecttsgo/node-builtin-import -- temp subprocess fixtures in live test
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";

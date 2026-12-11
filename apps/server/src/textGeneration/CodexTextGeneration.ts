@@ -64,9 +64,9 @@ const codexMcpServersOff = (names: ReadonlyArray<string>): string | null =>
 // Codex splits -c keys at the first "=" and on every dot, so only those names take a dotted flag.
 const codexMcpServerOffFlags = (names: ReadonlyArray<string>) =>
   names.flatMap((name) =>
-    !name.includes(".") && !name.includes("=")
-      ? ["--config", `mcp_servers.${name}.enabled=false`]
-      : [],
+    name.includes(".") || name.includes("=")
+      ? []
+      : ["--config", `mcp_servers.${name}.enabled=false`],
   );
 const encodeJsonString = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 type CodexTextGenerationSnapshot = Pick<ServerProvider, "models" | "version" | "installedVersion">;
@@ -490,5 +490,7 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
     }).pipe(Effect.ensuring(cleanup));
   });
 
-  return TextGenerationOperations.fromRunner("CodexTextGeneration", runCodexJson);
+  return TextGenerationOperations.fromRunner("CodexTextGeneration", runCodexJson, {
+    enforcesOutputSchema: true,
+  });
 });

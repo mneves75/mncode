@@ -130,7 +130,7 @@ let initialBootstraps =
     ? bootConfig.localEnvironmentBootstraps
     : null;
 if (initialBootstraps !== null) {
-  // @effect-diagnostics-next-line globalTimers:off - preload runs outside Effect runtime
+  // oxlint-disable-next-line effecttsgo/global-timers -- preload runs outside Effect runtime
   setTimeout(() => {
     initialBootstraps = null;
   }, 0);

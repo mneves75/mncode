@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Standalone Node evaluation harness outside the application runtime.
 /**
  * OpenCode 2 on a server linked through T3's gateway. OpenCode lists MCP tools only in its Code
  * Mode catalog: they run as JavaScript inside its `execute` tool, and the catalog shows the

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- cryptographic session id generation
+// oxlint-disable effecttsgo/node-builtin-import -- cryptographic session id generation
 import * as NodeCrypto from "node:crypto";
 
 import * as Effect from "effect/Effect";

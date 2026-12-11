@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- pure synchronous SHA-256 digest helper for audit matchDigestPrefix
+// oxlint-disable effecttsgo/node-builtin-import -- pure synchronous SHA-256 digest helper for audit matchDigestPrefix
 import * as NodeCrypto from "node:crypto";
 import * as NodeOS from "node:os";
 

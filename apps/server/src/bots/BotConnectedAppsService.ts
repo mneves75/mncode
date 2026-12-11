@@ -368,6 +368,7 @@ const make = Effect.gen(function* () {
     const raw = yield* store.getSettingJson(CONNECTED_APPS_SETTING_KEY).pipe(
       Effect.mapError(
         () =>
+          // oxlint-disable-next-line t3code/require-error-cause -- RPC failure omits database and configuration details.
           new BotOperationError({
             code: "io_error",
             message: "Failed to read connected apps config.",
@@ -384,6 +385,7 @@ const make = Effect.gen(function* () {
     const encoded = yield* encodeConfig(config).pipe(
       Effect.mapError(
         () =>
+          // oxlint-disable-next-line t3code/require-error-cause -- The schema failure can carry the connected app configuration.
           new BotOperationError({
             code: "internal_error",
             message: "Failed to encode connected apps config.",
@@ -393,6 +395,7 @@ const make = Effect.gen(function* () {
     yield* store.setSettingJson(CONNECTED_APPS_SETTING_KEY, encoded).pipe(
       Effect.mapError(
         () =>
+          // oxlint-disable-next-line t3code/require-error-cause -- The database failure can carry the connected app configuration.
           new BotOperationError({
             code: "io_error",
             message: "Failed to save connected apps config.",
@@ -553,6 +556,7 @@ const make = Effect.gen(function* () {
           yield* secretStore.remove(secretKey).pipe(
             Effect.mapError(
               () =>
+                // oxlint-disable-next-line t3code/require-error-cause -- RPC failure omits secret-store details.
                 new BotOperationError({
                   code: "io_error",
                   message: "Failed to remove connected app secret.",
@@ -567,6 +571,7 @@ const make = Effect.gen(function* () {
             yield* secretStore.remove(secretKey).pipe(
               Effect.mapError(
                 () =>
+                  // oxlint-disable-next-line t3code/require-error-cause -- RPC failure omits secret-store details.
                   new BotOperationError({
                     code: "io_error",
                     message: "Failed to remove connected app secret.",
@@ -578,6 +583,7 @@ const make = Effect.gen(function* () {
             yield* secretStore.set(secretKey, textEncoder.encode(input.secret.trim())).pipe(
               Effect.mapError(
                 () =>
+                  // oxlint-disable-next-line t3code/require-error-cause -- RPC failure omits secret-store details.
                   new BotOperationError({
                     code: "io_error",
                     message: "Failed to store connected app secret.",
@@ -634,6 +640,7 @@ const make = Effect.gen(function* () {
     const stored = yield* secretStore.get(connectedAppSecretName(id)).pipe(
       Effect.mapError(
         () =>
+          // oxlint-disable-next-line t3code/require-error-cause -- RPC failure omits secret-store details.
           new BotOperationError({
             code: "io_error",
             message: "Failed to inspect connected app secret.",

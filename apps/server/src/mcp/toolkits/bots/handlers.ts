@@ -152,6 +152,7 @@ const resolveFactoryCaller = Effect.gen(function* () {
   const projects = yield* projectStore.listShells().pipe(
     Effect.mapError(
       () =>
+        // oxlint-disable-next-line t3code/require-error-cause -- MCP wire failure omits internal project-store details.
         new OrchestratorMcpFailure({
           code: "orchestration_error",
           message: "Failed to load projects for factory validation.",

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Synchronous runtime/executable detection used before Effect services exist.
+// oxlint-disable effecttsgo/node-builtin-import -- Synchronous runtime/executable detection used before Effect services exist.
 import * as NodeFS from "node:fs";
 import * as NodeModule from "node:module";
 import * as NodePath from "node:path";
@@ -30,7 +30,7 @@ export function getNodeSea(): NodeSeaModule | undefined {
   if (isBunRuntime()) return undefined;
   if (cachedNodeSea !== undefined) return cachedNodeSea ?? undefined;
   try {
-    const sea = NodeModule.createRequire(import.meta.url)("node:" + "sea") as NodeSeaModule;
+    const sea = NodeModule.createRequire(import.meta.url)("node:sea") as NodeSeaModule;
     cachedNodeSea = sea;
     return sea;
   } catch {

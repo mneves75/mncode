@@ -2,6 +2,12 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.15-pr.16076.59] - 2026-12-11
+
+- Merged 306 upstream commits through `5769aab5fc`, including the GPT-6.3 Astra default for Codex, citation editor actions and high-contrast fixes.
+- Added the project-local [mncode-team skill](.agents/skills/mncode-team/SKILL.md) for model selection, isolated work, independent review and tracking delegated tasks. It uses existing mncode tools without installing global plugins or scheduling background jobs.
+- Kept OpenConnect as the fork's relay and adopted upstream's combined format, lint and type check in CI.
+
 ## [0.1.15-pr.16076.58] - 2026-12-11
 
 ### Upstream Sync (`fa64024a12`, 0 Behind `pingdotgg/t3code:main`) & Smaller macOS Bundle

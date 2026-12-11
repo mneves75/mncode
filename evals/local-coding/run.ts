@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off globalTimers:off globalRandom:off globalFetch:off
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-date, effecttsgo/global-fetch -- Standalone Node evaluation harness outside the application runtime.
 /** Real-model coding tasks in disposable Git repositories; no T3 database or cloud fallback. */
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";

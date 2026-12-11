@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalTimers:off - Live HTTP/TCP/WS loopback test fixtures.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers -- Live HTTP/TCP/WS loopback test fixtures.
 import * as NodeHttp from "node:http";
 import * as NodeNet from "node:net";
 

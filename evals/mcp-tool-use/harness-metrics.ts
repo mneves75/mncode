@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Standalone Node evaluation harness outside the application runtime.
 /**
  * Per-sample measurements beside the pass rate: whether tool calls were well formed, what each
  * model call cost in prompt tokens and time to first token, and how the harnesses' prompts differ.

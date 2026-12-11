@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off globalTimers:off -- spawns detached loopback mlx_lm.server subprocesses and polls /health
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-date, effecttsgo/global-timers -- spawns detached loopback mlx_lm.server subprocesses and polls /health
 import * as NodeChildProcess from "node:child_process";
 import * as NodeNet from "node:net";
 

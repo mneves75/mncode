@@ -189,7 +189,7 @@ export function createOpenConnectE2eeWebSocketConstructor(
       handshakeStarted = true;
       state = "handshaking";
       const timeoutMs = e2eeOptions.handshakeTimeoutMs ?? DEFAULT_HANDSHAKE_TIMEOUT_MS;
-      // @effect-diagnostics-next-line globalTimers:off - WebSocket wrapper handshake guard outside Effect fiber.
+      // oxlint-disable-next-line effecttsgo/global-timers -- WebSocket wrapper handshake guard outside Effect fiber.
       handshakeTimer = setTimeout(() => {
         failClosed(4403, "e2ee_handshake_timeout");
       }, timeoutMs);
@@ -280,7 +280,7 @@ export function createOpenConnectE2eeWebSocketConstructor(
               enqueueEncryptedSend(queued);
             }
             if (e2eeOptions.pingIntervalMs !== undefined && e2eeOptions.pingIntervalMs > 0) {
-              // @effect-diagnostics-next-line globalTimers:off - Sends plain `"ping"` text frame for DO hibernation auto-response.
+              // oxlint-disable-next-line effecttsgo/global-timers -- Sends plain `"ping"` text frame for DO hibernation auto-response.
               pingTimer = setInterval(() => {
                 if (state === "open" && inner.readyState === 1) {
                   inner.send("ping");

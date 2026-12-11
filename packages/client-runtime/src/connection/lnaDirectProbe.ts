@@ -147,11 +147,11 @@ export async function probeLnaDirectEndpoint(
   probeUrl.searchParams.set("challenge", challenge);
 
   const fetchFn: LnaFetchFn =
-    // @effect-diagnostics-next-line globalFetch:off - Browser LNA probe requires native fetch `targetAddressSpace` option.
+    // oxlint-disable-next-line effecttsgo/global-fetch -- Browser LNA probe requires native fetch `targetAddressSpace` option.
     input.fetchFn ?? ((url, init) => globalThis.fetch(url, init as RequestInit));
   const controller = new AbortController();
   const timeoutMs = input.timeoutMs ?? DEFAULT_LNA_PROBE_TIMEOUT_MS;
-  // @effect-diagnostics-next-line globalTimers:off - Bounded AbortController timeout for direct LAN probe.
+  // oxlint-disable-next-line effecttsgo/global-timers -- Bounded AbortController timeout for direct LAN probe.
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   let response: Response;
@@ -204,7 +204,7 @@ export async function probeLnaDirectEndpoint(
   }
 
   const issuedAtMs = Date.parse(proof.issuedAt);
-  // @effect-diagnostics-next-line globalDate:off - Browser LNA probe runs outside Effect Clock context.
+  // oxlint-disable-next-line effecttsgo/global-date -- Browser LNA probe runs outside Effect Clock context.
   const nowMs = input.nowMs ?? Date.now();
   const maxSkewMs = input.maxClockSkewMs ?? DEFAULT_MAX_CLOCK_SKEW_MS;
   if (!Number.isFinite(issuedAtMs) || Math.abs(nowMs - issuedAtMs) > maxSkewMs) {

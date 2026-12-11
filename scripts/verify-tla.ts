@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off - Standalone CLI runner for TLA+ specs under specs/tla/.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- Standalone CLI runner for TLA+ specs under specs/tla/.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";

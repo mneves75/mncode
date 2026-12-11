@@ -396,7 +396,7 @@ describe("AgentMemoryService", () => {
           ].join("."),
           ["sk", "live", "1234567890abcdef12345678"].join("_"),
           "https://alice:SuperSecret99@api.example.com/v1",
-          `${"ASIA"}IOSFODNN7EXAMPLE`,
+          ["ASIA", "IOSFODNN7EXAMPLE"].join(""),
           [
             ["-----BEGIN", "ENCRYPTED", "PRIVATE", "KEY-----"].join(" "),
             "MIIE...",

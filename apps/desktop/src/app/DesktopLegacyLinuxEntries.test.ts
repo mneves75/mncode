@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - exercises synchronous pre-ready file cleanup against a real temp folder.
+// oxlint-disable effecttsgo/node-builtin-import -- exercises synchronous pre-ready file cleanup against a real temp folder.
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

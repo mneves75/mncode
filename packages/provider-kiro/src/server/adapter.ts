@@ -561,6 +561,7 @@ function makeKiroAcpAdapterFlavor(options: KiroAdapterV2Options): AcpAdapterV2Fl
     driver: KIRO_PROVIDER,
     runtimeHarness: "Kiro",
     capabilities: KiroProviderCapabilitiesV2,
+    deferMcpTools: "proxy",
     // Kiro V3 loads hooks only when the client opts in. `v2` makes Kiro run them
     // itself, outside T3's per-tool approvals, so only the unrestricted Full
     // access that turns Autopilot on opts in. `enabled` alone hands them to the

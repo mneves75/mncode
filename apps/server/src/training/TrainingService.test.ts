@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- verifies files materialized on disk in live test
+// oxlint-disable effecttsgo/node-builtin-import -- verifies files materialized on disk in live test
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";

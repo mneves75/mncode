@@ -250,6 +250,7 @@ const make = Effect.gen(function* () {
     const shells = yield* projectStoreOpt.value.listShells().pipe(
       Effect.mapError(
         () =>
+          // oxlint-disable-next-line t3code/require-error-cause -- RPC failure omits internal project-store details.
           new BotOperationError({
             code: "io_error",
             message: "Failed to read existing projects.",

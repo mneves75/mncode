@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off - Binds an ephemeral local HTTP server for well-known environment identity proof tests.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Binds an ephemeral local HTTP server for well-known environment identity proof tests.
 import * as NodeHttp from "node:http";
 import { expect, it } from "@effect/vitest";
 import { describe } from "vite-plus/test";

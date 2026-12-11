@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Local HTTP test server verifies redirect handling.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Local HTTP test server verifies redirect handling.
 import * as NodeHttp from "node:http";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import {
@@ -958,7 +958,7 @@ it.live("refuses HTTP 3xx redirects when publishing agent activity", () =>
           init?: Parameters<typeof globalThis.fetch>[1],
         ) => {
           seenRedirectMode = init?.redirect;
-          // @effect-diagnostics-next-line globalFetch:off -- Test wraps globalThis.fetch to assert redirect: "error".
+          // oxlint-disable-next-line effecttsgo/global-fetch -- Test wraps globalThis.fetch to assert redirect: "error".
           return globalThis.fetch(input, init);
         },
         { preconnect: () => {} },

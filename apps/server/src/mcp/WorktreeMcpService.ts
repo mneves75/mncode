@@ -191,12 +191,15 @@ const make = Effect.gen(function* () {
       // A thread that cannot be read might be below Full access.
       Effect.orElseSucceed((): TaskFolders.ProjectCommands => "agent-below-full-access"),
     );
-    const withProjectHooks = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-      Effect.flatMap(projectCommandsNow, (commands) =>
-        commands === "permitted"
-          ? effect
-          : Effect.provideService(effect, GitVcsDriver.RepositoryHooks, { _tag: "none" }),
-      );
+    // The repository's hooks are its own code: below Full access, Git starts none of them.
+    const withRepositoryHooksNow = Effect.provideServiceEffect(
+      GitVcsDriver.RepositoryHooks,
+      projectCommandsNow.pipe(
+        Effect.map((policy): GitVcsDriver.RepositoryHooksPolicy =>
+          policy === "permitted" ? { _tag: "all" } : { _tag: "none" },
+        ),
+      ),
+    );
 
     // A project that tracks repositories moves into a task folder: its own folder, which need
     // not be a repository, and a worktree of each tracked one.
@@ -267,7 +270,10 @@ const make = Effect.gen(function* () {
     if (startFromOrigin && projectIsRepository) {
       const resolvedRemoteBase = yield* gitWorkflow
         .fetchWorktreeBaseCommit({ cwd: projectCwd, refName: baseRef })
-        .pipe(asOperationFailed(`Unable to fetch the remote base of '${baseRef}'`));
+        .pipe(
+          withRepositoryHooksNow,
+          asOperationFailed(`Unable to fetch the remote base of '${baseRef}'`),
+        );
       if (resolvedRemoteBase !== null) {
         worktreeBaseRef = resolvedRemoteBase.commitSha;
         baseRefName = `refs/remotes/${resolvedRemoteBase.remoteRefName}`;
@@ -291,15 +297,15 @@ const make = Effect.gen(function* () {
               GitCommandError | TaskFolderError
             > =>
               taskPlan === null
-                ? withProjectHooks(
-                    gitWorkflow.createWorktree({
+                ? gitWorkflow
+                    .createWorktree({
                       cwd: projectCwd,
                       refName: worktreeBaseRef,
                       newRefName: input.branch,
                       baseRefName,
                       path: null,
-                    }),
-                  ).pipe(Effect.map((created) => ({ ...created.worktree, taskFolder: null })))
+                    })
+                    .pipe(Effect.map((created) => ({ ...created.worktree, taskFolder: null })))
                 : taskFolders
                     .create({
                       plan: taskPlan,
@@ -325,7 +331,7 @@ const make = Effect.gen(function* () {
                         };
                       }),
                     ),
-          ).pipe(asOperationFailed("Unable to create the worktree")),
+          ).pipe(withRepositoryHooksNow, asOperationFailed("Unable to create the worktree")),
         );
         const worktreePath = worktree.path;
 
@@ -343,21 +349,19 @@ const make = Effect.gen(function* () {
         const removeCreatedWorktree = Effect.suspend(
           (): Effect.Effect<unknown, GitCommandError | TaskFolderError> =>
             createdTaskFolder === null
-              ? withProjectHooks(
-                  gitWorkflow
-                    .removeWorktree({ cwd: projectCwd, path: worktreePath, force: true })
-                    .pipe(
-                      Effect.andThen(
-                        Effect.suspend(() =>
-                          gitWorkflow.deleteLocalBranch({
-                            cwd: projectCwd,
-                            refName: worktree.refName,
-                            force: true,
-                          }),
-                        ),
+              ? gitWorkflow
+                  .removeWorktree({ cwd: projectCwd, path: worktreePath, force: true })
+                  .pipe(
+                    Effect.andThen(
+                      Effect.suspend(() =>
+                        gitWorkflow.deleteLocalBranch({
+                          cwd: projectCwd,
+                          refName: worktree.refName,
+                          force: true,
+                        }),
                       ),
                     ),
-                )
+                  )
               : taskFolders.remove({
                   root: createdTaskFolder,
                   force: true,
@@ -365,7 +369,7 @@ const make = Effect.gen(function* () {
                   projectCommands: projectCommandsNow,
                   deleteBranch: worktree.refName,
                 }),
-        ).pipe(Effect.ignoreCause({ log: true }));
+        ).pipe(withRepositoryHooksNow, Effect.ignoreCause({ log: true }));
 
         const recheckAndBind = Effect.gen(function* () {
           // A concurrent UI binding may have landed during git work; do not orphan a second worktree.

@@ -1583,6 +1583,10 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
     );
     const tokenUrl = "https://relay.example.com/oauth/token";
 
+    const [firstProof, secondProof] = await Promise.all([
+      makeDpopHeader(dpopKp, "POST", tokenUrl),
+      makeDpopHeader(dpopKp, "POST", tokenUrl),
+    ]);
     // Concurrent PKCE code exchange: only 1 succeeds
     const [tok1, tok2] = await Promise.all([
       handler(
@@ -1590,7 +1594,7 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
           method: "POST",
           headers: {
             "content-type": "application/x-www-form-urlencoded",
-            dpop: await makeDpopHeader(dpopKp, "POST", tokenUrl),
+            dpop: firstProof,
           },
           body: new URLSearchParams({
             grant_type: "authorization_code",
@@ -1607,7 +1611,7 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
           method: "POST",
           headers: {
             "content-type": "application/x-www-form-urlencoded",
-            dpop: await makeDpopHeader(dpopKp, "POST", tokenUrl),
+            dpop: secondProof,
           },
           body: new URLSearchParams({
             grant_type: "authorization_code",

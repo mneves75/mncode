@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- realpath containment, statfs roots, bounded log slices, and adapter provenance SHA-256
+// oxlint-disable effecttsgo/node-builtin-import -- realpath containment, statfs roots, bounded log slices, and adapter provenance SHA-256
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";

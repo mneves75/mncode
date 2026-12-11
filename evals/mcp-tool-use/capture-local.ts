@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off globalTimers:off globalRandom:off globalFetch:off
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-date, effecttsgo/global-timers, effecttsgo/global-random, effecttsgo/global-fetch -- Standalone Node evaluation harness outside the application runtime.
 /**
  * Captures what Codex or OpenCode sends a server linked through T3's gateway, driven as T3 drives
  * it. A scripted stub plays the model and an MCP stub serves this checkout's T3 tools, so no GPU is

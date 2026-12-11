@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- pure synchronous SHA-256 actionHash and approval UUIDs
+// oxlint-disable effecttsgo/node-builtin-import -- pure synchronous SHA-256 actionHash and approval UUIDs
 import * as NodeCrypto from "node:crypto";
 
 import {
@@ -374,6 +374,7 @@ const make = Effect.gen(function* () {
     const parsedCanonicalParams = yield* decodeUnknownJson(canonicalParamsJson).pipe(
       Effect.mapError(
         () =>
+          // oxlint-disable-next-line t3code/require-error-cause -- The parser failure can carry approval parameter values.
           new McpApprovalValidationError({
             field: "params",
             reason: "must be valid JSON",
@@ -622,6 +623,7 @@ const make = Effect.gen(function* () {
         markRefusedAtExecution(input.approvalId).pipe(
           Effect.andThen(
             Effect.fail(
+              // oxlint-disable-next-line t3code/require-error-cause -- The parser failure can carry stored approval parameter values.
               new McpApprovalStateError({
                 approvalId: input.approvalId,
                 status: "refused_at_execution",

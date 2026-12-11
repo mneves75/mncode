@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Standalone Node evaluation harness outside the application runtime.
 /** A stdio MCP server for capture-local.ts: lists the tools in a JSON file and answers any call. */
 import * as NodeFS from "node:fs";
 import * as NodeReadline from "node:readline";

@@ -217,7 +217,7 @@ export class EdgeFrameCoalescer {
       return;
     }
     if (this.timer === null) {
-      // @effect-diagnostics-next-line globalTimers:off - Coalescer is shared across plain WebSocket/Worker runtimes outside Effect fibers.
+      // oxlint-disable-next-line effecttsgo/global-timers -- Coalescer is shared across plain WebSocket/Worker runtimes outside Effect fibers.
       this.timer = setTimeout(() => {
         this.flushNow();
       }, this.flushWindowMs);

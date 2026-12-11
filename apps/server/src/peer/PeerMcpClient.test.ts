@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Loopback redirect fixture server for FetchHttpClient.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Loopback redirect fixture server for FetchHttpClient.
 import * as NodeHttp from "node:http";
 import { NodeHttpServer } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";

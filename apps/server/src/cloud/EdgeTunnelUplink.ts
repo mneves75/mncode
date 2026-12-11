@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off globalRandom:off - Outbound edge uplink bridges Node HTTP/TCP/WebSocket loopback transports outside Effect.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-date, effecttsgo/global-random -- Outbound edge uplink bridges Node HTTP/TCP/WebSocket loopback transports outside Effect.
 import * as NodeHttp from "node:http";
 import * as NodeHttps from "node:https";
 import * as NodeNet from "node:net";
@@ -555,7 +555,7 @@ export class EdgeTunnelUplink {
     this.reconnectAttempt += 1;
     // Full jitter in [0.5 * exp, exp] avoids thundering-herd reconnect storms against the edge DO.
     const delayMs = Math.round(exp * (0.5 + Math.random() * 0.5));
-    // @effect-diagnostics-next-line globalTimers:off - Node WebSocket reconnect loop outside Effect fiber.
+    // oxlint-disable-next-line effecttsgo/global-timers -- Node WebSocket reconnect loop outside Effect fiber.
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
       this.connectOnce();
@@ -598,7 +598,7 @@ export class EdgeTunnelUplink {
       if (this.pingTimer !== null) {
         clearInterval(this.pingTimer);
       }
-      // @effect-diagnostics-next-line globalTimers:off - Sends plain `"ping"` text frame for DO hibernation auto-response.
+      // oxlint-disable-next-line effecttsgo/global-timers -- Sends plain `"ping"` text frame for DO hibernation auto-response.
       this.pingTimer = setInterval(() => {
         if (this.activeWs === ws && ws.readyState === 1) {
           ws.send("ping");
@@ -834,7 +834,7 @@ export class EdgeTunnelUplink {
 
   private scheduleHttpResume(channel: ActiveHttpChannel): void {
     if (channel.closed || channel.backpressureTimer !== null) return;
-    // @effect-diagnostics-next-line globalTimers:off - Node HTTP stream backpressure poll.
+    // oxlint-disable-next-line effecttsgo/global-timers -- Node HTTP stream backpressure poll.
     channel.backpressureTimer = setTimeout(() => {
       channel.backpressureTimer = null;
       if (channel.closed || !channel.res) return;

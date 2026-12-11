@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- pure synchronous SHA-256 hashing for split and provenance
+// oxlint-disable effecttsgo/node-builtin-import -- pure synchronous SHA-256 hashing for split and provenance
 import * as NodeCrypto from "node:crypto";
 
 import {

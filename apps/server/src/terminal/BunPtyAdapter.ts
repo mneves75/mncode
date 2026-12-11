@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalTimers:off -- Wraps Bun.Terminal callbacks outside Effect fibers.
+// oxlint-disable effecttsgo/global-timers -- Wraps Bun.Terminal callbacks outside Effect fibers.
 import * as NodeOS from "node:os";
 
 import * as Effect from "effect/Effect";

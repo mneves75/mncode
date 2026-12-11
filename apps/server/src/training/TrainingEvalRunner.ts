@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- invokes evals/local-coding subprocess and writes comparison report
+// oxlint-disable effecttsgo/node-builtin-import -- invokes evals/local-coding subprocess and writes comparison report
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";

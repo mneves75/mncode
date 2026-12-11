@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- Synchronous macOS signing verification CLI.
 // macOS keeps privacy grants and Keychain access only while a new build satisfies the designated
 // requirement of the build that was granted, and an ad hoc signature's requirement is its own
 // cdhash. Every Mach-O is checked: macOS judges a helper or sidecar on its own signature.

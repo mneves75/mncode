@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- real temp directory symlink containment property tests
+// oxlint-disable effecttsgo/node-builtin-import -- real temp directory symlink containment property tests
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

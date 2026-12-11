@@ -26,8 +26,6 @@ jobs:
     runs-on: ${{ github.repository == 'pingdotgg/t3code' && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-24.04' }}
     timeout-minutes: 5
     outputs:
-      typecheck: ${{ steps.detect.outputs.typecheck }}
-      typecheck_packages: ${{ steps.detect.outputs.typecheck_packages }}
       build: ${{ steps.detect.outputs.build }}
       desktop_launch: ${{ steps.detect.outputs.desktop_launch }}
       test: ${{ steps.detect.outputs.test }}
@@ -61,8 +59,8 @@ jobs:
         uses: ./.github/actions/ci-changes
 
   # Lint and the desktop build each get a runner so they run side by side.
-  # Typecheck shares the build's install. Lint always runs: it formats every
-  # file, docs included. The `Check` job at the end of this file passes only
+  # Lint always runs: it formats every file, docs included, and type checks
+  # the whole workspace. The `Check` job at the end of this file passes only
   # when every other job passes or was skipped by `changes`.
   lint:
     permissions:
@@ -128,16 +126,17 @@ jobs:
           done
           exit "$failed"
 
+      # Format, lint and type errors in one pass, with the Effect diagnostics.
       - name: Check
-        run: vp check
+        run: vpr check
 
   build:
     permissions:
       contents: read
       id-token: write
-    name: Build and Typecheck
+    name: Build
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.outputs.build != 'false' || needs.changes.outputs.typecheck != 'false') }}
+    if: ${{ !cancelled() && needs.changes.outputs.build != 'false' }}
     runs-on: ${{ github.repository == 'pingdotgg/t3code' && 'blacksmith-8vcpu-ubuntu-2404' || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
@@ -181,26 +180,6 @@ jobs:
         uses: ./.github/actions/setup-ci-deps
         with:
           task-cache-read-token: ${{ secrets.T3_TASK_CACHE_READ_TOKEN }}
-
-      # Runs in the background while Electron setup and the desktop build run;
-      # neither waits for the other unless build itself is skipped.
-      - name: Start typecheck
-        id: typecheck
-        if: ${{ !cancelled() && needs.changes.outputs.typecheck != 'false' }}
-        env:
-          TYPECHECK_PACKAGES: ${{ needs.changes.outputs.typecheck_packages }}
-        run: |
-          (
-            set +e
-            if [[ -n "$TYPECHECK_PACKAGES" ]]; then
-              filters=()
-              for package in $TYPECHECK_PACKAGES; do filters+=(--filter "$package"); done
-              vp run --cache --concurrency-limit 4 "${filters[@]}" typecheck
-            else
-              vpr typecheck
-            fi
-            echo "$?" > "$RUNNER_TEMP/typecheck-status"
-          ) > "$RUNNER_TEMP/typecheck.log" 2>&1 < /dev/null &
 
       # electron's install.js (run by ensure:electron) reads this cache before it
       # downloads from GitHub. The key changes only with the Electron version.
@@ -296,14 +275,6 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' && needs.changes.outputs.test_web != 'false' }}
         timeout-minutes: 3
         run: node apps/web/scripts/verify-built-boot.ts
-
-      - name: Typecheck
-        if: ${{ !cancelled() && steps.typecheck.outcome == 'success' }}
-        timeout-minutes: 5
-        run: |
-          until test -s "$RUNNER_TEMP/typecheck-status"; do sleep 1; done
-          cat "$RUNNER_TEMP/typecheck.log"
-          exit "$(cat "$RUNNER_TEMP/typecheck-status")"
 
       - name: Save local Vite+ task cache
         if: github.event_name == 'push' && github.repository != 'pingdotgg/t3code'
@@ -865,7 +836,7 @@ jobs:
           # not needed. Gates are keyed by job name, except merged Build and the
           # macOS lint.
           echo "$RESULTS" | jq -e '.changes.outputs as $gates
-            | {build: ["build", "typecheck", "desktop_launch"], mobile_native_static_analysis: ["mobile_native"]} as $renamed
+            | {build: ["build", "desktop_launch"], mobile_native_static_analysis: ["mobile_native"]} as $renamed
             | all(to_entries[];
                 .value.result == "success"
                 or (.value.result == "skipped"

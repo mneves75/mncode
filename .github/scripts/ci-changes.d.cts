@@ -14,8 +14,6 @@ export function decide(
 ): {
   affected: Array<string>;
   outputs: {
-    typecheck: boolean;
-    typecheck_packages: string;
     build: boolean;
     desktop_launch: boolean;
     test: boolean;
