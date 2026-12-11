@@ -2,6 +2,14 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.15-pr.16076.58] - 2026-12-11
+
+### Upstream Sync (`fa64024a12`, 0 Behind `pingdotgg/t3code:main`) & Smaller macOS Bundle
+
+- **macOS bundle ships the web client once (`scripts/build-desktop-artifact.ts`, `apps/desktop/src/app/DesktopEnvironment.ts`):** A macOS build carried the web client twice, inside `app.asar` and beside the Bun AOT sidecar. Electron-builder now drops the ASAR copy when the sidecar is bundled and every consumer reads the sidecar's directory (`app.asar` 230 MB -> 96 MB).
+- **Upstream merges (464 commits through `353132a5ec`, then 42 through `fa64024a12`):** Tab complete is on by default under Settings > Threads, agents' MCP servers can be turned off from their sign-in notice, new desktop installs can sign in to T3 Connect first, Antigravity shows one usage chip per account, Claude CLI exits no longer kill LaunchServices macOS apps, and many raw-HTML Markdown rendering fixes.
+- **Conflict resolution:** Kept the fork's live `agentSafety` on Codex thread start, resume and fork on top of upstream's `stdioMcpServers` -> `mcpServerNames` rename (resume reads the thread's saved `cwd`); kept both the fork's text generation fallback and upstream's prompt suggestions rows in Settings > Threads; reapplied upstream's group-drag scroll guard on the fork's sidebar layout; merged i18n catalogs per key and re-ran `brand:sync`.
+
 ## [0.1.15-pr.16076.57] - 2026-12-09
 
 ### Upstream Sync (`be8b9d800d`, 0 Behind `pingdotgg/t3code:main`) & Stable macOS Signing Identity
