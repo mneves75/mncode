@@ -189,8 +189,11 @@ function normalizeReplayFrame(value: unknown): unknown {
     if (typeof params.clientInfo === "object" && params.clientInfo !== null) {
       normalized.params = {
         ...params,
+        // The app name differs between forks (mncode rebrands it), so only the shape is replayed.
         clientInfo: {
           ...(params.clientInfo as Record<string, unknown>),
+          name: "<ignored>",
+          title: "<ignored>",
           version: "<ignored>",
         },
       };
