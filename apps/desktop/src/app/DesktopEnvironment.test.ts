@@ -2,7 +2,9 @@ import * as NodePath from "@effect/platform-node/NodePath";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
 
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import * as DesktopConfig from "./DesktopConfig.ts";
@@ -58,6 +60,26 @@ describe("DesktopEnvironment", () => {
         "/install/resources/server.asar/apps/server/dist/client",
       );
     }),
+  );
+
+  it.effect("prefers the packaged Bun AOT sidecar's web client over the ASAR copy", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-desktop-client-" });
+      const resourcesPath = path.join(root, "mncode.app", "Contents", "Resources");
+      const sidecarClientDir = path.join(resourcesPath, "bun-server", "client");
+      yield* fileSystem.makeDirectory(sidecarClientDir, { recursive: true });
+      yield* fileSystem.writeFileString(path.join(sidecarClientDir, "index.html"), "<html></html>");
+
+      const environment = yield* makeEnvironment({
+        isPackaged: true,
+        appPath: path.join(resourcesPath, "app.asar"),
+        resourcesPath,
+      });
+
+      assert.equal(environment.clientAssetsDir, sidecarClientDir);
+    }).pipe(Effect.provide(NodeServices.layer)),
   );
 
   it.effect("keeps implicit development state separate from production state", () =>

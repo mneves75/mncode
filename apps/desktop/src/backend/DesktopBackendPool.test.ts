@@ -132,6 +132,9 @@ function layerPool(
     readonly backend?: Effect.Success<ReturnType<typeof makeFakeBackendProcess>>;
   } = {},
 ): Layer.Layer<DesktopBackendPool.DesktopBackendPool> {
+  const fileSystemLayer = FileSystem.layerNoop(
+    options.fileSystem ?? { exists: () => Effect.succeed(true) },
+  );
   return DesktopBackendPool.layer.pipe(
     Layer.provideMerge(
       Layer.mergeAll(
@@ -147,11 +150,15 @@ function layerPool(
           runningUnderArm64Translation: false,
         }).pipe(
           Layer.provide(
-            Layer.mergeAll(Path.layer, DesktopConfig.layerTest({ T3CODE_HOME: "/test-home" })),
+            Layer.mergeAll(
+              Path.layer,
+              DesktopConfig.layerTest({ T3CODE_HOME: "/test-home" }),
+              fileSystemLayer,
+            ),
           ),
           Layer.orDie,
         ),
-        FileSystem.layerNoop(options.fileSystem ?? { exists: () => Effect.succeed(true) }),
+        fileSystemLayer,
         Path.layer,
         options.backend?.layer ??
           Layer.succeed(

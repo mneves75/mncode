@@ -1124,6 +1124,12 @@ export const LINUX_REQUIRED_RESOURCE_EXECUTABLES = [
 export const MAC_APPLE_SPEECH_EXTRA_RESOURCES = [
   { from: "apps/desktop/prod-resources/apple-speech", to: "apple-speech" },
 ] as const;
+// With a Bun AOT sidecar, `Resources/bun-server/client` is the only web client: it serves the server and
+// the `mncode://` protocol, so the ASAR copy would only duplicate ~154 MB of assets.
+export const MAC_BUN_SERVER_CLIENT_ASAR_EXCLUSIONS = [
+  "!apps/server/dist/client",
+  "!apps/server/dist/client/**/*",
+] as const;
 export const MAC_BUN_SERVER_EXTRA_RESOURCES = [
   { from: "apps/desktop/prod-resources/bun-server", to: "bun-server" },
   // electron-builder skips root `node_modules` in extraResources unless mapped as its own source root.
@@ -2850,6 +2856,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
         : platform === "linux"
           ? LINUX_FILE_EXCLUSIONS
           : []),
+      ...(platform === "mac" && macBunServerBundled ? MAC_BUN_SERVER_CLIENT_ASAR_EXCLUSIONS : []),
     ],
     directories: {
       buildResources: "apps/desktop/resources",
@@ -2861,7 +2868,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
           asarUnpack: [
             "**/node_modules/@transcribe-cpp/**/*.{dylib,so,so.*}",
             // Independent ZIP entries let the Mac updater reuse these assets across ASAR changes.
-            ...(platform === "mac"
+            ...(platform === "mac" && !macBunServerBundled
               ? ["apps/server/dist/client/assets/*.{otf,ttf,woff,woff2,glb}"]
               : []),
           ],

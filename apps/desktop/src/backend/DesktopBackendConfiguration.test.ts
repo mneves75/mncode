@@ -311,16 +311,18 @@ describe("DesktopBackendConfiguration", () => {
           ),
         );
 
-      const bunConfig = yield* providePackagedMac(
+      const [bunConfig, clientAssetsDir] = yield* providePackagedMac(
         Effect.gen(function* () {
           const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
-          return yield* configuration.resolvePrimary;
+          const environment = yield* DesktopEnvironment.DesktopEnvironment;
+          return [yield* configuration.resolvePrimary, environment.clientAssetsDir] as const;
         }).pipe(Effect.provideService(HostProcess.Environment, {})),
       );
       assert.equal(bunConfig.executablePath, bunServerPath);
       assert.equal(bunConfig.entryPath, bunServerPath);
       assert.deepEqual(bunConfig.args, ["--bootstrap-fd", "3"]);
       assert.isUndefined(bunConfig.env.ELECTRON_RUN_AS_NODE);
+      assert.equal(bunConfig.env.T3CODE_STATIC_DIR, clientAssetsDir);
 
       const [optOutConfig, optOutEntryPath] = yield* providePackagedMac(
         Effect.gen(function* () {

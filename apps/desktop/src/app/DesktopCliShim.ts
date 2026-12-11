@@ -40,6 +40,8 @@ export const renderCliShim = (input: {
   readonly target: CliShimTarget;
   readonly shimPath: string;
   readonly t3Home: string;
+  // The server run from the ASAR cannot see the bundle's own web client, which sits in Resources.
+  readonly staticDir?: string | undefined;
 }) => {
   const { target } = input;
   if (target.kind === "windows") {
@@ -84,6 +86,9 @@ export const renderCliShim = (input: {
     `home=${shellWord(input.t3Home)}`,
     'export T3CODE_HOME="${T3CODE_HOME:-$home}"',
     ...(target.kind === "standalone" ? [] : ["export ELECTRON_RUN_AS_NODE=1"]),
+    ...(input.staticDir === undefined
+      ? []
+      : [`export T3CODE_STATIC_DIR=${shellWord(input.staticDir)}`]),
     `app=${shellWord(target.kind === "appimage" ? target.appImage : target.executable)}`,
     'if [ ! -x "$app" ]; then',
     `  echo "${MOVED}" >&2`,
@@ -206,7 +211,13 @@ export const install = Effect.gen(function* () {
           }),
           onNone: () => ({ kind: "direct" as const, executable: process.execPath, entry }),
         });
-  const content = renderCliShim({ target, shimPath, t3Home: environment.baseDir });
+  const content = renderCliShim({
+    target,
+    shimPath,
+    t3Home: environment.baseDir,
+    // An AppImage mounts under a new path every run, so only a fixed install path can be baked in.
+    staticDir: target.kind === "direct" ? environment.clientAssetsDir : undefined,
+  });
 
   return yield* Effect.gen(function* () {
     const existing = yield* fs.readFileString(shimPath).pipe(Effect.option);

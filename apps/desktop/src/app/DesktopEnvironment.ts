@@ -7,6 +7,7 @@ import type {
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -145,9 +146,27 @@ function resolveDesktopRuntimeInfo(input: {
   };
 }
 
+// A packaged macOS build ships one web client beside the Bun AOT server and leaves it out of the ASAR,
+// so the desktop protocol reads the same directory the server serves.
+const resolveClientAssetsDir = Effect.fn("desktop.environment.resolveClientAssetsDir")(
+  function* (input: { readonly resourcesPath: string; readonly bundledClientDir: string }) {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const sidecarClientDir = path.join(input.resourcesPath, "bun-server", "client");
+    const hasSidecarClient = yield* fileSystem
+      .exists(path.join(sidecarClientDir, "index.html"))
+      .pipe(Effect.orElseSucceed(() => false));
+    return hasSidecarClient ? sidecarClientDir : input.bundledClientDir;
+  },
+);
+
 const make = Effect.fn("desktop.environment.make")(function* (
   input: MakeDesktopEnvironmentInput,
-): Effect.fn.Return<DesktopEnvironment["Service"], Config.ConfigError, Path.Path> {
+): Effect.fn.Return<
+  DesktopEnvironment["Service"],
+  Config.ConfigError,
+  Path.Path | FileSystem.FileSystem
+> {
   const path = yield* Path.Path;
   const config = yield* DesktopConfig.DesktopConfig;
   const homeDirectory = input.homeDirectory;
@@ -213,7 +232,12 @@ const make = Effect.fn("desktop.environment.make")(function* (
     appRoot,
     serverRoot,
     backendEntryPath: path.join(serverRoot, "apps/server/dist/bin.mjs"),
-    clientAssetsDir: path.join(serverRoot, "apps/server/dist/client"),
+    clientAssetsDir: input.isPackaged
+      ? yield* resolveClientAssetsDir({
+          resourcesPath,
+          bundledClientDir: path.join(serverRoot, "apps/server/dist/client"),
+        })
+      : path.join(serverRoot, "apps/server/dist/client"),
     backendCwd: input.isPackaged ? homeDirectory : appRoot,
     preloadPath: path.join(input.dirname, "preload.cjs"),
     previewPickPreloadPath: path.join(input.dirname, "preview-pick-preload.cjs"),

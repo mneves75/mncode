@@ -267,6 +267,10 @@ describe("renderCliShim", () => {
       const optOutContent = NodeFS.readFileSync(shimPath, "utf8");
       expect(optOutContent).toContain("ELECTRON_RUN_AS_NODE=1");
       expect(optOutContent).toContain("apps/server/dist/bin.mjs");
+      // The ASAR copy has no web client once the Bun AOT sidecar ships one.
+      expect(optOutContent).toContain(
+        `export T3CODE_STATIC_DIR='${NodePath.join(resourcesPath, "app.asar", "apps/server/dist/client")}'`,
+      );
     }),
   );
 

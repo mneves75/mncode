@@ -568,6 +568,10 @@ const resolvePrimaryStartConfig = Effect.fn("desktop.backendConfiguration.resolv
       ...buildObservabilityFragment(input.observabilitySettings),
     };
 
+    // A packaged bundle keeps its web client outside the server's own directory; dev serves it from Vite.
+    const staticDirEnv = environment.isPackaged
+      ? { T3CODE_STATIC_DIR: environment.clientAssetsDir }
+      : {};
     const bunServerPath = environment.path.join(
       environment.resourcesPath,
       "bun-server",
@@ -589,6 +593,7 @@ const resolvePrimaryStartConfig = Effect.fn("desktop.backendConfiguration.resolv
           ...backendChildEnvPatch(),
           T3CODE_DESKTOP_SHELL_DISCOVERY_PENDING: "1",
           T3CODE_CLI_PATH: Option.getOrUndefined(input.cliPath),
+          ...staticDirEnv,
           [DESKTOP_HOST_SCOPE_ENV]: input.hostScope,
         },
         extendEnv: true,
@@ -616,6 +621,7 @@ const resolvePrimaryStartConfig = Effect.fn("desktop.backendConfiguration.resolv
         ELECTRON_RUN_AS_NODE: "1",
         T3CODE_DESKTOP_SHELL_DISCOVERY_PENDING: "1",
         T3CODE_CLI_PATH: Option.getOrUndefined(input.cliPath),
+        ...staticDirEnv,
         [DESKTOP_HOST_SCOPE_ENV]: input.hostScope,
       },
       extendEnv: true,
