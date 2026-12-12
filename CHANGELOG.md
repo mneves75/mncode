@@ -2,6 +2,13 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.15-pr.16076.60] - 2026-12-12
+
+- Added rule 1.8 for focused reads and resumptions across providers. Restarts can carry forward the next plan step and last error. Pi shortens long bash output when the full log is available.
+- Reduced local thread overview size and added recoverable delegate summary previews. Single-item reads and linked peers keep the larger page allowance for long results.
+- Counted cache reads, writes and output once per turn. The control plane now shows how many turns have complete, partial or missing usage. Stretch budgets include measured interrupted and cancelled turns.
+- Updated fork-specific test expectations for branding, settings, usage displays and guest connections.
+
 ## [0.1.15-pr.16076.59] - 2026-12-11
 
 - Merged 306 upstream commits through `5769aab5fc`, including the GPT-6.3 Astra default for Codex, citation editor actions and high-contrast fixes.
