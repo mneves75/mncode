@@ -149,6 +149,7 @@ export const BotSummary = Schema.Struct({
   archivedAt: Schema.NullOr(IsoDateTime),
   canCreateBots: Schema.optional(Schema.Boolean),
   template: Schema.optional(BotTemplate),
+  handoffRevision: Schema.optional(NonNegativeInt),
   ...BotLiveState.fields,
 });
 export type BotSummary = typeof BotSummary.Type;

@@ -21,6 +21,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 
@@ -72,8 +73,9 @@ const storeError = (operation: string) => (cause: unknown) =>
 export class BotStore extends Context.Service<
   BotStore,
   {
-    readonly changes: Stream.Stream<void>;
+    readonly subscribeChanges: Effect.Effect<Stream.Stream<void>, never, Scope.Scope>;
     readonly notifyChanged: () => Effect.Effect<void>;
+    readonly handoffRevision: (botId?: BotId) => number;
 
     readonly listBots: (options?: {
       readonly includeArchived?: boolean | undefined;
@@ -195,6 +197,16 @@ const make = Effect.gen(function* () {
   };
 
   const notifyChanged = () => PubSub.publish(pubsub, undefined).pipe(Effect.asVoid);
+  const handoffRevisions = new Map<BotId, number>();
+  let latestHandoffRevision = 0;
+  const handoffRevision = (botId?: BotId) =>
+    botId === undefined ? latestHandoffRevision : (handoffRevisions.get(botId) ?? 0);
+
+  const notifyHandoffChanged = (participants: ReadonlyArray<BotId>) =>
+    Effect.sync(() => {
+      const revision = ++latestHandoffRevision;
+      for (const botId of participants) handoffRevisions.set(botId, revision);
+    }).pipe(Effect.andThen(notifyChanged));
 
   const listBots: BotStore["Service"]["listBots"] = Effect.fn("BotStore.listBots")(
     function* (options) {
@@ -257,18 +269,30 @@ const make = Effect.gen(function* () {
     },
   );
 
-  const deleteBot: BotStore["Service"]["deleteBot"] = Effect.fn("BotStore.deleteBot")(
-    function* (botId) {
-      const existing = yield* getBot(botId);
-      if (existing === null) return false;
-      yield* sql`DELETE FROM bots WHERE id = ${botId}`.pipe(
-        Effect.mapError(storeError("deleteBot")),
-      );
-      threadLinkCache.clear();
-      yield* notifyChanged();
-      return true;
-    },
-  );
+  const deleteBot: BotStore["Service"]["deleteBot"] = Effect.fn("BotStore.deleteBot")(function* (
+    botId,
+  ) {
+    const existing = yield* getBot(botId);
+    if (existing === null) return false;
+    // Capture the other participants before the foreign key cascade removes their history.
+    const peers = yield* sql
+      .withTransaction(
+        Effect.gen(function* () {
+          const rows = yield* sql<{ readonly peer: BotId }>`
+            SELECT to_bot_id AS peer FROM bot_handoffs WHERE from_bot_id = ${botId}
+            UNION
+            SELECT from_bot_id AS peer FROM bot_handoffs WHERE to_bot_id = ${botId}
+          `;
+          yield* sql`DELETE FROM bots WHERE id = ${botId}`;
+          return rows;
+        }),
+      )
+      .pipe(Effect.mapError(storeError("deleteBot")));
+    threadLinkCache.clear();
+    handoffRevisions.delete(botId);
+    yield* notifyHandoffChanged(peers.map(({ peer }) => peer));
+    return true;
+  }, Effect.uninterruptible);
 
   const linkThread: BotStore["Service"]["linkThread"] = Effect.fn("BotStore.linkThread")(
     function* (link) {
@@ -681,8 +705,9 @@ const make = Effect.gen(function* () {
           updated_at = excluded.updated_at,
           completed_at = excluded.completed_at
       `.pipe(Effect.mapError(storeError("upsertHandoff")));
-      yield* notifyChanged();
+      yield* notifyHandoffChanged([handoff.fromBotId, handoff.toBotId]);
     },
+    Effect.uninterruptible,
   );
 
   // Plain UPDATE avoids re-inserting (and failing FK checks) when a concurrent bot delete cascaded the row.
@@ -702,9 +727,10 @@ const make = Effect.gen(function* () {
         RETURNING id
       `.pipe(Effect.mapError(storeError("updateHandoff")));
       if (updated.length > 0) {
-        yield* notifyChanged();
+        yield* notifyHandoffChanged([handoff.fromBotId, handoff.toBotId]);
       }
     },
+    Effect.uninterruptible,
   );
 
   const getHandoff: BotStore["Service"]["getHandoff"] = Effect.fn("BotStore.getHandoff")(
@@ -908,8 +934,9 @@ const make = Effect.gen(function* () {
   });
 
   return BotStore.of({
-    changes: Stream.fromPubSub(pubsub),
+    subscribeChanges: PubSub.subscribe(pubsub).pipe(Effect.map(Stream.fromSubscription)),
     notifyChanged,
+    handoffRevision,
     listBots,
     getBot,
     getBotByHandle,

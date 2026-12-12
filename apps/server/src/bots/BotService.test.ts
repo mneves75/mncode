@@ -212,14 +212,30 @@ describe("BotService end-to-end lifecycle, Hatch, multi-project, nested threads 
             });
             assert.equal(h1.status, "working");
             assert.isNotNull(h1.targetThreadId);
-            yield* handoffs.cancel({ handoffId: h1.id });
+            const afterFirst = yield* bots.list({ includeArchived: true });
             const h2 = yield* handoffs.create({
               fromBotId: hatch.id,
               toBotIdOrHandle: replacement.handle,
               sourceThreadId: ThreadId.make("t-2"),
               prompt: "Task 2",
             });
+            const afterSecond = yield* bots.list({ includeArchived: true });
             yield* handoffs.cancel({ handoffId: h2.id });
+            const afterSettled = yield* bots.list({ includeArchived: true });
+            yield* handoffs.cancel({ handoffId: h1.id });
+
+            const revision = (summaries: typeof afterFirst, botId: typeof hatch.id) => {
+              const value = summaries.bots.find((bot) => bot.id === botId)?.handoffRevision;
+              assert.isDefined(value);
+              return value;
+            };
+            for (const botId of [hatch.id, replacement.id]) {
+              assert.notEqual(revision(afterFirst, botId), revision(afterSecond, botId));
+              assert.notEqual(revision(afterSecond, botId), revision(afterSettled, botId));
+            }
+            assert.equal(revision(afterFirst, worker.id), revision(afterSecond, worker.id));
+            assert.equal(revision(afterSecond, worker.id), revision(afterSettled, worker.id));
+
             const thirdExit = yield* Effect.exit(
               handoffs.create({
                 fromBotId: hatch.id,
@@ -239,7 +255,12 @@ describe("BotService end-to-end lifecycle, Hatch, multi-project, nested threads 
               prompt: "Reverse after cancel",
             });
             assert.equal(reverseHandoff.status, "working");
+            const beforeCompletion = yield* bots.list();
             yield* handoffs.complete({ handoffId: reverseHandoff.id, summary: "Done." });
+            const afterCompletion = yield* bots.list();
+            for (const botId of [hatch.id, replacement.id]) {
+              assert.notEqual(revision(beforeCompletion, botId), revision(afterCompletion, botId));
+            }
 
             // Finding 3: all-projects bot with no project fails with invalid_request (never invents a thread id).
             const allProjects = yield* bots.create({
@@ -257,6 +278,9 @@ describe("BotService end-to-end lifecycle, Hatch, multi-project, nested threads 
 
             const listed = yield* bots.list();
             assert.equal(listed.bots.length, 3);
+            assert.isTrue(yield* bots.delete(replacement.id));
+            assert.equal((yield* handoffs.list({ botId: hatch.id })).length, 0);
+            assert.notEqual(revision(listed, hatch.id), revision(yield* bots.list(), hatch.id));
 
             // B-06: Deleting a bot cleans up its memoryRoot directory on disk.
             const workerMemoryRoot = worker.memoryRoot;

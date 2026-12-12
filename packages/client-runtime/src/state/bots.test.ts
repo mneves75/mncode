@@ -3,6 +3,7 @@ import {
   AuthOrchestrationReadScope,
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
+  BotHandoffId,
   BotId,
   EnvironmentId,
   IsoDateTime,
@@ -362,6 +363,76 @@ function makeBotsHarness(client: RpcSession["client"]) {
 }
 
 describe("createBotEnvironmentAtoms live state sharing", () => {
+  it.effect("refreshes open handoff queries for participants when handoff history changes", () =>
+    Effect.gen(function* () {
+      const liveQueue = yield* Queue.unbounded<BotListResult>();
+      const reads: string[] = [];
+      const client = {
+        [WS_METHODS.botsSubscribe]: () => Stream.fromQueue(liveQueue),
+        [WS_METHODS.botsHandoffsCancel]: () => Effect.succeed({ handoff: {} }),
+        [WS_METHODS.botsHandoffsList]: (input: { botId: string }) =>
+          Effect.sync(() => {
+            reads.push(input.botId);
+            return { handoffs: [] };
+          }),
+      } as unknown as RpcSession["client"];
+      const { bots, registry } = yield* makeBotsHarness(client);
+      const summaries = yield* Queue.unbounded<ReadonlyArray<BotSummary>>();
+      const stopSummaries = registry.subscribe(
+        bots.summariesAtom(ENV_ID, { includeArchived: true }),
+        (list) => {
+          if (list.length > 0) Queue.offerUnsafe(summaries, list);
+        },
+      );
+      const legacy = [
+        makeBotSummary({ id: "b1", handle: "sender", name: "Sender", activity: "working" }),
+        makeBotSummary({ id: "b2", handle: "recipient", name: "Recipient", activity: "working" }),
+        makeBotSummary({ id: "b3", handle: "other", name: "Other" }),
+      ];
+      yield* Queue.offer(liveQueue, { bots: legacy });
+      yield* Queue.take(summaries);
+      const loaded = yield* Queue.unbounded<string>();
+      const stops = ["b1", "b2", "b3"].map((botId) =>
+        registry.subscribe(
+          bots.handoffsList({ environmentId: ENV_ID, input: { botId: BotId.make(botId) } }),
+          (result) => {
+            if (AsyncResult.isSuccess(result) && !result.waiting) Queue.offerUnsafe(loaded, botId);
+          },
+        ),
+      );
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          for (const stop of stops) stop();
+          stopSummaries();
+        }),
+      );
+      expect((yield* Queue.takeN(loaded, 3)).toSorted()).toEqual(["b1", "b2", "b3"]);
+
+      // A server without revisions still needs the local mutation to invalidate the lists.
+      registry.set(
+        sessions(ENV_ID),
+        AsyncResult.success(
+          makeSessionState([AuthOrchestrationReadScope, AuthOrchestrationOperateScope]),
+        ),
+      );
+      yield* bots.handoffsCancel.run(registry, {
+        environmentId: ENV_ID,
+        input: { handoffId: BotHandoffId.make("old-handoff") },
+      });
+      expect((yield* Queue.takeN(loaded, 3)).toSorted()).toEqual(["b1", "b2", "b3"]);
+
+      for (const handoffRevision of [1, 2]) {
+        reads.length = 0;
+        yield* Queue.offer(liveQueue, {
+          bots: legacy.map((bot) => (bot.id === "b3" ? bot : { ...bot, handoffRevision })),
+        });
+        yield* Queue.take(summaries);
+        expect((yield* Queue.takeN(loaded, 2)).toSorted()).toEqual(["b1", "b2"]);
+        expect(reads.toSorted()).toEqual(["b1", "b2"]);
+      }
+    }),
+  );
+
   it.effect("serves active and archived views from one includeArchived subscription", () =>
     Effect.gen(function* () {
       const liveQueue = yield* Queue.unbounded<BotListResult>();

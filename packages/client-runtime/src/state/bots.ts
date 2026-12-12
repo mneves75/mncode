@@ -663,9 +663,12 @@ export function createBotEnvironmentAtoms<R, E>(
     };
     const revisionAtom = revisionAtoms[revision](environmentId);
     const signature = botLiveSignatureAtom(JSON.stringify({ environmentId, botId }));
-    return Atom.make((get) => `${get(revisionAtom)}#${get(signature) ?? ""}`).pipe(
-      Atom.withLabel(`environment-data:bots:refresh:${key}`),
-    );
+    return Atom.make((get) => {
+      const base = `${get(revisionAtom)}#${get(signature) ?? ""}`;
+      if (revision !== "handoffs") return base;
+      const bot = get(allSummariesAtom(environmentId)).find((entry) => entry.id === botId);
+      return `${base}#${bot?.handoffRevision ?? ""}`;
+    }).pipe(Atom.withLabel(`environment-data:bots:refresh:${key}`));
   });
   const perBotTrigger =
     (revision: keyof typeof revisionAtoms) =>
@@ -900,17 +903,29 @@ export function createBotEnvironmentAtoms<R, E>(
       bumpAll(registry, environmentId, [routinesRevisionAtom, threadsRevisionAtom]),
   });
 
+  const refreshLegacyHandoffs = (
+    environmentId: EnvironmentId,
+    registry: AtomRegistry.AtomRegistry,
+  ) => {
+    const summaries = registry.get(allSummariesAtom(environmentId));
+    return summaries.some((bot) => bot.handoffRevision !== undefined)
+      ? Effect.void
+      : bump(registry, handoffsRevisionAtom(environmentId));
+  };
+
   const handoffsCreate = createEnvironmentRpcCommand(runtime, {
     label: "environment-data:bots:handoffs:create",
     tag: WS_METHODS.botsHandoffsCreate,
     onSuccess: ({ environmentId }, registry) =>
-      bumpAll(registry, environmentId, [handoffsRevisionAtom, threadsRevisionAtom]),
+      bump(registry, threadsRevisionAtom(environmentId)).pipe(
+        Effect.andThen(refreshLegacyHandoffs(environmentId, registry)),
+      ),
   });
 
   const handoffsCancel = createEnvironmentRpcCommand(runtime, {
     label: "environment-data:bots:handoffs:cancel",
     tag: WS_METHODS.botsHandoffsCancel,
-    onSuccess: ({ environmentId }, registry) => bump(registry, handoffsRevisionAtom(environmentId)),
+    onSuccess: ({ environmentId }, registry) => refreshLegacyHandoffs(environmentId, registry),
   });
 
   const connectedAppsConfigure = createEnvironmentRpcCommand(runtime, {

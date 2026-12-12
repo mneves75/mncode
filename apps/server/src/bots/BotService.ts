@@ -210,6 +210,7 @@ const make = Effect.gen(function* () {
   const pendingPreLinkedRoutines = new Map<ScheduledTaskId, ThreadId>();
   let sharedSnapshot: {
     readonly atMs: number;
+    readonly handoffRevision: number;
     readonly summaries: ReadonlyArray<BotSummary>;
   } | null = null;
 
@@ -348,6 +349,7 @@ const make = Effect.gen(function* () {
     archivedAt: bot.archivedAt,
     ...(bot.canCreateBots === undefined ? {} : { canCreateBots: bot.canCreateBots }),
     ...(bot.template === undefined ? {} : { template: bot.template }),
+    handoffRevision: store.handoffRevision(bot.id),
     activity: bot.activity,
     pendingApprovalsCount: bot.pendingApprovalsCount,
     pendingQuestionsCount: bot.pendingQuestionsCount,
@@ -402,11 +404,16 @@ const make = Effect.gen(function* () {
       const allSummaries = yield* snapshotLock.withPermits(1)(
         Effect.gen(function* () {
           const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
-          if (sharedSnapshot !== null && nowMs - sharedSnapshot.atMs < 150) {
+          const handoffRevision = store.handoffRevision();
+          if (
+            sharedSnapshot !== null &&
+            sharedSnapshot.handoffRevision === handoffRevision &&
+            nowMs - sharedSnapshot.atMs < 150
+          ) {
             return sharedSnapshot.summaries;
           }
           const summaries = yield* hydrateAllSummaries(true);
-          sharedSnapshot = { atMs: nowMs, summaries };
+          sharedSnapshot = { atMs: nowMs, handoffRevision, summaries };
           return summaries;
         }),
       );
@@ -425,12 +432,17 @@ const make = Effect.gen(function* () {
 
   const subscribe: BotService["Service"]["subscribe"] = (input) => {
     const includeArchived = input?.includeArchived === true;
-    return Stream.concat(
-      Stream.fromEffect(list(input)),
-      store.changes.pipe(
-        Stream.debounce(Duration.millis(150)),
-        Stream.mapEffect(() => getSharedSubscribedSummaries(includeArchived)),
-      ),
+    return Stream.unwrap(
+      Effect.gen(function* () {
+        const changes = yield* store.subscribeChanges;
+        return Stream.concat(
+          Stream.fromEffect(list(input)),
+          changes.pipe(
+            Stream.debounce(Duration.millis(150)),
+            Stream.mapEffect(() => getSharedSubscribedSummaries(includeArchived)),
+          ),
+        );
+      }),
     );
   };
 
