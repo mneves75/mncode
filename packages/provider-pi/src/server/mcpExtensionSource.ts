@@ -489,6 +489,17 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
     const messages = event.messages.map((message) => {
       const content = (message as { content?: unknown }).content;
       if (!Array.isArray(content)) return message;
+      // Pi's bash tool reports fullOutputPath only after successfully saving the complete log.
+      // Keep the transcript intact and shorten only the context passed to the model.
+      if (message.role === "toolResult" && message.toolName === "bash" && content.length === 1 &&
+          content[0]?.type === "text" && typeof content[0].text === "string" &&
+          content[0].text.length > 4_000 && typeof message.details?.fullOutputPath === "string" &&
+          message.details.fullOutputPath.length > 0) {
+        const tail = content[0].text.slice(-2_000).replace(/^[\\uDC00-\\uDFFF]/u, "");
+        const text = "Output excerpt. Full log: " + JSON.stringify(message.details.fullOutputPath) + "\\n" + tail;
+        changed = true;
+        return { ...message, content: [{ ...content[0], text }] };
+      }
       let relabelled = false;
       const next = content.map((block) => {
         if (block?.type !== "image" || typeof block.data !== "string") return block;

@@ -97,6 +97,7 @@ describe("OrchestratorMcpService", () => {
       const resultTransferId = ContextTransferId.make("transfer:mcp-ack-result");
       const acknowledgementCommandIds = yield* Ref.make<ReadonlyArray<string>>([]);
       const acknowledgementAttempts = yield* Ref.make(0);
+      const terminalResult = "terminal result".repeat(200);
       const parentProjection = {
         thread: { id: parentThreadId },
         runs: [],
@@ -109,7 +110,7 @@ describe("OrchestratorMcpService", () => {
             title: "Merge",
             driver: "codex",
             model: "gpt-5.6-terra",
-            result: "terminal result",
+            result: terminalResult,
             completionDelivery: { state: "pending" },
           },
         ],
@@ -146,7 +147,7 @@ describe("OrchestratorMcpService", () => {
             id: MessageId.make("message:mcp-ack-result"),
             runId: childRunId,
             role: "assistant",
-            text: "terminal result",
+            text: terminalResult,
             createdAt: DateTime.makeUnsafe("2026-10-03T10:10:00Z"),
             updatedAt: DateTime.makeUnsafe("2026-10-03T10:10:00Z"),
           },
@@ -239,7 +240,10 @@ describe("OrchestratorMcpService", () => {
         assert.isNull(pending.resultContextTransferId);
         assert.equal(yield* Ref.get(acknowledgementAttempts), 0);
         hasNestedWork = false;
-        const error = yield* service.taskStatus(scope, taskId).pipe(Effect.flip);
+        const preview = yield* service.taskStatus(scope, taskId, false);
+        assert.isTrue(preview.summariesTruncated);
+        assert.equal(yield* Ref.get(acknowledgementAttempts), 0);
+        const error = yield* service.taskStatus(scope, taskId, true).pipe(Effect.flip);
         assert.equal(error.code, "orchestration_error");
 
         // Completion lands after task selection, before the remaining parent/child reads.
@@ -247,7 +251,7 @@ describe("OrchestratorMcpService", () => {
         settleAfterTaskRead = true;
         const result = yield* service.taskStatus(scope, taskId);
         assert.equal(result.status, "completed");
-        assert.equal(result.summary, "terminal result");
+        assert.equal(result.summary, terminalResult);
         assert.equal(result.latestTerminalRunId, childRunId);
         assert.equal(result.latestTerminalStatus, "completed");
         assert.equal(result.resultContextTransferId, resultTransferId);

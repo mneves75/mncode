@@ -13,6 +13,7 @@ import {
   type PeerDelegationEnvelope,
 } from "@t3tools/contracts";
 
+import { turnBudgetTokens, turnTokenCounts } from "../usage/turnTokenCounts.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as StretchBudgetService from "./StretchBudgetService.ts";
 
@@ -30,6 +31,42 @@ const safetyLimits = (overrides: Partial<AgentSafetyConfig> = {}): AgentSafetyCo
 });
 
 describe("StretchBudgetService", () => {
+  it("charges only attributable per-turn tokens, including cache writes and output once", () => {
+    const turn = {
+      usageScope: "main_agent",
+      usageStatus: "complete",
+      hasSubagents: true,
+      inputTokens: 100,
+      cachedInputTokens: 80,
+      cacheCreationTokens: 12,
+      outputTokens: 10,
+      reasoningTokens: 4,
+      otherUsage: { inputTokens: 500, outputTokens: 200 },
+    } as const;
+    expect(turnBudgetTokens(undefined, 71, "completed")).toBe(71);
+    expect(turnBudgetTokens(undefined, 71, "interrupted")).toBe(0);
+    expect(turnBudgetTokens(undefined, 71, "cancelled")).toBe(0);
+    expect(turnBudgetTokens(turn, 71, "interrupted")).toBe(30);
+    expect(turnBudgetTokens(turn, 71, "completed")).toBe(30);
+    expect(turnBudgetTokens({ ...turn, localCommand: true }, 71, "completed")).toBe(0);
+    expect(turnTokenCounts(turn)).toMatchObject({
+      totalTokens: 110,
+      budgetTokens: 30,
+      uncachedInputTokens: 8,
+    });
+    expect(turnTokenCounts({ ...turn, cachedInputTokens: undefined }).budgetTokens).toBe(22);
+    expect(turnTokenCounts({ ...turn, localCommand: true }).budgetTokens).toBe(0);
+    expect(turnTokenCounts({ ...turn, usageStatus: "unavailable" }).budgetTokens).toBe(0);
+    expect(
+      turnTokenCounts({
+        usageScope: "main_agent",
+        usageStatus: "partial",
+        hasSubagents: false,
+        outputTokens: 3,
+      }).budgetTokens,
+    ).toBe(3);
+  });
+
   it.effect(
     "allows exactly maxLiveDelegatesPerStretch across 10 concurrent cross-thread acquire calls (A-F5)",
     () =>

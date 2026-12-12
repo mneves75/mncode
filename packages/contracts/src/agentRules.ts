@@ -9,6 +9,7 @@ export const AGENT_RULE_IDS = [
   "1.5",
   "1.6",
   "1.7",
+  "1.8",
   "2.1",
   "2.2",
   "2.3",
@@ -133,6 +134,9 @@ export const AGENT_RULE_GROUPS: ReadonlyArray<{
   },
 ];
 
+const economicalToolUse =
+  "- Search first. Read relevant lines. Reuse unchanged results. Show log excerpts, exit status and log path. Resume at the last verified step. One goal per delegate. Keep required reviews.";
+
 export const AGENT_RULES_CATALOG: ReadonlyArray<AgentRuleDefinition> = [
   {
     id: "1.1",
@@ -144,7 +148,7 @@ export const AGENT_RULES_CATALOG: ReadonlyArray<AgentRuleDefinition> = [
     curatedDefaultEnabled: true,
     strictDefaultEnabled: true,
     curatedText:
-      '- Subagents: prefer your native tool for same-provider work, and use `delegate_task` for another provider\'s model, custom `target.options`, or an isolated checkout (`isolation:"worktree"`). Use Workflow when helpful or requested.',
+      '- Subagents: prefer native tools with your provider. Use `delegate_task` for another provider\'s model, custom `target.options` or isolation (`isolation:"worktree"`). Use Workflow when helpful or requested.',
     strictText:
       "- Subagents: use your native tool when the child uses your provider, a model it offers and no settings beyond yours (Claude `Agent`, `run_in_background:false`; Codex `spawn_agent`, then wait). Use `delegate_task` for another provider's model, user-asked settings, a separate checkout (`isolation:\"worktree\"`), or `delegate_task` by name. A native type on another provider's model counts too. Background agent: `delegate_task`, never a background `Agent`. Workflow only when asked.",
   },
@@ -158,7 +162,7 @@ export const AGENT_RULES_CATALOG: ReadonlyArray<AgentRuleDefinition> = [
     curatedDefaultEnabled: true,
     strictDefaultEnabled: true,
     curatedText:
-      "- Call `orchestrator_capabilities` once per thread before the first `delegate_task` (again only after an error or provider change). Put settings in `target.options`. If a requested provider or model is unavailable, clearly state which provider, model, or CLI you are using instead of switching silently.",
+      "- Call `orchestrator_capabilities` before the first `delegate_task` per thread. Repeat only on error or provider change. Settings go in `target.options`. If a requested provider or model is unavailable, clearly state which provider, model, or CLI you are using instead.",
     strictText:
       "- Call `orchestrator_capabilities` once per thread, before the first `delegate_task`. Again only after an error or a user-named provider change. Settings go in `target.options`. Provider or model unavailable: say so. Never switch unasked or fall back to native tools, Workflow or CLIs. Never make a child's checkout in the shell or in `task`.",
   },
@@ -171,9 +175,9 @@ export const AGENT_RULES_CATALOG: ReadonlyArray<AgentRuleDefinition> = [
     providers: "All providers",
     curatedDefaultEnabled: true,
     strictDefaultEnabled: true,
-    curatedText: `- Every new delegate review or re-check is a new \`delegate_task\` (brief, findings, objections), never a \`t3_thread_send\`. Fix small review findings yourself; start no delegate for them. When told to proceed without a delegate, or to run fewer, \`task_cancel\` the extras. Start no replacement.
-- Follow a running delegate's \`next\`. Don't poll it (\`task_status\`, \`sleep\`, watchers, Monitor, ScheduleWakeup). Stop a delegate run you replace or no longer need with \`task_cancel\`, never \`t3_thread_interrupt\` on a \`childThreadId\`.
-- As a subagent or child, do the work yourself. Start no subagents unless your task says to.`,
+    curatedText: `- Each delegated review or re-check needs a fresh \`delegate_task\` (brief, findings, objections), never a \`t3_thread_send\`. Fix small findings yourself. If asked for fewer or no delegates, \`task_cancel\` the extras. Start no replacement.
+- Follow a running delegate's \`next\`. Don't poll it (\`task_status\`, \`sleep\`, watchers, Monitor, ScheduleWakeup). For replaced or unneeded runs use \`task_cancel\`, never \`t3_thread_interrupt\` on a \`childThreadId\`.
+- Children must work alone unless explicitly asked to delegate.`,
     strictText: `- Every new delegate review or re-check is a new \`delegate_task\` (brief, findings, objections), never a \`t3_thread_send\`. Fix small review findings yourself; start no delegate for them. When told to proceed without a delegate, or to run fewer, \`task_cancel\` the extras. Start no replacement.
 - Follow a running delegate's \`next\`. Don't poll it (\`task_status\`, \`sleep\`, watchers, Monitor, ScheduleWakeup). Stop a delegate run you replace or no longer need with \`task_cancel\`, never \`t3_thread_interrupt\` on a \`childThreadId\`.
 - As a subagent or child, do the work yourself. Start no subagents unless your task says to.`,
@@ -235,9 +239,21 @@ export const AGENT_RULES_CATALOG: ReadonlyArray<AgentRuleDefinition> = [
     curatedDefaultEnabled: true,
     strictDefaultEnabled: true,
     curatedText:
-      "- When adding or changing an MCP server for mncode's own agents, prefer `t3_mcp_server_update` over editing live `settings.json` directly.",
+      "- For mncode agents' MCP server changes, prefer `t3_mcp_server_update` over live `settings.json` edits.",
     strictText:
       "- Adding or changing an MCP server for mncode's agents: `t3_mcp_server_update`, never settings.json.",
+  },
+  {
+    id: "1.8",
+    group: "orchestration",
+    category: "policy",
+    title: "Focused reads and resumptions",
+    summary: "Use bounded tool output and carry verified work into retries and delegation.",
+    providers: "All providers",
+    curatedDefaultEnabled: true,
+    strictDefaultEnabled: true,
+    curatedText: economicalToolUse,
+    strictText: economicalToolUse,
   },
   {
     id: "2.1",

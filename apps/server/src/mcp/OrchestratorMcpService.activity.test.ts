@@ -644,7 +644,7 @@ it("readThread returns the newest items that fit the response budget", async () 
       { beforePosition: Number.POSITIVE_INFINITY, limit: 100, view: "activity" },
     ]);
     // Claude Code saves results over ~50k chars of this JSON to a file instead of showing them.
-    expect(JSON.stringify(result).length).toBeLessThan(31_000);
+    expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThanOrEqual(16_000);
     expect(result.items.length).toBeLessThan(100);
     expect(result.items.at(-1)?.position).toBe(99);
     expect(result.earlierPosition).toBe(result.items[0]?.position);
@@ -656,6 +656,7 @@ it("readThread returns the newest items that fit the response budget", async () 
     expect(fromStart.items[0]?.position).toBe(0);
     expect(fromStart.hasMore).toBe(true);
     expect(fromStart.nextPosition).toBe(fromStart.items.at(-1)?.position);
+    expect(linked.items.length).toBeGreaterThan(result.items.length);
     expect(linked.items.at(-1)?.position).toBe(99);
     expect(linked.earlierPosition).toBe(linked.items[0]?.position);
     expect(linked.hasMore).toBe(false);

@@ -31,6 +31,7 @@ export const t3CodeOrchestrationSections = (
     rule1_1Text(nativeSubagents, agentRules),
     getResolvedAgentRuleText("1.2", agentRules),
     getResolvedAgentRuleText("1.3", agentRules),
+    getResolvedAgentRuleText("1.8", agentRules),
   ].filter((line): line is string => line !== undefined);
 
   const part2Bullets = [

@@ -226,7 +226,9 @@ describe("AgentRulesSettingsPanel", () => {
 
     // Switch to Edited filter and edit rule 2.2 text inline.
     await page.getByRole("button", { name: /Edited/ }).click();
-    await expect.element(page.getByText("Showing 1 of 27 rules")).toBeVisible();
+    await expect
+      .element(page.getByText(`Showing 1 of ${AGENT_RULES_CATALOG.length} rules`))
+      .toBeVisible();
 
     await page.getByRole("button", { name: "Edit" }).click();
     const textarea = page.getByRole("textbox", { name: "Rule 2.2 text" });
@@ -249,7 +251,9 @@ describe("AgentRulesSettingsPanel", () => {
       page.getByRole("searchbox", { name: "Search agent rules" }),
       "device_open",
     );
-    await expect.element(page.getByText("Showing 2 of 27 rules")).toBeVisible();
+    await expect
+      .element(page.getByText(`Showing 2 of ${AGENT_RULES_CATALOG.length} rules`))
+      .toBeVisible();
 
     await page.getByRole("button", { name: "Reset all overrides" }).click();
     await vi.waitFor(() => expect(mockStore.agentRules.overrides).toEqual({}));

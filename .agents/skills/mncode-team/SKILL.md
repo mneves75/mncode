@@ -31,6 +31,6 @@ Keep credentials out of briefs. Use one writer per checkout. For independent wri
 
 ## Collect evidence
 
-Save each task ID. On completion wake, read `task_status` and retain its summary. A wait timeout leaves the child running. Do not resubmit or poll. Inspect `t3_attention_list` for blocked work when available. Use `task_cancel` for a specific obsolete task you own.
+Save each task ID. On completion wake, read `task_status` and retain its summary. Summaries preview up to 2,000 characters each. If `summariesTruncated` is true, request `fullSummaries: true` for that task to read and acknowledge the full result. A wait timeout leaves the child running. Do not resubmit or poll. Inspect `t3_attention_list` for blocked work when available. Use `task_cancel` for a specific obsolete task you own.
 
 Reproduce findings against the exact diff. Keep review to two rounds. Use mneves-verify when available for an independent acceptance check. Report the integrated SHA or working diff, checks actually run, remaining blockers and any active tasks. If requested, use `t3_tree_usage` for measured tokens and estimated cost. Apply the repository's separate approval rules for publishing or shipping.

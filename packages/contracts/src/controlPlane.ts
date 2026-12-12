@@ -34,6 +34,9 @@ export const TreeTokenBreakdown = Schema.Struct({
   totalTokens: NonNegativeInt,
   estimatedCostUsd: Schema.Number,
   reportedCostUsd: Schema.Number,
+  completeTurns: Schema.optional(NonNegativeInt),
+  partialTurns: Schema.optional(NonNegativeInt),
+  unmeteredTurns: Schema.optional(NonNegativeInt),
   subscriptionZeroCostTurns: NonNegativeInt,
 });
 export type TreeTokenBreakdown = typeof TreeTokenBreakdown.Type;

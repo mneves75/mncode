@@ -1,3 +1,4 @@
+import { truncate } from "@t3tools/shared/String";
 import {
   CommandId,
   ProviderDriverKind,
@@ -186,9 +187,22 @@ const THREAD_READ_TRUNCATED_NOTE =
 const THREAD_PULL_REQUEST_PREVIEW_LIMIT = 5;
 // Claude Code saves MCP results over ~25k tokens to a file instead of showing them. Bytes, not
 // chars: CJK text runs near one token per char, which a char budget lets through at 30k tokens.
-const THREAD_READ_RESULT_MAX_BYTES = 30_000;
+const THREAD_ITEM_READ_BYTES = 30_000;
+const THREAD_OVERVIEW_BYTES = 16_000;
 
 const titleGraphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+function previewTaskSummaries(
+  task: OrchestratorMcpDelegateTaskResult,
+): OrchestratorMcpDelegateTaskResult {
+  const limit = 2_000;
+  const preview = (text: string | null) =>
+    text !== null && text.length > limit ? truncate(text, limit) : text;
+  const summary = preview(task.summary);
+  const latestTerminalSummary = preview(task.latestTerminalSummary);
+  if (summary === task.summary && latestTerminalSummary === task.latestTerminalSummary) return task;
+  return { ...task, summary, latestTerminalSummary, summariesTruncated: true };
+}
 
 function promptTitle(prompt: string): string {
   const line = prompt.split(/[\r\n\u2028\u2029]/, 1)[0]?.trim() ?? "";
@@ -224,6 +238,7 @@ export interface OrchestratorMcpServiceShape {
   readonly taskStatus: (
     scope: McpInvocationScope,
     taskId: NodeId,
+    fullSummaries?: boolean,
   ) => Effect.Effect<OrchestratorMcpDelegateTaskResult, OrchestratorMcpFailure>;
   readonly cancelTask: (
     scope: McpInvocationScope,
@@ -1415,6 +1430,9 @@ function timelineItem(input: {
     creationSource: message?.creationSource ?? null,
     ...(message?.senderThreadId === undefined ? {} : { senderThreadId: message.senderThreadId }),
     type: input.row.item.type,
+    ...(input.row.item.type === "command_execution" && input.row.item.exitCode != null
+      ? { exitCode: input.row.item.exitCode }
+      : {}),
     status: input.row.item.status,
     title: input.row.item.title,
     text: text === null ? null : text.slice(offset, end),
@@ -1467,18 +1485,16 @@ function timelineItemWithin(
 
 /**
  * The items, read from the end the caller pages toward, whose result fits
- * THREAD_READ_RESULT_MAX_BYTES; `start` is the first kept index. Never empty for a non-empty page.
+ * the byte budget; `start` is the first kept index. Never empty for a non-empty page.
  */
 function timelineItemsWithinBudget(
   envelope: Omit<OrchestratorMcpThreadReadResult, "items">,
   inputs: ReadonlyArray<Parameters<typeof timelineItem>[0]>,
   newestFirst: boolean,
+  maxBytes: number,
 ): { readonly items: Array<OrchestratorMcpThreadTimelineItem>; readonly start: number } {
   // An oversized envelope (say, a huge thread title) must not starve items to one char per read.
-  const budget = Math.max(
-    THREAD_READ_RESULT_MAX_BYTES - jsonBytes({ ...envelope, items: [] }),
-    THREAD_READ_RESULT_MAX_BYTES / 2,
-  );
+  const budget = Math.max(maxBytes - jsonBytes({ ...envelope, items: [] }), maxBytes / 2);
   const items: Array<OrchestratorMcpThreadTimelineItem> = [];
   let bytes = 0;
   for (const input of newestFirst ? inputs.toReversed() : inputs) {
@@ -2085,7 +2101,7 @@ const make = Effect.gen(function* () {
     scope: McpThreadInvocationScope,
     taskId: NodeId,
     waitTimedOut = false,
-    acknowledgeTerminal = false,
+    acknowledgeTerminal: boolean | "preview" = false,
     acknowledgementOperation = "task-status-acknowledge",
   ): Effect.fn.Return<OrchestratorMcpDelegateTaskResult, OrchestratorMcpFailure> {
     yield* requireCapability(scope);
@@ -2282,8 +2298,11 @@ const make = Effect.gen(function* () {
       endsTaskWait(result) || task.completionDelivery?.state === "disposed"
         ? result
         : { ...result, next: ORCHESTRATOR_MCP_RUNNING_TASK_NEXT };
+    const visible: OrchestratorMcpDelegateTaskResult =
+      acknowledgeTerminal === "preview" ? previewTaskSummaries(response) : response;
     if (
       acknowledgeTerminal &&
+      !visible.summariesTruncated &&
       isTerminalTaskStatus(status) &&
       task.completionDelivery?.state !== "acknowledged" &&
       task.completionDelivery?.state !== "disposed"
@@ -2316,7 +2335,7 @@ const make = Effect.gen(function* () {
           ),
         );
     }
-    return response;
+    return visible;
   });
 
   /**
@@ -2388,7 +2407,7 @@ const make = Effect.gen(function* () {
     scope: McpThreadInvocationScope,
     task: OrchestrationV2Subagent,
     waitTimedOut: boolean,
-    acknowledgeTerminal: boolean,
+    acknowledgeTerminal: boolean | "preview",
   ): Effect.fn.Return<OrchestratorMcpDelegateTaskResult, OrchestratorMcpFailure> {
     const status: OrchestratorMcpDelegateTaskResult["status"] =
       task.result === null
@@ -2402,8 +2421,41 @@ const make = Effect.gen(function* () {
           ? task.status
           : "completed";
     const terminal = isTerminalTaskStatus(status);
+    const result = {
+      taskId: task.id,
+      childThreadId: null,
+      ...(task.remoteChild === undefined
+        ? {}
+        : {
+            remoteChild: task.remoteChild,
+            link: formatThreadLink(task.remoteChild, task.remoteChild.title),
+          }),
+      childRunId: null,
+      childNodeId: task.id,
+      status,
+      workState: terminal ? "result_available" : "working",
+      hasPendingChildRuns: false,
+      providerInstanceId: task.providerInstanceId,
+      model: task.model,
+      executedModel: task.executedModel ?? null,
+      summary: task.result,
+      resultContextTransferId: null,
+      latestTerminalRunId: null,
+      latestTerminalStatus: terminal
+        ? (status as OrchestratorMcpDelegateTaskResult["latestTerminalStatus"])
+        : null,
+      latestTerminalSummary: terminal ? task.result : null,
+      latestTerminalResultContextTransferId: null,
+      // Its questions and approvals are answered in the environment it runs in.
+      hasPendingQuestion: false,
+      pendingApproval: null,
+      waitTimedOut,
+    } satisfies OrchestratorMcpDelegateTaskResult;
+    const visible: OrchestratorMcpDelegateTaskResult =
+      acknowledgeTerminal === "preview" ? previewTaskSummaries(result) : result;
     if (
       acknowledgeTerminal &&
+      !visible.summariesTruncated &&
       terminal &&
       task.completionDelivery?.state !== "acknowledged" &&
       task.completionDelivery?.state !== "disposed"
@@ -2435,36 +2487,7 @@ const make = Effect.gen(function* () {
           ),
         );
     }
-    return {
-      taskId: task.id,
-      childThreadId: null,
-      ...(task.remoteChild === undefined
-        ? {}
-        : {
-            remoteChild: task.remoteChild,
-            link: formatThreadLink(task.remoteChild, task.remoteChild.title),
-          }),
-      childRunId: null,
-      childNodeId: task.id,
-      status,
-      workState: terminal ? "result_available" : "working",
-      hasPendingChildRuns: false,
-      providerInstanceId: task.providerInstanceId,
-      model: task.model,
-      executedModel: task.executedModel ?? null,
-      summary: task.result,
-      resultContextTransferId: null,
-      latestTerminalRunId: null,
-      latestTerminalStatus: terminal
-        ? (status as OrchestratorMcpDelegateTaskResult["latestTerminalStatus"])
-        : null,
-      latestTerminalSummary: terminal ? task.result : null,
-      latestTerminalResultContextTransferId: null,
-      // Its questions and approvals are answered in the environment it runs in.
-      hasPendingQuestion: false,
-      pendingApproval: null,
-      waitTimedOut,
-    } satisfies OrchestratorMcpDelegateTaskResult;
+    return visible;
   });
 
   const waitForTask = Effect.fn("OrchestratorMcpService.waitForTask")(
@@ -3689,9 +3712,13 @@ const make = Effect.gen(function* () {
         }),
       );
     }),
-    taskStatus: Effect.fn("OrchestratorMcpService.taskStatus")(function* (callerScope, taskId) {
+    taskStatus: Effect.fn("OrchestratorMcpService.taskStatus")(function* (
+      callerScope,
+      taskId,
+      fullSummaries = true,
+    ) {
       const scope = yield* requireThreadScope(callerScope, "task_status");
-      return yield* readTask(scope, taskId, false, true);
+      return yield* readTask(scope, taskId, false, fullSummaries ? true : "preview");
     }),
     cancelTask: Effect.fn("OrchestratorMcpService.cancelTask")(function* (callerScope, input) {
       const scope = yield* requireThreadScope(callerScope, "task_cancel");
@@ -4303,6 +4330,10 @@ const make = Effect.gen(function* () {
           ...(input.itemId === undefined ? {} : { textOffset: input.textOffset ?? 0 }),
         })),
         newestFirst,
+        // Linked delegation aligns its tail probe with 20,000-character result pages.
+        input.itemId === undefined && scope.client?.linked !== true
+          ? THREAD_OVERVIEW_BYTES
+          : THREAD_ITEM_READ_BYTES,
       );
       const page = timeline.items.slice(start, start + items.length);
       const returnedRunIds = new Set(

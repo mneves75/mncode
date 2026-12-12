@@ -113,7 +113,7 @@ it("refreshes when a turn completes even mid-flight, keeps the row visible durin
   resolveInitial({ last: null });
 
   const firstLabel =
-    "Last request: 10.9K prompt tokens (100% cached) · TTFT 0.2 s · – · waited 0.6 s";
+    "Last request: 10.9K prompt tokens (>99% cached) · TTFT 0.2 s · – · waited 0.6 s";
   const secondLabel =
     "Last request: 22.8K prompt tokens (100% cached) · TTFT 0.2 s · 29 tok/s · waited 0.6 s";
   const row = page.getByLabelText(/^Last request: /);

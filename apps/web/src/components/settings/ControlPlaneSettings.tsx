@@ -134,6 +134,9 @@ function EnvironmentControlPlaneSettings({
 
   const [treeThreadInput, setTreeThreadInput] = useState("");
   const [treeUsage, setTreeUsage] = useState<TreeUsageSummary | null>(null);
+  const totals = treeUsage?.totals;
+  const hasUsageGaps = (totals?.unmeteredTurns ?? 0) + (totals?.partialTurns ?? 0) > 0;
+  const noTokenData = hasUsageGaps && totals?.completeTurns === 0 && totals.totalTokens === 0;
   const [treeUsageLoading, setTreeUsageLoading] = useState(false);
 
   const [memoryQueryInput, setMemoryQueryInput] = useState("");
@@ -856,13 +859,20 @@ function EnvironmentControlPlaneSettings({
 
               {treeUsage !== null ? (
                 <div className="space-y-3">
+                  {hasUsageGaps ? (
+                    <p className="text-sm text-muted-foreground">
+                      <T>Some turns have missing or incomplete usage data.</T>
+                    </p>
+                  ) : null}
                   <div className="grid gap-3 sm:grid-cols-4">
                     <div className="rounded-lg border border-border/60 bg-background/60 p-3">
                       <p className="text-xs text-muted-foreground">
                         <T>Uncached input</T>
                       </p>
                       <p className="font-mono text-base font-semibold text-foreground">
-                        {formatTokenCount(treeUsage.totals.uncachedInputTokens)}
+                        {noTokenData
+                          ? gt`Unavailable`
+                          : formatTokenCount(treeUsage.totals.uncachedInputTokens)}
                       </p>
                     </div>
                     <div className="rounded-lg border border-border/60 bg-background/60 p-3">
@@ -870,8 +880,14 @@ function EnvironmentControlPlaneSettings({
                         <T>Cached input</T>
                       </p>
                       <p className="font-mono text-base font-semibold text-foreground">
-                        {formatTokenCount(treeUsage.totals.cachedInputTokens)} (
-                        {cacheHitRatioPercent(treeUsage.totals)}%)
+                        {noTokenData ? (
+                          gt`Unavailable`
+                        ) : (
+                          <>
+                            {formatTokenCount(treeUsage.totals.cachedInputTokens)} (
+                            {cacheHitRatioPercent(treeUsage.totals)}%)
+                          </>
+                        )}
                       </p>
                     </div>
                     <div className="rounded-lg border border-border/60 bg-background/60 p-3">
@@ -879,8 +895,14 @@ function EnvironmentControlPlaneSettings({
                         <T>Output / Reasoning</T>
                       </p>
                       <p className="font-mono text-base font-semibold text-foreground">
-                        {formatTokenCount(treeUsage.totals.outputTokens)} /{" "}
-                        {formatTokenCount(treeUsage.totals.reasoningTokens)}
+                        {noTokenData ? (
+                          gt`Unavailable`
+                        ) : (
+                          <>
+                            {formatTokenCount(treeUsage.totals.outputTokens)} /{" "}
+                            {formatTokenCount(treeUsage.totals.reasoningTokens)}
+                          </>
+                        )}
                       </p>
                     </div>
                     <div className="rounded-lg border border-border/60 bg-background/60 p-3">
@@ -888,7 +910,9 @@ function EnvironmentControlPlaneSettings({
                         <T>Estimated USD</T>
                       </p>
                       <p className="font-mono text-base font-semibold text-foreground">
-                        {formatUsd(treeUsage.totals.estimatedCostUsd)}
+                        {hasUsageGaps && treeUsage.totals.estimatedCostUsd === 0
+                          ? gt`Unavailable`
+                          : formatUsd(treeUsage.totals.estimatedCostUsd)}
                       </p>
                     </div>
                   </div>

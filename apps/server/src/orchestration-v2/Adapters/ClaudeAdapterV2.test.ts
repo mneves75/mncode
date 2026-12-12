@@ -765,7 +765,7 @@ describe("ClaudeAdapterV2 native protocol logging", () => {
     };
     assert.equal(systemPrompt.type, "preset");
     assert.equal(systemPrompt.preset, "claude_code");
-    assert.include(systemPrompt.append ?? "", "use `delegate_task`");
+    assert.include(systemPrompt.append ?? "", "Use `delegate_task` for another provider's model");
     assert.include(systemPrompt.append ?? "", "call `t3_background_wait`");
     assert.notInclude(systemPrompt.append ?? "", "## Device panel (optional)");
     const logged = ClaudeAdapterV2.loggedClaudeQueryOptions(options);
@@ -820,7 +820,7 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
   it("gives a session with device or browser access that block, and the ToolSearch line for devices", () => {
     const text = append({ mcp: true, deviceToolsAvailable: true });
     assert.include(text, T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH);
-    assert.include(text, "use `delegate_task`");
+    assert.include(text, "Use `delegate_task` for another provider's model");
     assert.include(
       append({ mcp: true, deviceToolsAvailable: false, browserToolsAvailable: true }),
       `${T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim()} ${NOT_INSTALLED_BROWSER_RULE}`,

@@ -1,5 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 
+import { PlanId } from "@t3tools/contracts";
+
 import { Provider, Story, Thread } from "../Story.ts";
 
 describe("Spec: Server Restart Continuation & Recovery", () => {
@@ -19,10 +21,22 @@ describe("Spec: Server Restart Continuation & Recovery", () => {
       const t1 = Thread.ref("restart-auto");
       return autoContinueStory(
         Story.runningTurn(t1, "refactor parser"),
+        Story.emit(
+          Provider.turnItem(t1, {
+            type: "todo_list",
+            id: "parser-steps",
+            planId: PlanId.make("parser-plan"),
+            status: "running",
+            steps: [
+              { id: "change", text: "Edit the parser", status: "completed" },
+              { id: "verify", text: "Verify the parser", status: "running" },
+            ],
+          }),
+        ),
 
         // Server restarts while turn is running -> old run is cancelled, continuation turn starts.
         Story.reconcile("startup"),
-        Story.turnStarts(t1),
+        Story.turnStarts(t1, /Previously planned step .*Verify the parser/),
         Story.emit(Provider.turnCompleted(t1)),
 
         Story.runs(t1, ["cancelled", "completed"]),

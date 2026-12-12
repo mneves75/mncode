@@ -131,6 +131,30 @@ describe("Pi orchestration prompt section", () => {
   });
 });
 
+it("bounds native bash output for the model only when Pi saved the full log", async () => {
+  const handlers = (await loadHooks()) as Map<
+    string,
+    (event: {
+      messages: unknown[];
+    }) => { messages: Array<{ content: Array<{ text: string }> }> } | undefined
+  >;
+  const text = "x".repeat(8_000) + "Command exited with code 2";
+  const result = {
+    role: "toolResult",
+    toolName: "bash",
+    isError: true,
+    content: [{ type: "text", text }],
+  };
+  const hook = handlers.get("context")!;
+  assert.isUndefined(hook({ messages: [result] }));
+  const saved = { ...result, details: { fullOutputPath: "/tmp/test-log" } };
+  const excerpt = hook({ messages: [saved] })?.messages[0]?.content[0]?.text ?? "";
+  assert.include(excerpt, "/tmp/test-log");
+  assert.include(excerpt, "Command exited with code 2");
+  assert.isBelow(excerpt.length, 2_100);
+  assert.equal(saved.content[0]?.text, text);
+});
+
 describe("Pi image media types", () => {
   it("relabels a mislabelled image already in history before each model call", async () => {
     const handlers = (await loadHooks()) as Map<
