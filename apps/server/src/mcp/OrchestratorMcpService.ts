@@ -4330,7 +4330,10 @@ const make = Effect.gen(function* () {
           ...(input.itemId === undefined ? {} : { textOffset: input.textOffset ?? 0 }),
         })),
         newestFirst,
-        input.itemId === undefined ? THREAD_OVERVIEW_BYTES : THREAD_ITEM_READ_BYTES,
+        // Linked delegation aligns its tail probe with 20,000-character result pages.
+        input.itemId === undefined && scope.client?.linked !== true
+          ? THREAD_OVERVIEW_BYTES
+          : THREAD_ITEM_READ_BYTES,
       );
       const page = timeline.items.slice(start, start + items.length);
       const returnedRunIds = new Set(
