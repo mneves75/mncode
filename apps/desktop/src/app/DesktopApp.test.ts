@@ -371,6 +371,7 @@ it.effect(
       yield* fs.writeFileString(updatedAppImage, "", { mode: 0o755 });
       const windowStarted = yield* Deferred.make<void>();
       const activationStarted = yield* Deferred.make<void>();
+      const resourcesPath = path.join(baseDir, "resources");
 
       const app = yield* runStubbedDesktop({
         localEnvironmentEnabled: false,
@@ -378,7 +379,8 @@ it.effect(
         environment: {
           path,
           baseDir,
-          serverRoot: path.join(baseDir, "resources", "app.asar"),
+          resourcesPath,
+          serverRoot: path.join(resourcesPath, "app.asar"),
           appImagePath: Option.some(updatedAppImage),
         },
         fileSystem: Layer.succeed(FileSystem.FileSystem, fs),
