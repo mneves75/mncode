@@ -35,11 +35,11 @@ const handlers = {
       return yield* service.delegateTask(scope, input);
     }),
   ),
-  task_status: McpToolAccess.actsAsCaller(({ taskId }) =>
+  task_status: McpToolAccess.actsAsCaller(({ taskId, fullSummaries }) =>
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-      return yield* service.taskStatus(scope, taskId);
+      return yield* service.taskStatus(scope, taskId, fullSummaries === true);
     }),
   ),
   task_cancel: McpToolAccess.actsAsCaller((input) =>

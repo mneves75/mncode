@@ -383,6 +383,7 @@ export type ProviderSwitchHistoryItem =
 const HANDOFF_HISTORY_ITEM_TYPES = [
   "user_message",
   "assistant_message",
+  "todo_list",
   "command_execution",
   "error",
   "run_interrupt_result",

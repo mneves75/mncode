@@ -639,8 +639,22 @@ describe("orchestrator MCP toolkit", () => {
           hasPendingChildRuns: false,
           latestTerminalRunId: queuedFollowup.runId,
           latestTerminalStatus: "completed",
-          latestTerminalSummary: latestSummary,
+          latestTerminalSummary:
+            latestSummary === longFollowupResult
+              ? expect.stringMatching(/^Long delegated/)
+              : latestSummary,
         });
+        if (latestSummary === longFollowupResult) {
+          expect(finalStatus.summariesTruncated).toBe(true);
+          expect(finalStatus.latestTerminalSummary!.length).toBeLessThan(2_010);
+          const full = yield* invoke("task_status", {
+            taskId: delegated.taskId,
+            fullSummaries: true,
+          });
+          expect(full.structuredContent).toMatchObject({
+            latestTerminalSummary: longFollowupResult,
+          });
+        }
         const followupTransfer = finishedParent.contextTransfers.find(
           (transfer) =>
             transfer.type === "subagent_result" &&

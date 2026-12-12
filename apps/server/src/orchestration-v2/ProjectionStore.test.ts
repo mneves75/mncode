@@ -11817,8 +11817,36 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           },
         });
 
+        const planItemId = TurnItemId.make("item:provider-switch-history:plan");
+        yield* store.apply({
+          id: EventId.make("event:provider-switch-history:plan"),
+          type: "turn-item.updated",
+          threadId,
+          runId: run1,
+          occurredAt: at,
+          payload: {
+            id: planItemId,
+            threadId,
+            runId: run1,
+            nodeId: null,
+            providerThreadId: null,
+            providerTurnId: null,
+            nativeItemRef: null,
+            parentItemId: null,
+            ordinal: 4,
+            type: "todo_list",
+            status: "running",
+            planId: PlanId.make("plan:provider-switch-history"),
+            steps: [{ id: "verify", text: "Verify the diff", status: "running" }],
+            title: null,
+            startedAt: at,
+            completedAt: null,
+            updatedAt: at,
+          },
+        });
         const run1Items = yield* store.getProviderSwitchHistory(threadId, [run1]);
-        assert.lengthOf(run1Items, 2);
+        assert.lengthOf(run1Items, 3);
+        assert.isFalse("skipped" in run1Items[2]!);
         assert.equal(run1Items[0]?.id, msgId);
         assert.isFalse("skipped" in run1Items[0]!);
         assert.deepEqual(run1Items[1], { id: reasoningId, skipped: true });
@@ -11835,7 +11863,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         assert.deepEqual(yield* store.getTurnStartHistory(threadId, []), []);
         assert.deepEqual(
           (yield* store.getTurnStartHistory(threadId, manyRunIds)).map((item) => item.id),
-          [msgId],
+          [msgId, planItemId],
         );
       }),
   );

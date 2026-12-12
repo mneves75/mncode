@@ -18,6 +18,7 @@ import {
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import { forkParked } from "../serverActivation.ts";
+import { turnBudgetTokens } from "../usage/turnTokenCounts.ts";
 import * as ServerSettings from "../serverSettings.ts";
 
 export class StretchBudgetError extends Schema.TaggedError<StretchBudgetError>()(
@@ -930,7 +931,10 @@ export const layerUsageReactor = Layer.effectDiscard(
         }
         if (
           event.type !== "run.updated" ||
-          (event.payload.status !== "completed" && event.payload.status !== "failed")
+          (event.payload.status !== "completed" &&
+            event.payload.status !== "failed" &&
+            event.payload.status !== "interrupted" &&
+            event.payload.status !== "cancelled")
         ) {
           return Effect.void;
         }
@@ -964,9 +968,24 @@ export const layerUsageReactor = Layer.effectDiscard(
               .filter((attempt) => attempt.runId === event.payload.id)
               .map((attempt) => attempt.id),
           );
-          const uncachedTokens = records.providerTurns
-            .filter((turn) => turn.runAttemptId !== null && runAttemptIds.has(turn.runAttemptId))
-            .reduce((sum, turn) => sum + Math.max(0, turn.tokenUsage?.usedTokens ?? 0), 0);
+          const turns = records.providerTurns.filter(
+            (turn) => turn.runAttemptId !== null && runAttemptIds.has(turn.runAttemptId),
+          );
+          if (
+            (event.payload.status === "cancelled" || event.payload.status === "interrupted") &&
+            turns.length === 0
+          )
+            return;
+          const uncachedTokens = turns.reduce(
+            (sum, turn) =>
+              sum +
+              turnBudgetTokens(
+                turn.turnTokenUsage,
+                turn.tokenUsage?.usedTokens,
+                event.payload.status,
+              ),
+            0,
+          );
           const currentSettings = yield* settings.getSettings;
           const stretchId = yield* stretchBudgets.resolveActiveStretchId(rootThreadId);
           yield* stretchBudgets.ensureStretch({ stretchId, rootThreadId, initiator });

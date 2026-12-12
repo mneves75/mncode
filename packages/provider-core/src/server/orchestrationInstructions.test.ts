@@ -5,9 +5,21 @@ import {
   T3_CODE_DEVICE_TOOL_INSTRUCTIONS,
   T3_CODE_ORCHESTRATION_INSTRUCTIONS,
   t3AcpPromptWithInstructions,
+  t3CodeOrchestrationSections,
   t3OrchestrationPrompt,
   t3OrchestrationSystemPrompt,
 } from "./orchestrationInstructions.ts";
+
+it("applies the focused-read rule to native and T3 delegation and honors environment overrides", () => {
+  for (const native of [false, true]) {
+    assert.include(t3CodeOrchestrationSections(native).join("\n"), "Reuse unchanged results");
+    const disabled = { strictMode: false, overrides: { "1.8": { enabled: false } } };
+    assert.notInclude(
+      t3CodeOrchestrationSections(native, disabled).join("\n"),
+      "Reuse unchanged results",
+    );
+  }
+});
 
 describe("T3 device instructions", () => {
   it.each([

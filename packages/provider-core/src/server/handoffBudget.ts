@@ -177,6 +177,13 @@ export function historicalMessage(
     case "file_change":
       text = `File change: ${item.changes?.length ? item.changes.map((change) => change.path).join(", ") : item.fileName}`;
       break;
+    case "todo_list": {
+      const step =
+        item.steps.find((entry) => entry.status === "running") ??
+        item.steps.find((entry) => entry.status === "pending");
+      text = step ? `Plan step (${step.status}): ${step.text}` : "Plan steps complete.";
+      break;
+    }
     case "proposed_plan":
       text = item.markdown;
       break;
@@ -299,6 +306,9 @@ export function selectHistory(input: {
   tryAdd(messages.findLastIndex((message) => message.kind === "assistant_message"));
   tryAdd(messages.findIndex((message) => message.kind === "user_message"));
   tryAdd(messages.findLastIndex((message) => !isTurn(message)));
+  tryAdd(messages.findLastIndex((message) => message.kind === "todo_list"));
+  tryAdd(messages.findLastIndex((message) => message.kind === "error"));
+  tryAdd(messages.findLastIndex((message) => message.kind === "command_execution"));
   for (let index = messages.length - 1; index >= 0; index--) {
     if (isTurn(messages[index]!)) tryAdd(index);
   }

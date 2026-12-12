@@ -54,7 +54,8 @@ export function formatIsoShort(iso: string | null | undefined): string {
 }
 
 export function cacheHitRatioPercent(tokens: TreeTokenBreakdown): number {
-  const totalInput = tokens.uncachedInputTokens + tokens.cachedInputTokens;
+  const totalInput =
+    tokens.uncachedInputTokens + tokens.cachedInputTokens + tokens.cacheCreationTokens;
   if (totalInput <= 0) return 0;
   return Math.round((tokens.cachedInputTokens / totalInput) * 100);
 }

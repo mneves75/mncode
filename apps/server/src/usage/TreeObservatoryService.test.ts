@@ -537,31 +537,32 @@ it.effect(
       const decoded = decodeTreeUsageSummary(summary);
 
       assert.equal(decoded.rootThreadId, rootId);
+      assert.equal(decoded.totals.completeTurns, 4);
       assert.equal(decoded.threadCount, 3);
       assert.equal(decoded.subagentCount, 2);
 
       // Exact uncached vs cached separation (97% cached across all turns)
-      assert.equal(decoded.totals.uncachedInputTokens, 6_000);
+      assert.equal(decoded.totals.uncachedInputTokens, 4_500);
       assert.equal(decoded.totals.cachedInputTokens, 194_000);
       assert.equal(decoded.totals.cacheCreationTokens, 1_500);
       assert.equal(decoded.totals.outputTokens, 4_300);
       assert.equal(decoded.totals.reasoningTokens, 500);
-      assert.equal(decoded.totals.totalTokens, 6_000 + 194_000 + 1_500 + 4_300);
+      assert.equal(decoded.totals.totalTokens, 4_500 + 194_000 + 1_500 + 4_300);
       assert.equal(decoded.totals.subscriptionZeroCostTurns, 2);
       assert.closeTo(decoded.totals.reportedCostUsd, 0.17, 1e-9);
-      assert.closeTo(decoded.totals.estimatedCostUsd, 0.249614, 1e-9);
+      assert.closeTo(decoded.totals.estimatedCostUsd, 0.246214, 1e-9);
       assert.isAbove(decoded.totals.estimatedCostUsd, decoded.totals.reportedCostUsd);
 
       // Subagent rollup excludes root
-      assert.equal(decoded.subagentTotals.uncachedInputTokens, 1_500);
+      assert.equal(decoded.subagentTotals.uncachedInputTokens, 1_000);
       assert.equal(decoded.subagentTotals.cachedInputTokens, 48_500);
       assert.equal(decoded.subagentTotals.cacheCreationTokens, 500);
       assert.equal(decoded.subagentTotals.outputTokens, 1_300);
       assert.equal(decoded.subagentTotals.reasoningTokens, 100);
-      assert.equal(decoded.subagentTotals.totalTokens, 1_500 + 48_500 + 500 + 1_300);
+      assert.equal(decoded.subagentTotals.totalTokens, 1_000 + 48_500 + 500 + 1_300);
       assert.equal(decoded.subagentTotals.subscriptionZeroCostTurns, 1);
       assert.closeTo(decoded.subagentTotals.reportedCostUsd, 0.05, 1e-9);
-      assert.closeTo(decoded.subagentTotals.estimatedCostUsd, 0.057764, 1e-9);
+      assert.closeTo(decoded.subagentTotals.estimatedCostUsd, 0.057364, 1e-9);
 
       // Unlisted model falls back to reportedCostUsd when > 0
       const sub2 = decoded.children.find((child) => child.threadId === sub2Id);
@@ -614,7 +615,7 @@ it.effect("handles missing root threads, legacy tokenUsage, clamping, and in_pro
       model: "gpt-5",
       contextCostUsd: 0.25,
     });
-    // Legacy tokenUsage payload where cachedInputTokens > inputTokens must clamp uncached to 0
+    // A legacy context snapshot has no additive turn counters.
     yield* insertProviderTurn(sql, {
       providerTurnId: "turn-edge-1",
       threadId: rootId,
@@ -649,10 +650,11 @@ it.effect("handles missing root threads, legacy tokenUsage, clamping, and in_pro
 
     const summary = yield* observatory.getTreeSummary(rootId);
     assert.equal(summary.totals.uncachedInputTokens, 0);
-    assert.equal(summary.totals.cachedInputTokens, 1_500);
-    assert.equal(summary.totals.outputTokens, 250);
-    assert.equal(summary.totals.reasoningTokens, 50);
-    assert.equal(summary.totals.totalTokens, 1_750);
+    assert.equal(summary.totals.cachedInputTokens, 0);
+    assert.equal(summary.totals.outputTokens, 0);
+    assert.equal(summary.totals.reasoningTokens, 0);
+    assert.equal(summary.totals.totalTokens, 0);
+    assert.equal(summary.totals.unmeteredTurns, 1);
     assert.closeTo(summary.totals.reportedCostUsd, 0.25, 1e-9);
     assert.deepEqual(summary.outcomes, {
       in_progress: 1,

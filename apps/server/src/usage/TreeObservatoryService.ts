@@ -1,16 +1,19 @@
 import {
   type DerivedRunOutcome,
   ThreadId,
+  TurnTokenUsage,
   type TreeChildUsage,
   type TreeTokenBreakdown,
   type TreeUsageSummary,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { turnTokenCounts } from "./turnTokenCounts.ts";
 import { lookupRate, parseRateTable, priceUsage, type RateTable } from "./usagePricing.ts";
 
 export class TreeObservatoryError extends Schema.TaggedError<TreeObservatoryError>()(
@@ -71,6 +74,9 @@ interface MutableTokenBreakdown {
   totalTokens: number;
   estimatedCostUsd: number;
   reportedCostUsd: number;
+  completeTurns: number;
+  partialTurns: number;
+  unmeteredTurns: number;
   subscriptionZeroCostTurns: number;
 }
 
@@ -115,6 +121,9 @@ const emptyMutableBreakdown = (): MutableTokenBreakdown => ({
   totalTokens: 0,
   estimatedCostUsd: 0,
   reportedCostUsd: 0,
+  completeTurns: 0,
+  partialTurns: 0,
+  unmeteredTurns: 0,
   subscriptionZeroCostTurns: 0,
 });
 
@@ -127,6 +136,9 @@ const toTokenBreakdown = (source: MutableTokenBreakdown): TreeTokenBreakdown => 
   totalTokens: source.totalTokens,
   estimatedCostUsd: source.estimatedCostUsd,
   reportedCostUsd: source.reportedCostUsd,
+  completeTurns: source.completeTurns,
+  partialTurns: source.partialTurns,
+  unmeteredTurns: source.unmeteredTurns,
   subscriptionZeroCostTurns: source.subscriptionZeroCostTurns,
 });
 
@@ -139,6 +151,9 @@ const addBreakdown = (target: MutableTokenBreakdown, delta: MutableTokenBreakdow
   target.totalTokens += delta.totalTokens;
   target.estimatedCostUsd += delta.estimatedCostUsd;
   target.reportedCostUsd += delta.reportedCostUsd;
+  target.completeTurns += delta.completeTurns;
+  target.partialTurns += delta.partialTurns;
+  target.unmeteredTurns += delta.unmeteredTurns;
   target.subscriptionZeroCostTurns += delta.subscriptionZeroCostTurns;
 };
 
@@ -158,8 +173,7 @@ const asRecord = (value: unknown): Record<string, unknown> | null =>
     ? (value as Record<string, unknown>)
     : null;
 
-const asNonNegInt = (value: unknown): number =>
-  typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : 0;
+const decodeTurnUsage = Schema.decodeUnknownOption(TurnTokenUsage);
 
 const asNonNegNumber = (value: unknown): number =>
   typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
@@ -433,19 +447,19 @@ const make = Effect.gen(function* () {
       const payload = parseJsonObject(row.payload_json);
       const turnTokenUsage = asRecord(payload["turnTokenUsage"]);
       const legacyUsage = asRecord(payload["tokenUsage"]);
-      const usageSource = turnTokenUsage ?? legacyUsage;
-
-      const inputTokens = asNonNegInt(usageSource?.["inputTokens"]);
-      const cachedInputTokens = asNonNegInt(usageSource?.["cachedInputTokens"]);
-      const cacheCreationTokens = asNonNegInt(turnTokenUsage?.["cacheCreationTokens"]);
-      const outputTokens = asNonNegInt(usageSource?.["outputTokens"]);
-      const reasoningTokens = asNonNegInt(
-        turnTokenUsage?.["reasoningTokens"] ?? legacyUsage?.["reasoningOutputTokens"],
-      );
-      // Provider inputTokens includes cached reads per providerRuntime.ts:56.
-      const uncachedInputTokens = Math.max(0, inputTokens - cachedInputTokens);
-      const totalTokens =
-        uncachedInputTokens + cachedInputTokens + cacheCreationTokens + outputTokens;
+      const usage = Option.getOrUndefined(decodeTurnUsage(turnTokenUsage));
+      if (usage?.localCommand) continue;
+      if (!usage || usage.usageStatus === "unavailable") breakdown.unmeteredTurns++;
+      else if (usage.usageStatus === "partial") breakdown.partialTurns++;
+      else breakdown.completeTurns++;
+      const {
+        uncachedInputTokens,
+        cachedInputTokens,
+        cacheCreationTokens,
+        outputTokens,
+        reasoningTokens,
+        totalTokens,
+      } = turnTokenCounts(usage);
 
       const reportedCostUsd =
         readUsdCost(payload) || readUsdCost(turnTokenUsage) || readUsdCost(legacyUsage);

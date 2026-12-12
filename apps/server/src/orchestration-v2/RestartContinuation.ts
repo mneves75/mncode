@@ -1,3 +1,4 @@
+import { truncate } from "@t3tools/shared/String";
 import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {
@@ -314,9 +315,12 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
       return;
     }
     if (yield* restartStopRequested(threads.getThreadRecords, projection.thread, source)) return;
-    const sourceMessage = (yield* threads.getThreadRecords(input.threadId, ["messages"], {
+    const evidence = yield* threads.getThreadRecords(input.threadId, ["messages", "turnItems"], {
       messageIds: [source.userMessageId],
-    })).messages.find((message) => message.id === source.userMessageId);
+      turnItemRunIds: [source.id],
+      turnItemTypes: ["todo_list", "error"],
+    });
+    const sourceMessage = evidence.messages.find((message) => message.id === source.userMessageId);
     if (sourceMessage !== undefined && isNativeMaintenanceCommand(sourceMessage)) return;
     const note = restartContinuationNote(
       source,
@@ -328,12 +332,28 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
       note.work.length === 0
         ? undefined
         : restartCancelledBackgroundWorkNote(note.work, input.cause);
+    const sourceItems = evidence.turnItems.filter((item) => item.runId === source.id);
+    const lastError = sourceItems.findLast((item) => item.type === "error");
+    const plan = sourceItems.findLast((item) => item.type === "todo_list");
+    const nextStep =
+      plan?.steps.find((step) => step.status === "running") ??
+      plan?.steps.find((step) => step.status === "pending");
+    const receipt = [
+      source.checkpointId &&
+        `Workspace checkpoint: ${source.checkpointId}. Verify the current revision before reusing results.`,
+      lastError && `Last recorded failure: ${lastError.failure.class} (item ${lastError.id}).`,
+      nextStep &&
+        `Previously planned step (historical): ${truncate(nextStep.text, 240).replace(/\s+/g, " ")}`,
+    ].filter(Boolean);
+    const resumePrompt = receipt.length
+      ? [CONTINUE_PROMPT, `Prior run ${source.id}:`, ...receipt].join("\n")
+      : CONTINUE_PROMPT;
     const text =
       noteText === undefined
-        ? CONTINUE_PROMPT
+        ? resumePrompt
         : note.settled
           ? noteText
-          : `${noteText}\n\n${CONTINUE_PROMPT}`;
+          : `${noteText}\n\n${resumePrompt}`;
     yield* threads
       .dispatch({
         type: "message.dispatch",
