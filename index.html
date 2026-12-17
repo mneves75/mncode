@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0D0A09">
+  <title>mncode — Guia do desenvolvedor · Conhecendo IA</title>
+  <meta name="description" content="Instale o mncode, conecte Claude Code, Antigravity e OpenCode e coordene agentes com o Control Plane. Guia de Marcus Neves, Conhecendo IA.">
+  <link rel="canonical" href="https://mneves75.github.io/mncode/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://mneves75.github.io/mncode/">
+  <meta property="og:title" content="mncode — Guia do desenvolvedor · Conhecendo IA">
+  <meta property="og:description" content="Da instalação à delegação entre modelos, com exemplos práticos de bots, acesso remoto E2EE e inferência local.">
+  <meta property="og:image" content="https://mneves75.github.io/mncode/assets/icon-512x512.png">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="mncode — Guia do desenvolvedor · Conhecendo IA">
+  <meta name="twitter:description" content="Da instalação à delegação entre modelos, com exemplos práticos de bots, acesso remoto E2EE e inferência local.">
+  <meta name="twitter:image" content="https://mneves75.github.io/mncode/assets/icon-512x512.png">
+  <link rel="icon" href="./assets/favicon.ico">
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32x32.png">
+  <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="./assets/icon-512x512.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap">
+  <link rel="stylesheet" href="./styles.css">
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#conteudo">Pular para o conteúdo</a>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <g id="mark">
+  <path d="M 25.400 34.800 L 30.700 34.800 Q 32.200 34.800 32.200 36.500 L 32.200 35.977 A 14.000 14.000 0 0 1 46.100 37.535 A 14.000 14.000 0 0 1 69.400 48.000 L 69.400 77.900 Q 69.400 80.500 66.800 80.500 L 62.600 80.500 Q 60.000 80.500 60.000 77.900 L 60.000 48.000 A 4.600 4.600 0 0 0 50.800 48.000 L 50.800 77.900 Q 50.800 80.500 48.200 80.500 L 44.000 80.500 Q 41.400 80.500 41.400 77.900 L 41.400 48.000 A 4.600 4.600 0 0 0 32.200 48.000 L 32.200 77.900 Q 32.200 80.500 29.600 80.500 L 25.400 80.500 Q 22.800 80.500 22.800 77.900 L 22.800 37.400 Q 22.800 34.800 25.400 34.800 Z M 78.400 34.800 L 83.700 34.800 Q 85.200 34.800 85.200 36.500 L 85.200 36.189 A 14.700 14.700 0 0 1 105.200 48.700 L 105.200 77.900 Q 105.200 80.500 102.600 80.500 L 98.400 80.500 Q 95.800 80.500 95.800 77.900 L 95.800 48.700 A 5.300 5.300 0 0 0 85.200 48.700 L 85.200 77.900 Q 85.200 80.500 82.600 80.500 L 78.400 80.500 Q 75.800 80.500 75.800 77.900 L 75.800 37.400 Q 75.800 34.800 78.400 34.800 Z" fill="currentColor"/>
+        <rect x="42" y="89.5" width="44" height="6.8" rx="3.4" fill="#BC172E"/>
+      </g>
+      <symbol id="github" viewBox="0 0 24 24">
+        <path fill="currentColor" stroke="none" d="M12 1a11 11 0 0 0-3.48 21.44c.55.1.75-.24.75-.53v-2.05c-3.06.66-3.7-1.29-3.7-1.29-.5-1.28-1.22-1.62-1.22-1.62-1-.68.08-.67.08-.67 1.1.08 1.68 1.14 1.68 1.14.98 1.68 2.57 1.2 3.2.92.1-.71.38-1.2.69-1.47-2.44-.28-5.01-1.22-5.01-5.44 0-1.2.43-2.19 1.13-2.96-.11-.28-.49-1.4.11-2.92 0 0 .92-.3 3.03 1.13a10.52 10.52 0 0 1 5.5 0c2.11-1.43 3.03-1.13 3.03-1.13.6 1.52.22 2.64.11 2.92.7.77 1.13 1.76 1.13 2.96 0 4.23-2.57 5.16-5.02 5.43.4.34.75 1.01.75 2.04v3.01c0 .29.2.64.76.53A11 11 0 0 0 12 1Z"/>
+      </symbol>
+      <symbol id="external" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+      <symbol id="down" viewBox="0 0 24 24"><path d="M5 12l7 7 7-7M12 4v15"/></symbol>
+      <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></symbol>
+      <symbol id="branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="19" r="3"/><path d="M6 8v8m12-7c0 6-12 2-12 7"/></symbol>
+      <symbol id="chip" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3M9 9h6v6H9z"/></symbol>
+      <symbol id="book" viewBox="0 0 24 24"><path d="M12 6C9 4 6 4 2 4v15q6-1 10 1 4-2 10-1V4q-6 0-10 2v14"/></symbol>
+      <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    </defs>
+  </svg>
+  <header>
+    <div class="bar">
+      <button id="menu" class="square" aria-controls="indice" aria-expanded="false" aria-label="Abrir menu" hidden><svg class="i"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button>
+      <a class="brand" href="#visao-geral"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a>
+      <a class="publisher" href="https://conhecendoia.com.br">Conhecendo <b>IA</b></a>
+      <span class="version">v0.1.16-pr.16076.65</span>
+      <a class="repo" href="https://github.com/mneves75/mncode" aria-label="mncode no GitHub"><svg class="i"><use href="#github"/></svg><span>GitHub</span><svg class="i"><use href="#external"/></svg></a>
+      <button id="tema" class="square" aria-label="Usar tema claro" hidden>
+        <svg class="i sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+        <svg class="i moon"><path d="M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z"/></svg>
+      </button>
+    </div>
+  </header>
+  <div class="layout">
+    <div class="shade" hidden></div>
+    <aside id="indice">
+      <div class="drawer-title">Documentação<button class="square" aria-label="Fechar menu"><svg class="i"><use href="#close"/></svg></button></div>
+      <div class="search" hidden>
+        <svg class="i"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input id="busca" type="search" aria-label="Buscar tutoriais" placeholder="Buscar tutoriais…" autocomplete="off">
+        <kbd>/</kbd>
+      </div>
+      <div role="status" id="resultados"></div>
+      <nav aria-label="Tutoriais">
+        <div>
+          <h2>Primeiros passos</h2>
+          <a href="#visao-geral" aria-current="location"><svg class="i"><use href="#book"/></svg>Visão geral</a>
+          <a href="#instalacao"><svg class="i"><path d="M5 17v3h14v-3M12 3v12m-5-5 5 5 5-5"/></svg>Instalação</a>
+          <a href="#provedores"><svg class="i"><path d="m13 11 6-6m-3-2 5 5M4 20l4-4M6 10l8 8m-7-7-1 1a4 4 0 0 0 6 6l1-1m-4-4 2-2m1 5 2-2"/></svg>Provedores e contas</a>
+        </div>
+        <div>
+          <h2>Recursos</h2>
+          <a href="#delegacao"><svg class="i"><use href="#branch"/></svg>Delegação multi-modelo</a>
+          <a href="#controle"><svg class="i"><path d="M3 6h5m4 0h9M3 12h11m4 0h3M3 18h4m4 0h10"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg>Agent Control Plane</a>
+          <a href="#bots"><svg class="i"><rect x="4" y="7" width="16" height="13" rx="3"/><path d="M12 3v4M9 3h3M2 12v3m20-3v3M9 12v2m6-2v2"/></svg>Bots e rotinas</a>
+          <a href="#openconnect"><svg class="i"><path d="M6 18a5 5 0 0 1-1-9 7 7 0 0 1 14 1 4 4 0 0 1-1 8H6Z"/></svg>OpenConnect</a>
+          <a href="#inferencia"><svg class="i"><use href="#chip"/></svg>Inferência e treino</a>
+        </div>
+        <div>
+          <h2>Referência</h2>
+          <a href="#comparativo"><svg class="i"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 3q-1 .4-1 2m0 3h.01"/></svg>Comparativo e FAQ</a>
+        </div>
+      </nav>
+      <div class="empty" hidden>Nenhum tutorial encontrado.<button type="button">Limpar busca</button></div>
+    </aside>
+    <main id="conteudo">
+      <section id="visao-geral">
+        <div class="hero">
+          <img src="./assets/stack.svg" alt="" width="540" height="430">
+          <h1>mncode<span>.</span></h1>
+          <p class="lead">Seus agentes de&nbsp;código em&nbsp;um&nbsp;só&nbsp;lugar.</p>
+          <p>Combine modelos, delegue tarefas e acompanhe o consumo de cada agente na web, no desktop ou no celular.</p>
+          <div class="actions">
+            <a class="button primary" href="#instalacao">Instalar o mncode<svg class="i"><use href="#down"/></svg></a>
+            <a class="button" href="https://github.com/mneves75/mncode"><svg class="i"><use href="#github"/></svg>Ver no GitHub</a>
+          </div>
+          <div class="byline">Por Marcus Neves <span>·</span> <a href="https://conhecendoia.com.br">Conhecendo IA</a></div>
+        </div>
+        <div class="notice">
+          <svg class="i"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9h.01"/></svg>
+          <p><strong>Fork independente e não oficial.</strong> O mncode v0.1.16-pr.16076.65 (MIT) deriva do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). Não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela.</p>
+        </div>
+        <h2>Por que usar o mncode?</h2>
+        <p>Uma thread reúne a conversa e o trabalho de um agente. Com worktrees do Git, dois agentes podem editar o mesmo projeto em diretórios separados. Veja como dividir uma correção entre três assinaturas.</p>
+        <div class="workflow">
+          <a href="#provedores"><svg class="i"><path d="M4 5h3m4 0h9M4 12h3m4 0h9M4 19h3m4 0h9"/></svg><b>Planejar</b><span>Claude Code</span></a>
+          <a href="#delegacao"><svg class="i"><path d="m7 7-5 5 5 5m10-10 5 5-5 5m-3-14-4 18"/></svg><b>Implementar</b><span>OpenCode</span></a>
+          <a href="#controle"><svg class="i"><path d="M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5Z M8 12l3 3 5-6"/></svg><b>Revisar</b><span>Antigravity</span></a>
+        </div>
+        <p>Do projeto original vêm as threads, os projetos, as worktrees e os clientes web, desktop (Electron), iOS e Android. Você usa suas próprias assinaturas (BYOS) com Claude Code, Codex, Grok Build, Cursor, OpenCode, Antigravity, Kiro, Pi, Muse Code, fx ou agentes compatíveis com ACP.</p>
+        <p>O mncode acrescenta o <a href="#controle">Agent Control Plane</a> para acompanhar custos e aprovações, <a href="#bots">Bots</a> para rotinas e <a href="#openconnect">OpenConnect</a> para acesso remoto. Também oferece <a href="#inferencia">inferência local e fine-tuning com MLX</a>, <a href="#provedores">rotação de contas e organização automática de threads</a>.</p>
+      </section>
+
+      <section id="instalacao">
+        <h2>Instalação</h2>
+        <p>Na versão <code>v0.1.16-pr.16076.65</code>, os únicos binários prontos do mncode no GitHub são para <strong>macOS arm64</strong>. No Linux, use o código-fonte.</p>
+        <div class="tabs" data-label="Sistema operacional">
+          <article>
+            <h3>Linux / Omarchy</h3>
+            <p>No Omarchy (Arch + Hyprland) ou em outra distribuição Linux, tenha Git, Node.js 26.13.1+ e pnpm 12.14.0+. Esses são os requisitos do guia da versão. Se seguir a branch <code>main</code>, confira as versões fixadas em <code>package.json</code>, que podem ser mais recentes.</p>
+            <h4>Clone o projeto e instale as dependências</h4>
+            <pre><code>git clone https://github.com/mneves75/mncode.git &amp;&amp; cd mncode &amp;&amp; git checkout main &amp;&amp; pnpm install</code></pre>
+            <h4>Inicie o servidor e a interface web</h4>
+            <pre><code>./node_modules/.bin/vp run dev</code></pre>
+            <p>Abra a URL de pareamento exibida no terminal. O endereço base sozinho não autentica um navegador novo.</p>
+            <h4>Prefere a interface desktop?</h4>
+            <p>Como alternativa ao comando anterior, inicie o Electron em modo de desenvolvimento.</p>
+            <pre><code>./node_modules/.bin/vp run dev:desktop</code></pre>
+            <h4>Gere um AppImage para Linux x64</h4>
+            <pre><code>./node_modules/.bin/vp run dist:desktop:linux</code></pre>
+            <details>
+              <summary>Posso testar no Arch sem compilar?</summary>
+              <p>O AUR oferece o <a href="https://github.com/pingdotgg/t3code">T3 Code</a> original. O comando abaixo instala esse projeto. Para experimentar o Control Plane, Bots e OpenConnect do mncode, siga o passo a passo acima.</p>
+              <pre><code>yay -S t3code-bin</code></pre>
+            </details>
+          </article>
+          <article>
+            <h3>macOS Apple Silicon</h3>
+            <ol>
+              <li>Abra a <a href="https://github.com/mneves75/mncode/releases/latest">página da versão mais recente</a> e confira a versão publicada. Para a versão deste guia, o arquivo é <code>mncode-0.1.16-pr.16076.65-arm64.dmg</code>.</li>
+              <li>Abra o DMG, arraste o mncode para <strong>Applications</strong> e inicie o app.</li>
+              <li>Em <strong>Settings → Providers</strong>, habilite o provedor que você já usa.</li>
+            </ol>
+            <h4>Convivência com a instalação original</h4>
+            <p>O nome da CLI é <code>mncode</code> e pode coexistir com <code>t3</code>. O aplicativo aceita links de pareamento <code>mncode://</code> e <code>t3code://</code>. Prefira o primeiro para identificar o fork.</p>
+            <p>Ao iniciar o processo, uma variável <code>MNCODE_*</code> fornece o valor da correspondente <code>T3CODE_*</code> apenas se esta estiver ausente. Se definir as duas, prevalece <code>T3CODE_*</code>.</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="provedores">
+        <h2>Conecte suas assinaturas</h2>
+        <p>Escolha o ambiente em <strong>Settings → Providers</strong>. Você pode começar com um único provedor. Neste exemplo, os três planos somam <strong>US$ 50 por mês</strong>. São valores de referência, sujeitos às condições de cada serviço.</p>
+        <div class="tabs" data-label="Provedor">
+          <article>
+            <h3>Claude Code</h3>
+            <h4>Planejamento · US$ 20</h4>
+            <p>Instale o <a href="https://claude.com/product/claude-code">Claude Code</a>, autentique a conta no terminal do ambiente e ative <strong>Claude Code</strong> em <strong>Settings → Providers</strong>.</p>
+            <pre><code>claude auth login</code></pre>
+            <p>Para separar a conta pessoal, use um diretório de configuração próprio para essa instância.</p>
+            <pre><code>CLAUDE_CONFIG_DIR=~/.claude_personal claude auth login</code></pre>
+            <p>Em <strong>Auto-compact after</strong>, escolha um limite de <code>100000</code> a <code>1000000</code> tokens. Para pausas, <strong>When you return</strong> oferece compactar na volta. <strong>Before the cache expires</strong> (beta) tenta resumir enquanto o histórico ainda está em cache. <strong>Never</strong> desativa a compactação por inatividade.</p>
+          </article>
+          <article>
+            <h3>Antigravity</h3>
+            <h4>Revisão com Google AI · US$ 20</h4>
+            <p>Ative <a href="https://antigravity.google/docs/getting-started">Antigravity</a> em <strong>Settings → Providers</strong>. O mncode prefere um <code>agy</code> compatível no <code>PATH</code>. Se necessário, instale o runtime gerenciado pelo app.</p>
+            <p>Reserve pelo menos 1,25 GiB livres. O runtime atende macOS Apple Silicon e Intel, Linux x64 e ARM64 com glibc ou musl, além de Windows x64 e ARM64.</p>
+            <p>Escolha <strong>Sign in</strong>, entre com o Google pelo navegador e aguarde a lista de modelos. Veja as cotas em <strong>Usage → Limits</strong> com Antigravity 1.5.22+ ou consulte pelo terminal.</p>
+            <pre><code>agy usage</code></pre>
+          </article>
+          <article>
+            <h3>OpenCode</h3>
+            <h4>Implementação com opencode-go · US$ 10</h4>
+            <p>Instale o <a href="https://opencode.ai">OpenCode</a> 2.x e autentique sua conta. A linha 1.x tem suporte limitado a partir de 1.14.19. Evite executar as duas versões lado a lado, pois a 2.x converte o banco compartilhado.</p>
+            <pre><code>npm install -g @opencode/cli
+opencode auth login</code></pre>
+            <p>Habilite <strong>OpenCode</strong> em <strong>Settings → Providers</strong>. Deixe <strong>Server URL</strong> vazio para o servidor local gerenciado. Para usar um servidor externo, informe a URL e a senha dele.</p>
+            <p class="callout"><strong>Atenção ao Full access.</strong> No servidor gerenciado, só threads com esse nível de acesso carregam <code>opencode.json</code>, <code>.opencode</code>, <code>AGENTS.md</code> e as skills em <code>.claude</code> e <code>.agents</code> do repositório. A configuração global continua valendo.</p>
+          </article>
+        </div>
+        <h3>Rotação de contas e modelo de reserva</h3>
+        <p>Em <strong>Settings → Providers → Account rotation</strong>, ative <strong>Rotate accounts for new threads</strong> e marque as contas por ambiente. A escolha fica no navegador ou app desktop atual. Ela não sincroniza com outros dispositivos e o celular não faz rotação.</p>
+        <p>Uma nova thread prioriza a conta marcada com mais cota disponível na janela do modelo escolhido. Logins repetidos contam uma vez. Se todas esgotarem a cota, o <strong>Fallback model</strong> configurado assume quando disponível. Uma thread já iniciada mantém sua conta, mesmo se atingir o limite.</p>
+        <h3>Organize threads sem projeto</h3>
+        <p>Ative <strong>Settings → Threads → Auto-assign No project threads</strong>. Ao terminar um turno na thread principal em <strong>No project</strong>, o mncode consulta os metadados locais do Git e move a conversa para o projeto correspondente. Se necessário, cria o projeto e procura o logo nos arquivos de marca ou no README. Isso não consome chamadas ao modelo.</p>
+      </section>
+
+      <section id="delegacao">
+        <h2>Delegação multi-modelo</h2>
+        <p>Reserve Claude Code ou Antigravity com raciocínio alto para definir critérios e revisar o resultado. Passe mudanças delimitadas e verificações reproduzíveis ao OpenCode com <code>opencode-go</code>. Assim você preserva a cota dos modelos mais caros.</p>
+        <figure>
+          <svg viewBox="0 0 480 250" role="img" aria-label="Fluxo de delegação e supervisão">
+            <title>O agente principal usa mncode-team e delegate_task. Implementação e revisão retornam evidências ao Control Plane.</title>
+            <rect x="114" y="6" width="252" height="46" rx="9"/>
+            <text x="240" y="34">mncode-team</text>
+            <path d="M240 52v49M119 123v-22h242v22m-242 54v20h242v-20m-121 20v12"/>
+            <rect x="166" y="64" width="148" height="28" rx="6" class="accent"/>
+            <text x="240" y="83" class="mono">delegate_task</text>
+            <rect x="9" y="123" width="220" height="54" rx="9"/>
+            <text x="119" y="145">OpenCode</text><text class="minor" x="119" y="165">Implementação</text>
+            <rect x="251" y="123" width="220" height="54" rx="9"/>
+            <text x="361" y="145">Claude ou Antigravity</text><text class="minor" x="361" y="165">Revisão</text>
+            <rect x="91" y="209" width="298" height="37" rx="9"/>
+            <text x="240" y="233">Settings → Control plane</text>
+          </svg>
+          <figcaption>O agente principal integra o resultado. No Control Plane, acompanhe bloqueios, consumo e aprovações.</figcaption>
+        </figure>
+        <h3>Use a skill mncode-team</h3>
+        <p>Abra um checkout deste repositório no mncode com um agente que reconheça skills. A delegação começa dentro do app. Clientes MCP externos não podem chamar <code>delegate_task</code>.</p>
+        <pre data-kind="Prompt"><code>Use mncode-team para conferir quais modelos disponíveis podem implementar e revisar uma mudança neste projeto. Verifique as restrições dos perfis e indique quais contas ainda precisam de login. Não inicie tarefas.</code></pre>
+        <ol>
+          <li>Consulte <code>orchestrator_capabilities</code> uma vez por ambiente. Confira a instância, o modelo e as opções. Estar no catálogo não comprova o login.</li>
+          <li>Verifique as restrições em <code>mn_agent_profiles</code>. Escolha um revisor com modelo diferente do autor para ter uma segunda leitura.</li>
+          <li>Envie o escopo em <code>delegate_task</code> com <code>target.providerInstanceId</code> e <code>target.model</code>. Para edições independentes em paralelo, use <code>isolation: "worktree"</code>. Cada agente parte do commit base, sem as edições locais.</li>
+          <li>Para revisar um diff ainda sem commit, pause as edições, use <code>isolation: "shared"</code> e proíba alterações no pedido. Compartilhar o checkout por si só não bloqueia a escrita.</li>
+          <li>Guarde o ID e aguarde o aviso de conclusão. Leia <code>task_status</code> e, se o resumo vier truncado, peça <code>fullSummaries: true</code>. Reproduza as verificações e consulte <code>mn_tree_usage</code> para medir o consumo da árvore.</li>
+        </ol>
+        <h3>Modelo de pedido para um agente</h3>
+        <p>O agente recebe apenas o texto da tarefa. Preencha os campos antes de enviar e deixe credenciais de fora.</p>
+        <pre data-kind="Briefing"><code>Objetivo e critério de aceite — [comportamento observável]
+Ambiente, checkout e SHA base — [valores confirmados]
+Arquivos sob sua responsabilidade — [caminhos e quem mais edita]
+Entradas e decisões já tomadas — [contexto necessário]
+Restrições — [copie as regras do projeto]. Não delegue novamente.
+Verificação — [comando, caso válido e caso de falha]
+Retorno — informe o diff, os resultados e os bloqueios.
+Pare se precisar alterar algo fora do escopo. Deixe a integração com o agente principal.</code></pre>
+      </section>
+
+      <section id="controle">
+        <h2>Agent Control Plane</h2>
+        <p>Abra <strong>Settings → Control plane</strong>. Explore as quatro abas abaixo para saber onde agir quando uma tarefa parar ou o custo sair do esperado.</p>
+        <div class="tabs preview" data-label="Abas do Control Plane">
+          <article>
+            <h3>Attention</h3>
+            <h4>Descubra por que a tarefa parou</h4>
+            <p>Confira os alertas de repetição sem progresso e os itens bloqueados em <code>mn_attention_list</code>. Se um limite de orçamento entre threads (<i lang="en">stretch budget</i>) pausou o trabalho, revise o consumo e use o token de <strong>Continue</strong> em um clique para retomar.</p>
+          </article>
+          <article>
+            <h3>Approvals</h3>
+            <h4>Revise a ação antes de aprovar</h4>
+            <p>A governança MCP aplica uma política determinística. Na dúvida, bloqueia a execução. O executor vincula cada aprovação a uma solicitação por SHA-256, aceita um único uso e confere a política vigente outra vez ao executar.</p>
+            <p>Se a ação deixou de ser permitida, procure <code>refused_at_execution</code>. Filtre a trilha de auditoria <code>mcp_audit</code> por ferramenta e ID da thread com <code>mn_mcp_audit_list</code>. Dados sensíveis aparecem ocultos.</p>
+          </article>
+          <article>
+            <h3>Observatory</h3>
+            <h4>Confira o custo da árvore inteira</h4>
+            <p>O observatório de uso (<code>mn_tree_usage</code>) soma a thread e as delegações. Separe entrada sem cache, leituras e gravações de cache e saída, que inclui raciocínio. Antes de comparar as estimativas em USD, confira quantos turnos têm medição completa, parcial ou ausente.</p>
+            <p>Veja as cotas agrupadas por provedor e os <i lang="en">stretch budgets</i>. Em execuções interrompidas ou canceladas, o orçamento considera o uso medido.</p>
+          </article>
+          <article>
+            <h3>Memory</h3>
+            <h4>Guarde uma decisão e confira a origem</h4>
+            <p>Busque com <code>memory_find</code> antes de registrar um <code>fact</code> com <code>memory_note</code>. Restrinja decisões do repositório ao projeto. Use o escopo global para preferências gerais.</p>
+            <p>A busca usa FTS5, o acesso depende da procedência da memória e as notas passam por uma verificação de segredos. Use <strong>Retract</strong> (Undo) para retirar uma nota em um clique e <strong>Restore</strong> para recuperá-la.</p>
+          </article>
+        </div>
+        <h3>Quem pode fazer o quê?</h3>
+        <dl>
+          <dt>Agent Profiles</dt>
+          <dd>Escolha <code>@explorer</code>, <code>@reviewer</code> ou um perfil do Persona Pack. Confira na matriz de governança se o provedor oferece isolamento nativo em <code>nativeSandbox</code>.</dd>
+          <dt>Regras curated e strict</dt>
+          <dd>A regra 1.8 vem ativa nos dois modos. Ela orienta a buscar antes de ler, reaproveitar resultados e retomar do último passo verificado. Personalize as regras em <strong>Settings</strong>.</dd>
+          <dt>Take-the-Wheel</dt>
+          <dd>Assuma o controle da prévia do navegador para interagir sem disputa com a automação. Libere o controle ao terminar. A trava pertence à geração atual da prévia, para que uma liberação antiga não afete a nova sessão.</dd>
+        </dl>
+      </section>
+
+      <section id="bots">
+        <h2>Bots, rotinas e playbooks</h2>
+        <p>Abra <code>/bots</code> ou troque <strong>Projects Mode</strong> por <strong>Bot Mode</strong> na barra lateral. Como primeiro bot, experimente um revisor que só avisa quando encontra uma mudança relevante.</p>
+        <h3>Crie o bot com Hatch a Bot</h3>
+        <p>Converse com <code>@hatch</code> ou escolha <strong>New Bot</strong> para configurar manualmente. O assistente faz perguntas curtas e propõe a função, o que o bot deve evitar, as ferramentas e as rotinas. Só cria o bot depois da sua aprovação explícita.</p>
+        <pre data-kind="Prompt"><code>@hatch Quero um bot que revise mudanças nos projetos que eu selecionar. Uma vez por dia, compare os commits novos com os critérios do playbook e cite os arquivos relevantes. Não edite arquivos nem publique comentários. Se não houver novidade, fique em silêncio. Mostre a configuração antes de criar o bot.</code></pre>
+        <h3>Da primeira execução à rotina</h3>
+        <ol>
+          <li><strong>Playbooks.</strong> Escreva os critérios em <code>playbooks/&lt;slug&gt;.md</code>. A edição usa controle de concorrência otimista para detectar versões conflitantes. Execute sob demanda ou associe à rotina.</li>
+          <li><strong>Routines.</strong> Escolha intervalo, horário fixo, execução única ou webhook assinado. Defina o limite de execuções por hora do bot, silencie rodadas sem novidades e rode um teste em um clique.</li>
+          <li><strong>Memory.</strong> Confira <code>IDENTITY.md</code>, <code>MEMORY.md</code> e <code>topics/recent-activity.md</code>. A memória em Markdown fica restrita aos caminhos do bot, com escrita atômica e ocultação de segredos.</li>
+        </ol>
+        <p>Um bot pode atuar em vários projetos. As threads que ele inicia aparecem aninhadas na conversa principal. Use <code>@mentions</code> para transferir tarefas entre bots. O servidor evita ciclos, limita a profundidade e agrupa notificações de conclusão.</p>
+        <p class="callout"><strong>Connected apps.</strong> O catálogo inclui GitHub, Linear e MCP via Streamable HTTP. Os segredos podem ser gravados sem ficar disponíveis para leitura pela interface. A injeção dessas conexões MCP nas sessões dos provedores ainda está planejada.</p>
+      </section>
+
+      <section id="openconnect">
+        <h2>OpenConnect na Cloudflare</h2>
+        <p>O OpenConnect separa identidade e tráfego dos ambientes em duas origens. Você pode hospedar o relay no plano Free, dentro das cotas, sem Clerk, PlanetScale ou Axiom.</p>
+        <figure>
+          <svg viewBox="0 0 480 292" role="img" aria-label="Duas origens do OpenConnect e conexão criptografada entre cliente e servidor">
+            <title>Worker de identidade com UserVaultDO e D1. EnvironmentEdgeDO retransmite o tráfego E2EE entre cliente e servidor local.</title>
+            <rect x="5" y="6" width="470" height="91" rx="10"/>
+            <text x="240" y="30" class="minor">IDENTIDADE</text>
+            <text x="240" y="54">relay.&lt;domain&gt;</text>
+            <text x="240" y="79" class="mono">Worker · UserVaultDO · D1</text>
+            <path d="M53 97v62M53 201v34h374v-34M98 180h20m244 0h20"/>
+            <rect x="5" y="159" width="93" height="42" rx="8"/><text x="51" y="186">Cliente</text>
+            <rect x="118" y="120" width="244" height="95" rx="9"/>
+            <text x="240" y="144" class="minor">AMBIENTE</text>
+            <text x="240" y="168">*.&lt;envDomain&gt;</text>
+            <text x="240" y="192" class="mono">EnvironmentEdgeDO</text>
+            <rect x="382" y="159" width="93" height="42" rx="8"/><text x="429" y="186">Servidor</text>
+            <rect x="145" y="220" width="190" height="30" rx="6" class="accent"/>
+            <text x="240" y="240" class="mono">t3-rpc-v2 · E2EE</text>
+            <text x="240" y="278" class="mono">e2ee_v1:p256-hkdf-aes256gcm</text>
+          </svg>
+          <figcaption>Com E2EE ativo, o cliente e o servidor local são as pontas da conexão. O relay encaminha os quadros sem ler prompts, código ou saída do terminal.</figcaption>
+        </figure>
+        <p>Em <code>relay.&lt;domain&gt;</code>, o Worker usa um índice enxuto no D1 e um <code>UserVaultDO</code> por usuário. A autenticação aceita passkeys WebAuthn Level 3 (ES256, EdDSA e RS256), Signal API, Related Origin Requests, OAuth 2.1 com PKCE, Device Flow (RFC 8628) e DPoP.</p>
+        <p>Em <code>*.&lt;envDomain&gt;</code>, cada ambiente tem uma origem isolada com wildcard de primeiro nível para o Universal SSL. O <code>EnvironmentEdgeDO</code> mantém WebSockets hibernáveis. Com <code>setWebSocketAutoResponse("ping", "pong")</code>, a duração ociosa do objeto custa US$ 0. Tráfego ativo e armazenamento continuam sujeitos às cotas.</p>
+        <h3>Publique seu próprio relay</h3>
+        <p>Parta da raiz do repositório com o Wrangler autenticado. Use domínios que você controla no lugar dos exemplos.</p>
+        <ol class="steps">
+          <li><h4>Crie o índice D1</h4>
+            <pre><code>cd infra/openconnect &amp;&amp; wrangler d1 create openconnect-index</code></pre>
+            <p>Copie o ID retornado para <code>database_id</code> da associação <code>INDEX_DB</code> em <code>wrangler.jsonc</code>. Só então aplique as migrações remotas.</p>
+            <pre><code>wrangler d1 migrations apply INDEX_DB --remote</code></pre>
+          </li>
+          <li><h4>Gere o par Ed25519 e envie os segredos</h4>
+            <p>Confira se os caminhos temporários estão livres. Informe um token de inicialização privado quando o Wrangler solicitar. Remova com segurança os arquivos temporários que acabou de gerar após o envio.</p>
+            <pre><code>openssl genpkey -algorithm ED25519 -out /tmp/oc-ed25519.pem &amp;&amp; openssl pkey -in /tmp/oc-ed25519.pem -pubout -out /tmp/oc-ed25519.pub.pem
+wrangler secret put OPENCONNECT_SIGNING_PRIVATE_KEY_PEM &lt; /tmp/oc-ed25519.pem
+wrangler secret put OPENCONNECT_SIGNING_PUBLIC_KEY_PEM &lt; /tmp/oc-ed25519.pub.pem
+wrangler secret put OPENCONNECT_BOOTSTRAP_TOKEN</code></pre>
+          </li>
+          <li><h4>Configure as duas origens</h4>
+            <p>Em <code>wrangler.jsonc</code>, ajuste os valores em <code>vars</code> e substitua os demais domínios de exemplo, inclusive as origens permitidas e o identificador das passkeys.</p>
+            <pre data-kind="JSON"><code>{
+  "OPENCONNECT_RELAY_ORIGIN": "https://relay.example.com",
+  "OPENCONNECT_ENV_DOMAIN": "env-example.com"
+}</code></pre>
+            <p>Configure as zonas e as rotas <code>relay.example.com/*</code> e <code>*.env-example.com/*</code> na Cloudflare. O segundo domínio deixa o wildcard no primeiro nível.</p>
+          </li>
+          <li><h4>Publique o Worker</h4>
+            <pre><code>wrangler deploy</code></pre>
+            <p>Se usar a CLI cf da Cloudflare, a alternativa é <code>cf deploy</code>.</p>
+          </li>
+          <li><h4>Aponte servidor e clientes para o relay</h4>
+            <p>Use a primeira variável no servidor (ou o alias <code>MNCODE_RELAY_URL</code>), a segunda no build web ou desktop e a última no mobile.</p>
+            <pre data-kind="Ambiente"><code>T3CODE_RELAY_URL=https://relay.example.com
+VITE_T3CODE_RELAY_URL=https://relay.example.com
+EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
+          </li>
+        </ol>
+      </section>
+
+      <section id="inferencia">
+        <h2>Inferência local e fine-tuning</h2>
+        <p>O Inference Gateway organiza os servidores de modelos. Em um Mac com Apple Silicon, você também pode treinar um adaptador MLX com exemplos das suas próprias threads.</p>
+        <h3>Conecte um servidor local</h3>
+        <ol>
+          <li>Em <strong>Settings → Inference</strong>, escolha <strong>Use a local model</strong>. Cadastre Ollama, LM Studio, <code>llama.cpp</code>, MLX (<code>mlx_lm.server</code>), vLLM, SGLang ou TensorFold.</li>
+          <li>Confira quando o servidor foi sondado pela última vez e o resultado do teste de visão. Se o endereço mudar, use <strong>Find server</strong> para localizar o servidor novamente.</li>
+          <li>Envie uma tarefa curta. Veja a posição na fila daquele servidor, o tempo até o primeiro token (TTFT), a geração em tokens por segundo e a saúde do cache de prompts.</li>
+        </ol>
+        <p>Você pode compartilhar um servidor entre máquinas e cadastrar alternativas para quando ele ficar indisponível. O gateway limita novas tentativas e monitora repetições e travamentos. Cancelamentos não geram novas tentativas.</p>
+        <h3>Treine um adaptador no Apple Silicon</h3>
+        <p>Em <strong>Settings → Training</strong>, siga o caminho dos dados ao modelo servido.</p>
+        <dl>
+          <dt>Datasets</dt><dd>Selecione threads do SQLite. Revise a prévia da auditoria antes de exportar, mesmo com a ocultação de segredos e dados pessoais em nove categorias. Extraia exemplos de resposta para SFT ou pares de preferência para DPO. Use <strong>Convert DPO to SFT</strong> se precisar mudar o formato.</dd>
+          <dt>Jobs</dt><dd>Inicie o ajuste com <code>mlx_lm.lora</code>. O app espera as inferências em curso terminarem e reserva a GPU com exclusividade. Acompanhe a perda e os tokens por segundo nos gráficos ao vivo.</dd>
+          <dt>Artifacts</dt><dd>Disponibilize o adaptador no Inference Gateway em um clique ou faça a fusão com <code>mlx_lm.fuse</code>. Compare o resultado com o modelo base em tarefas de código offline e meça a perplexidade em exemplos separados do treino.</dd>
+        </dl>
+      </section>
+
+      <section id="comparativo">
+        <h2>O que muda no fork?</h2>
+        <p><strong>O mncode v0.1.16-pr.16076.65 (MIT) é um fork independente e não oficial</strong> do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). Não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela.</p>
+        <table>
+          <caption>Base compartilhada e recursos desta versão</caption>
+          <thead><tr><th scope="col">Recurso</th><th scope="col">T3 Code</th><th scope="col">mncode</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Fluxo de trabalho</th><td>Threads, projetos e Git worktrees</td><td>Mesma base e associação automática de threads em No project</td></tr>
+            <tr><th scope="row">Clientes</th><td>Web, desktop, iOS e Android</td><td>Mesmas plataformas com identidade própria</td></tr>
+            <tr><th scope="row">Provedores</th><td>Assinaturas próprias e ACP</td><td>Adiciona rotação de contas e modelo de reserva</td></tr>
+            <tr><th scope="row">Supervisão e rotinas</th><td>Threads de agentes</td><td>Adiciona Agent Control Plane e Bots</td></tr>
+            <tr><th scope="row">Acesso remoto</th><td>T3 Connect</td><td>OpenConnect hospedado por você na Cloudflare</td></tr>
+            <tr><th scope="row">Modelos locais</th><td>Integrações por provedor</td><td>Gateway de inferência e treino MLX no app</td></tr>
+            <tr><th scope="row">Linux</th><td>Pacote t3code-bin no AUR</td><td>Compilação local. A versão deste guia só publica binários para macOS arm64.</td></tr>
+          </tbody>
+        </table>
+        <h3>Perguntas frequentes</h3>
+        <details><summary>Posso usar o mncode e o T3 Code na mesma máquina?</summary><p>Sim. As CLIs <code>mncode</code> e <code>t3</code> podem coexistir. Para parear com o fork, prefira links <code>mncode://</code>. O mncode também reconhece <code>t3code://</code>.</p></details>
+        <details><summary>Preciso pagar outra assinatura?</summary><p>O código do mncode tem licença MIT. Você usa as assinaturas ou APIs dos seus provedores e arca com eventuais custos de infraestrutura. Os três planos do exemplo são opcionais.</p></details>
+        <details><summary>Como instalo no Linux ou no Omarchy hoje?</summary><p>Siga a <a href="#instalacao">instalação pelo código-fonte</a>. Rode a interface web ou o Electron em desenvolvimento ou gere o AppImage x64 localmente. O pacote do AUR é do projeto original.</p></details>
+        <details><summary>O OpenConnect cabe no plano Free da Cloudflare?</summary><p>Sim, se o uso couber nas cotas do plano. A hibernação zera a cobrança de duração ociosa dos Durable Objects. Acompanhe requisições, processamento ativo e armazenamento. Considere também o custo dos domínios.</p></details>
+        <details><summary>Onde envio uma issue ou um pull request?</summary><p>Envie dúvidas, bugs e contribuições do fork para <a href="https://github.com/mneves75/mncode">mneves75/mncode</a>. Mantenha as solicitações específicas do mncode fora do repositório original.</p></details>
+      </section>
+
+      <div class="empty" hidden><h2>Nenhum tutorial encontrado</h2><p>Tente outro termo, como “Omarchy”, “cotas” ou “MLX”.</p><button class="button">Limpar busca</button></div>
+      <div class="block-cta">
+        <h2>Monte sua equipe de agentes.</h2>
+        <p>Abra o mncode, conecte uma conta e comece pela primeira thread.</p>
+        <div class="actions">
+          <a class="button" href="https://github.com/mneves75/mncode"><svg class="i"><use href="#github"/></svg>Abrir no GitHub</a>
+          <a class="button" href="https://conhecendoia.com.br">Conhecendo IA<svg class="i"><use href="#external"/></svg></a>
+        </div>
+      </div>
+      <footer>
+        <div class="signature"><a class="brand" href="#visao-geral"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a><span>Marcus Neves · <a href="https://conhecendoia.com.br">Conhecendo IA</a></span></div>
+        <p>mncode v0.1.16-pr.16076.65 · Código sob licença MIT. Fork independente e não oficial derivado do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). O mncode não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela. Site oficial do projeto original em <a href="https://t3.codes">t3.codes</a>.</p>
+      </footer>
+    </main>
+  </div>
+</body>
+</html>
