@@ -1,5 +1,53 @@
+const isEn = document.documentElement.lang.toLowerCase().startsWith("en");
+const copy = isEn
+  ? {
+      darkTheme: "Use dark theme",
+      lightTheme: "Use light theme",
+      terminal: "Terminal",
+      copy: "Copy",
+      copied: "Copied!",
+      selectFallback: "Selection ready to copy",
+      foundOne: "1 section found",
+      foundMany: (n) => n + " sections found",
+    }
+  : {
+      darkTheme: "Usar tema escuro",
+      lightTheme: "Usar tema claro",
+      terminal: "Terminal",
+      copy: "Copiar",
+      copied: "Copiado!",
+      selectFallback: "Seleção pronta para copiar",
+      foundOne: "1 seção encontrada",
+      foundMany: (n) => n + " seções encontradas",
+    };
+
+const SECTION_HASH_MAP = isEn
+  ? {
+      "#overview": "#visao-geral",
+      "#install": "#instalacao",
+      "#providers": "#provedores",
+      "#delegation": "#delegacao",
+      "#control-plane": "#controle",
+      "#bots": "#bots",
+      "#openconnect": "#openconnect",
+      "#inference": "#inferencia",
+      "#comparison": "#comparativo",
+    }
+  : {
+      "#visao-geral": "#overview",
+      "#instalacao": "#install",
+      "#provedores": "#providers",
+      "#delegacao": "#delegation",
+      "#controle": "#control-plane",
+      "#bots": "#bots",
+      "#openconnect": "#openconnect",
+      "#inferencia": "#inference",
+      "#comparativo": "#comparison",
+    };
+
 const body = document.body;
 const theme = document.querySelector("#tema");
+const langSwitch = document.querySelector(".lang-switch");
 const menu = document.querySelector("#menu");
 const sidebar = document.querySelector("#indice");
 const shade = document.querySelector(".shade");
@@ -12,7 +60,7 @@ const sections = links.map((link) => document.querySelector(link.hash));
 function setTheme(light) {
   document.documentElement.dataset.theme = light ? "light" : "dark";
   document.querySelector('meta[name="theme-color"]').content = light ? "#FFFFFF" : "#0D0A09";
-  theme.setAttribute("aria-label", light ? "Usar tema escuro" : "Usar tema claro");
+  theme.setAttribute("aria-label", light ? copy.darkTheme : copy.lightTheme);
 }
 
 try {
@@ -97,21 +145,21 @@ document.querySelectorAll(".tabs").forEach(setupTabs);
 for (const pre of document.querySelectorAll("pre")) {
   const toolbar = document.createElement("div");
   toolbar.className = "toolbar";
-  toolbar.textContent = pre.dataset.kind || "Terminal";
+  toolbar.textContent = pre.dataset.kind || copy.terminal;
   const button = document.createElement("button");
-  button.innerHTML = '<svg class="i" aria-hidden="true"><use href="#copy"/></svg><span aria-live="polite">Copiar</span>';
+  button.innerHTML = '<svg class="i" aria-hidden="true"><use href="#copy"/></svg><span aria-live="polite">' + copy.copy + "</span>";
   const label = button.querySelector("span");
   let timer;
   button.addEventListener("click", async () => {
     clearTimeout(timer);
     try {
       await navigator.clipboard.writeText(pre.textContent);
-      label.textContent = "Copiado!";
+      label.textContent = copy.copied;
     } catch {
       window.getSelection().selectAllChildren(pre);
-      label.textContent = "Seleção pronta para copiar";
+      label.textContent = copy.selectFallback;
     }
-    timer = setTimeout(() => { label.textContent = "Copiar"; }, 2400);
+    timer = setTimeout(() => { label.textContent = copy.copy; }, 2400);
   });
   toolbar.append(button);
   pre.before(toolbar);
@@ -167,7 +215,7 @@ function filter() {
   sidebar.querySelectorAll("nav > div").forEach((group) => {
     group.hidden = !group.querySelector("a:not([hidden])");
   });
-  statusLine.textContent = query ? (count === 1 ? "1 seção encontrada" : count + " seções encontradas") : "";
+  statusLine.textContent = query ? (count === 1 ? copy.foundOne : copy.foundMany(count)) : "";
   document.querySelectorAll(".empty").forEach((empty) => { empty.hidden = count !== 0; });
   document.querySelector(".block-cta").hidden = count === 0;
   window.scrollTo(0, 0);
@@ -206,7 +254,31 @@ document.addEventListener("click", (event) => {
   const target = document.querySelector(anchor.hash);
   if (target?.hidden) resetSearch();
 });
+if (langSwitch) {
+  langSwitch.addEventListener("click", () => {
+    highlight();
+    try {
+      if (langSwitch.dataset.targetLang) {
+        localStorage.setItem("mncode-docs-lang", langSwitch.dataset.targetLang);
+      }
+    } catch {
+      // A browser can block storage while still allowing navigation.
+    }
+    const baseHref = langSwitch.getAttribute("href").split("#")[0];
+    const hashTarget = location.hash ? document.querySelector(location.hash) : null;
+    const hashTop = hashTarget ? hashTarget.getBoundingClientRect().top : Infinity;
+    const nearHashTarget = hashTarget && hashTop >= 0 && hashTop < window.innerHeight * 0.45;
+    const activeSection = nearHashTarget ? hashTarget : current;
+    const currentHash = activeSection ? "#" + activeSection.id : location.hash;
+    const keepHash = currentHash && (activeSection !== sections[0] || location.hash === currentHash);
+    const mappedHash = keepHash ? (SECTION_HASH_MAP[currentHash] || "") : "";
+    langSwitch.setAttribute("href", baseHref + mappedHash);
+  });
+}
+
 body.classList.add("enhanced");
 window.addEventListener("scroll", highlight, { passive: true });
 window.addEventListener("resize", highlight);
+window.addEventListener("hashchange", highlight);
+window.addEventListener("load", highlight);
 highlight();

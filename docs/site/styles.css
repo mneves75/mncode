@@ -114,7 +114,24 @@ header {
   border-radius: 10px;
   background: var(--surface);
 }
-.square:hover, .button:hover, .empty button:hover { background: var(--hover); color: var(--ink) }
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  min-width: 44px;
+  padding-inline: 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 600 12.5px/1 var(--mono);
+  letter-spacing: .04em;
+  text-decoration: none;
+  transition: background-color .15s, color .15s, border-color .15s;
+}
+.lang-switch .short { display: none }
+.square:hover, .lang-switch:hover, .button:hover, .empty button:hover { background: var(--hover); border-color: var(--control); color: var(--ink) }
 #menu, .drawer-title { display: none }
 .layout { display: grid; grid-template-columns: clamp(245px, 19.8vw, 295px) minmax(0,1fr) }
 aside {
@@ -308,7 +325,10 @@ footer p { max-width: none }
 @media (max-width: 680px) {
   :root { --gutter: 20px }
   body { font-size: 15.5px }
-  .bar { gap: 10px }
+  .bar { gap: 8px }
+  .lang-switch { min-width: 40px; padding-inline: 8px }
+  .lang-switch .full { display: none }
+  .lang-switch .short { display: inline }
   .publisher, .repo span, .repo .i:last-child { display: none }
   .repo { padding: 10px }
   .repo .i { width: 23px; height: 23px }
