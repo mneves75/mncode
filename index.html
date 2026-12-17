@@ -7,15 +7,27 @@
   <title>mncode — Guia do desenvolvedor · Conhecendo IA</title>
   <meta name="description" content="Instale o mncode, conecte Claude Code, Antigravity e OpenCode e coordene agentes com o Control Plane. Guia de Marcus Neves, Conhecendo IA.">
   <link rel="canonical" href="https://mneves75.github.io/mncode/">
+  <link rel="alternate" hreflang="pt-BR" href="https://mneves75.github.io/mncode/">
+  <link rel="alternate" hreflang="en-US" href="https://mneves75.github.io/mncode/en/">
+  <link rel="alternate" hreflang="x-default" href="https://mneves75.github.io/mncode/">
   <meta property="og:type" content="website">
+  <meta property="og:site_name" content="mncode · Conhecendo IA">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:locale:alternate" content="en_US">
   <meta property="og:url" content="https://mneves75.github.io/mncode/">
   <meta property="og:title" content="mncode — Guia do desenvolvedor · Conhecendo IA">
   <meta property="og:description" content="Da instalação à delegação entre modelos, com exemplos práticos de bots, acesso remoto E2EE e inferência local.">
-  <meta property="og:image" content="https://mneves75.github.io/mncode/assets/icon-512x512.png">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="https://mneves75.github.io/mncode/assets/og-image-pt.jpg">
+  <meta property="og:image:secure_url" content="https://mneves75.github.io/mncode/assets/og-image-pt.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="mncode — Seus agentes de código em um só lugar, por Marcus Neves · Conhecendo IA">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="mncode — Guia do desenvolvedor · Conhecendo IA">
   <meta name="twitter:description" content="Da instalação à delegação entre modelos, com exemplos práticos de bots, acesso remoto E2EE e inferência local.">
-  <meta name="twitter:image" content="https://mneves75.github.io/mncode/assets/icon-512x512.png">
+  <meta name="twitter:image" content="https://mneves75.github.io/mncode/assets/og-image-pt.jpg">
+  <meta name="twitter:image:alt" content="mncode — Seus agentes de código em um só lugar, por Marcus Neves · Conhecendo IA">
   <link rel="icon" href="./assets/favicon.ico">
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32x32.png">
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
@@ -24,6 +36,53 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap">
   <link rel="stylesheet" href="./styles.css">
+  <script>
+  (() => {
+    const map = {
+      "#visao-geral": "#overview",
+      "#instalacao": "#install",
+      "#provedores": "#providers",
+      "#delegacao": "#delegation",
+      "#controle": "#control-plane",
+      "#bots": "#bots",
+      "#openconnect": "#openconnect",
+      "#inferencia": "#inference",
+      "#comparativo": "#comparison",
+    };
+    const params = new URLSearchParams(location.search);
+    const q = params.get("lang");
+    const targetHash = map[location.hash] || "";
+    if (q && /^pt\b/i.test(q)) {
+      try { localStorage.setItem("mncode-docs-lang", "pt-BR"); } catch {}
+      params.delete("lang");
+      const rest = params.toString();
+      history.replaceState(null, "", location.pathname + (rest ? "?" + rest : "") + location.hash);
+      return;
+    }
+    if (q && /^en\b/i.test(q)) {
+      try { localStorage.setItem("mncode-docs-lang", "en-US"); } catch {}
+      params.delete("lang");
+      const rest = params.toString();
+      location.replace("./en/" + (rest ? "?" + rest : "") + targetHash);
+      return;
+    }
+    let saved = "";
+    try { saved = localStorage.getItem("mncode-docs-lang") || ""; } catch {}
+    if (saved === "pt-BR") return;
+    if (saved === "en-US") {
+      location.replace("./en/" + location.search + targetHash);
+      return;
+    }
+    const langs = (Array.isArray(navigator.languages) && navigator.languages.length
+      ? navigator.languages
+      : [navigator.language || ""]);
+    for (const lang of langs) {
+      if (/^pt\b/i.test(lang)) return;
+      if (/^en\b/i.test(lang)) break;
+    }
+    location.replace("./en/" + location.search + targetHash);
+  })();
+  </script>
   <script defer src="./app.js"></script>
 </head>
 <body>
@@ -53,6 +112,7 @@
       <a class="publisher" href="https://conhecendoia.com.br">Conhecendo <b>IA</b></a>
       <span class="version">v0.1.16-pr.16076.65</span>
       <a class="repo" href="https://github.com/mneves75/mncode" aria-label="mncode no GitHub"><svg class="i"><use href="#github"/></svg><span>GitHub</span><svg class="i"><use href="#external"/></svg></a>
+      <a class="lang-switch" href="./en/?lang=en" hreflang="en-US" lang="en-US" data-target-lang="en-US" aria-label="Read in English (US)" title="Read in English (US)"><span class="full">EN-US</span><span class="short">EN</span></a>
       <button id="tema" class="square" aria-label="Usar tema claro" hidden>
         <svg class="i sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
         <svg class="i moon"><path d="M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z"/></svg>
