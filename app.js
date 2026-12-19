@@ -31,6 +31,7 @@ const SECTION_HASH_MAP = isEn
       "#bots": "#bots",
       "#openconnect": "#openconnect",
       "#inference": "#inferencia",
+      "#release-notes": "#notas-de-versao",
       "#comparison": "#comparativo",
     }
   : {
@@ -42,6 +43,7 @@ const SECTION_HASH_MAP = isEn
       "#bots": "#bots",
       "#openconnect": "#openconnect",
       "#inferencia": "#inference",
+      "#notas-de-versao": "#release-notes",
       "#comparativo": "#comparison",
     };
 
@@ -186,7 +188,7 @@ function normalize(value) {
 
 const indexed = sections.map((section, index) => ({
   text: normalize(links[index].textContent + " " + section.textContent),
-  panels: [...section.querySelectorAll("article")].map((panel) => normalize(panel.textContent)),
+  panels: [...section.querySelectorAll(".tabs > article")].map((panel) => normalize(panel.textContent)),
 }));
 const expanded = new Set();
 function filter() {
@@ -205,7 +207,7 @@ function filter() {
     count++;
     if (!query) return;
     const match = panels.findIndex(matches);
-    if (match >= 0) section.querySelectorAll('[role="tab"]')[match].click();
+    if (match >= 0) section.querySelectorAll('[role="tab"]')[match]?.click();
     for (const item of section.querySelectorAll("details:not([open])")) {
       if (!matches(normalize(item.textContent))) continue;
       expanded.add(item);

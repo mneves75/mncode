@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0D0A09">
   <title>mncode — Guia do desenvolvedor · Conhecendo IA</title>
-  <meta name="description" content="Instale o mncode, conecte Claude Code, Antigravity e OpenCode e coordene agentes com o Control Plane. Guia de Marcus Neves, Conhecendo IA.">
+  <meta name="description" content="Instale o mncode, conecte Claude Code, Antigravity e OpenCode, coordene agentes com o Control Plane e acompanhe as notas de versão. Guia de Marcus Neves, Conhecendo IA.">
   <link rel="canonical" href="https://mneves75.github.io/mncode/">
   <link rel="alternate" hreflang="pt-BR" href="https://mneves75.github.io/mncode/">
   <link rel="alternate" hreflang="en-US" href="https://mneves75.github.io/mncode/en/">
@@ -16,7 +16,7 @@
   <meta property="og:locale:alternate" content="en_US">
   <meta property="og:url" content="https://mneves75.github.io/mncode/">
   <meta property="og:title" content="mncode — Guia do desenvolvedor · Conhecendo IA">
-  <meta property="og:description" content="Da instalação à delegação entre modelos, com exemplos práticos de bots, acesso remoto E2EE e inferência local.">
+  <meta property="og:description" content="Da instalação à delegação entre modelos, com bots, acesso remoto E2EE, inferência local e notas de versão para usuários.">
   <meta property="og:image" content="https://mneves75.github.io/mncode/assets/og-image-pt.jpg">
   <meta property="og:image:secure_url" content="https://mneves75.github.io/mncode/assets/og-image-pt.jpg">
   <meta property="og:image:type" content="image/jpeg">
@@ -25,7 +25,7 @@
   <meta property="og:image:alt" content="mncode — Seus agentes de código em um só lugar, por Marcus Neves · Conhecendo IA">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="mncode — Guia do desenvolvedor · Conhecendo IA">
-  <meta name="twitter:description" content="Da instalação à delegação entre modelos, com exemplos práticos de bots, acesso remoto E2EE e inferência local.">
+  <meta name="twitter:description" content="Da instalação à delegação entre modelos, com bots, acesso remoto E2EE, inferência local e notas de versão para usuários.">
   <meta name="twitter:image" content="https://mneves75.github.io/mncode/assets/og-image-pt.jpg">
   <meta name="twitter:image:alt" content="mncode — Seus agentes de código em um só lugar, por Marcus Neves · Conhecendo IA">
   <link rel="icon" href="./assets/favicon.ico">
@@ -47,6 +47,7 @@
       "#bots": "#bots",
       "#openconnect": "#openconnect",
       "#inferencia": "#inference",
+      "#notas-de-versao": "#release-notes",
       "#comparativo": "#comparison",
     };
     const params = new URLSearchParams(location.search);
@@ -110,7 +111,7 @@
       <button id="menu" class="square" aria-controls="indice" aria-expanded="false" aria-label="Abrir menu" hidden><svg class="i"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button>
       <a class="brand" href="#visao-geral"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a>
       <a class="publisher" href="https://conhecendoia.com.br">Conhecendo <b>IA</b></a>
-      <span class="version">v0.1.16-pr.16076.65</span>
+      <a class="version" href="#notas-de-versao">v0.1.16-pr.16076.67</a>
       <a class="repo" href="https://github.com/mneves75/mncode" aria-label="mncode no GitHub"><svg class="i"><use href="#github"/></svg><span>GitHub</span><svg class="i"><use href="#external"/></svg></a>
       <a class="lang-switch" href="./en/?lang=en" hreflang="en-US" lang="en-US" data-target-lang="en-US" aria-label="Read in English (US)" title="Read in English (US)"><span class="full">EN-US</span><span class="short">EN</span></a>
       <button id="tema" class="square" aria-label="Usar tema claro" hidden>
@@ -146,6 +147,7 @@
         </div>
         <div>
           <h2>Referência</h2>
+          <a href="#notas-de-versao"><svg class="i"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Notas de versão</a>
           <a href="#comparativo"><svg class="i"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 3q-1 .4-1 2m0 3h.01"/></svg>Comparativo e FAQ</a>
         </div>
       </nav>
@@ -166,7 +168,7 @@
         </div>
         <div class="notice">
           <svg class="i"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9h.01"/></svg>
-          <p><strong>Fork independente e não oficial.</strong> O mncode v0.1.16-pr.16076.65 (MIT) deriva do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). Não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela.</p>
+          <p><strong>Fork independente e não oficial.</strong> O mncode v0.1.16-pr.16076.67 (MIT) deriva do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). Não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela.</p>
         </div>
         <h2>Por que usar o mncode?</h2>
         <p>Uma thread reúne a conversa e o trabalho de um agente. Com worktrees do Git, dois agentes podem editar o mesmo projeto em diretórios separados. Veja como dividir uma correção entre três assinaturas.</p>
@@ -176,16 +178,16 @@
           <a href="#controle"><svg class="i"><path d="M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5Z M8 12l3 3 5-6"/></svg><b>Revisar</b><span>Antigravity</span></a>
         </div>
         <p>Do projeto original vêm as threads, os projetos, as worktrees e os clientes web, desktop (Electron), iOS e Android. Você usa suas próprias assinaturas (BYOS) com Claude Code, Codex, Grok Build, Cursor, OpenCode, Antigravity, Kiro, Pi, Muse Code, fx ou agentes compatíveis com ACP.</p>
-        <p>O mncode acrescenta o <a href="#controle">Agent Control Plane</a> para acompanhar custos e aprovações, <a href="#bots">Bots</a> para rotinas e <a href="#openconnect">OpenConnect</a> para acesso remoto. Também oferece <a href="#inferencia">inferência local e fine-tuning com MLX</a>, <a href="#provedores">rotação de contas e organização automática de threads</a>.</p>
+        <p>O mncode acrescenta o <a href="#controle">Agent Control Plane</a> para acompanhar custos e aprovações, <a href="#bots">Bots</a> para rotinas e <a href="#openconnect">OpenConnect</a> para acesso remoto. Também oferece <a href="#inferencia">inferência local e fine-tuning com MLX</a>, <a href="#provedores">rotação de contas, organização automática e seleção múltipla de threads</a>. Veja as novidades recentes em <a href="#notas-de-versao">Notas de versão</a>.</p>
       </section>
 
       <section id="instalacao">
         <h2>Instalação</h2>
-        <p>Na versão <code>v0.1.16-pr.16076.65</code>, os únicos binários prontos do mncode no GitHub são para <strong>macOS arm64</strong>. No Linux, use o código-fonte.</p>
+        <p>Os binários prontos publicados no GitHub Releases são para <strong>macOS arm64</strong> (atualmente até <code>v0.1.16-pr.16076.65</code>). Para rodar <code>v0.1.16-pr.16076.66</code> ou <code>v0.1.16-pr.16076.67</code> antes da próxima publicação de DMG — ou no Linux — use o código-fonte da branch <code>main</code>.</p>
         <div class="tabs" data-label="Sistema operacional">
           <article>
             <h3>Linux / Omarchy</h3>
-            <p>No Omarchy (Arch + Hyprland) ou em outra distribuição Linux, tenha Git, Node.js 26.13.1+ e pnpm 12.14.0+. Esses são os requisitos do guia da versão. Se seguir a branch <code>main</code>, confira as versões fixadas em <code>package.json</code>, que podem ser mais recentes.</p>
+            <p>No Omarchy (Arch + Hyprland) ou em outra distribuição Linux, tenha Git, Node.js 26.14.0+ e pnpm 12.26.0+. Esses são os requisitos fixados em <code>package.json</code> na versão <code>v0.1.16-pr.16076.67</code>.</p>
             <h4>Clone o projeto e instale as dependências</h4>
             <pre><code>git clone https://github.com/mneves75/mncode.git &amp;&amp; cd mncode &amp;&amp; git checkout main &amp;&amp; pnpm install</code></pre>
             <h4>Inicie o servidor e a interface web</h4>
@@ -205,10 +207,11 @@
           <article>
             <h3>macOS Apple Silicon</h3>
             <ol>
-              <li>Abra a <a href="https://github.com/mneves75/mncode/releases/latest">página da versão mais recente</a> e confira a versão publicada. Para a versão deste guia, o arquivo é <code>mncode-0.1.16-pr.16076.65-arm64.dmg</code>.</li>
+              <li>Abra a <a href="https://github.com/mneves75/mncode/releases/latest">página da versão mais recente publicada</a>. Hoje o DMG pronto mais recente é <code>mncode-0.1.16-pr.16076.65-arm64.dmg</code>.</li>
               <li>Abra o DMG, arraste o mncode para <strong>Applications</strong> e inicie o app.</li>
               <li>Em <strong>Settings → Providers</strong>, habilite o provedor que você já usa.</li>
             </ol>
+            <p>Para testar <code>v0.1.16-pr.16076.66</code> ou <code>v0.1.16-pr.16076.67</code> antes do próximo DMG, siga os comandos de código-fonte na aba <strong>Linux / Omarchy</strong>.</p>
             <h4>Convivência com a instalação original</h4>
             <p>O nome da CLI é <code>mncode</code> e pode coexistir com <code>t3</code>. O aplicativo aceita links de pareamento <code>mncode://</code> e <code>t3code://</code>. Prefira o primeiro para identificar o fork.</p>
             <p>Ao iniciar o processo, uma variável <code>MNCODE_*</code> fornece o valor da correspondente <code>T3CODE_*</code> apenas se esta estiver ausente. Se definir as duas, prevalece <code>T3CODE_*</code>.</p>
@@ -252,6 +255,13 @@ opencode auth login</code></pre>
         <p>Uma nova thread prioriza a conta marcada com mais cota disponível na janela do modelo escolhido. Logins repetidos contam uma vez. Se todas esgotarem a cota, o <strong>Fallback model</strong> configurado assume quando disponível. Uma thread já iniciada mantém sua conta, mesmo se atingir o limite.</p>
         <h3>Organize threads sem projeto</h3>
         <p>Ative <strong>Settings → Threads → Auto-assign No project threads</strong>. Ao terminar um turno na thread principal em <strong>No project</strong>, o mncode consulta os metadados locais do Git e move a conversa para o projeto correspondente. Se necessário, cria o projeto e procura o logo nos arquivos de marca ou no README. Isso não consome chamadas ao modelo.</p>
+        <h3>Seleção múltipla na barra lateral</h3>
+        <p>Organize várias threads em lote no desktop, na web e no celular.</p>
+        <ul>
+          <li><strong>Web e desktop:</strong> ative o modo de seleção no cabeçalho da barra lateral, clique com o botão direito em uma thread ou pasta de projeto e escolha <strong>Select threads</strong>, ou use <code>Cmd/Ctrl</code>-clique (<code>Shift</code>-clique para intervalo). Clique nas linhas para marcar ou desmarcar. Com foco no cabeçalho, na lista ou na barra de ações, pressione <code>Cmd/Ctrl+A</code> para selecionar as threads visíveis (campos de texto continuam selecionando texto). Pressione <code>Esc</code> ou clique em <strong>Done selecting</strong> para sair.</li>
+          <li><strong>Ações em lote:</strong> use a barra inferior ou o menu de contexto para <strong>Settle</strong>, <strong>Un-settle</strong>, <strong>Archive</strong> (ignora threads em execução, oferece <strong>Undo</strong> por 5 segundos e preserva uma nova seleção se você iniciá-la enquanto o arquivamento anterior termina), <strong>Delete</strong> (confirmação única), <strong>Snooze</strong> (atalhos ou horário personalizado), <strong>Wake</strong>, <strong>Pin / Unpin</strong>, <strong>Mark unread</strong>, <strong>Regenerate titles</strong> ou agrupar em <strong>Thread groups</strong>.</li>
+          <li><strong>Celular:</strong> escolha <strong>Select threads</strong> no menu da lista, toque nas linhas desejadas e use a barra inferior e <strong>More actions</strong>.</li>
+        </ul>
       </section>
 
       <section id="delegacao">
@@ -278,7 +288,7 @@ opencode auth login</code></pre>
         <p>Abra um checkout deste repositório no mncode com um agente que reconheça skills. A delegação começa dentro do app. Clientes MCP externos não podem chamar <code>delegate_task</code>.</p>
         <pre data-kind="Prompt"><code>Use mncode-team para conferir quais modelos disponíveis podem implementar e revisar uma mudança neste projeto. Verifique as restrições dos perfis e indique quais contas ainda precisam de login. Não inicie tarefas.</code></pre>
         <ol>
-          <li>Consulte <code>orchestrator_capabilities</code> uma vez por ambiente. Confira a instância, o modelo e as opções. Estar no catálogo não comprova o login.</li>
+          <li>Consulte <code>orchestrator_capabilities</code> uma vez por ambiente. Confira a instância, o modelo e as opções. Estar no catálogo não comprova o login. Desde <code>v0.1.16-pr.16076.65</code>, a varredura de workspace por provedor tem limite de 5 segundos para que uma sonda travada não bloqueie a consulta.</li>
           <li>Verifique as restrições em <code>mn_agent_profiles</code>. Escolha um revisor com modelo diferente do autor para ter uma segunda leitura.</li>
           <li>Envie o escopo em <code>delegate_task</code> com <code>target.providerInstanceId</code> e <code>target.model</code>. Para edições independentes em paralelo, use <code>isolation: "worktree"</code>. Cada agente parte do commit base, sem as edições locais.</li>
           <li>Para revisar um diff ainda sem commit, pause as edições, use <code>isolation: "shared"</code> e proíba alterações no pedido. Compartilhar o checkout por si só não bloqueia a escrita.</li>
@@ -431,20 +441,145 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
         </dl>
       </section>
 
+      <section id="notas-de-versao">
+        <h2>Notas de versão</h2>
+        <p>Resumo das mudanças voltadas ao usuário nas versões recentes do mncode. A branch <code>main</code> está em <code>v0.1.16-pr.16076.67</code>; o DMG pronto mais recente no GitHub Releases é <code>v0.1.16-pr.16076.65</code>.</p>
+        <div class="release-list">
+          <div class="release-card is-latest">
+            <div class="release-head">
+              <h3>v0.1.16-pr.16076.67</h3>
+              <div class="release-meta">
+                <span>2026-12-19</span>
+                <span class="release-tag is-primary">Mais recente · main</span>
+              </div>
+            </div>
+            <p class="release-summary">Seleção em lote mais previsível na barra lateral e melhor acessibilidade.</p>
+            <ul>
+              <li><strong>Select all confiável:</strong> funciona tanto no cabeçalho quanto no rodapé da barra lateral, com <code>Cmd/Ctrl+A</code> restrito ao foco da sidebar para não interferir em campos de texto.</li>
+              <li><strong>Ações em lote seguras:</strong> acompanham mudanças de permissão, evitam confirmações duplicadas de arquivar ou excluir e mantêm aberta uma nova seleção criada enquanto um arquivamento anterior termina.</li>
+              <li><strong>Legibilidade e toque:</strong> rótulos de ação mais legíveis em barras estreitas e fontes maiores, áreas de toque ampliadas no celular, anúncio de contagem para leitores de tela na web e respeito a <code>prefers-reduced-motion</code> ao pressionar botões.</li>
+            </ul>
+          </div>
+
+          <div class="release-card">
+            <div class="release-head">
+              <h3>v0.1.16-pr.16076.66</h3>
+              <div class="release-meta">
+                <span>2026-12-17</span>
+                <span class="release-tag">main</span>
+              </div>
+            </div>
+            <p class="release-summary">Modo de seleção múltipla e ações em lote na barra lateral.</p>
+            <ul>
+              <li><strong>Seleção visível na web e no desktop:</strong> botão no cabeçalho, menu de contexto <strong>Select threads</strong> em threads e pastas de projeto, clique e <code>Shift</code>-clique por intervalo, <code>Cmd/Ctrl+A</code> e saída por <code>Esc</code> ou <strong>Done selecting</strong>.</li>
+              <li><strong>Ações em lote completas:</strong> barra de rodapé e menu de contexto para <strong>Settle</strong>, <strong>Un-settle</strong>, <strong>Archive</strong> (ignora threads em execução e oferece <strong>Undo</strong> por 5 s), <strong>Delete</strong> (confirmação única), <strong>Snooze / Wake</strong>, <strong>Pin / Unpin</strong>, <strong>Mark unread</strong>, <strong>Regenerate titles</strong> e <strong>Thread groups</strong> — traduzidas nos 10 idiomas da web, além de <strong>Select threads</strong> no celular.</li>
+            </ul>
+          </div>
+
+          <div class="release-card">
+            <div class="release-head">
+              <h3>v0.1.16-pr.16076.65</h3>
+              <div class="release-meta">
+                <span>2026-12-17</span>
+                <span class="release-tag">GitHub Releases · DMG</span>
+              </div>
+            </div>
+            <p class="release-summary">Descoberta de capacidades MCP protegida contra provedores travados.</p>
+            <ul>
+              <li><strong>Tempo limite por provedor:</strong> a varredura de workspace em <code>orchestrator_capabilities</code> agora tem teto de 5 segundos para que uma sonda lenta ou travada não impeça a resposta ao cliente MCP.</li>
+            </ul>
+          </div>
+
+          <div class="release-card">
+            <div class="release-head">
+              <h3>v0.1.16-pr.16076.64</h3>
+              <div class="release-meta">
+                <span>2026-12-16</span>
+                <span class="release-tag">main</span>
+              </div>
+            </div>
+            <p class="release-summary">Organização automática de threads criadas em No project.</p>
+            <ul>
+              <li><strong>Associação nativa ao repositório:</strong> ao concluir um turno em <strong>No project</strong>, o mncode identifica o repositório Git local correspondente, cria o projeto se ele não existir e busca o logo em pastas de marca ou no <code>README.md</code>, sem chamadas ao modelo.</li>
+              <li><strong>Controle por ambiente:</strong> opção <strong>Settings → Threads → Auto-assign No project threads</strong> na web, no desktop e no celular, sem sobrescrever movimentações manuais de workspace.</li>
+            </ul>
+          </div>
+
+          <div class="release-card">
+            <div class="release-head">
+              <h3>v0.1.16-pr.16076.63</h3>
+              <div class="release-meta">
+                <span>2026-12-15</span>
+                <span class="release-tag">GitHub Releases · DMG</span>
+              </div>
+            </div>
+            <p class="release-summary">Identidade visual Conhecendo IA, CLI mncode/mn e ferramentas MCP ampliadas.</p>
+            <ul>
+              <li><strong>Visual e CLI:</strong> ícones, ativos do DMG e telas de abertura clara/escura no iOS atualizados com o kit Conhecendo IA, além dos comandos <code>mncode</code> e <code>mn</code> junto ao atalho <code>t3</code>.</li>
+              <li><strong>MCP e sync upstream:</strong> servidor MCP renomeado para <code>mncode</code> e ferramentas para <code>mn_*</code> (com aliases legados), novas ferramentas de mover workspace, criar projeto, diff e diagnóstico, além de widgets na tela inicial do celular criados por agentes, App Intents no iOS (Siri, Atalhos e Spotlight) e download de atualizações antes de reiniciar.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="release-older">
+          <h3>Versões anteriores</h3>
+          <details>
+            <summary>v0.1.16-pr.16076.61 – .62 · 2026-12-12 – 2026-12-14</summary>
+            <ul>
+              <li>Sync upstream (640 commits) com compactação em segundo plano e ajustes no terminal móvel.</li>
+              <li>Tela de conta no celular reconstruída sobre OpenConnect, sem dependências do Clerk.</li>
+            </ul>
+          </details>
+          <details>
+            <summary>v0.1.15-pr.16076.58 – .60 · 2026-12-11 – 2026-12-12</summary>
+            <ul>
+              <li>Regra 1.8 de leituras focadas e retomada, contagens de turnos completos/parciais/sem medição no Observatório de uso e skill <code>mncode-team</code>.</li>
+              <li>GPT-6.3 Astra como padrão no Codex, Tab Complete ativado por padrão e pacote macOS menor (<code>app.asar</code> de 230 MB para 96 MB).</li>
+            </ul>
+          </details>
+          <details>
+            <summary>v0.1.15-pr.16076.54 – .57 · 2026-12-09</summary>
+            <ul>
+              <li>Assinatura Developer ID estável no macOS para preservar permissões de privacidade entre atualizações.</li>
+              <li>Cotas do Antigravity lidas via Keychain no macOS, vínculo exato do comando aprovado, passkeys WebAuthn Level 3 no OpenConnect com Signal API e <code>/auth/login</code> hospedado, e servidor/CLI nativo Bun AOT no macOS arm64.</li>
+            </ul>
+          </details>
+          <details>
+            <summary>v0.1.14-pr.16076.46 – .53 · 2026-12-06 – 2026-12-08</summary>
+            <ul>
+              <li>Thread Groups, handoffs com Git LFS e subagentes, <strong>Update all</strong> para o fork na web, desktop e celular e regras de agente configuráveis (<code>curated</code>/<code>strict</code>).</li>
+              <li>Compressão de transferência remota, correções de deslocamento de layout em redes lentas e endurecimento de segurança.</li>
+            </ul>
+          </details>
+          <details>
+            <summary>v0.1.13-pr.16076.35 – .45 · 2026-11-29 – 2026-12-05</summary>
+            <ul>
+              <li>Lançamento dos <strong>mncode Bots</strong> (<code>@hatch</code>, rotinas, playbooks, memória em Markdown e Bot Mode), <strong>OpenConnect</strong> auto-hospedado na Cloudflare (E2EE, sem Clerk) e <strong>Agent Control Plane</strong> (Observatório, aprovações MCP fail-closed, stretch budgets, memória FTS5 e Take-the-Wheel).</li>
+              <li>Identidade independente <code>app.mncode</code> para conviver com o T3 Code na mesma máquina.</li>
+            </ul>
+          </details>
+        </div>
+
+        <div class="release-links">
+          <a class="button" href="https://github.com/mneves75/mncode/blob/main/CHANGELOG.md">Changelog completo<svg class="i"><use href="#external"/></svg></a>
+          <a class="button" href="https://github.com/mneves75/mncode/releases">GitHub Releases<svg class="i"><use href="#external"/></svg></a>
+        </div>
+      </section>
+
       <section id="comparativo">
         <h2>O que muda no fork?</h2>
-        <p><strong>O mncode v0.1.16-pr.16076.65 (MIT) é um fork independente e não oficial</strong> do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). Não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela.</p>
+        <p><strong>O mncode v0.1.16-pr.16076.67 (MIT) é um fork independente e não oficial</strong> do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). Não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela.</p>
         <table>
           <caption>Base compartilhada e recursos desta versão</caption>
           <thead><tr><th scope="col">Recurso</th><th scope="col">T3 Code</th><th scope="col">mncode</th></tr></thead>
           <tbody>
-            <tr><th scope="row">Fluxo de trabalho</th><td>Threads, projetos e Git worktrees</td><td>Mesma base e associação automática de threads em No project</td></tr>
+            <tr><th scope="row">Fluxo de trabalho</th><td>Threads, projetos e Git worktrees</td><td>Mesma base, associação automática em No project e seleção múltipla com ações em lote na barra lateral</td></tr>
             <tr><th scope="row">Clientes</th><td>Web, desktop, iOS e Android</td><td>Mesmas plataformas com identidade própria</td></tr>
             <tr><th scope="row">Provedores</th><td>Assinaturas próprias e ACP</td><td>Adiciona rotação de contas e modelo de reserva</td></tr>
             <tr><th scope="row">Supervisão e rotinas</th><td>Threads de agentes</td><td>Adiciona Agent Control Plane e Bots</td></tr>
             <tr><th scope="row">Acesso remoto</th><td>T3 Connect</td><td>OpenConnect hospedado por você na Cloudflare</td></tr>
             <tr><th scope="row">Modelos locais</th><td>Integrações por provedor</td><td>Gateway de inferência e treino MLX no app</td></tr>
-            <tr><th scope="row">Linux</th><td>Pacote t3code-bin no AUR</td><td>Compilação local. A versão deste guia só publica binários para macOS arm64.</td></tr>
+            <tr><th scope="row">Linux</th><td>Pacote t3code-bin no AUR</td><td>Compilação local ou AppImage local (GitHub Releases publicam apenas macOS arm64).</td></tr>
           </tbody>
         </table>
         <h3>Perguntas frequentes</h3>
@@ -455,7 +590,7 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
         <details><summary>Onde envio uma issue ou um pull request?</summary><p>Envie dúvidas, bugs e contribuições do fork para <a href="https://github.com/mneves75/mncode">mneves75/mncode</a>. Mantenha as solicitações específicas do mncode fora do repositório original.</p></details>
       </section>
 
-      <div class="empty" hidden><h2>Nenhum tutorial encontrado</h2><p>Tente outro termo, como “Omarchy”, “cotas” ou “MLX”.</p><button class="button">Limpar busca</button></div>
+      <div class="empty" hidden><h2>Nenhum tutorial encontrado</h2><p>Tente outro termo, como “Omarchy”, “seleção”, “notas” ou “MLX”.</p><button class="button">Limpar busca</button></div>
       <div class="block-cta">
         <h2>Monte sua equipe de agentes.</h2>
         <p>Abra o mncode, conecte uma conta e comece pela primeira thread.</p>
@@ -466,7 +601,7 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
       </div>
       <footer>
         <div class="signature"><a class="brand" href="#visao-geral"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a><span>Marcus Neves · <a href="https://conhecendoia.com.br">Conhecendo IA</a></span></div>
-        <p>mncode v0.1.16-pr.16076.65 · Código sob licença MIT. Fork independente e não oficial derivado do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). O mncode não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela. Site oficial do projeto original em <a href="https://t3.codes">t3.codes</a>.</p>
+        <p>mncode v0.1.16-pr.16076.67 · Código sob licença MIT. Fork independente e não oficial derivado do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). O mncode não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela. Site oficial do projeto original em <a href="https://t3.codes">t3.codes</a>.</p>
       </footer>
     </main>
   </div>
