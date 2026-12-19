@@ -77,7 +77,7 @@
       <button id="menu" class="square" aria-controls="indice" aria-expanded="false" aria-label="Open menu" hidden><svg class="i"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button>
       <a class="brand" href="#overview"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a>
       <a class="publisher" href="https://conhecendoia.com.br">Conhecendo <b>IA</b></a>
-      <a class="version" href="#release-notes">v0.1.16-pr.16076.67</a>
+      <a class="version" href="#release-notes">v0.1.17-pr.16076.69</a>
       <a class="repo" href="https://github.com/mneves75/mncode" aria-label="mncode on GitHub"><svg class="i"><use href="#github"/></svg><span>GitHub</span><svg class="i"><use href="#external"/></svg></a>
       <a class="lang-switch" href="../?lang=pt" hreflang="pt-BR" lang="pt-BR" data-target-lang="pt-BR" aria-label="Ler em Português (BR)" title="Ler em Português (BR)"><span class="full">PT-BR</span><span class="short">PT</span></a>
       <button id="tema" class="square" aria-label="Use light theme" hidden>
@@ -134,7 +134,7 @@
         </div>
         <div class="notice">
           <svg class="i"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9h.01"/></svg>
-          <p><strong>Independent, unofficial fork.</strong> mncode v0.1.16-pr.16076.67 (MIT) is derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
+          <p><strong>Independent, unofficial fork.</strong> mncode v0.1.17-pr.16076.69 (MIT) is derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
         </div>
         <h2>Why use mncode?</h2>
         <p>A thread brings together an agent's conversation and work. With Git worktrees, two agents can edit the same project in separate directories. Here is how to split one fix across three subscriptions.</p>
@@ -149,11 +149,11 @@
 
       <section id="install">
         <h2>Installation</h2>
-        <p>Prebuilt mncode binaries published on GitHub Releases are for <strong>macOS arm64</strong> (currently through <code>v0.1.16-pr.16076.65</code>). To run <code>v0.1.16-pr.16076.66</code> or <code>v0.1.16-pr.16076.67</code> before the next DMG is published — or on Linux — build and run from the <code>main</code> branch.</p>
+        <p>Prebuilt mncode binaries published on GitHub Releases include <strong>macOS arm64</strong> (<code>mncode-0.1.17-pr.16076.69-arm64.dmg</code> and CLI) and <strong>Linux x64</strong> (<code>t3-0.1.17-pr.16076.69-linux-x64.tar.gz</code>, via <code>scripts/install.sh</code>). To build from source or package a local AppImage, use the <code>main</code> branch.</p>
         <div class="tabs" data-label="Operating system">
           <article>
             <h3>Linux / Omarchy</h3>
-            <p>On Omarchy (Arch + Hyprland) or another Linux distribution, install Git, Node.js 26.14.0+, and pnpm 12.26.0+. Those match the versions pinned in <code>package.json</code> on <code>v0.1.16-pr.16076.67</code>.</p>
+            <p>On Omarchy (Arch + Hyprland) or another Linux distribution, install the prebuilt x64 CLI or build from source with Git, Node.js 26.14.0+, and pnpm 12.26.0+ (the versions pinned in <code>package.json</code> on <code>v0.1.17-pr.16076.69</code>).</p>
             <h4>Clone the repository and install dependencies</h4>
             <pre><code>git clone https://github.com/mneves75/mncode.git &amp;&amp; cd mncode &amp;&amp; git checkout main &amp;&amp; pnpm install</code></pre>
             <h4>Start the server and web interface</h4>
@@ -173,11 +173,11 @@
           <article>
             <h3>macOS Apple Silicon</h3>
             <ol>
-              <li>Open the <a href="https://github.com/mneves75/mncode/releases/latest">latest published release page</a>. Today the newest prebuilt DMG is <code>mncode-0.1.16-pr.16076.65-arm64.dmg</code>.</li>
+              <li>Open the <a href="https://github.com/mneves75/mncode/releases/latest">latest published release page</a>. The newest prebuilt DMG is <code>mncode-0.1.17-pr.16076.69-arm64.dmg</code> (also available as CLI tarball <code>t3-0.1.17-pr.16076.69-darwin-arm64.tar.gz</code>).</li>
               <li>Mount the DMG, drag mncode into <strong>Applications</strong>, and launch the app.</li>
               <li>Open <strong>Settings → Providers</strong> and enable the provider you already use.</li>
             </ol>
-            <p>To run <code>v0.1.16-pr.16076.66</code> or <code>v0.1.16-pr.16076.67</code> before the next macOS DMG is published, follow the source build commands in the <strong>Linux / Omarchy</strong> tab.</p>
+            <p>The CLI installer also supports macOS arm64 and Linux x64 via <code>scripts/install.sh</code>.</p>
             <h4>Coexisting with an upstream install</h4>
             <p>The CLI binary is named <code>mncode</code> and coexists cleanly alongside <code>t3</code>. The app accepts both <code>mncode://</code> and <code>t3code://</code> pairing links — prefer <code>mncode://</code> to target the fork.</p>
             <p>At process startup, any <code>MNCODE_*</code> environment variable supplies the fallback value for its matching <code>T3CODE_*</code> variable if unset. When both are defined, <code>T3CODE_*</code> wins.</p>
@@ -409,14 +409,31 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
 
       <section id="release-notes">
         <h2>Release notes</h2>
-        <p>User-facing highlights from recent mncode releases. The <code>main</code> branch is at <code>v0.1.16-pr.16076.67</code>; the newest prebuilt macOS DMG on GitHub Releases is <code>v0.1.16-pr.16076.65</code>.</p>
+        <p>User-facing highlights from recent mncode releases. Both the latest GitHub Release and the <code>main</code> branch are at <code>v0.1.17-pr.16076.69</code> (macOS arm64 DMG/CLI and Linux x64 CLI).</p>
         <div class="release-list">
           <div class="release-card is-latest">
+            <div class="release-head">
+              <h3>v0.1.17-pr.16076.69</h3>
+              <div class="release-meta">
+                <span>2026-12-19</span>
+                <span class="release-tag is-primary">Latest · Release</span>
+              </div>
+            </div>
+            <p class="release-summary">T3 Code 0.1.17 upstream sync, prebuilt macOS arm64 and Linux x64 binaries, and web/mobile polish.</p>
+            <ul>
+              <li><strong>T3 Code 0.1.17 foundation:</strong> merges upstream updates while preserving Agent Control Plane, Bots, OpenConnect E2EE, local inference/MLX, account rotation, and sidebar multi-thread selection.</li>
+              <li><strong>Filters &amp; external agents:</strong> environment filters in the sidebar project picker and launch recovery by request ID for external agents.</li>
+              <li><strong>Bundle &amp; localization:</strong> preserves lazy loading for secret request cards on the web and localizes mobile usage labels across all 11 locales.</li>
+              <li><strong>Prebuilt binaries:</strong> macOS arm64 (Developer ID signed DMG, ZIP, and CLI tarball) and Linux x64 (CLI tarball, glibc 2.34+).</li>
+            </ul>
+          </div>
+
+          <div class="release-card">
             <div class="release-head">
               <h3>v0.1.16-pr.16076.67</h3>
               <div class="release-meta">
                 <span>2026-12-19</span>
-                <span class="release-tag is-primary">Latest · main</span>
+                <span class="release-tag">main</span>
               </div>
             </div>
             <p class="release-summary">More predictable bulk selection in the sidebar and accessibility polish.</p>
@@ -534,7 +551,7 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
 
       <section id="comparison">
         <h2>How mncode compares</h2>
-        <p><strong>mncode v0.1.16-pr.16076.67 (MIT) is an independent, unofficial fork</strong> of the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
+        <p><strong>mncode v0.1.17-pr.16076.69 (MIT) is an independent, unofficial fork</strong> of the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
         <table>
           <caption>Shared foundation and fork additions in this release</caption>
           <thead><tr><th scope="col">Capability</th><th scope="col">T3 Code</th><th scope="col">mncode</th></tr></thead>
@@ -545,7 +562,7 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
             <tr><th scope="row">Oversight &amp; routines</th><td>Agent threads</td><td>Adds Agent Control Plane and autonomous Bots</td></tr>
             <tr><th scope="row">Remote access</th><td>T3 Connect</td><td>Self-hosted E2EE OpenConnect on Cloudflare Workers</td></tr>
             <tr><th scope="row">Local models</th><td>Per-provider integrations</td><td>Inference Gateway and in-app MLX fine-tuning</td></tr>
-            <tr><th scope="row">Linux</th><td>t3code-bin AUR package</td><td>Source build or local AppImage (GitHub Releases currently publish macOS arm64 only)</td></tr>
+            <tr><th scope="row">Linux</th><td>t3code-bin AUR package</td><td>Prebuilt x64 CLI on GitHub Releases (glibc 2.34+), source build, or local AppImage</td></tr>
           </tbody>
         </table>
         <h3>Frequently asked questions</h3>
@@ -567,7 +584,7 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
       </div>
       <footer>
         <div class="signature"><a class="brand" href="#overview"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a><span>Marcus Neves · <a href="https://conhecendoia.com.br">Conhecendo IA</a></span></div>
-        <p>mncode v0.1.16-pr.16076.67 · MIT-licensed source code. Independent, unofficial fork derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. Not affiliated with, endorsed by, or maintained by T3 Tools, Inc. Official upstream site at <a href="https://t3.codes">t3.codes</a>.</p>
+        <p>mncode v0.1.17-pr.16076.69 · MIT-licensed source code. Independent, unofficial fork derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. Not affiliated with, endorsed by, or maintained by T3 Tools, Inc. Official upstream site at <a href="https://t3.codes">t3.codes</a>.</p>
       </footer>
     </main>
   </div>
