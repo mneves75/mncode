@@ -148,6 +148,12 @@ const instanceId = ProviderInstanceId.make("codex");
 const environments = [primaryId, remoteId].map((environmentId) => ({
   environmentId,
   label: environmentId,
+  entry: {
+    target:
+      environmentId === primaryId
+        ? { _tag: "PrimaryConnectionTarget" }
+        : { _tag: "BearerConnectionTarget", connectionId: "remote" },
+  },
   connection: { phase: "connected" },
   serverConfig: {
     keybindings: DEFAULT_RESOLVED_KEYBINDINGS,
@@ -334,6 +340,18 @@ async function expectProjectAccessDeniedToast(title: string) {
 }
 
 describe("project organization", () => {
+  it("offers another checkout and only lets a saved machine add a route", async () => {
+    setup();
+    await using screen = await mountPanel();
+    expect(screen.container.textContent).toContain("Add to another machine");
+    const route = page.getByRole("button", { name: "Add route" });
+    expect(route.elements()).toHaveLength(1);
+    await userEvent.click(route);
+    await expect
+      .element(page.getByRole("heading", { name: "Add a route to remote" }))
+      .toBeVisible();
+  });
+
   it("archives the checkout on every machine while one machine is picked", async () => {
     setup();
     await using _screen = await mountPanel({ machine: primaryId });

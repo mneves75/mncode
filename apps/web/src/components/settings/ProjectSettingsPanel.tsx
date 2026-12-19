@@ -37,6 +37,9 @@ import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environmen
 import { useThreadShells, waitForProjectRemoval } from "../../state/entities";
 import { refreshProjectFaviconUrl } from "../../state/assets";
 import { projectEnvironment } from "../../state/projects";
+import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
+import { openAddProjectDialog } from "../AddProjectDialog";
+import { AddEnvironmentDialog } from "./AddEnvironmentDialog";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { Alert, AlertDescription } from "../ui/alert";
 import { Button } from "../ui/button";
@@ -466,8 +469,36 @@ function ProjectDetail({
       ) : null}
     </div>
   );
+  const [routeId, setRouteId] = useState<EnvironmentId | null>(null);
+  const [routeError, setRouteError] = useState<string | null>(null);
+  const routeTarget = routeId && environmentById.get(routeId);
   const checkoutChoices = (
-    <SettingsSection title={gt`Checkouts`}>
+    <SettingsSection
+      title={gt`Checkouts`}
+      headerAction={
+        <Button size="sm" variant="outline" onClick={openAddProjectDialog}>
+          {environments.length > 1 ? <T>Add to another machine</T> : gt`Add existing project`}
+        </Button>
+      }
+    >
+      {routeTarget ? (
+        <AddEnvironmentDialog
+          open
+          showTrigger={false}
+          routeTarget={routeTarget}
+          error={routeError}
+          savedEnvironments={environments.filter(
+            (env) => env.entry.target._tag !== "PrimaryConnectionTarget",
+          )}
+          onOpenChange={(open) => {
+            if (!open) {
+              setRouteId(null);
+              setRouteError(null);
+            }
+          }}
+          onErrorChange={setRouteError}
+        />
+      ) : null}
       <p className="px-3 py-2.5 text-xs text-muted-foreground sm:px-4">
         <T>
           Grouping rule decides how each checkout joins project groups in the sidebar. Changing it
@@ -475,19 +506,34 @@ function ProjectDetail({
         </T>
       </p>
       {Array.from(checkoutsByEnvironment, ([environmentId, members]) => {
+        const environment = environmentById.get(environmentId);
+        const addRoute =
+          environment &&
+          environment.entry.target._tag !== "PrimaryConnectionTarget" &&
+          !isDesktopLocalConnectionTarget(environment.entry.target) ? (
+            <span className="block pt-1">
+              <Button size="xs" variant="outline" onClick={() => setRouteId(environmentId)}>
+                <T>Add route</T>
+              </Button>
+            </span>
+          ) : null;
         if (checkoutsByEnvironment.size === 1) {
           return members.map((member) => (
             <SettingsRow
               key={member.physicalProjectKey}
               title={member.environmentLabel ?? gt`Environment`}
-              description={member.workspaceRoot}
+              description={
+                <>
+                  {member.workspaceRoot}
+                  {addRoute}
+                </>
+              }
               control={checkoutControls(member)}
             />
           ));
         }
         const firstMember = members[0]!;
         const hasMultiple = members.length > 1;
-        const environment = environmentById.get(environmentId);
         const labels = environment
           ? settingsScopeEnvironmentLabels(environment, environments)
           : {
@@ -511,6 +557,7 @@ function ProjectDetail({
                     {firstMember.workspaceRoot}
                   </SharedTooltipTrigger>
                 ) : null}
+                {addRoute}
               </>
             }
             control={hasMultiple ? undefined : checkoutControls(firstMember)}

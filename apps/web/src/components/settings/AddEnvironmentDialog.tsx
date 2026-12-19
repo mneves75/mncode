@@ -79,6 +79,7 @@ const sshHostSuggestionValue = (target: DesktopDiscoveredSshHost) =>
 export function AddEnvironmentDialog({
   open,
   prefill = null,
+  showTrigger = true,
   routeTarget,
   error,
   savedEnvironments,
@@ -86,6 +87,7 @@ export function AddEnvironmentDialog({
   onErrorChange,
 }: {
   readonly open: boolean;
+  readonly showTrigger?: boolean;
   /** A machine the user chose elsewhere to pair with; they supply only the pairing code. */
   readonly prefill?: AddEnvironmentPrefill | null;
   readonly routeTarget: EnvironmentPresentation | null;
@@ -658,25 +660,27 @@ export function AddEnvironmentDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <SharedTooltipTrigger
-        render={
-          <DialogTrigger
-            render={
-              <Button size="xs" variant="ghost-muted" aria-label={gt`Add environment`}>
-                <PlusIcon className="size-3" />
-                <span>
-                  <T>Add environment</T>
-                </span>
-              </Button>
-            }
-          />
-        }
-        label={
-          <>
-            <T>Add environment</T>
-          </>
-        }
-      />
+      {showTrigger ? (
+        <SharedTooltipTrigger
+          render={
+            <DialogTrigger
+              render={
+                <Button size="xs" variant="ghost-muted" aria-label={gt`Add environment`}>
+                  <PlusIcon className="size-3" />
+                  <span>
+                    <T>Add environment</T>
+                  </span>
+                </Button>
+              }
+            />
+          }
+          label={
+            <>
+              <T>Add environment</T>
+            </>
+          }
+        />
+      ) : null}
       <DialogPopup className="max-h-[80dvh] sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>
