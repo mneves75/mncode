@@ -1813,6 +1813,10 @@ describe("ThreadContinuityService", () => {
           '2026-12-19T12:00:01.000Z', '2026-12-19T12:00:01.000Z', ${JSON.stringify({ text: "Ready." })}
         )
       `;
+      // As if the server had failed to write the run on the lease.
+      yield* sql`
+        UPDATE thread_continuity_workspace_leases SET admitted_run_id = NULL WHERE thread_id = 't1'
+      `;
       expect(yield* continuity.admitOnce({ ...firstRun, expectedRunId: secondRun })).toMatchObject({
         accepted: false,
         reason: "shared_or_unisolated_checkout",
@@ -1898,22 +1902,24 @@ describe("ThreadContinuityService", () => {
     }).pipe(Effect.provide(harness.layer));
   });
 
-  it.effect("finds the run of a resume whose lease and decision were never written", () => {
-    const harness = pilot("continuity-lost-run");
-    return Effect.gen(function* () {
-      yield* seedThreadWithCompletedRun("t1");
-      const sql = yield* SqlClient.SqlClient;
-      const sink = yield* EventSink.EventSinkV2;
-      const continuity = yield* ThreadContinuityService.ThreadContinuityService;
-      const contract = yield* continuity.upsertContract(contractFor(t1));
-      const lost = makeRun(t1, RunId.make("run-t1-lost"), EPOCH, {
-        providerInstanceId: ProviderInstanceId.make("codex"),
-        ordinal: 2,
-        status: "running",
-        userMessageId: MessageId.make(`continuity:t1:${contract.contractId}:r1:a1:run-t1-1:abcd`),
-      });
-      yield* sink.write({ events: [runEvent("event:t1:lost", "run.created", lost, EPOCH)] });
-      yield* sql`
+  it.effect.each(["sweep", "pause", "stop"] as const)(
+    "a %s finds the run of a resume whose lease and decision were never written",
+    (first) => {
+      const harness = pilot(`continuity-lost-run-${first}`);
+      return Effect.gen(function* () {
+        yield* seedThreadWithCompletedRun("t1");
+        const sql = yield* SqlClient.SqlClient;
+        const sink = yield* EventSink.EventSinkV2;
+        const continuity = yield* ThreadContinuityService.ThreadContinuityService;
+        const contract = yield* continuity.upsertContract(contractFor(t1));
+        const lost = makeRun(t1, RunId.make("run-t1-lost"), EPOCH, {
+          providerInstanceId: ProviderInstanceId.make("codex"),
+          ordinal: 2,
+          status: "running",
+          userMessageId: MessageId.make(`continuity:t1:${contract.contractId}:r1:a1:run-t1-1:abcd`),
+        });
+        yield* sink.write({ events: [runEvent("event:t1:lost", "run.created", lost, EPOCH)] });
+        yield* sql`
         INSERT INTO thread_continuity_workspace_leases (
           canonical_root, thread_id, contract_id, generation, admitted_run_id, acquired_at, expires_at, released_at
         ) VALUES (
@@ -1921,8 +1927,16 @@ describe("ThreadContinuityService", () => {
           '2026-12-19T11:59:59.000Z', '1969-12-31T00:00:00.000Z', NULL
         )
       `;
-      yield* continuity.enforceActiveTimeouts();
-      expect(harness.interrupted).toEqual([{ threadId: t1, runId: lost.id }]);
-    }).pipe(Effect.provide(harness.layer));
-  });
+        if (first === "pause") yield* continuity.revokeContract({ threadId: t1, status: "paused" });
+        if (first === "stop") yield* continuity.handleStopEvent(t1, lost.id);
+        if (first !== "pause") yield* continuity.enforceActiveTimeouts();
+        expect(harness.interrupted).toEqual([{ threadId: t1, runId: lost.id }]);
+        expect(
+          yield* sql`
+          SELECT admitted_run_id FROM thread_continuity_workspace_leases WHERE released_at IS NULL
+        `,
+        ).toEqual([{ admitted_run_id: lost.id }]);
+      }).pipe(Effect.provide(harness.layer));
+    },
+  );
 });

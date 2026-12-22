@@ -1591,10 +1591,44 @@ const make = Effect.gen(function* () {
     missedStopsApplied = true;
   });
 
+  // The server can end, or fail to write, between starting a resume and naming its run on the lease.
+  // The decision row or the run's message id still tells which run it is (never shell.activeRunId).
+  const nameStartedRuns = Effect.fn("ThreadContinuityService.nameStartedRuns")(function* () {
+    yield* sql`
+      UPDATE thread_continuity_workspace_leases AS lease
+      SET admitted_run_id = COALESCE(
+        (
+          SELECT decision.admitted_run_id
+          FROM thread_continuity_decisions AS decision
+          WHERE decision.thread_id = lease.thread_id
+            AND decision.contract_id = lease.contract_id
+            AND decision.admitted_run_id IS NOT NULL
+            AND decision.created_at >= lease.acquired_at
+          ORDER BY decision.rowid DESC
+          LIMIT 1
+        ),
+        (
+          SELECT run.run_id
+          FROM orchestration_v2_projection_runs AS run
+          WHERE run.thread_id = lease.thread_id
+            AND run.requested_at >= lease.acquired_at
+            AND instr(
+              json_extract(run.payload_json, '$.userMessageId'),
+              'continuity:' || lease.thread_id || ':' || lease.contract_id || ':r'
+            ) = 1
+          ORDER BY run.ordinal DESC
+          LIMIT 1
+        )
+      )
+      WHERE lease.released_at IS NULL AND lease.admitted_run_id IS NULL
+    `.pipe(Effect.mapError(mapSqlError("nameStartedRuns")));
+  });
+
   const admitOnceUnlocked = Effect.fn("ThreadContinuityService.admitOnceUnlocked")(function* (
     input: ControlPlaneContinuityAdmitOnceInput,
   ) {
     yield* applyMissedStops();
+    yield* nameStartedRuns();
     const now = yield* DateTime.now;
     const nowMs = DateTime.toEpochMillis(now);
     const nowIso = DateTime.formatIso(now);
@@ -2354,6 +2388,7 @@ const make = Effect.gen(function* () {
     const nowIso = DateTime.formatIso(yield* DateTime.now);
     const outcome = yield* admissionSemaphore.withPermits(1)(
       Effect.gen(function* () {
+        yield* nameStartedRuns();
         const result = yield* sql
           .withTransaction(
             Effect.gen(function* () {
@@ -2742,6 +2777,7 @@ const make = Effect.gen(function* () {
       sql
         .withTransaction(
           Effect.gen(function* () {
+            yield* nameStartedRuns();
             const releasedLeases = isTerminal
               ? runId !== null
                 ? yield* sql<Pick<WorkspaceIsolation.LeaseRow, "canonical_root" | "generation">>`
@@ -2824,6 +2860,7 @@ const make = Effect.gen(function* () {
       return yield* admissionSemaphore.withPermits(1)(
         Effect.gen(function* () {
           yield* applyMissedStops();
+          yield* nameStartedRuns();
           const nowIso = DateTime.formatIso(yield* DateTime.now);
           const activeLeases = yield* sql<WorkspaceIsolation.LeaseRow>`
             SELECT *
@@ -2842,46 +2879,8 @@ const make = Effect.gen(function* () {
 
           for (const lease of activeLeases) {
             const threadId = lease.thread_id as ThreadId;
-            let runId = lease.admitted_run_id as RunId | null;
+            const runId = lease.admitted_run_id as RunId | null;
             const leaseKey = `${lease.canonical_root}:${lease.generation}`;
-
-            // Recover admitted_run_id from the decision row if bindLeaseRunId failed at admission (never shell.activeRunId).
-            if (runId === null) {
-              const recoveredRows = yield* sql<{ readonly admitted_run_id: string | null }>`
-                SELECT admitted_run_id
-                FROM thread_continuity_decisions
-                WHERE thread_id = ${threadId}
-                  AND contract_id = ${lease.contract_id}
-                  AND admitted_run_id IS NOT NULL
-                  AND created_at >= ${lease.acquired_at}
-                ORDER BY rowid DESC
-                LIMIT 1
-              `.pipe(Effect.orElseSucceed(() => []));
-              // Without a decision either, the run's message id still names the contract.
-              const messagePrefix = `continuity:${threadId}:${lease.contract_id}:r`;
-              const startedRows = yield* sql<{ readonly run_id: string }>`
-                SELECT run_id
-                FROM orchestration_v2_projection_runs
-                WHERE thread_id = ${threadId}
-                  AND requested_at >= ${lease.acquired_at}
-                  AND substr(json_extract(payload_json, '$.userMessageId'), 1, ${messagePrefix.length})
-                    = ${messagePrefix}
-                ORDER BY ordinal DESC
-                LIMIT 1
-              `.pipe(Effect.orElseSucceed(() => []));
-              const recoveredRunId = (recoveredRows[0]?.admitted_run_id ??
-                startedRows[0]?.run_id) as RunId | undefined;
-              if (recoveredRunId != null) {
-                runId = recoveredRunId;
-                yield* workspaceIsolation
-                  .bindLeaseRunId({
-                    canonicalRoot: lease.canonical_root,
-                    generation: lease.generation,
-                    admittedRunId: recoveredRunId,
-                  })
-                  .pipe(Effect.ignore);
-              }
-            }
 
             if (runId !== null) {
               const runRows = yield* sql<{ readonly status: string }>`
