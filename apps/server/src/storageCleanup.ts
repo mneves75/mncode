@@ -58,7 +58,10 @@ import { providerThreadLogPath } from "./provider/EventNdjsonLogger.ts";
 import * as PendingSettleScripts from "./orchestration-v2/PendingSettleScripts.ts";
 import * as ThreadCommandExecutor from "./orchestration-v2/ThreadCommandExecutor.ts";
 import { threadHasQueuedTurnStart } from "./orchestration-v2/ThreadSettlementService.ts";
-import { MAX_OVERDUE_ARM_MS } from "./orchestration-v2/usageLimitRecovery.ts";
+import {
+  isAutoArmedSnoozeOnlyRecovery,
+  MAX_OVERDUE_ARM_MS,
+} from "./orchestration-v2/usageLimitRecovery.ts";
 import * as WorktreeBranchSync from "./orchestration-v2/WorktreeBranchSync.ts";
 import { forkParked } from "./serverActivation.ts";
 import * as Settings from "./serverSettings.ts";
@@ -240,9 +243,18 @@ function heldForLimitRecovery(
   });
   if (!resetAt) return false;
   const resetMs = Date.parse(resetAt);
-  if (recovery?.runId === thread.latestRunId && recovery.resetAt === resetAt)
+  if (recovery?.runId === thread.latestRunId && recovery.resetAt === resetAt) {
     // An auto-resume holds until its continuation replaces the failed run.
-    return recovery.autoResume || (recovery.snooze === true && resetMs > now);
+    if (recovery.autoResume || (recovery.snooze === true && resetMs > now)) return true;
+    return (
+      settings.autoResumeLimitedThreads &&
+      thread.latestRunId !== null &&
+      isAutoArmedSnoozeOnlyRecovery(recovery, thread.latestRunId, resetAt) &&
+      Number.isFinite(resetMs) &&
+      resetMs > stoppedAtMs &&
+      now - resetMs <= MAX_OVERDUE_ARM_MS
+    );
+  }
   // The recovery worker arms this failure on a later tick; hold it until then.
   // Like the worker, skip a reset that had already passed when the run ended
   // or that is too overdue to arm.

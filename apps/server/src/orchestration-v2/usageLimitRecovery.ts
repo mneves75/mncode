@@ -77,6 +77,20 @@ export function limitFailoverCommand(input: {
   };
 }
 
+export function isAutoArmedSnoozeOnlyRecovery(
+  recovery: ProjectionStore.ProjectionLimitRecoveryCandidate["limitRecovery"],
+  runId: RunId,
+  resetAt: string,
+): boolean {
+  return (
+    recovery?.runId === runId &&
+    recovery.resetAt === resetAt &&
+    recovery.autoResume === false &&
+    recovery.snooze === true &&
+    recovery.requestId?.startsWith("limit-arm:") === true
+  );
+}
+
 export function limitRecoveryCommand(
   thread: ProjectionStore.ProjectionLimitRecoveryCandidate,
   autoResume: boolean,
@@ -105,7 +119,14 @@ export function limitRecoveryCommand(
     return null;
   const identity = `${thread.id}:${thread.latestRunId}:${resetMs}`;
   const recovery = thread.limitRecovery;
-  if (recovery?.runId !== thread.latestRunId || recovery.resetAt !== thread.usageLimitResetAt) {
+  const upgradeAutoSnooze =
+    autoResume &&
+    isAutoArmedSnoozeOnlyRecovery(recovery, thread.latestRunId, thread.usageLimitResetAt);
+  if (
+    recovery?.runId !== thread.latestRunId ||
+    recovery.resetAt !== thread.usageLimitResetAt ||
+    upgradeAutoSnooze
+  ) {
     if (nowMs - resetMs > MAX_OVERDUE_ARM_MS) return null;
     // A per-thread resume of the run a refused continuation retries still applies.
     const resumes =
@@ -114,7 +135,9 @@ export function limitRecoveryCommand(
     if (!resumes && (!snooze || resetMs <= nowMs)) return null;
     return {
       type: "thread.metadata.update",
-      commandId: CommandId.make(`limit-arm:${identity}`),
+      commandId: CommandId.make(
+        upgradeAutoSnooze ? `limit-arm-resume:${identity}` : `limit-arm:${identity}`,
+      ),
       threadId: thread.id,
       limitRecovery: {
         runId: thread.latestRunId,

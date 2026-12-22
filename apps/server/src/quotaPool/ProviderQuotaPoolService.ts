@@ -24,10 +24,10 @@ import * as ServerSettings from "../serverSettings.ts";
 const DEFAULT_COOLDOWN_FALLBACK_MS = 15 * 60_000;
 const MAX_COOLDOWN_MS = 7 * 24 * 60 * 60_000;
 
-// Honors agentes.chat ADR 0032 when automatic account rotation failover is disabled:
-// any completed or running side-effecting tool blocks auto-failover and auto-resume.
-// When accountRotation.enabled && accountRotation.autoSwitchOnUsageLimit are both on,
-// UsageLimitRecoveryWorker performs an explicit handoff failover with a workspace/git warning.
+// Honors agentes.chat ADR 0032 for quota-pool auto-failover (`selectFailoverInstance`):
+// any completed or running side-effecting tool parks pool failover instead of switching
+// instances automatically. Same-account post-reset `autoResumeLimitedThreads` is handled
+// independently by UsageLimitRecoveryWorker.
 const SIDE_EFFECT_ITEM_TYPES = [
   "command_execution",
   "file_change",

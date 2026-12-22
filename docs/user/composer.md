@@ -95,8 +95,8 @@ groups with two or more accounts. You can also add an ordered **Cross-provider f
   marked account in the same group, then walks the cross-provider fallback chain (followed by
   the legacy **Fallback model**, if set) if the whole group is exhausted. If tools ran before
   the limit hit, the continuation prompt asks the next account to check workspace and git state
-  before repeating actions. When rotation or auto-switch is off, completed or running
-  side-effecting tools still park the thread without auto-resuming (ADR 0032). Explicitly
+  before repeating actions. When rotation or auto-switch is off, threads fall back to standard
+  usage-limit recovery (**Resume after usage limits** / **Snooze until limits reset**). Explicitly
   stopped threads and threads manually snoozed by you are never auto-switched, cooldowns derived
   from far-future `resetAt` values are capped at 7 days, and each failure chain stops after
   `maxAutoSwitchesPerChain` switches (default `5`).

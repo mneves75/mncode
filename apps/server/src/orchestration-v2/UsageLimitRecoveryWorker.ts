@@ -399,37 +399,10 @@ const makeSweep = Effect.gen(function* () {
       acted = true;
       yield* Effect.gen(function* () {
         if (command.type === "thread.metadata.update" && command.limitRecovery != null) {
-          let effectiveLimitRecovery = command.limitRecovery;
-          if (!failoverEnabled && Option.isSome(quotaPool) && thread.latestRunId !== null) {
-            const providerConfig = preferences.providerInstances[thread.providerInstanceId];
-            if (providerConfig !== undefined) {
-              const decision = yield* quotaPool.value
-                .selectFailoverInstance({
-                  provider: providerConfig.driver,
-                  failedInstanceId: thread.providerInstanceId,
-                  failedRunId: thread.latestRunId,
-                  ...(thread.usageLimitResetAt === undefined
-                    ? {}
-                    : { resetAtIso: thread.usageLimitResetAt }),
-                  nowMs,
-                })
-                .pipe(Effect.orElseSucceed(() => null));
-              if (decision?.action === "park_for_owner") {
-                if (decision.reason === "side_effects_executed") {
-                  effectiveLimitRecovery = { ...effectiveLimitRecovery, autoResume: false };
-                }
-                yield* Effect.logInfo("orchestration-v2.limit-recovery.parked-side-effects", {
-                  threadId: thread.id,
-                  runId: thread.latestRunId,
-                  reason: decision.reason,
-                });
-              }
-            }
-          }
           yield* orchestrator.autoArmLimitRecovery({
             commandId: command.commandId,
             threadId: thread.id,
-            limitRecovery: effectiveLimitRecovery,
+            limitRecovery: command.limitRecovery,
           });
         } else {
           yield* threads.dispatch(command);
