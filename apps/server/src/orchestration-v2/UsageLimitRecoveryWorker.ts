@@ -334,6 +334,8 @@ const makeSweep = Effect.gen(function* () {
                 nonce: nowMs,
               });
               yield* threads.dispatch(command);
+              // Success can also mean the server refused for good, so ask only once per failure.
+              suppressedFailovers.set(suppressionKey, suppressionStamp);
               waitingDelegatedFailovers.delete(thread.id);
               return "dispatched" as const;
             }).pipe(
