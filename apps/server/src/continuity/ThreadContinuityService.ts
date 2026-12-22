@@ -556,6 +556,8 @@ const make = Effect.gen(function* () {
   );
   const admissionSemaphore = yield* Semaphore.make(1);
   const interruptRetries = new Map<string, number>();
+  /** Sweeps run every 5 seconds: a run that survives a forced stop gets another each minute. */
+  const FORCE_STOP_RETRY_SWEEPS = 12;
   const admissionIgnoredBaselines = new Map<string, ReadonlyMap<string, string>>();
 
   const loadContractsByThread = (onlyThreadId?: ThreadId) =>
@@ -1567,9 +1569,32 @@ const make = Effect.gen(function* () {
     return { decisionId, created: true as const };
   });
 
+  // Stops reach contracts through live events, and one is lost if the server ends before handling it.
+  let missedStopsApplied = false;
+  const applyMissedStops = Effect.fn("ThreadContinuityService.applyMissedStops")(function* () {
+    if (missedStopsApplied) return;
+    const nowIso = DateTime.formatIso(yield* DateTime.now);
+    yield* sql`
+      UPDATE thread_continuity_contracts
+      SET status = 'paused',
+          revocation_generation = revocation_generation + 1,
+          updated_at = ${nowIso}
+      WHERE status = 'active'
+        AND EXISTS (
+          SELECT 1 FROM orchestration_v2_projection_turn_items AS item
+          WHERE item.thread_id = thread_continuity_contracts.thread_id
+            AND item.type = 'run_interrupt_request'
+            AND item.status = 'completed'
+            AND item.updated_at > thread_continuity_contracts.updated_at
+        )
+    `.pipe(Effect.mapError(mapSqlError("applyMissedStops")));
+    missedStopsApplied = true;
+  });
+
   const admitOnceUnlocked = Effect.fn("ThreadContinuityService.admitOnceUnlocked")(function* (
     input: ControlPlaneContinuityAdmitOnceInput,
   ) {
+    yield* applyMissedStops();
     const now = yield* DateTime.now;
     const nowMs = DateTime.toEpochMillis(now);
     const nowIso = DateTime.formatIso(now);
@@ -1897,7 +1922,7 @@ const make = Effect.gen(function* () {
               ? "Continuity contract was paused before admission."
               : reason === "newer_run_started"
                 ? "Continuity contract changed before admission completed."
-                : "Another thread acquired a lease on the same canonical checkout.";
+                : "Another run still holds a lease on the same canonical checkout.";
       const recorded = yield* upsertEpisodeAndRecordDecision({
         item,
         mode: "pilot",
@@ -1915,6 +1940,56 @@ const make = Effect.gen(function* () {
         admittedRunId: null,
         reusedReceipt: false,
       } satisfies ControlPlaneContinuityAdmitOnceResult;
+    }
+
+    // Nothing was dispatched: release the lease and return the attempt.
+    const refuseReservation = Effect.fnUntraced(function* (
+      reason: ContinuityReasonCode,
+      explanation: string,
+    ) {
+      yield* workspaceIsolation
+        .releaseWorkspaceLease({
+          canonicalRoot,
+          generation: reservation.generation,
+          nowIso,
+        })
+        .pipe(Effect.ignore);
+      clearLeaseMemory(canonicalRoot, reservation.generation);
+      yield* sql`
+        UPDATE thread_continuity_contracts
+        SET attempts_used = MAX(0, attempts_used - 1),
+            updated_at = ${nowIso}
+        WHERE contract_id = ${contract.contractId}
+      `.pipe(Effect.ignore);
+      const recorded = yield* upsertEpisodeAndRecordDecision({
+        item,
+        mode: "pilot",
+        outcome: "pilot_refused_at_admission",
+        reasonOverride: reason,
+        explanation,
+        nowIso,
+      });
+      return {
+        accepted: false,
+        outcome: "pilot_refused_at_admission",
+        reason,
+        explanation,
+        decisionId: recorded.decisionId,
+        admittedRunId: null,
+        reusedReceipt: false,
+      } satisfies ControlPlaneContinuityAdmitOnceResult;
+    });
+
+    // The admission lock does not cover settings, so a pause may have landed since the snapshot.
+    const latestConfig = yield* settings.getSettings.pipe(
+      Effect.map((latest) => latest.threadContinuity),
+      Effect.orElseSucceed(() => null),
+    );
+    if (latestConfig === null || latestConfig.paused || latestConfig.mode !== "pilot") {
+      return yield* refuseReservation(
+        "pilot_paused",
+        "Continuity was paused before the resume was sent.",
+      );
     }
 
     const nonce = NodeCrypto.randomUUID().slice(0, 8);
@@ -1947,37 +2022,10 @@ const make = Effect.gen(function* () {
       const isPreconditionRejection =
         failure._tag !== undefined && PRECONDITION_REJECTION_TAGS.has(failure._tag);
       if (isPreconditionRejection) {
-        yield* workspaceIsolation
-          .releaseWorkspaceLease({
-            canonicalRoot,
-            generation: reservation.generation,
-            nowIso,
-          })
-          .pipe(Effect.ignore);
-        clearLeaseMemory(canonicalRoot, reservation.generation);
-        yield* sql`
-          UPDATE thread_continuity_contracts
-          SET attempts_used = MAX(0, attempts_used - 1),
-              updated_at = ${nowIso}
-          WHERE contract_id = ${contract.contractId}
-        `.pipe(Effect.ignore);
-        const recorded = yield* upsertEpisodeAndRecordDecision({
-          item,
-          mode: "pilot",
-          outcome: "pilot_refused_at_admission",
-          reasonOverride: "newer_run_started",
-          explanation: "Server admission guard rejected dispatch because thread state changed.",
-          nowIso,
-        });
-        return {
-          accepted: false,
-          outcome: "pilot_refused_at_admission",
-          reason: "newer_run_started",
-          explanation: "Server admission guard rejected dispatch because thread state changed.",
-          decisionId: recorded.decisionId,
-          admittedRunId: null,
-          reusedReceipt: false,
-        } satisfies ControlPlaneContinuityAdmitOnceResult;
+        return yield* refuseReservation(
+          "newer_run_started",
+          "Server admission guard rejected dispatch because thread state changed.",
+        );
       }
 
       // Uncertain provider outcome: keep both attempts_used and the lease until expiry/terminal
@@ -2337,6 +2385,13 @@ const make = Effect.gen(function* () {
                 };
               }
 
+              if (
+                (existing.status === "revoked" && nextStatus !== "revoked") ||
+                (existing.status === "completed" && nextStatus === "paused")
+              ) {
+                return { kind: "already_closed" as const, currentStatus: existing.status };
+              }
+
               yield* sql`
                 UPDATE thread_continuity_contracts
                 SET status = ${nextStatus},
@@ -2409,6 +2464,13 @@ const make = Effect.gen(function* () {
         code: "invalid_request",
         operation: "revokeContract",
         messageText: `Only paused contracts can be resumed (current status: ${outcome.currentStatus}).`,
+      });
+    }
+    if (outcome.kind === "already_closed") {
+      return yield* new ThreadContinuityError({
+        code: "invalid_request",
+        operation: "revokeContract",
+        messageText: `This contract is already ${outcome.currentStatus}. Save it again to start a new one.`,
       });
     }
     return outcome.contract;
@@ -2761,6 +2823,7 @@ const make = Effect.gen(function* () {
     Effect.fn("ThreadContinuityService.enforceActiveTimeouts")(function* () {
       return yield* admissionSemaphore.withPermits(1)(
         Effect.gen(function* () {
+          yield* applyMissedStops();
           const nowIso = DateTime.formatIso(yield* DateTime.now);
           const activeLeases = yield* sql<WorkspaceIsolation.LeaseRow>`
             SELECT *
@@ -2794,7 +2857,20 @@ const make = Effect.gen(function* () {
                 ORDER BY rowid DESC
                 LIMIT 1
               `.pipe(Effect.orElseSucceed(() => []));
-              const recoveredRunId = recoveredRows[0]?.admitted_run_id as RunId | null | undefined;
+              // Without a decision either, the run's message id still names the contract.
+              const messagePrefix = `continuity:${threadId}:${lease.contract_id}:r`;
+              const startedRows = yield* sql<{ readonly run_id: string }>`
+                SELECT run_id
+                FROM orchestration_v2_projection_runs
+                WHERE thread_id = ${threadId}
+                  AND requested_at >= ${lease.acquired_at}
+                  AND substr(json_extract(payload_json, '$.userMessageId'), 1, ${messagePrefix.length})
+                    = ${messagePrefix}
+                ORDER BY ordinal DESC
+                LIMIT 1
+              `.pipe(Effect.orElseSucceed(() => []));
+              const recoveredRunId = (recoveredRows[0]?.admitted_run_id ??
+                startedRows[0]?.run_id) as RunId | undefined;
               if (recoveredRunId != null) {
                 runId = recoveredRunId;
                 yield* workspaceIsolation
@@ -2890,11 +2966,9 @@ const make = Effect.gen(function* () {
             }
 
             const attemptsSoFar = interruptRetries.get(leaseKey) ?? 0;
-            if (attemptsSoFar > 5) {
-              continue;
-            }
-            if (attemptsSoFar === 5) {
-              interruptRetries.set(leaseKey, 6);
+            if (attemptsSoFar >= 5) {
+              interruptRetries.set(leaseKey, attemptsSoFar + 1);
+              if ((attemptsSoFar - 5) % FORCE_STOP_RETRY_SWEEPS !== 0) continue;
               yield* sql`
                 UPDATE thread_continuity_contracts
                 SET status = CASE WHEN status = 'active' THEN 'paused' ELSE status END,

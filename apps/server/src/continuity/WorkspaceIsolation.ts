@@ -686,8 +686,9 @@ export const make = Effect.gen(function* () {
           if (
             existing !== undefined &&
             existing.released_at === null &&
-            existing.expires_at > input.nowIso &&
-            existing.thread_id !== input.threadId
+            // A lease with a run stays until that run's scope check, even if it expired.
+            (existing.admitted_run_id !== null ||
+              (existing.expires_at > input.nowIso && existing.thread_id !== input.threadId))
           ) {
             return { acquired: false as const, holderThreadId: existing.thread_id as ThreadId };
           }
