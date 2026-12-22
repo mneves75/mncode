@@ -1,4 +1,5 @@
 import { graphemeSegmenter } from "@t3tools/shared/graphemes";
+import { normalizeProjectPathForComparison } from "@t3tools/shared/path";
 
 import type {
   OrchestrationV2ThreadLinkMetadata,
@@ -7207,7 +7208,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
     // The thread always lands in the project root, so the move must not change its cwd.
     const cwd = thread.worktreePath ?? Option.getOrUndefined(current)?.workspaceRoot;
-    if (cwd !== target.value.workspaceRoot) {
+    if (
+      cwd === undefined ||
+      normalizeProjectPathForComparison(cwd) !==
+        normalizeProjectPathForComparison(target.value.workspaceRoot)
+    ) {
       return yield* reject(`does not work in ${target.value.workspaceRoot}.`);
     }
     const now = yield* DateTime.now;

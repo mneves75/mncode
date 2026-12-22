@@ -678,6 +678,10 @@ export const make = Effect.gen(function* () {
         }),
       );
       yield* projectEnrichment.invalidate([workspaceRoot]);
+      folderSyncDue.set(
+        input.projectId,
+        (yield* Clock.currentTimeMillis) + FOLDER_SYNC_INTERVAL_MS,
+      );
       return yield* readCommitted(input.projectId);
     },
   );
@@ -723,6 +727,7 @@ export const make = Effect.gen(function* () {
       } as const;
       // Checked against the row under the lock: an update that ran meanwhile may have moved the
       // project's folder or changed what it tracks.
+      let refreshedFolders = false;
       yield* commit(
         command,
         Effect.fnUntraced(function* (current) {
@@ -780,10 +785,17 @@ export const make = Effect.gen(function* () {
             ],
             current.trackedFolders,
           );
+          refreshedFolders = true;
           return { ...command, trackedFolders };
         }),
         saveProjectSettings(input.projectId, input),
       );
+      if (refreshedFolders) {
+        folderSyncDue.set(
+          input.projectId,
+          (yield* Clock.currentTimeMillis) + FOLDER_SYNC_INTERVAL_MS,
+        );
+      }
       if (workspaceRoot !== previousRoot || input.faviconPath !== undefined) {
         yield* projectEnrichment.invalidate([previousRoot, workspaceRoot]);
       }

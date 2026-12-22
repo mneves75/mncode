@@ -5,6 +5,7 @@ import { canShareWithGuest } from "@t3tools/client-runtime/state/guest-share";
 import {
   formatWorkingDurationLabel,
   resolveThreadWorkingStartedAt,
+  threadCanChangeProjectNow,
   threadRuntimeCanArchive,
   workingDurationShownMs,
 } from "@t3tools/client-runtime/state/models";
@@ -1508,11 +1509,7 @@ function ThreadListRowView(props: ThreadRowData) {
       canShareWithGuest: canShareWithGuest(sharePermitted, config),
       canMoveWorkspace,
       canContinueElsewhere,
-      canTurnIntoProject:
-        thread.lineage.sideChat !== true &&
-        thread.worktreePath !== null &&
-        project?.isScratch === true &&
-        config?.environment.capabilities.threadProjectFromScratch === true,
+      canTurnIntoProject: Actions.canTurnThreadIntoProject(thread),
       canGroupThreads,
       threadGroups,
       resolve: m,
@@ -2147,7 +2144,8 @@ function threadRowMenu(input: {
             id: "turn-into-project",
             title: m(msg("Turn into project")),
             image: "folder.badge.plus",
-            disabled: !threadRuntimeCanArchive(thread.runtime),
+            disabled:
+              !threadCanChangeProjectNow(thread) || Actions.isTurningThreadIntoProject(thread),
           },
         ]
       : []),

@@ -1,5 +1,6 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
+import { canTurnThreadIntoProject as canTurnThreadShellIntoProject } from "@t3tools/client-runtime/state/projects";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { getThreadListOrderedSection } from "@t3tools/client-runtime/state/thread-list";
@@ -32,6 +33,7 @@ import {
   threadDropBusyAtom,
 } from "../../state/threadOrder.ts";
 import {
+  environmentProjects,
   environmentThreadShells,
   showLatestThreadRows,
   steadyNavigationThreadShellsAtom,
@@ -727,19 +729,48 @@ export function markThreadUnread(thread: Thread) {
   });
 }
 
+const turningThreadIntoProjectKeys = new Set<string>();
+
+export function isTurningThreadIntoProject(thread: Pick<Thread, "environmentId" | "id">): boolean {
+  return turningThreadIntoProjectKeys.has(threadKey(thread));
+}
+
+export function canTurnThreadIntoProject(thread: Thread): boolean {
+  const config = appAtomRegistry.get(environmentServerConfigsAtom).get(thread.environmentId);
+  const project = appAtomRegistry.get(
+    environmentProjects.projectAtom({
+      environmentId: thread.environmentId,
+      projectId: thread.projectId,
+    }),
+  );
+  return canTurnThreadShellIntoProject({
+    thread,
+    project,
+    capabilities: config?.environment.capabilities,
+    scratchWorkspaceRoot: config?.scratchWorkspaceRoot,
+  });
+}
+
 /** apps/mobile's turnThreadIntoProject: promotes a No project thread's folder to a project. */
 export async function turnThreadIntoProject(thread: Thread) {
   const title = m(msg("Could not turn thread into a project"));
   if (!checkPermission(thread, title)) return;
-  impactHaptic();
-  const result = await runAtomCommand(
-    appAtomRegistry,
-    projectEnvironment.createFromThread,
-    { environmentId: thread.environmentId, input: { threadId: thread.id } },
-    { reportFailure: false },
-  );
-  if (result._tag === "Failure" && !Cause.hasInterruptsOnly(result.cause)) {
-    alert(title, failureText(result.cause, m(msg("Try again."))));
+  const key = threadKey(thread);
+  if (turningThreadIntoProjectKeys.has(key)) return;
+  turningThreadIntoProjectKeys.add(key);
+  try {
+    impactHaptic();
+    const result = await runAtomCommand(
+      appAtomRegistry,
+      projectEnvironment.createFromThread,
+      { environmentId: thread.environmentId, input: { threadId: thread.id } },
+      { reportFailure: false },
+    );
+    if (result._tag === "Failure" && !Cause.hasInterruptsOnly(result.cause)) {
+      alert(title, failureText(result.cause, m(msg("Try again."))));
+    }
+  } finally {
+    turningThreadIntoProjectKeys.delete(key);
   }
 }
 

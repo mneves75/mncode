@@ -5172,6 +5172,65 @@ it.layer(layerScratchPromotionTest)("turning a No project thread into a project"
     }),
   );
 
+  it.effect("unarchives an existing archived project when promoting its folder again", () =>
+    Effect.gen(function* () {
+      const promotion = yield* ThreadWorkspaceService.ThreadWorkspaceService;
+      const projects = yield* ProjectService.ProjectService;
+      const { folder, createThread } = yield* setup("archived");
+      const existingId = ProjectId.make("promotion-archived-existing");
+      yield* projects.create({
+        commandId: CommandId.make("promotion-archived-create"),
+        projectId: existingId,
+        title: "Archived",
+        workspaceRoot: folder,
+      });
+      yield* projects.update({
+        commandId: CommandId.make("promotion-archived-archive"),
+        projectId: existingId,
+        archived: true,
+      });
+      const threadId = yield* createThread("main", folder);
+
+      const { projectId } = yield* promotion.promote({ threadId });
+
+      assert.equal(projectId, existingId);
+      const project = yield* projects.getById(existingId);
+      assert.isNull(Option.getOrUndefined(project)?.archivedAt ?? null);
+      const shell = yield* shellOf(threadId);
+      assert.equal(shell?.projectId, existingId);
+      assert.isNull(shell?.worktreePath);
+    }),
+  );
+
+  it.effect(
+    "allows thread.project.adopt-folder when worktreePath only differs by trailing slash",
+    () =>
+      Effect.gen(function* () {
+        const projects = yield* ProjectService.ProjectService;
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const { folder, createThread } = yield* setup("trailing-slash");
+        const targetId = ProjectId.make("promotion-trailing-slash-target");
+        yield* projects.create({
+          commandId: CommandId.make("promotion-trailing-slash-create"),
+          projectId: targetId,
+          title: "Target",
+          workspaceRoot: folder,
+        });
+        const threadId = yield* createThread("main", `${folder}/`);
+
+        yield* orchestrator.dispatch({
+          type: "thread.project.adopt-folder",
+          commandId: CommandId.make("promotion-trailing-slash-adopt"),
+          threadId,
+          projectId: targetId,
+        });
+
+        const shell = yield* shellOf(threadId);
+        assert.equal(shell?.projectId, targetId);
+        assert.isNull(shell?.worktreePath);
+      }),
+  );
+
   it.effect("moves a thread and its schedule and starts the next run in the destination", () =>
     Effect.gen(function* () {
       const workspace = yield* ThreadWorkspaceService.ThreadWorkspaceService;

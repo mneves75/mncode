@@ -21,6 +21,8 @@ const state = vi.hoisted(() => ({
   granted: new Set<string>(),
   effects: [] as string[],
   latestRun: null as { readonly status: string; readonly completedAt: string | null } | null,
+  hasPendingApprovals: false,
+  canTurnIntoProject: false,
   completed: deferred<void>(),
   show: vi.fn<
     (
@@ -73,6 +75,8 @@ vi.mock("../state/entities", () => ({
     worktreePath: null,
     lineage: { relationshipToParent: null },
     runtime: null,
+    hasPendingApprovals: state.hasPendingApprovals,
+    hasPendingUserInput: false,
     latestRun: state.latestRun,
   }),
   readProjects: () => [{ id: "project", environmentId: "secondary" }],
@@ -157,7 +161,8 @@ vi.mock("./useSettings", () => ({
     }),
 }));
 vi.mock("./useThreadActions", () => ({
-  canTurnThreadIntoProject: () => false,
+  canTurnThreadIntoProject: () => state.canTurnIntoProject,
+  isTurningThreadIntoProject: () => false,
   useThreadActions: () =>
     Object.fromEntries(
       [
@@ -170,6 +175,7 @@ vi.mock("./useThreadActions", () => ({
         "confirmAndUnpinThread",
         "archiveThread",
         "deleteThread",
+        "turnThreadIntoProject",
       ].map((action) => [
         action,
         async () => {
@@ -201,6 +207,8 @@ beforeEach(() => {
   state.granted = new Set(["primary"]);
   state.effects = [];
   state.latestRun = null;
+  state.hasPendingApprovals = false;
+  state.canTurnIntoProject = false;
   state.completed = deferred<void>();
   state.show.mockReset().mockResolvedValue(null);
 });
@@ -271,5 +279,23 @@ describe("thread menu snooze", () => {
     createMenu().openMenu(position);
     await state.completed.promise;
     expect(state.effects).toEqual(["snoozeThread"]);
+  });
+});
+
+describe("thread menu turn-into-project", () => {
+  it("disables turn-into-project when approvals are pending and invokes the shared runner when chosen", async () => {
+    state.granted.add("secondary");
+    state.canTurnIntoProject = true;
+    state.hasPendingApprovals = true;
+    const disabledMenu = createMenu().readMenu();
+    expect(disabledMenu?.items.find((item) => item.id === "turn-into-project")?.disabled).toBe(
+      true,
+    );
+
+    state.hasPendingApprovals = false;
+    state.show.mockResolvedValue("turn-into-project");
+    createMenu().openMenu(position);
+    await state.completed.promise;
+    expect(state.effects).toEqual(["turnThreadIntoProject"]);
   });
 });

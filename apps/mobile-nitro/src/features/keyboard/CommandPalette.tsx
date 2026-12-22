@@ -1,5 +1,8 @@
 import { canShareWithGuest } from "@t3tools/client-runtime/state/guest-share";
-import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
+import {
+  threadCanChangeProjectNow,
+  threadRuntimeCanArchive,
+} from "@t3tools/client-runtime/state/models";
 import { threadCanChangeProject } from "@t3tools/client-runtime/state/peerLinks";
 import { homeProjectGroupOrder } from "@t3tools/client-runtime/state/home-project-scopes";
 import {
@@ -20,6 +23,7 @@ import {
   type ShownOrder,
 } from "@t3tools/client-runtime/state/thread-search";
 import {
+  AuthOrchestrationOperateScope,
   type EnvironmentId,
   type ScopedThreadRef,
   THREAD_JUMP_KEYBINDING_COMMANDS,
@@ -74,7 +78,7 @@ import { beginNewChat, newChatDraftAtom, selectNewChatProject } from "../../stat
 import { readNewThreadProject } from "../../state/newThreadProject.ts";
 import { preferencesAtom, savePreferences } from "../../state/preferences.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
-import { serverEnvironment } from "../../state/server.ts";
+import { readEnvironmentScope, serverEnvironment } from "../../state/server.ts";
 import { threadSearchMatchDetail, useThreadSearch } from "../../state/threadList.ts";
 import {
   environmentProjects,
@@ -89,6 +93,11 @@ import { ProjectFavicon } from "../../ui/ProjectFavicon.tsx";
 import { useBottomInset } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme } from "../../ui/theme.ts";
+import {
+  canTurnThreadIntoProject,
+  isTurningThreadIntoProject,
+  turnThreadIntoProject,
+} from "../home/threadListActions.ts";
 import { useCanMoveThreadWorkspace } from "../thread/useThreadWorkspace.ts";
 import { pickTriageEnvironment } from "../triage/triageTarget.ts";
 import { startTriage } from "../triage/useStartTriage.ts";
@@ -125,6 +134,7 @@ const ACTION_ICONS: Readonly<Record<string, string>> = {
   newTask: "square.and.pencil",
   newThread: "square.and.pencil",
   addProject: "folder.badge.plus",
+  turnIntoProject: "folder.badge.plus",
   settings: "gearshape",
   appearance: "paintbrush",
   toggleBoringSidebar: "folder",
@@ -605,6 +615,24 @@ function OpenCommandPaletteContent() {
           searchTerms: ["move", "project", "workspace", "folder"],
           run: () =>
             openTabDetail("Chats", "ThreadWorkspace", { ...activeThreadRef, mode: "project" }),
+        });
+      }
+      if (
+        activeThread != null &&
+        activeThread.archivedAt === null &&
+        readEnvironmentScope(activeThread.environmentId, AuthOrchestrationOperateScope) &&
+        canTurnThreadIntoProject(activeThread) &&
+        threadCanChangeProjectNow(activeThread) &&
+        !isTurningThreadIntoProject(activeThread)
+      ) {
+        actions.push({
+          key: "turnIntoProject",
+          kind: "action",
+          title: m(msg("Turn into project")),
+          searchTerms: ["create project", "new project", "promote", "project", "scratch", "folder"],
+          run: () => {
+            void turnThreadIntoProject(activeThread);
+          },
         });
       }
     }

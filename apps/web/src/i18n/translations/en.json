@@ -8522,6 +8522,7 @@
   "5f246c20c25d30c2": "Failed to remove thread from training dataset",
   "d83ad0e030e11756": "Project created",
   "34a59f5a86403a52": "Could not turn thread into a project",
+  "d2a954f12cb33602": "Creating project…",
   "d496164500ab1b6d": "Path unavailable",
   "aed3c03f29d8a756": "This thread does not have a workspace path to copy.",
   "bce781677dec6069": "Failed to archive thread",

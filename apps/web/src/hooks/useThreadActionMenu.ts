@@ -65,11 +65,18 @@ import {
   selectProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
 import { buildPhysicalToLogicalProjectKeyMap } from "../sidebarProjectGrouping";
-import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
+import {
+  threadCanChangeProjectNow,
+  threadRuntimeCanArchive,
+} from "@t3tools/client-runtime/state/models";
 import { useCopyToClipboard } from "./useCopyToClipboard";
 import { useNewThreadHandler } from "./useHandleNewThread";
 import { useClientSettings } from "./useSettings";
-import { canTurnThreadIntoProject, useThreadActions } from "./useThreadActions";
+import {
+  canTurnThreadIntoProject,
+  isTurningThreadIntoProject,
+  useThreadActions,
+} from "./useThreadActions";
 
 function failureToast(title: string, error: unknown, m: M) {
   toastManager.add(
@@ -180,7 +187,9 @@ export function useThreadActionMenu(input: {
         canMoveWorkspace: canMoveThreadWorkspace(thread),
         canContinueElsewhere:
           threadCanStartHandoff(thread.handoff) && readCanMoveThreads(threadRef.environmentId),
-        canTurnIntoProject: canTurnThreadIntoProject(threadRef),
+        canTurnIntoProject: canTurnThreadIntoProject(thread),
+        canTurnIntoProjectDisabled:
+          !threadCanChangeProjectNow(thread) || isTurningThreadIntoProject(threadRef),
         canCurateForTraining: appAtomRegistry.get(
           trainingEnvironment.setCuratedThread.permissionAtom(threadRef.environmentId),
         ),
@@ -381,20 +390,7 @@ export function useThreadActionMenu(input: {
           return;
         }
         case "turn-into-project": {
-          const result = await turnThreadIntoProject(threadRef);
-          if (result._tag === "Success") {
-            toastManager.add({
-              type: "success",
-              title: m(msg("Project created")),
-              description: thread.title,
-            });
-          } else if (!isAtomCommandInterrupted(result)) {
-            failureToast(
-              m(msg("Could not turn thread into a project")),
-              squashAtomCommandFailure(result),
-              m,
-            );
-          }
+          await turnThreadIntoProject(threadRef, { title: thread.title });
           return;
         }
         case "copy-path": {

@@ -28,6 +28,7 @@ import * as ThreadManagementService from "../orchestration-v2/ThreadManagementSe
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ManagedProjectFolders from "./ManagedProjectFolders.ts";
 import * as ProjectService from "./ProjectService.ts";
+import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 
 export class ThreadWorkspaceError extends Schema.TaggedError<ThreadWorkspaceError>()(
   "ThreadWorkspaceError",
@@ -44,14 +45,20 @@ export class ThreadWorkspaceError extends Schema.TaggedError<ThreadWorkspaceErro
 // Project refusals and the orchestrator's own string rejections are written for users;
 // wrapped lower-level failures are not.
 const isProjectInvalid = Schema.is(ProjectService.ProjectInvalidError);
+const isProjectOperationError = Schema.is(ProjectService.ProjectOperationError);
+const isWorkspaceRootNotExists = Schema.is(WorkspacePaths.WorkspaceRootNotExistsError);
 const isDispatchError = Schema.is(OrchestratorDispatchError);
 const workspaceFailure = (fallback: string) => (cause: unknown) =>
   new ThreadWorkspaceError({
     reason: isProjectInvalid(cause)
       ? cause.detail
-      : isDispatchError(cause) && typeof cause.cause === "string"
-        ? (userFacingDispatchErrorMessage(cause.cause) ?? fallback)
-        : fallback,
+      : isProjectOperationError(cause) &&
+          cause.operation === "normalize-workspace" &&
+          isWorkspaceRootNotExists(cause.cause)
+        ? `Folder does not exist: ${cause.cause.normalizedWorkspaceRoot}.`
+        : isDispatchError(cause) && typeof cause.cause === "string"
+          ? (userFacingDispatchErrorMessage(cause.cause) ?? fallback)
+          : fallback,
     cause,
   });
 
@@ -173,9 +180,15 @@ const make = Effect.gen(function* () {
     ).pipe(Effect.mapError(fail("Could not read the threads in this folder.")));
     const moveSet = new Map<ThreadId, OrchestrationV2ThreadShell>();
     if (isScratch) moveSet.set(thread.id, thread);
+    const scratchByProjectId = new Map<ProjectId, boolean>([[thread.projectId, isScratch]]);
     for (const candidate of [...snapshot.threads, ...snapshot.archivedThreads]) {
       if (candidate.lineage.sideChat) continue;
-      if (yield* managedFolders.isScratchProject(candidate.projectId)) {
+      let candidateIsScratch = scratchByProjectId.get(candidate.projectId);
+      if (candidateIsScratch === undefined) {
+        candidateIsScratch = yield* managedFolders.isScratchProject(candidate.projectId);
+        scratchByProjectId.set(candidate.projectId, candidateIsScratch);
+      }
+      if (candidateIsScratch) {
         moveSet.set(candidate.id, candidate);
       }
     }
@@ -318,7 +331,7 @@ const make = Effect.gen(function* () {
     workspaceRoot: string,
   ) {
     const id = yield* randomId;
-    return yield* projects
+    const { projectId, archived } = yield* projects
       .bootstrap({
         commandId: CommandId.make(`scratch-promotion-project:${id}`),
         projectId: ProjectId.make(id),
@@ -326,13 +339,32 @@ const make = Effect.gen(function* () {
         workspaceRoot,
       })
       .pipe(
-        Effect.map(({ project }) => project.id),
+        Effect.map(({ project }) => ({
+          projectId: project.id,
+          archived: project.archivedAt != null,
+        })),
         // bootstrap reads before locking; racing creates return the winner in a conflict.
         Effect.catchTags({
-          ProjectConflictError: (conflict) => Effect.succeed(conflict.conflictingProjectId),
+          ProjectConflictError: (conflict) =>
+            projects.getById(conflict.conflictingProjectId).pipe(
+              Effect.map((existing) => ({
+                projectId: conflict.conflictingProjectId,
+                archived: Option.isSome(existing) && existing.value.archivedAt != null,
+              })),
+            ),
         }),
-        Effect.mapError(fail("Could not create the project.")),
+        Effect.mapError(workspaceFailure("Could not create the project.")),
       );
+    if (archived) {
+      yield* projects
+        .update({
+          commandId: CommandId.make(`scratch-promotion-unarchive:${id}`),
+          projectId,
+          archived: false,
+        })
+        .pipe(Effect.mapError(workspaceFailure("Could not restore the existing project.")));
+    }
+    return projectId;
   });
 
   const planMove = Effect.fn("ThreadWorkspaceService.planMove")(function* ({

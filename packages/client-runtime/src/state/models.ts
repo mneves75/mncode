@@ -180,6 +180,17 @@ export function threadRuntimeCanArchive(runtime: ThreadRuntimeSummary | null | u
   );
 }
 
+/** Matches server `threadHasUnfinishedWork`: blocks project moves/promotion during any active or pending work. */
+export function threadCanChangeProjectNow(
+  thread: Pick<EnvironmentThreadShell, "runtime" | "hasPendingApprovals" | "hasPendingUserInput">,
+): boolean {
+  return (
+    !threadRuntimeIsActive(thread.runtime) &&
+    !thread.hasPendingApprovals &&
+    !thread.hasPendingUserInput
+  );
+}
+
 function threadRunStatusIsActive(status: ThreadRuntimeSummary["status"]): boolean {
   return (
     status === "preparing" ||
