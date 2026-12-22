@@ -37,6 +37,8 @@ import {
   resolveWebAssetBrandForChannel,
   type WebAssetBrand,
 } from "./lib/brand-assets.ts";
+import { FetchHttpClient } from "effect/http";
+import { requireLinuxRuntimeRelease } from "./lib/linux-runtime-release.ts";
 import { getDefaultBuildArch } from "./lib/build-target-arch.ts";
 import {
   findInlinedExternalPackages,
@@ -4142,6 +4144,15 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
 
   const appVersion =
     options.version ?? resolveTaggedSourceVersion(repoRoot, serverPackageJson.version);
+  // Local Mac installs can reach linked Linux services before the release is published.
+  if (
+    options.platform === "mac" &&
+    options.target === "dir" &&
+    !options.mockUpdates &&
+    /-pr\.16076\.\d+$/.test(appVersion)
+  ) {
+    yield* requireLinuxRuntimeRelease(appVersion).pipe(Effect.provide(FetchHttpClient.layer));
+  }
   const iconAssets = resolveDesktopBuildIconAssets(appVersion);
   const commitHash = yield* resolveGitCommitHash(repoRoot);
   const mkdir = options.keepStage ? fs.makeTempDirectory : fs.makeTempDirectoryScoped;
