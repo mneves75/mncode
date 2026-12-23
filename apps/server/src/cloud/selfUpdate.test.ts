@@ -38,6 +38,7 @@ interface HarnessOptions {
   readonly managed?: boolean;
   readonly launcherProtocol?: 3 | typeof SERVICE_LAUNCHER_PROTOCOL;
   readonly preflight?: "ready" | "blocked";
+  readonly preflightVersion?: string;
   readonly preflightDuration?: Duration.Input;
   readonly preflightStarted?: Deferred.Deferred<void>;
   readonly beforeDownload?: Effect.Effect<void>;
@@ -139,8 +140,16 @@ const makeHarness = Effect.fn("test.make_self_update_harness")(function* (
         preflightProtocols.push(named);
         const result =
           options.preflight === "blocked"
-            ? { status: "blocked", version: "1.1.0", reason: "local update required" }
-            : { status: "ready", version: "1.1.0", launcherProtocol: Number(named) };
+            ? {
+                status: "blocked",
+                version: options.preflightVersion ?? "1.1.0",
+                reason: "local update required",
+              }
+            : {
+                status: "ready",
+                version: options.preflightVersion ?? "1.1.0",
+                launcherProtocol: Number(named),
+              };
         return {
           stdout: JSON.stringify(result),
           stderr: "",
@@ -505,6 +514,143 @@ it.layer(NodeServices.layer)("server self update", (it) => {
         "A server update is already in progress.",
       );
       yield* Deferred.await(markerPublished);
+    }),
+  );
+
+  it.effect(
+    "falls back to the newest published fork release when an unpublished fork version 404s",
+    () =>
+      Effect.gen(function* () {
+        const requestedTargets: string[] = [];
+        const urls: string[] = [];
+        const digest = yield* Effect.promise(() => crypto.subtle.digest("SHA-256", archiveBytes));
+        const hex = Array.from(new Uint8Array(digest), (byte) =>
+          byte.toString(16).padStart(2, "0"),
+        ).join("");
+        const fallbackVersion = "0.1.17-pr.16076.998";
+        const { selfUpdate, order } = yield* makeHarness({
+          preflightVersion: fallbackVersion,
+          requestUpdate: (input) =>
+            Effect.sync(() => {
+              requestedTargets.push(input.targetVersion);
+              order.push("accept");
+              return "launcher-id";
+            }),
+          httpClient: HttpClient.make((request) =>
+            Effect.sync(() => {
+              urls.push(request.url);
+              if (request.url.startsWith("https://api.github.com/repos/mneves75/mncode/releases")) {
+                return HttpClientResponse.fromWeb(
+                  request,
+                  new Response(
+                    JSON.stringify([{ tag_name: `v${fallbackVersion}`, draft: false }]),
+                    {
+                      headers: { "content-type": "application/json" },
+                    },
+                  ),
+                );
+              }
+              if (request.url.includes(`/v${fallbackVersion}/SHA256SUMS`)) {
+                return HttpClientResponse.fromWeb(
+                  request,
+                  new Response(`${hex}  t3-${fallbackVersion}-linux-x64.tar.gz\n`),
+                );
+              }
+              if (
+                request.url.includes(`/v${fallbackVersion}/t3-${fallbackVersion}-linux-x64.tar.gz`)
+              ) {
+                order.push("download");
+                return HttpClientResponse.fromWeb(request, new Response(archiveBytes));
+              }
+              return HttpClientResponse.fromWeb(request, new Response("", { status: 404 }));
+            }),
+          ),
+        });
+
+        expect(
+          yield* selfUpdate.update({ targetVersion: "0.1.17-pr.16076.999", stageOnly: true }),
+        ).toEqual({
+          targetVersion: fallbackVersion,
+          method: "boot-service",
+        });
+        expect(yield* selfUpdate.update({ targetVersion: "0.1.17-pr.16076.999" })).toEqual({
+          targetVersion: fallbackVersion,
+          method: "boot-service",
+          updateId: "launcher-id",
+        });
+        expect(requestedTargets).toEqual([fallbackVersion]);
+        expect(order).toEqual(["download", "extract", "preflight", "preflight", "accept"]);
+        expect(
+          urls.some((url) =>
+            url.startsWith("https://api.github.com/repos/mneves75/mncode/releases"),
+          ),
+        ).toBe(true);
+      }),
+  );
+
+  it.effect(
+    "explains when an unpublished fork version has no newer published release than the running server",
+    () =>
+      Effect.gen(function* () {
+        const latestPublished = "0.1.17-pr.16076.82";
+        const { selfUpdate, order } = yield* makeHarness({
+          httpClient: HttpClient.make((request) =>
+            Effect.sync(() => {
+              if (request.url.startsWith("https://api.github.com/repos/mneves75/mncode/releases")) {
+                return HttpClientResponse.fromWeb(
+                  request,
+                  new Response(
+                    JSON.stringify([{ tag_name: `v${latestPublished}`, draft: false }]),
+                    {
+                      headers: { "content-type": "application/json" },
+                    },
+                  ),
+                );
+              }
+              return HttpClientResponse.fromWeb(request, new Response("", { status: 404 }));
+            }),
+          ),
+        });
+
+        const error = yield* selfUpdate
+          .update({ targetVersion: "0.1.17-pr.16076.999" })
+          .pipe(Effect.flip);
+        expect(error.reason).toContain(
+          "No published mncode release exists for mn@0.1.17-pr.16076.999",
+        );
+        expect(error.reason).toContain(latestPublished);
+        expect(error.reason).toContain(packageJson.version);
+        expect(order).toEqual([]);
+      }),
+  );
+
+  it.effect("does not query GitHub when a managed mirror is missing a fork release", () =>
+    Effect.gen(function* () {
+      const urls: string[] = [];
+      const { selfUpdate, order } = yield* makeHarness({
+        policy: {
+          schemaVersion: 1,
+          organization: "Example Corp",
+          limits: {
+            updates: { mode: "auto", feedUrl: "https://updates.example.com/mncode/" },
+          },
+        },
+        httpClient: HttpClient.make((request) =>
+          Effect.sync(() => {
+            urls.push(request.url);
+            return HttpClientResponse.fromWeb(request, new Response("", { status: 404 }));
+          }),
+        ),
+      });
+
+      const error = yield* selfUpdate
+        .update({ targetVersion: "0.1.17-pr.16076.999" })
+        .pipe(Effect.flip);
+      expect(error.reason).toBe(
+        "Example Corp's update mirror has no t3@0.1.17-pr.16076.999 for this machine.",
+      );
+      expect(urls.some((url) => url.includes("api.github.com"))).toBe(false);
+      expect(order).toEqual([]);
     }),
   );
 });

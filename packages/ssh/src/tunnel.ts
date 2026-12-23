@@ -710,9 +710,17 @@ t3_installed_runtime() {
     [ -x "$T3_CANDIDATE/t3" ] || continue
     T3_CANDIDATE_VERSION="$(basename "$T3_CANDIDATE")"
     [ "$(cat "$T3_CANDIDATE/.install-complete" 2>/dev/null || true)" = "$T3_CANDIDATE_VERSION" ] || continue
-    "$T3_CANDIDATE/t3" --version >/dev/null 2>&1 || continue
     printf '%s\\n' "$T3_CANDIDATE"
-  done | sort -V | tail -n 1
+  done | sort -rV | {
+    T3_FOUND=0
+    while IFS= read -r T3_CANDIDATE; do
+      [ "$T3_FOUND" = 0 ] || continue
+      if "$T3_CANDIDATE/t3" --version >/dev/null 2>&1; then
+        printf '%s\\n' "$T3_CANDIDATE"
+        T3_FOUND=1
+      fi
+    done
+  }
 }
 if t3_runtime_ready; then exec "$T3_RUNTIME_DIR/t3" "$@"; fi
 mkdir -p "$HOME/.t3/runtime/versions"

@@ -148,7 +148,9 @@ describe("ssh tunnel scripts", () => {
       NodeFS.mkdirSync(runtimeDir, { recursive: true });
       NodeFS.writeFileSync(
         NodePath.join(runtimeDir, "t3"),
-        `#!/bin/sh\nprintf 'installed runtime ${version} %s\\n' "\${1:-}"\n`,
+        version === "0.1.9"
+          ? `#!/bin/sh\nprintf 'ran\\n' >> '${NodePath.join(home, "ran-older")}'\nprintf 'installed runtime ${version} %s\\n' "\${1:-}"\n`
+          : `#!/bin/sh\nprintf 'installed runtime ${version} %s\\n' "\${1:-}"\n`,
         { mode: 0o755 },
       );
       NodeFS.writeFileSync(NodePath.join(runtimeDir, ".install-complete"), `${version}\n`);
@@ -166,6 +168,7 @@ describe("ssh tunnel scripts", () => {
       assert.equal(result.status, 0, result.stderr);
       assert.include(result.stdout, "installed runtime 0.1.10");
       assert.include(result.stderr, "reusing the runtime installed at");
+      assert.isFalse(NodeFS.existsSync(NodePath.join(home, "ran-older")));
     }).pipe(
       Effect.ensuring(Effect.sync(() => NodeFS.rmSync(home, { recursive: true, force: true }))),
     );

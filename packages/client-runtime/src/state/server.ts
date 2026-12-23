@@ -553,7 +553,7 @@ function serverUpdateStateForProgressEvent(
           ? "installing"
           : "resuming",
     fromVersion,
-    targetVersion,
+    targetVersion: event.type === "complete" ? event.result.targetVersion : targetVersion,
     ...(event.type === "complete" && event.result.updateId !== undefined
       ? { updateId: event.result.updateId }
       : {}),

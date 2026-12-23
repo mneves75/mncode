@@ -26,6 +26,7 @@ import {
   CLI_RELEASE_BASE_URL_ENV,
   cliReleaseChannelOf,
   crossesReleaseTrack,
+  isForkOrPrBuildVersion,
 } from "@t3tools/shared/cliRelease";
 
 import packageJson from "../../package.json" with { type: "json" };
@@ -43,6 +44,7 @@ import {
   ensurePinnedRuntimeInstalled,
   isUnpublishedRelease,
   pinnedRuntimePaths,
+  type PinnedRuntimeInstallError,
   PinnedRuntimePreflightBlockedError,
   prunePinnedRuntimes,
 } from "./pinnedRuntime.ts";
@@ -161,6 +163,7 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
   const path = yield* Path.Path;
   const platform = yield* HostProcess.Platform;
   const arch = yield* HostProcess.Architecture;
+  const hostEnvironment = yield* HostProcess.Environment;
   const httpClient = yield* HttpClient.HttpClient;
   const mirror = managedUpdateMirror(policy.document);
   const releaseBaseUrl =
@@ -234,11 +237,10 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
       return yield* failWith("A server update is already in progress.");
     }
 
-    return yield* Effect.gen(function* () {
-      yield* reportProgress("downloading");
-      const paths = yield* ensurePinnedRuntimeInstalled({
+    const installVersion = (version: string) =>
+      ensurePinnedRuntimeInstalled({
         baseDir: serverConfig.baseDir,
-        version: targetVersion,
+        version,
         fs,
         path,
         runner,
@@ -251,75 +253,136 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
           runStagedServicePreflight({
             runner,
             runtime,
-            targetVersion,
+            targetVersion: version,
             databasePath: serverConfig.dbPath,
             launcherProtocol,
           }),
-      }).pipe(
-        Effect.catch((error) => {
-          if (error._tag === "PinnedRuntimePreflightBlockedError") {
-            return failLogged(error.reason, error);
-          }
-          // A download failure's cause names the request URL, and the server log reaches the
-          // OTLP logs receiver a settings:write client chooses.
-          const logged =
-            error.downloadHost === undefined
-              ? error
-              : {
-                  step: error.step,
-                  httpStatus: error.httpStatus,
-                  downloadHost: error.downloadHost,
-                };
-          if (mirror !== undefined && isUnpublishedRelease(error)) {
-            return failLogged(
-              `${mirror.organization}'s update mirror has no t3@${targetVersion} for this machine.`,
-              logged,
-            );
-          }
-          const downloadFailure = [
-            error.httpStatus === undefined ? undefined : `HTTP ${error.httpStatus}`,
-            error.downloadHost === undefined ? undefined : `from ${error.downloadHost}`,
-          ]
-            .filter((part) => part !== undefined)
-            .join(" ");
-          return failLogged(
-            `Could not prepare t3@${targetVersion} while ${error.step}${downloadFailure ? ` (${downloadFailure})` : ""}.`,
-            logged,
-          );
-        }),
+      });
+
+    // A download failure's cause names the request URL, and the server log reaches the
+    // OTLP logs receiver a settings:write client chooses.
+    const sanitizeInstallError = (error: PinnedRuntimeInstallError) =>
+      error.downloadHost === undefined
+        ? error
+        : {
+            step: error.step,
+            httpStatus: error.httpStatus,
+            downloadHost: error.downloadHost,
+          };
+
+    const failInstallError = (
+      version: string,
+      error: PinnedRuntimeInstallError | PinnedRuntimePreflightBlockedError,
+    ) => {
+      if (error._tag === "PinnedRuntimePreflightBlockedError") {
+        return failLogged(error.reason, error);
+      }
+      const logged = sanitizeInstallError(error);
+      if (mirror !== undefined && isUnpublishedRelease(error)) {
+        return failLogged(
+          `${mirror.organization}'s update mirror has no t3@${version} for this machine.`,
+          logged,
+        );
+      }
+      const downloadFailure = [
+        error.httpStatus === undefined ? undefined : `HTTP ${error.httpStatus}`,
+        error.downloadHost === undefined ? undefined : `from ${error.downloadHost}`,
+      ]
+        .filter((part) => part !== undefined)
+        .join(" ");
+      return failLogged(
+        `Could not prepare t3@${version} while ${error.step}${downloadFailure ? ` (${downloadFailure})` : ""}.`,
+        logged,
+      );
+    };
+
+    return yield* Effect.gen(function* () {
+      yield* reportProgress("downloading");
+      const { version: resolvedVersion, paths } = yield* installVersion(targetVersion).pipe(
+        Effect.map((installed) => ({ version: targetVersion, paths: installed })),
+        Effect.catch((error) =>
+          Effect.gen(function* () {
+            if (
+              error._tag !== "PinnedRuntimePreflightBlockedError" &&
+              mirror === undefined &&
+              releaseBaseUrl === undefined &&
+              isForkOrPrBuildVersion(targetVersion) &&
+              isUnpublishedRelease(error)
+            ) {
+              const published = yield* resolveNewestVersion(
+                cliReleaseChannelOf(targetVersion),
+              ).pipe(
+                Effect.provideService(HttpClient.HttpClient, httpClient),
+                Effect.provideService(HostProcess.Environment, hostEnvironment),
+                Effect.option,
+              );
+              if (Option.isSome(published)) {
+                const fallbackVersion = published.value;
+                if (
+                  fallbackVersion !== targetVersion &&
+                  isExactServiceVersion(fallbackVersion) &&
+                  !crossesReleaseTrack(packageJson.version, fallbackVersion)
+                ) {
+                  if (compareExactServiceVersions(fallbackVersion, packageJson.version) > 0) {
+                    yield* Effect.logInfo(
+                      "Requested fork release is unpublished; falling back to latest published release.",
+                      { requestedVersion: targetVersion, targetVersion: fallbackVersion },
+                    );
+                    return yield* installVersion(fallbackVersion).pipe(
+                      Effect.map((installed) => ({ version: fallbackVersion, paths: installed })),
+                      Effect.catch((fallbackError) =>
+                        failInstallError(fallbackVersion, fallbackError),
+                      ),
+                    );
+                  }
+                  return yield* failLogged(
+                    `No published mncode release exists for mn@${targetVersion} yet (latest published is ${fallbackVersion}; this server is already on ${packageJson.version}).`,
+                    sanitizeInstallError(error),
+                  );
+                }
+              }
+            }
+            return yield* failInstallError(targetVersion, error);
+          }),
+        ),
       );
 
       if (stageOnly) {
-        return { targetVersion, method: "boot-service" as const };
+        return { targetVersion: resolvedVersion, method: "boot-service" as const };
       }
       yield* reportProgress("installing");
       const updateId = yield* Effect.uninterruptible(
-        launcher.requestUpdate({ targetVersion, dbPath: serverConfig.dbPath }).pipe(
-          Effect.catch((error) =>
-            failLogged(
-              error._tag === "ServiceLauncherRejectedError"
-                ? error.reason
-                : "Could not ask the service launcher to activate the prepared update.",
-              error,
+        launcher
+          .requestUpdate({ targetVersion: resolvedVersion, dbPath: serverConfig.dbPath })
+          .pipe(
+            Effect.catch((error) =>
+              failLogged(
+                error._tag === "ServiceLauncherRejectedError"
+                  ? error.reason
+                  : "Could not ask the service launcher to activate the prepared update.",
+                error,
+              ),
             ),
+            // The launcher stops this server next; one from before its serving lock holds nothing
+            // until the new server starts, so this marker is what an SSH launch waits on.
+            Effect.tap(() =>
+              DesktopUpdateMarker.publish(
+                path.join(serverConfig.baseDir, "runtime", DESKTOP_UPDATE_IN_PROGRESS_MARKER_FILE),
+              ).pipe(
+                Effect.provideService(FileSystem.FileSystem, fs),
+                Effect.ignore({ log: true }),
+              ),
+            ),
+            Effect.tap(() => onHandoffAccepted()),
           ),
-          // The launcher stops this server next; one from before its serving lock holds nothing
-          // until the new server starts, so this marker is what an SSH launch waits on.
-          Effect.tap(() =>
-            DesktopUpdateMarker.publish(
-              path.join(serverConfig.baseDir, "runtime", DESKTOP_UPDATE_IN_PROGRESS_MARKER_FILE),
-            ).pipe(Effect.provideService(FileSystem.FileSystem, fs), Effect.ignore({ log: true })),
-          ),
-          Effect.tap(() => onHandoffAccepted()),
-        ),
       );
 
       yield* Effect.logInfo("Server update prepared; handing off to the service launcher.", {
         updateId,
-        targetVersion,
+        targetVersion: resolvedVersion,
         runtimePath: paths.entryPath,
       });
-      return { targetVersion, method: "boot-service" as const, updateId };
+      return { targetVersion: resolvedVersion, method: "boot-service" as const, updateId };
     }).pipe(Effect.onError(() => (stageOnly ? Effect.void : Ref.set(installing, false))));
   });
 
