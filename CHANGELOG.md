@@ -2,6 +2,10 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.17-pr.16076.91] - 2026-12-23
+
+- **Reconnecting on a busy machine:** the server now accepts a client's WebSocket before it saves the session's last-connected time. That write waited behind every other database write, so a reconnect could pass the 15-second connect timeout and show "did not answer".
+
 ## [0.1.17-pr.16076.90] - 2026-12-23
 
 - **Usage-limit auto-resume & snooze-only upgrades:** fixed top-level auto-resume scheduling, persisted synthesized retry windows for refused continuations, and upgraded eligible auto-armed snooze-only threads when auto-resume is enabled (without touching manually cancelled threads).
