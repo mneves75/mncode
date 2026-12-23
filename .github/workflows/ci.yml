@@ -792,20 +792,6 @@ jobs:
           toolchain: stable
           components: rustfmt
 
-      - name: Cache Cargo dependencies and build targets
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-            native/resource-monitor/target
-            native/kde-snap-shot/target
-            native/hyprland-snap-shot/target
-          key: cargo-native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('native/*/Cargo.lock') }}
-          restore-keys: |
-            cargo-native-${{ runner.os }}-${{ runner.arch }}-
-
       - name: Check Rust formatting
         run: |
           for crate in resource-monitor kde-snap-shot hyprland-snap-shot; do
