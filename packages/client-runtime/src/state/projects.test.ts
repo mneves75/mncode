@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { inferProjectTitleFromPath, resolveProjectPathForDispatch } from "./projects.ts";
+import {
+  canTurnThreadIntoProject,
+  inferProjectTitleFromPath,
+  resolveProjectPathForDispatch,
+} from "./projects.ts";
 
 describe("resolveProjectPathForDispatch", () => {
   it("collapses dot segments in a typed absolute path so the project is not named ..", () => {
@@ -18,5 +22,37 @@ describe("resolveProjectPathForDispatch", () => {
     );
     expect(inferProjectTitleFromPath("//server/share")).toBe("share");
     expect(resolveProjectPathForDispatch("///home/me/../other", null, "Linux")).toBe("/home/other");
+  });
+});
+
+describe("canTurnThreadIntoProject", () => {
+  const scratchProject = { workspaceRoot: "/Users/me/.t3/scratch", isScratch: true as const };
+  const capabilities = { threadProjectFromScratch: true };
+
+  it("allows direct child folders under scratch and rejects dot segments or nested folders", () => {
+    expect(
+      canTurnThreadIntoProject({
+        thread: { worktreePath: "/Users/me/.t3/scratch/task/", lineage: {} },
+        project: scratchProject,
+        capabilities,
+        scratchWorkspaceRoot: "/Users/me/.t3/scratch",
+      }),
+    ).toBe(true);
+    for (const invalid of [
+      "/Users/me/.t3/scratch/..",
+      "/Users/me/.t3/scratch/.",
+      "/Users/me/.t3/scratch/task/..",
+      "/Users/me/.t3/scratch/task/child",
+      "/Users/me/.t3/worktrees/scratch/task",
+    ]) {
+      expect(
+        canTurnThreadIntoProject({
+          thread: { worktreePath: invalid, lineage: {} },
+          project: scratchProject,
+          capabilities,
+          scratchWorkspaceRoot: "/Users/me/.t3/scratch",
+        }),
+      ).toBe(false);
+    }
   });
 });

@@ -10,6 +10,7 @@ import {
   type EnvironmentThreadSearchMatch,
   type ShownOrder,
 } from "@t3tools/client-runtime/state/thread-search";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { THREAD_JUMP_KEYBINDING_COMMANDS } from "@t3tools/contracts/keybindings";
 import { THREAD_SEARCH_EXPANDED_LIMIT } from "@t3tools/contracts/threadSearch";
 import {
@@ -68,8 +69,17 @@ import {
   threadCanChangeProject,
   threadCanStartHandoff,
 } from "@t3tools/client-runtime/state/peerLinks";
-import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
+import {
+  threadCanChangeProjectNow,
+  threadRuntimeCanArchive,
+} from "@t3tools/client-runtime/state/models";
 import { pickTriageEnvironment } from "@t3tools/client-runtime/state/triage-target";
+import { readEnvironmentScope } from "../../state/session";
+import {
+  canTurnThreadIntoProject,
+  isTurningThreadIntoProject,
+  turnThreadIntoProject,
+} from "../threads/turnThreadIntoProject";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { serverEnvironment } from "../../state/server";
@@ -110,6 +120,7 @@ const ACTION_ICONS: Record<string, AppSymbolName> = {
   newTask: "square.and.pencil",
   newThread: "square.and.pencil",
   addProject: "folder.badge.plus",
+  turnIntoProject: "folder.badge.plus",
   settings: "gearshape",
   appearance: "paintbrush",
   toggleBoringSidebar: "folder",
@@ -516,6 +527,22 @@ export function CommandPalette(props: {
           searchTerms: ["move", "project", "workspace", "folder"],
           run: () =>
             navigation.navigate("ThreadWorkspace", { ...activeThreadRef, mode: "project" }),
+        });
+      }
+      if (
+        activeThread != null &&
+        activeThread.archivedAt === null &&
+        readEnvironmentScope(activeThread.environmentId, AuthOrchestrationOperateScope) &&
+        canTurnThreadIntoProject(activeThread) &&
+        threadCanChangeProjectNow(activeThread) &&
+        !isTurningThreadIntoProject(activeThread)
+      ) {
+        actions.push({
+          key: "turnIntoProject",
+          kind: "action",
+          title: gt`Turn into project`,
+          searchTerms: ["create project", "new project", "promote", "project", "scratch", "folder"],
+          run: () => void turnThreadIntoProject(activeThread),
         });
       }
       if (

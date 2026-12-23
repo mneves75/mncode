@@ -82,6 +82,29 @@ describe("buildThreadActionMenuItems", () => {
     expect(items.find((item) => item.id === "turn-into-project")?.disabled).toBe(true);
     expect(items.find((item) => item.id === "continue-elsewhere")?.disabled).toBe(true);
   });
+
+  it("honors canTurnIntoProjectDisabled even when isRunning is false", () => {
+    const headerItems = buildThreadActionMenuItems({
+      ...baseState,
+      isRunning: false,
+      canTurnIntoProject: true,
+      canTurnIntoProjectDisabled: true,
+    });
+    expect(headerItems.find((item) => item.id === "turn-into-project")?.disabled).toBe(true);
+
+    const sidebarItems = buildSidebarThreadMenuItems({
+      ...baseState,
+      isRunning: false,
+      canMoveWorkspace: true,
+      canTurnIntoProject: true,
+      canTurnIntoProjectDisabled: true,
+      confirmsDelete: false,
+    });
+    const organize = sidebarItems.find((item) => item.id === "organize");
+    expect(organize?.children?.find((item) => item.id === "turn-into-project")?.disabled).toBe(
+      true,
+    );
+  });
   it("offers add/remove training dataset actions with reverse state and operate gating", () => {
     const addItems = buildThreadActionMenuItems({
       ...baseState,

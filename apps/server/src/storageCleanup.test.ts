@@ -20,6 +20,7 @@ import * as Sqlite from "./persistence/Sqlite.ts";
 import { checkpointRefForScopeOrdinal } from "./orchestration-v2/CheckpointService.ts";
 import {
   CheckpointScopeId,
+  CommandId,
   EventId,
   ProjectId,
   ProviderSessionId,
@@ -220,6 +221,33 @@ describe("V2 storage cleanup eligibility", () => {
       resetIn: DAY_MS,
       idle: true,
     },
+    {
+      name: "auto-armed snooze-only after reset when auto-resume is enabled",
+      autoResume: false,
+      snooze: true,
+      requestId: "limit-arm:thread-1:run-1:1",
+      autoResumeSetting: true,
+      resetIn: -1_000,
+      idle: false,
+    },
+    {
+      name: "auto-armed snooze-only days overdue even when auto-resume is enabled",
+      autoResume: false,
+      snooze: true,
+      requestId: "limit-arm:thread-1:run-1:1",
+      autoResumeSetting: true,
+      resetIn: -5 * DAY_MS,
+      idle: true,
+    },
+    {
+      name: "manually cancelled snooze-only after reset when auto-resume is enabled",
+      autoResume: false,
+      snooze: true,
+      requestId: "client-uuid-1",
+      autoResumeSetting: true,
+      resetIn: -1_000,
+      idle: true,
+    },
     ...(["missing", "expired"] as const).flatMap((providerReset) => [
       {
         name: `with the provider reset ${providerReset} and an armed retry`,
@@ -241,6 +269,7 @@ describe("V2 storage cleanup eligibility", () => {
       autoResume = false,
       snooze = false,
       armed = true,
+      requestId,
       autoResumeSetting = false,
       settled,
       settingsOff,
@@ -251,6 +280,7 @@ describe("V2 storage cleanup eligibility", () => {
       autoResume?: boolean;
       snooze?: boolean;
       armed?: boolean;
+      requestId?: string;
       autoResumeSetting?: boolean;
       settled?: boolean;
       settingsOff?: boolean;
@@ -273,7 +303,15 @@ describe("V2 storage cleanup eligibility", () => {
                   ? DateTime.formatIso(at(-11 * DAY_MS))
                   : resetAt,
             settledOverride: settled ? "settled" : null,
-            limitRecovery: armed ? { runId, resetAt, autoResume, snooze } : null,
+            limitRecovery: armed
+              ? {
+                  runId,
+                  resetAt,
+                  autoResume,
+                  snooze,
+                  ...(requestId === undefined ? {} : { requestId: CommandId.make(requestId) }),
+                }
+              : null,
           },
           NOW_MS,
           { autoResumeLimitedThreads: autoResumeSetting, snoozeLimitedThreads: !settingsOff },

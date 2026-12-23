@@ -37,6 +37,7 @@ import type {
 import {
   formatWorkingDurationLabel,
   resolveThreadWorkingStartedAt,
+  threadCanChangeProjectNow,
   workingDurationShownMs,
 } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -130,7 +131,11 @@ import { useSwipeRowDormant } from "../home/swipe-row-activation";
 import { ThreadSwipeable } from "../home/thread-swipe-actions";
 import { buildThreadTitleRegenerationMenuItems } from "./thread-title-regeneration-menu";
 import { useCanMoveThreadWorkspace } from "./useThreadWorkspace";
-import { canTurnThreadIntoProject, turnThreadIntoProject } from "./turnThreadIntoProject";
+import {
+  canTurnThreadIntoProject,
+  isTurningThreadIntoProject,
+  turnThreadIntoProject,
+} from "./turnThreadIntoProject";
 import {
   addThreadToNewGroup,
   joinThreadGroup,
@@ -2014,7 +2019,9 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
               id: "turn-into-project",
               title: gt`Turn into project`,
               image: "folder.badge.plus",
-              attributes: { disabled: !threadCanArchive(thread.runtime) },
+              attributes: {
+                disabled: !threadCanChangeProjectNow(thread) || isTurningThreadIntoProject(thread),
+              },
             } satisfies MenuAction,
           ]
         : []),
@@ -2127,7 +2134,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     canTurnIntoProject,
     groupMenuItems,
     onStartMultiSelect,
-    thread.runtime,
+    thread,
     canUnsettle,
     pinMenuItems,
     props.settlementSupported,
@@ -2138,7 +2145,6 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     gt,
     m,
     swipeActions.secondary,
-    thread.branch,
   ]);
   const handleMenuAction = useCallback(
     ({ nativeEvent }: { readonly nativeEvent: { readonly event: string } }) => {

@@ -4,6 +4,7 @@ import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import {
   resolveThreadWorkingStartedAt,
   type ThreadStructure,
+  threadCanChangeProjectNow,
   threadRuntimeCanArchive,
 } from "@t3tools/client-runtime/state/models";
 import {
@@ -177,6 +178,11 @@ import {
 import { PendingMergeBackRow } from "./ThreadHandoffRow.tsx";
 import { ThreadSideChatsRow } from "./ThreadSideChatsRow.tsx";
 import { MissingWorkspaceCard } from "./ThreadWorkspaceSheet.tsx";
+import {
+  canTurnThreadIntoProject,
+  isTurningThreadIntoProject,
+  turnThreadIntoProject,
+} from "../home/threadListActions.ts";
 import { useCanMoveThreadWorkspace, useMissingWorkspace } from "./useThreadWorkspace.ts";
 import {
   createRunFoldExpansionController,
@@ -558,6 +564,8 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
     shell !== null &&
     shell.archivedAt === null &&
     threadCanChangeProject(shell);
+  const canTurnIntoProject =
+    canOperate && shell !== null && shell.archivedAt === null && canTurnThreadIntoProject(shell);
   const hostPressure = useThreadHostPressureNote(environmentId, threadId);
 
   const { cwd } = useThreadWorkspace(threadRef);
@@ -804,6 +812,19 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
             icon: "folder",
             disabled: !threadRuntimeCanArchive(shell.runtime),
             onPress: () => navigation.push("ThreadWorkspace", { ...threadRef, mode: "project" }),
+          },
+        ]
+      : []),
+    ...(canTurnIntoProject && shell !== null
+      ? [
+          {
+            id: "thread-turn-into-project",
+            title: m(msg("Turn into project")),
+            icon: "folder.badge.plus",
+            disabled: !threadCanChangeProjectNow(shell) || isTurningThreadIntoProject(shell),
+            onPress: () => {
+              void turnThreadIntoProject(shell);
+            },
           },
         ]
       : []),

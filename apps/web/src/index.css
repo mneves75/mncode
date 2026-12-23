@@ -2106,6 +2106,7 @@ html,
 body {
   min-height: calc(100svh + env(safe-area-inset-top));
   overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* Chromium applies the root overscroll policy to nested scroll bounce. */

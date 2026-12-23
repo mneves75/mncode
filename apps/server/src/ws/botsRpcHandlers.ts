@@ -1,5 +1,9 @@
 import {
   BotOperationError,
+  type BotChannelsApprovePairingInput,
+  type BotChannelsListInput,
+  type BotChannelsRevokeInput,
+  type BotChannelsUpsertInput,
   type BotConnectedAppConfigureInput,
   type BotConnectedAppSetupRecipeInput,
   type BotConnectedAppsCatalogInput,
@@ -21,6 +25,9 @@ import {
   type BotPlaybookDeleteInput,
   type BotPlaybookListInput,
   type BotPlaybookSaveInput,
+  type BotProposalsCreateInput,
+  type BotProposalsListInput,
+  type BotProposalsResolveInput,
   type BotRecord,
   type BotRoutineDeleteInput,
   type BotRoutineListInput,
@@ -31,6 +38,8 @@ import {
   type BotSettingsUpdateInput,
   type BotThreadsLaunchInput,
   type BotThreadsListInput,
+  type BotTodayGetInput,
+  type BotTodaySetOverrideInput,
   type BotUpdateInput,
 } from "@t3tools/contracts/bots";
 import { BOT_WS_METHODS } from "@t3tools/contracts/botsRpc";
@@ -40,8 +49,11 @@ import type * as BotConnectedAppsService from "../bots/BotConnectedAppsService.t
 import type * as BotEventRouter from "../bots/BotEventRouter.ts";
 import type * as BotHandoffService from "../bots/BotHandoffService.ts";
 import type * as BotMemoryService from "../bots/BotMemoryService.ts";
+import type * as BotProposalsService from "../bots/BotProposalsService.ts";
 import type * as BotService from "../bots/BotService.ts";
 import type * as BotStore from "../bots/BotStore.ts";
+import type * as BotTodayService from "../bots/BotTodayService.ts";
+import type * as TelegramChannelService from "../bots/channels/TelegramChannelAdapter.ts";
 
 export interface BotsWsHandlerDeps {
   readonly botService: BotService.BotService["Service"];
@@ -50,6 +62,9 @@ export interface BotsWsHandlerDeps {
   readonly botHandoffs: BotHandoffService.BotHandoffService["Service"];
   readonly botConnectedApps: BotConnectedAppsService.BotConnectedAppsService["Service"];
   readonly botEventRouter: BotEventRouter.BotEventRouter["Service"];
+  readonly botToday: BotTodayService.BotTodayService["Service"];
+  readonly botProposals: BotProposalsService.BotProposalsService["Service"];
+  readonly telegramChannels: TelegramChannelService.TelegramChannelService["Service"];
   readonly canViewRoutineWebhooks: boolean;
 }
 
@@ -207,5 +222,24 @@ export function makeBotsWsHandlers(deps: BotsWsHandlerDeps) {
       deps.botService.getSettings().pipe(Effect.map((settings) => ({ settings }))),
     [BOT_WS_METHODS.botsSettingsUpdate]: (input: BotSettingsUpdateInput) =>
       deps.botService.updateSettings(input).pipe(Effect.map((settings) => ({ settings }))),
+    [BOT_WS_METHODS.botsTodayGet]: (input: BotTodayGetInput) => deps.botToday.getDigest(input),
+    [BOT_WS_METHODS.botsTodaySetOverride]: (input: BotTodaySetOverrideInput) =>
+      deps.botToday.setOverride(input).pipe(Effect.map((digest) => ({ ok: true, digest }))),
+    [BOT_WS_METHODS.botsProposalsList]: (input: BotProposalsListInput) =>
+      deps.botProposals.list(input).pipe(Effect.map((proposals) => ({ proposals }))),
+    [BOT_WS_METHODS.botsProposalsCreate]: (input: BotProposalsCreateInput) =>
+      deps.botProposals.create(input).pipe(Effect.map((proposal) => ({ proposal }))),
+    [BOT_WS_METHODS.botsProposalsResolve]: (input: BotProposalsResolveInput) =>
+      deps.botProposals.resolve(input).pipe(Effect.map((proposal) => ({ proposal }))),
+    [BOT_WS_METHODS.botsChannelsList]: (input: BotChannelsListInput) =>
+      deps.telegramChannels.listBindings(input.botId),
+    [BOT_WS_METHODS.botsChannelsUpsert]: (input: BotChannelsUpsertInput) =>
+      deps.telegramChannels.configure(input),
+    [BOT_WS_METHODS.botsChannelsApprovePairing]: (input: BotChannelsApprovePairingInput) =>
+      deps.telegramChannels.approvePairing(input).pipe(Effect.map((binding) => ({ binding }))),
+    [BOT_WS_METHODS.botsChannelsRevoke]: (input: BotChannelsRevokeInput) =>
+      deps.telegramChannels
+        .revokeBinding(input.bindingId)
+        .pipe(Effect.map((binding) => ({ binding }))),
   } as const;
 }

@@ -3,6 +3,13 @@ import * as Schema from "effect/Schema";
 
 import { EnvironmentAuthorizationError } from "./auth.ts";
 import {
+  BotChannelsApprovePairingInput,
+  BotChannelsListInput,
+  BotChannelsListResult,
+  BotChannelsRevokeInput,
+  BotChannelsUpsertInput,
+  BotChannelsUpsertResult,
+  BotChannelMutationResult,
   BotConnectedAppConfigureInput,
   BotConnectedAppConfigureResult,
   BotConnectedAppsCatalogInput,
@@ -44,6 +51,11 @@ import {
   BotPlaybookListResult,
   BotPlaybookSaveInput,
   BotPlaybookSaveResult,
+  BotProposalMutationResult,
+  BotProposalsCreateInput,
+  BotProposalsListInput,
+  BotProposalsListResult,
+  BotProposalsResolveInput,
   BotRoutineDeleteInput,
   BotRoutineDeleteResult,
   BotRoutineListInput,
@@ -59,8 +71,12 @@ import {
   BotThreadsLaunchResult,
   BotThreadsListInput,
   BotThreadsListResult,
+  BotTodayGetInput,
+  BotTodaySetOverrideInput,
+  BotTodaySetOverrideResult,
   BotUpdateInput,
 } from "./bots.ts";
+import { BotTodayDigestResult } from "./botAutomation.ts";
 
 export const BOT_WS_METHODS = {
   botsSubscribe: "bots.subscribe",
@@ -94,6 +110,15 @@ export const BOT_WS_METHODS = {
   botsConnectedAppsConfigure: "bots.connectedApps.configure",
   botsSettingsGet: "bots.settings.get",
   botsSettingsUpdate: "bots.settings.update",
+  botsTodayGet: "bots.today.get",
+  botsTodaySetOverride: "bots.today.setOverride",
+  botsProposalsList: "bots.proposals.list",
+  botsProposalsCreate: "bots.proposals.create",
+  botsProposalsResolve: "bots.proposals.resolve",
+  botsChannelsList: "bots.channels.list",
+  botsChannelsUpsert: "bots.channels.upsert",
+  botsChannelsApprovePairing: "bots.channels.approvePairing",
+  botsChannelsRevoke: "bots.channels.revoke",
 } as const;
 
 const BotRpcError = Schema.Union([BotOperationError, EnvironmentAuthorizationError]);
@@ -285,6 +310,60 @@ const WsBotsSettingsUpdateRpc = Rpc.make(BOT_WS_METHODS.botsSettingsUpdate, {
   error: BotRpcError,
 });
 
+const WsBotsTodayGetRpc = Rpc.make(BOT_WS_METHODS.botsTodayGet, {
+  payload: BotTodayGetInput,
+  success: BotTodayDigestResult,
+  error: BotRpcError,
+});
+
+const WsBotsTodaySetOverrideRpc = Rpc.make(BOT_WS_METHODS.botsTodaySetOverride, {
+  payload: BotTodaySetOverrideInput,
+  success: BotTodaySetOverrideResult,
+  error: BotRpcError,
+});
+
+const WsBotsProposalsListRpc = Rpc.make(BOT_WS_METHODS.botsProposalsList, {
+  payload: BotProposalsListInput,
+  success: BotProposalsListResult,
+  error: BotRpcError,
+});
+
+const WsBotsProposalsCreateRpc = Rpc.make(BOT_WS_METHODS.botsProposalsCreate, {
+  payload: BotProposalsCreateInput,
+  success: BotProposalMutationResult,
+  error: BotRpcError,
+});
+
+const WsBotsProposalsResolveRpc = Rpc.make(BOT_WS_METHODS.botsProposalsResolve, {
+  payload: BotProposalsResolveInput,
+  success: BotProposalMutationResult,
+  error: BotRpcError,
+});
+
+const WsBotsChannelsListRpc = Rpc.make(BOT_WS_METHODS.botsChannelsList, {
+  payload: BotChannelsListInput,
+  success: BotChannelsListResult,
+  error: BotRpcError,
+});
+
+const WsBotsChannelsUpsertRpc = Rpc.make(BOT_WS_METHODS.botsChannelsUpsert, {
+  payload: BotChannelsUpsertInput,
+  success: BotChannelsUpsertResult,
+  error: BotRpcError,
+});
+
+const WsBotsChannelsApprovePairingRpc = Rpc.make(BOT_WS_METHODS.botsChannelsApprovePairing, {
+  payload: BotChannelsApprovePairingInput,
+  success: BotChannelMutationResult,
+  error: BotRpcError,
+});
+
+const WsBotsChannelsRevokeRpc = Rpc.make(BOT_WS_METHODS.botsChannelsRevoke, {
+  payload: BotChannelsRevokeInput,
+  success: BotChannelMutationResult,
+  error: BotRpcError,
+});
+
 export const BotWsRpcs = [
   WsBotsSubscribeRpc,
   WsBotsListRpc,
@@ -317,4 +396,13 @@ export const BotWsRpcs = [
   WsBotsConnectedAppsConfigureRpc,
   WsBotsSettingsGetRpc,
   WsBotsSettingsUpdateRpc,
+  WsBotsTodayGetRpc,
+  WsBotsTodaySetOverrideRpc,
+  WsBotsProposalsListRpc,
+  WsBotsProposalsCreateRpc,
+  WsBotsProposalsResolveRpc,
+  WsBotsChannelsListRpc,
+  WsBotsChannelsUpsertRpc,
+  WsBotsChannelsApprovePairingRpc,
+  WsBotsChannelsRevokeRpc,
 ] as const;

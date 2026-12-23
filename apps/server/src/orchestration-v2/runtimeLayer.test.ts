@@ -5391,20 +5391,28 @@ it.layer(layerSharedApplicationDataPlaneTest)("run output after a stop", (it) =>
   );
 });
 
-const SCRATCH_ROOT = "/tmp/runtime-layer-promotion-scratch";
 const SCRATCH_PROJECT_ID = ProjectId.make("runtime-layer-promotion-scratch");
-const layerScratchPromotionTest = ThreadWorkspaceService.layer.pipe(
-  Layer.provide(
-    Layer.succeed(ManagedProjectFolders.ManagedProjectFolders, {
-      scratchRoot: Effect.succeedSome(SCRATCH_ROOT),
-      settledScratchRoot: Effect.succeedSome(SCRATCH_ROOT),
+const layerScratchPromotionFolders = Layer.effect(
+  ManagedProjectFolders.ManagedProjectFolders,
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const scratchRoot = yield* fileSystem.makeTempDirectoryScoped({
+      prefix: "t3-runtime-layer-promotion-scratch-",
+    });
+    return {
+      scratchRoot: Effect.succeedSome(scratchRoot),
+      settledScratchRoot: Effect.succeedSome(scratchRoot),
       ensureScratchProject: Effect.succeed({ projectId: SCRATCH_PROJECT_ID }),
       isScratchProject: (projectId) => Effect.succeed(projectId === SCRATCH_PROJECT_ID),
       folderForThread: () => Effect.succeedNone,
       namedProjectsRoot: "/projects",
       createNamedProject: () => Effect.die("unused createNamedProject"),
-    }),
-  ),
+    };
+  }),
+).pipe(Layer.provide(NodeServices.layer));
+
+const layerScratchPromotionTest = ThreadWorkspaceService.layer.pipe(
+  Layer.provideMerge(layerScratchPromotionFolders),
   Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   Layer.provideMerge(layerProjectDeletionTest),
 );
@@ -5413,13 +5421,18 @@ it.layer(layerScratchPromotionTest)("turning a No project thread into a project"
   const setup = Effect.fn(function* (name: string) {
     const projects = yield* ProjectService.ProjectService;
     const orchestrator = yield* Orchestrator.OrchestratorV2;
-    const folder = `${SCRATCH_ROOT}/2026-01-01-${name}`;
+    const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
+    const fileSystem = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const scratchRoot = Option.getOrThrow(yield* managedFolders.scratchRoot);
+    const folder = pathService.join(scratchRoot, `2026-01-01-${name}`);
+    yield* fileSystem.makeDirectory(folder, { recursive: true });
     if (Option.isNone(yield* projects.getById(SCRATCH_PROJECT_ID))) {
       yield* projects.create({
         commandId: CommandId.make("promotion-scratch-create"),
         projectId: SCRATCH_PROJECT_ID,
         title: "No project",
-        workspaceRoot: SCRATCH_ROOT,
+        workspaceRoot: scratchRoot,
       });
     }
     const createThread = (suffix: string, worktreePath: string) =>
@@ -5439,7 +5452,7 @@ it.layer(layerScratchPromotionTest)("turning a No project thread into a project"
           worktreePath,
         })
         .pipe(Effect.as(ThreadId.make(`promotion-${name}-${suffix}`)));
-    return { folder, createThread };
+    return { scratchRoot, folder, createThread };
   });
   const shellOf = (threadId: ThreadId) =>
     Orchestrator.OrchestratorV2.pipe(
@@ -5452,10 +5465,10 @@ it.layer(layerScratchPromotionTest)("turning a No project thread into a project"
       const projects = yield* ProjectService.ProjectService;
       const orchestrator = yield* Orchestrator.OrchestratorV2;
       const tasks = yield* ScheduledTaskService.ScheduledTaskService;
-      const { folder, createThread } = yield* setup("moves");
+      const { scratchRoot, folder, createThread } = yield* setup("moves");
       const threadId = yield* createThread("main", folder);
       const siblingId = yield* createThread("sibling", folder);
-      const otherId = yield* createThread("other", `${SCRATCH_ROOT}/2026-01-01-elsewhere`);
+      const otherId = yield* createThread("other", `${scratchRoot}/2026-01-01-elsewhere`);
       const { task } = yield* tasks.upsert({
         id: ScheduledTaskId.make("promotion-moves-bound"),
         title: "Bound",
@@ -5492,6 +5505,219 @@ it.layer(layerScratchPromotionTest)("turning a No project thread into a project"
       assert.equal(saved?.projectId, projectId);
       assert.deepEqual(yield* promotion.promote({ threadId }), { projectId });
     }),
+  );
+
+  it.effect("unarchives an existing archived project when promoting its folder again", () =>
+    Effect.gen(function* () {
+      const promotion = yield* ThreadWorkspaceService.ThreadWorkspaceService;
+      const projects = yield* ProjectService.ProjectService;
+      const { folder, createThread } = yield* setup("archived");
+      const existingId = ProjectId.make("promotion-archived-existing");
+      yield* projects.create({
+        commandId: CommandId.make("promotion-archived-create"),
+        projectId: existingId,
+        title: "Archived",
+        workspaceRoot: folder,
+      });
+      yield* projects.update({
+        commandId: CommandId.make("promotion-archived-archive"),
+        projectId: existingId,
+        archived: true,
+      });
+      const threadId = yield* createThread("main", folder);
+
+      const { projectId } = yield* promotion.promote({ threadId });
+
+      assert.equal(projectId, existingId);
+      const project = yield* projects.getById(existingId);
+      assert.isNull(Option.getOrUndefined(project)?.archivedAt ?? null);
+      const shell = yield* shellOf(threadId);
+      assert.equal(shell?.projectId, existingId);
+      assert.isNull(shell?.worktreePath);
+    }),
+  );
+
+  it.effect(
+    "allows thread.project.adopt-folder when worktreePath only differs by trailing slash",
+    () =>
+      Effect.gen(function* () {
+        const projects = yield* ProjectService.ProjectService;
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const { folder, createThread } = yield* setup("trailing-slash");
+        const targetId = ProjectId.make("promotion-trailing-slash-target");
+        yield* projects.create({
+          commandId: CommandId.make("promotion-trailing-slash-create"),
+          projectId: targetId,
+          title: "Target",
+          workspaceRoot: folder,
+        });
+        const threadId = yield* createThread("main", `${folder}/`);
+
+        yield* orchestrator.dispatch({
+          type: "thread.project.adopt-folder",
+          commandId: CommandId.make("promotion-trailing-slash-adopt"),
+          threadId,
+          projectId: targetId,
+        });
+
+        const shell = yield* shellOf(threadId);
+        assert.equal(shell?.projectId, targetId);
+        assert.isNull(shell?.worktreePath);
+      }),
+  );
+
+  it.effect(
+    "rejects scratch/.. and escaping symlinks without unarchiving outside projects or moving tasks",
+    () =>
+      Effect.gen(function* () {
+        const promotion = yield* ThreadWorkspaceService.ThreadWorkspaceService;
+        const projects = yield* ProjectService.ProjectService;
+        const tasks = yield* ScheduledTaskService.ScheduledTaskService;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const { scratchRoot, folder, createThread } = yield* setup("escape");
+        const outsideDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-outside-" });
+        const parentOfScratch = pathService.dirname(scratchRoot);
+        const outsideProjectId = ProjectId.make("promotion-escape-outside");
+        yield* projects.create({
+          commandId: CommandId.make("promotion-escape-outside-create"),
+          projectId: outsideProjectId,
+          title: "Outside",
+          workspaceRoot: parentOfScratch,
+        });
+        yield* projects.update({
+          commandId: CommandId.make("promotion-escape-outside-archive"),
+          projectId: outsideProjectId,
+          archived: true,
+        });
+        const dotDotThreadId = yield* createThread("dotdot", `${scratchRoot}/..`);
+        const { task } = yield* tasks.upsert({
+          id: ScheduledTaskId.make("promotion-escape-task"),
+          title: "Stay in scratch",
+          prompt: "Check in",
+          enabled: true,
+          schedule: { type: "interval", everyMs: 60_000 },
+          projectId: SCRATCH_PROJECT_ID,
+          threadId: dotDotThreadId,
+          workspaceStrategy: { type: "root" },
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          createdBy: "user",
+          creationSource: "web",
+        });
+
+        const dotDotErr = yield* promotion.promote({ threadId: dotDotThreadId }).pipe(Effect.flip);
+        assert.match(dotDotErr.message, /Only a No project thread/);
+        assert.isNotNull(
+          Option.getOrUndefined(yield* projects.getById(outsideProjectId))?.archivedAt,
+        );
+        assert.equal(
+          (yield* tasks.list()).tasks.find((candidate) => candidate.id === task.id)?.projectId,
+          SCRATCH_PROJECT_ID,
+        );
+
+        const symlinkPath = pathService.join(scratchRoot, "promotion-escape-link");
+        yield* fileSystem.symlink(outsideDir, symlinkPath);
+        const symlinkThreadId = yield* createThread("symlink", symlinkPath);
+        const symlinkErr = yield* promotion
+          .promote({ threadId: symlinkThreadId })
+          .pipe(Effect.flip);
+        assert.match(symlinkErr.message, /Only a No project thread/);
+        assert.equal((yield* shellOf(symlinkThreadId))?.projectId, SCRATCH_PROJECT_ID);
+
+        const trailingSlashSymlinkThreadId = yield* createThread(
+          "symlink-slash",
+          `${symlinkPath}/`,
+        );
+        const trailingSlashSymlinkErr = yield* promotion
+          .promote({ threadId: trailingSlashSymlinkThreadId })
+          .pipe(Effect.flip);
+        assert.match(trailingSlashSymlinkErr.message, /Only a No project thread/);
+        assert.equal((yield* shellOf(trailingSlashSymlinkThreadId))?.projectId, SCRATCH_PROJECT_ID);
+
+        // Also ensure direct adopt-folder rejects archived target projects.
+        const archivedTargetId = ProjectId.make("promotion-archived-adopt-target");
+        yield* projects.create({
+          commandId: CommandId.make("promotion-archived-adopt-create"),
+          projectId: archivedTargetId,
+          title: "Archived target",
+          workspaceRoot: folder,
+        });
+        yield* projects.update({
+          commandId: CommandId.make("promotion-archived-adopt-archive"),
+          projectId: archivedTargetId,
+          archived: true,
+        });
+        const normalThreadId = yield* createThread("archived-target", folder);
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const adoptErr = yield* orchestrator
+          .dispatch({
+            type: "thread.project.adopt-folder",
+            commandId: CommandId.make("promotion-archived-adopt-dispatch"),
+            threadId: normalThreadId,
+            projectId: archivedTargetId,
+          })
+          .pipe(Effect.flip);
+        assert.equal(adoptErr._tag, "OrchestratorDispatchError");
+        assert.include(
+          adoptErr._tag === "OrchestratorDispatchError" ? String(adoptErr.cause) : String(adoptErr),
+          "archived project",
+        );
+      }),
+  );
+
+  it.effect(
+    "reconciles scheduled tasks for already-adopted threads when retrying a partial promotion",
+    () =>
+      Effect.gen(function* () {
+        const promotion = yield* ThreadWorkspaceService.ThreadWorkspaceService;
+        const projects = yield* ProjectService.ProjectService;
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const tasks = yield* ScheduledTaskService.ScheduledTaskService;
+        const { folder, createThread } = yield* setup("partial-retry");
+        const existingId = ProjectId.make("promotion-partial-retry-existing");
+        yield* projects.create({
+          commandId: CommandId.make("promotion-partial-retry-create"),
+          projectId: existingId,
+          title: "Partial Retry",
+          workspaceRoot: folder,
+        });
+        const threadId = yield* createThread("main", folder);
+        const { task } = yield* tasks.upsert({
+          id: ScheduledTaskId.make("promotion-partial-retry-bound"),
+          title: "Retry bound",
+          prompt: "Check in",
+          enabled: true,
+          schedule: { type: "interval", everyMs: 60_000 },
+          projectId: SCRATCH_PROJECT_ID,
+          threadId,
+          workspaceStrategy: { type: "root" },
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          createdBy: "user",
+          creationSource: "web",
+        });
+        // Simulate partial promotion: thread adopted (clearing worktreePath) before task migration ran.
+        yield* orchestrator.dispatch({
+          type: "thread.project.adopt-folder",
+          commandId: CommandId.make("promotion-partial-retry-adopt"),
+          threadId,
+          projectId: existingId,
+        });
+        assert.isNull((yield* shellOf(threadId))?.worktreePath);
+        assert.equal(
+          (yield* tasks.list()).tasks.find((candidate) => candidate.id === task.id)?.projectId,
+          SCRATCH_PROJECT_ID,
+        );
+
+        const { projectId } = yield* promotion.promote({ threadId });
+
+        assert.equal(projectId, existingId);
+        const saved = (yield* tasks.list()).tasks.find((candidate) => candidate.id === task.id);
+        assert.equal(saved?.projectId, existingId);
+      }),
   );
 
   it.effect("moves a thread and its schedule and starts the next run in the destination", () =>
@@ -6936,6 +7162,108 @@ it.layer(layerTest)("usage-limit recovery", (it) => {
           refused = yield* continuesAt(refused.id, retryAt);
         }
       }
+    }),
+  );
+
+  it.effect("keeps a top-level usage-limited thread open for auto-resume during auto-settle", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const events = yield* EventSink.EventSinkV2;
+      const settings = yield* ServerSettings.ServerSettingsService;
+      yield* settings.updateSettings({ autoResumeLimitedThreads: true });
+      yield* Effect.addFinalizer(() =>
+        settings.updateSettings({ autoResumeLimitedThreads: false }).pipe(Effect.ignore),
+      );
+      const threadId = ThreadId.make("recovery:top-level-auto-settle");
+      const projectId = ProjectId.make("recovery:project:top-level-auto-settle");
+      yield* seedProject({
+        projectId,
+        title: "Recovery project",
+        workspaceRoot: process.cwd(),
+        defaultModelSelection: modelSelection,
+        createdAt: DateTime.formatIso(yield* DateTime.now),
+      });
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        commandId: CommandId.make("recovery:top-level:create"),
+        threadId,
+        projectId,
+        title: "Limited top-level thread",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+        createdBy: "user",
+        creationSource: "web",
+      });
+      yield* orchestrator.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make("recovery:top-level:message"),
+        threadId,
+        messageId: MessageId.make("recovery:top-level:message"),
+        text: "Work on this.",
+        attachments: [],
+        dispatchMode: { type: "defer_start" },
+        createdBy: "user",
+        creationSource: "web",
+      });
+      const run = (yield* orchestrator.getThreadProjection(threadId)).runs[0]!;
+      const now = yield* DateTime.now;
+      const resetAt = DateTime.formatIso(DateTime.add(now, { minutes: 1 }));
+      yield* events.write({
+        commandId: CommandId.make("recovery:top-level:failure"),
+        events: [
+          {
+            id: EventId.make("recovery:top-level:run"),
+            type: "run.updated",
+            threadId,
+            occurredAt: now,
+            payload: { ...run, status: "failed", completedAt: now },
+          },
+          {
+            id: EventId.make("recovery:top-level:error"),
+            type: "turn-item.updated",
+            threadId,
+            occurredAt: now,
+            payload: {
+              id: TurnItemId.make("recovery:top-level:error"),
+              type: "error",
+              threadId,
+              runId: run.id,
+              nodeId: run.rootNodeId,
+              providerThreadId: null,
+              providerTurnId: null,
+              nativeItemRef: null,
+              parentItemId: null,
+              ordinal: 2,
+              status: "failed",
+              title: "Usage limit reached",
+              startedAt: now,
+              completedAt: now,
+              updatedAt: now,
+              failure: {
+                class: "usage_limit",
+                message: "Quota exhausted.",
+                code: "RESOURCE_EXHAUSTED",
+                retryable: null,
+                resetAt,
+              },
+            },
+          },
+        ],
+      });
+      const error = yield* orchestrator
+        .dispatch({
+          type: "thread.auto-settle",
+          commandId: CommandId.make("recovery:top-level:settle-before-arm"),
+          threadId,
+          snapshotAt: now,
+        })
+        .pipe(Effect.flip);
+      assert(error._tag === "OrchestratorDispatchError");
+      assert.equal(error.cause, "The thread is waiting for usage-limit recovery.");
+      assert.isNull((yield* orchestrator.getThreadProjection(threadId)).thread.settledOverride);
     }),
   );
 });

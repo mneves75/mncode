@@ -1,6 +1,6 @@
 {
   "name": "@t3tools/contracts",
-  "version": "0.1.17-pr.16076.88",
+  "version": "0.1.17-pr.16076.90",
   "private": true,
   "files": [
     "dist"
@@ -19,6 +19,7 @@
     "./background": "./src/background.ts",
     "./baseSchemas": "./src/baseSchemas.ts",
     "./bots": "./src/bots.ts",
+    "./botAutomation": "./src/botAutomation.ts",
     "./botsRpc": "./src/botsRpc.ts",
     "./browserImport": "./src/browserImport.ts",
     "./browserProfile": "./src/browserProfile.ts",

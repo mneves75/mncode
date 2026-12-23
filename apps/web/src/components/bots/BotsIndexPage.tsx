@@ -26,6 +26,7 @@ import { toastManager } from "../ui/toast";
 import { LoadingLine } from "../LoadingLine";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { BotAvatar } from "./BotAvatar";
+import { BotTodayPanel } from "./BotTodayPanel";
 import {
   botActivityBadgeVariant,
   parseOptionalNonEmptyId,
@@ -78,8 +79,10 @@ export function BotsIndexPage() {
             <T>Bots</T>
           </h1>
           {environmentId !== null ? (
-            <Badge size="sm" variant="secondary">
-              {overview.activeCount}
+            <Badge size="sm" variant="secondary" className="shrink-0 whitespace-nowrap">
+              <span className="tabular-nums">
+                {new Intl.NumberFormat().format(overview.activeCount)}
+              </span>
             </Badge>
           ) : null}
         </div>
@@ -149,7 +152,8 @@ export function BotsIndexPage() {
         </div>
       </WorkspacePageHeader>
 
-      <div className="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-both p-6">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-gutter-both p-4 sm:p-6">
+        {environmentId !== null ? <BotTodayPanel environmentId={environmentId} /> : null}
         {loading ? (
           <LoadingLine />
         ) : environmentId === null ? (
@@ -241,7 +245,11 @@ export function BotsIndexPage() {
                           </div>
                         </div>
                       </div>
-                      <Badge size="sm" variant={botActivityBadgeVariant(bot.activity)}>
+                      <Badge
+                        size="sm"
+                        variant={botActivityBadgeVariant(bot.activity)}
+                        className="shrink-0 whitespace-nowrap"
+                      >
                         {bot.activity.replaceAll("_", " ")}
                       </Badge>
                     </div>
@@ -254,11 +262,15 @@ export function BotsIndexPage() {
                   </Link>
 
                   <div className="flex items-center justify-between gap-2 border-t pt-2.5 text-xs text-muted-foreground">
-                    <span>{gt`${{ count: bot.assignedProjectIds.length }} projects`}</span>
+                    <span className="tabular-nums">
+                      {gt`${{ count: bot.assignedProjectIds.length }} projects`}
+                    </span>
                     <div className="flex items-center gap-1.5">
                       {attention > 0 ? (
                         <Badge size="sm" variant="warning">
-                          {gt`${{ count: attention }} pending`}
+                          <span className="tabular-nums">
+                            {gt`${{ count: attention }} pending`}
+                          </span>
                         </Badge>
                       ) : null}
                       {bot.archivedAt !== null ? (

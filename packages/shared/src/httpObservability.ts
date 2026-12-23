@@ -7,7 +7,12 @@ export const layer = Layer.mergeAll(
   Layer.effect(
     Headers.CurrentRedactedNames,
     // `expo-session` carries the `eas login` session secret on Expo API requests.
-    Effect.map(Headers.CurrentRedactedNames, (names) => [...names, "dpop", "expo-session"]),
+    Effect.map(Headers.CurrentRedactedNames, (names) => [
+      ...names,
+      "dpop",
+      "expo-session",
+      "x-telegram-bot-api-secret-token",
+    ]),
   ),
   Layer.effect(
     UrlParams.CurrentRedactedNames,

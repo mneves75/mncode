@@ -9,9 +9,17 @@ import {
   scopeThreadRef,
   scopedThreadKey,
 } from "@t3tools/client-runtime/environment";
-import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import {
+  type AtomCommandResult,
+  isAtomCommandInterrupted,
+  settlePromise,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
 import { canSnooze, threadWokeAt } from "@t3tools/client-runtime/state/thread-settled";
-import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
+import {
+  threadRuntimeCanArchive,
+  type EnvironmentThreadShell,
+} from "@t3tools/client-runtime/state/models";
 import {
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
@@ -32,7 +40,10 @@ import { useComposerDraftStore } from "../composerDraftStore";
 import { environmentSession, readEnvironmentScope } from "../state/session";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentServerConfigsAtom } from "../state/server";
-import { isScratchProject } from "@t3tools/client-runtime/state/projects";
+import {
+  canTurnThreadIntoProject as canTurnThreadShellIntoProject,
+  isScratchProject,
+} from "@t3tools/client-runtime/state/projects";
 import { orchestrationEnvironment } from "../state/orchestration";
 import { projectEnvironment } from "../state/projects";
 import { threadEnvironment } from "../state/threads";
@@ -330,22 +341,92 @@ function clearDeletedThreadPanelState(ref: ScopedThreadRef) {
   removeThreadDetailsExpanded(ref);
 }
 
-/** A No project thread that already has its own folder, on a server that can promote it. */
-export function canTurnThreadIntoProject(threadRef: ScopedThreadRef): boolean {
-  const thread = readThreadShell(threadRef);
-  const config = appAtomRegistry.get(environmentServerConfigsAtom).get(threadRef.environmentId);
-  if (
-    !thread?.worktreePath ||
-    thread.lineage.sideChat ||
-    config?.environment.capabilities.threadProjectFromScratch !== true
-  ) {
-    return false;
+const turningThreadIntoProjectKeys = new Set<string>();
+
+export function isTurningThreadIntoProject(target: ScopedThreadRef): boolean {
+  return turningThreadIntoProjectKeys.has(scopedThreadKey(target));
+}
+
+async function runTurnThreadIntoProject(
+  target: ScopedThreadRef,
+  m: M,
+  createProjectFromThread: (input: {
+    readonly environmentId: ScopedThreadRef["environmentId"];
+    readonly input: { readonly threadId: ScopedThreadRef["threadId"] };
+  }) => Promise<AtomCommandResult<unknown, unknown>>,
+  options?: { readonly title?: string },
+) {
+  const title = options?.title ?? readThreadShell(target)?.title;
+  const permissionFailure = threadOperationFailure(target, m);
+  if (permissionFailure) {
+    toastManager.add(
+      stackedThreadToast({
+        type: "error",
+        title: m(msg("Could not turn thread into a project")),
+        description:
+          thrownErrorMessage(squashAtomCommandFailure(permissionFailure), m) ??
+          m(msg("An error occurred.")),
+      }),
+    );
+    return permissionFailure;
   }
-  const project = readProject({
-    environmentId: threadRef.environmentId,
-    projectId: thread.projectId,
+  const key = scopedThreadKey(target);
+  if (turningThreadIntoProjectKeys.has(key)) {
+    return AsyncResult.success(undefined);
+  }
+  turningThreadIntoProjectKeys.add(key);
+  const toastId = toastManager.add({
+    type: "loading",
+    title: m(msg("Creating project…")),
+    description: title,
   });
-  return project !== null && isScratchProject(project, config.scratchWorkspaceRoot);
+  try {
+    const result = await createProjectFromThread({
+      environmentId: target.environmentId,
+      input: { threadId: target.threadId },
+    });
+    if (result._tag === "Success") {
+      toastManager.update(toastId, {
+        type: "success",
+        title: m(msg("Project created")),
+        description: title,
+      });
+    } else if (isAtomCommandInterrupted(result)) {
+      toastManager.close(toastId);
+    } else {
+      toastManager.update(
+        toastId,
+        stackedThreadToast({
+          type: "error",
+          title: m(msg("Could not turn thread into a project")),
+          description:
+            thrownErrorMessage(squashAtomCommandFailure(result), m) ?? m(msg("An error occurred.")),
+        }),
+      );
+    }
+    return result;
+  } finally {
+    turningThreadIntoProjectKeys.delete(key);
+  }
+}
+
+/** A No project thread that already has its own folder, on a server that can promote it. */
+export function canTurnThreadIntoProject(
+  target: ScopedThreadRef | EnvironmentThreadShell,
+): boolean {
+  const thread = "id" in target ? target : readThreadShell(target);
+  const config = appAtomRegistry.get(environmentServerConfigsAtom).get(target.environmentId);
+  return canTurnThreadShellIntoProject({
+    thread,
+    project: thread
+      ? readProject({
+          environmentId: target.environmentId,
+          projectId: thread.projectId,
+        })
+      : null,
+    capabilities: config?.environment.capabilities,
+    scratchWorkspaceRoot: config?.scratchWorkspaceRoot,
+  });
 }
 
 function threadOperationFailure(target: ScopedThreadRef, m: M) {
@@ -1306,10 +1387,7 @@ export function useThreadActions() {
     reorderActiveThread,
     markThreadUnread,
     setThreadAutoSettle,
-    turnThreadIntoProject: (target: ScopedThreadRef) =>
-      createProjectFromThread({
-        environmentId: target.environmentId,
-        input: { threadId: target.threadId },
-      }),
+    turnThreadIntoProject: (target: ScopedThreadRef, options?: { readonly title?: string }) =>
+      runTurnThreadIntoProject(target, m, createProjectFromThread, options),
   };
 }

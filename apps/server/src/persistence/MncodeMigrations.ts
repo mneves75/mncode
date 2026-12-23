@@ -18,6 +18,7 @@ import Mncode013SubagentMessageSearch from "./Migrations/Mncode013_SubagentMessa
 import Mncode014SearchTextLinkIndex from "./Migrations/Mncode014_SearchTextLinkIndex.ts";
 import Mncode015WebhookSigning from "./Migrations/Mncode015_WebhookSigning.ts";
 import Mncode016CommandSearch from "./Migrations/Mncode016_CommandSearch.ts";
+import Mncode017BotAutomation from "./Migrations/Mncode017_BotAutomation.ts";
 
 // One id sequence and one table schema for every fork branch.
 const mncodeMigrationEntries = [
@@ -37,6 +38,7 @@ const mncodeMigrationEntries = [
   [14, "SearchTextLinkIndex", Mncode014SearchTextLinkIndex],
   [15, "WebhookSigning", Mncode015WebhookSigning],
   [16, "CommandSearch", Mncode016CommandSearch],
+  [17, "BotAutomation", Mncode017BotAutomation],
 ] as const;
 
 export const mncodeMigrationManifest = mncodeMigrationEntries.map(

@@ -176,6 +176,52 @@ export function isScratchProject(
   );
 }
 
+/** A No project thread whose own folder sits directly under the scratch workspace root. */
+export function canTurnThreadIntoProject(input: {
+  readonly thread:
+    | {
+        readonly worktreePath: string | null;
+        readonly lineage: { readonly sideChat?: boolean | undefined };
+      }
+    | null
+    | undefined;
+  readonly project:
+    | { readonly workspaceRoot: string; readonly isScratch?: true }
+    | null
+    | undefined;
+  readonly capabilities:
+    | { readonly threadProjectFromScratch?: boolean | undefined }
+    | null
+    | undefined;
+  readonly scratchWorkspaceRoot: string | null | undefined;
+}): boolean {
+  const { thread, project, capabilities, scratchWorkspaceRoot } = input;
+  if (
+    !thread?.worktreePath ||
+    thread.lineage.sideChat === true ||
+    capabilities?.threadProjectFromScratch !== true ||
+    project == null ||
+    !isScratchProject(project, scratchWorkspaceRoot)
+  ) {
+    return false;
+  }
+  const normalized = normalizeProjectPathForDispatch(thread.worktreePath);
+  const parts = splitAbsolutePath(normalized);
+  if (parts?.segments.some((segment) => segment === "." || segment === "..")) {
+    return false;
+  }
+  const leaf = getBrowseLeafPathSegment(normalized);
+  if (leaf === "" || leaf === "." || leaf === "..") {
+    return false;
+  }
+  const parent = getBrowseParentPath(normalized);
+  const root = scratchWorkspaceRoot ?? project.workspaceRoot;
+  return (
+    parent !== null &&
+    normalizeProjectPathForComparison(parent) === normalizeProjectPathForComparison(root)
+  );
+}
+
 export function inferProjectTitleFromPath(value: string): string {
   const normalized = normalizeProjectPathForDispatch(value);
   const absolutePath = splitAbsolutePath(normalized);

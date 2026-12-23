@@ -18,6 +18,7 @@ import { Label } from "../ui/label";
 import { Separator } from "../ui/separator";
 import { Switch } from "../ui/switch";
 import { toastManager } from "../ui/toast";
+import { BotAutonomyControls, BotTelegramChannelSection } from "./BotAutomationSections";
 
 export function BotSettingsTab({
   environmentId,
@@ -153,7 +154,7 @@ export function BotSettingsTab({
   };
 
   return (
-    <div className="flex h-full flex-col gap-4 overflow-y-auto p-4 text-xs">
+    <div className="flex h-full flex-col gap-4 overflow-y-auto overscroll-contain p-4 text-xs">
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">
           <span className="font-semibold text-foreground">
@@ -181,7 +182,7 @@ export function BotSettingsTab({
           <span className="font-semibold text-foreground">
             <T>Assigned Projects</T>
           </span>
-          <span className="text-muted-foreground">
+          <span className="text-muted-foreground tabular-nums">
             {gt`${{ count: bot.assignedProjectIds.length }} selected`}
           </span>
         </div>
@@ -215,10 +216,24 @@ export function BotSettingsTab({
 
       <Separator />
 
+      <BotAutonomyControls
+        key={`${bot.id}:${bot.updatedAt}`}
+        environmentId={environmentId}
+        bot={bot}
+      />
+
+      <Separator />
+
+      <BotTelegramChannelSection environmentId={environmentId} botId={bot.id} />
+
+      <Separator />
+
       <div className="space-y-2.5">
-        <span className="font-semibold text-foreground">
-          <T>Environment Autonomy Guards</T>
-        </span>
+        <div className="flex items-center justify-between">
+          <span className="font-semibold text-foreground">
+            <T>Environment Autonomy Guards</T>
+          </span>
+        </div>
 
         <div className="space-y-1">
           <Label htmlFor="bots-max-runs-per-hour">
@@ -227,7 +242,9 @@ export function BotSettingsTab({
           <Input
             id="bots-max-runs-per-hour"
             size="sm"
+            font="mono"
             type="number"
+            inputMode="numeric"
             min={1}
             max={500}
             disabled={!canUpdateSettings}
@@ -250,6 +267,8 @@ export function BotSettingsTab({
 
         <Button
           size="xs"
+          className="min-w-[10.5rem]"
+          aria-busy={savingGlobal}
           disabled={savingGlobal || !canUpdateSettings}
           onClick={() => void handleSaveGlobalSettings()}
         >
@@ -261,9 +280,11 @@ export function BotSettingsTab({
       <Separator />
 
       <div className="space-y-2">
-        <span className="font-semibold text-foreground">
-          <T>Lifecycle</T>
-        </span>
+        <div className="flex items-center justify-between">
+          <span className="font-semibold text-foreground">
+            <T>Lifecycle</T>
+          </span>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="outline"
