@@ -7315,7 +7315,10 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                   OR (
                     ${booleanInt(options.autoResume)}
                     AND json_extract(t.payload_json, '$.limitRecovery.runId') IS r.run_id
-                    AND json_extract(t.payload_json, '$.limitRecovery.resetAt') IS json_extract(item.payload_json, '$.failure.resetAt')
+                    AND (
+                      json_extract(t.payload_json, '$.limitRecovery.resetAt') IS json_extract(item.payload_json, '$.failure.resetAt')
+                      OR (${refusedContinuation} AND json_extract(t.payload_json, '$.limitRecovery.resetAt') IS NOT NULL)
+                    )
                     AND json_extract(t.payload_json, '$.limitRecovery.autoResume') = 0
                     AND json_extract(t.payload_json, '$.limitRecovery.snooze') = 1
                     AND substr(json_extract(t.payload_json, '$.limitRecovery.requestId'), 1, 10) = 'limit-arm:'

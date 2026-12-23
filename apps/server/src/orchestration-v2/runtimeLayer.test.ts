@@ -5176,7 +5176,12 @@ it.layer(layerScratchPromotionTest)("turning a No project thread into a project"
   const setup = Effect.fn(function* (name: string) {
     const projects = yield* ProjectService.ProjectService;
     const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const fileSystem = yield* FileSystem.FileSystem;
     const folder = `${SCRATCH_ROOT}/2026-01-01-${name}`;
+    yield* fileSystem.makeDirectory(folder, { recursive: true });
+    yield* Effect.addFinalizer(() =>
+      fileSystem.remove(folder, { recursive: true }).pipe(Effect.ignore),
+    );
     if (Option.isNone(yield* projects.getById(SCRATCH_PROJECT_ID))) {
       yield* projects.create({
         commandId: CommandId.make("promotion-scratch-create"),
@@ -5313,6 +5318,100 @@ it.layer(layerScratchPromotionTest)("turning a No project thread into a project"
         const shell = yield* shellOf(threadId);
         assert.equal(shell?.projectId, targetId);
         assert.isNull(shell?.worktreePath);
+      }),
+  );
+
+  it.effect(
+    "rejects scratch/.. and escaping symlinks without unarchiving outside projects or moving tasks",
+    () =>
+      Effect.gen(function* () {
+        const promotion = yield* ThreadWorkspaceService.ThreadWorkspaceService;
+        const projects = yield* ProjectService.ProjectService;
+        const tasks = yield* ScheduledTaskService.ScheduledTaskService;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const { folder, createThread } = yield* setup("escape");
+        const outsideDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-outside-" });
+        const parentOfScratch = pathService.dirname(SCRATCH_ROOT);
+        const outsideProjectId = ProjectId.make("promotion-escape-outside");
+        yield* projects.create({
+          commandId: CommandId.make("promotion-escape-outside-create"),
+          projectId: outsideProjectId,
+          title: "Outside",
+          workspaceRoot: parentOfScratch,
+        });
+        yield* projects.update({
+          commandId: CommandId.make("promotion-escape-outside-archive"),
+          projectId: outsideProjectId,
+          archived: true,
+        });
+        const dotDotThreadId = yield* createThread("dotdot", `${SCRATCH_ROOT}/..`);
+        const { task } = yield* tasks.upsert({
+          id: ScheduledTaskId.make("promotion-escape-task"),
+          title: "Stay in scratch",
+          prompt: "Check in",
+          enabled: true,
+          schedule: { type: "interval", everyMs: 60_000 },
+          projectId: SCRATCH_PROJECT_ID,
+          threadId: dotDotThreadId,
+          workspaceStrategy: { type: "root" },
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          createdBy: "user",
+          creationSource: "web",
+        });
+
+        const dotDotErr = yield* promotion.promote({ threadId: dotDotThreadId }).pipe(Effect.flip);
+        assert.match(dotDotErr.message, /Only a No project thread/);
+        assert.isNotNull(
+          Option.getOrUndefined(yield* projects.getById(outsideProjectId))?.archivedAt,
+        );
+        assert.equal(
+          (yield* tasks.list()).tasks.find((candidate) => candidate.id === task.id)?.projectId,
+          SCRATCH_PROJECT_ID,
+        );
+
+        const symlinkPath = pathService.join(SCRATCH_ROOT, "promotion-escape-link");
+        yield* fileSystem.symlink(outsideDir, symlinkPath);
+        yield* Effect.addFinalizer(() =>
+          fileSystem.remove(symlinkPath, { force: true }).pipe(Effect.ignore),
+        );
+        const symlinkThreadId = yield* createThread("symlink", symlinkPath);
+        const symlinkErr = yield* promotion
+          .promote({ threadId: symlinkThreadId })
+          .pipe(Effect.flip);
+        assert.match(symlinkErr.message, /Only a No project thread/);
+        assert.equal((yield* shellOf(symlinkThreadId))?.projectId, SCRATCH_PROJECT_ID);
+
+        // Also ensure direct adopt-folder rejects archived target projects.
+        const archivedTargetId = ProjectId.make("promotion-archived-adopt-target");
+        yield* projects.create({
+          commandId: CommandId.make("promotion-archived-adopt-create"),
+          projectId: archivedTargetId,
+          title: "Archived target",
+          workspaceRoot: folder,
+        });
+        yield* projects.update({
+          commandId: CommandId.make("promotion-archived-adopt-archive"),
+          projectId: archivedTargetId,
+          archived: true,
+        });
+        const normalThreadId = yield* createThread("archived-target", folder);
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const adoptErr = yield* orchestrator
+          .dispatch({
+            type: "thread.project.adopt-folder",
+            commandId: CommandId.make("promotion-archived-adopt-dispatch"),
+            threadId: normalThreadId,
+            projectId: archivedTargetId,
+          })
+          .pipe(Effect.flip);
+        assert.equal(adoptErr._tag, "OrchestratorDispatchError");
+        assert.include(
+          adoptErr._tag === "OrchestratorDispatchError" ? String(adoptErr.cause) : String(adoptErr),
+          "archived project",
+        );
       }),
   );
 

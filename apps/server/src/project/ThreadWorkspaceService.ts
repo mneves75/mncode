@@ -8,6 +8,7 @@ import {
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
+import { normalizeProjectPathForComparison } from "@t3tools/shared/path";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -55,7 +56,7 @@ const workspaceFailure = (fallback: string) => (cause: unknown) =>
       : isProjectOperationError(cause) &&
           cause.operation === "normalize-workspace" &&
           isWorkspaceRootNotExists(cause.cause)
-        ? `Folder does not exist: ${cause.cause.normalizedWorkspaceRoot}.`
+        ? "This thread's folder does not exist on disk."
         : isDispatchError(cause) && typeof cause.cause === "string"
           ? (userFacingDispatchErrorMessage(cause.cause) ?? fallback)
           : fallback,
@@ -163,12 +164,48 @@ const make = Effect.gen(function* () {
     const isScratch = yield* managedFolders.isScratchProject(thread.projectId);
     // A thread already rooted at its folder is a partial earlier promotion; finish it.
     const alreadyPromoted =
-      Option.isSome(project) && project.value.workspaceRoot === folder && !isScratch;
+      Option.isSome(project) &&
+      folder !== undefined &&
+      normalizeProjectPathForComparison(project.value.workspaceRoot) ===
+        normalizeProjectPathForComparison(folder) &&
+      !isScratch;
+    if (folder === undefined || scratchRoot === undefined || !(isScratch || alreadyPromoted)) {
+      return yield* new ThreadWorkspaceError({
+        reason: "Only a No project thread with its own folder can become a project.",
+      });
+    }
+    const trimmedFolder = folder.replace(/[/\\]+$/, "");
+    const leaf = path.basename(trimmedFolder);
     if (
-      folder === undefined ||
-      scratchRoot === undefined ||
-      (yield* realPath(path.dirname(folder))) !== (yield* realPath(scratchRoot)) ||
-      !(isScratch || alreadyPromoted)
+      leaf === "" ||
+      leaf === "." ||
+      leaf === ".." ||
+      normalizeProjectPathForComparison(path.resolve(folder)) !==
+        normalizeProjectPathForComparison(path.resolve(scratchRoot, leaf))
+    ) {
+      return yield* new ThreadWorkspaceError({
+        reason: "Only a No project thread with its own folder can become a project.",
+      });
+    }
+    const folderStat = yield* fileSystem
+      .lstat(folder)
+      .pipe(
+        Effect.mapError((error) =>
+          error.reason._tag === "NotFound"
+            ? new ThreadWorkspaceError({ reason: "This thread's folder does not exist on disk." })
+            : new ThreadWorkspaceError({ reason: "Could not inspect this thread's folder." }),
+        ),
+      );
+    if (folderStat.type !== "Directory") {
+      return yield* new ThreadWorkspaceError({
+        reason: "Only a No project thread with its own folder can become a project.",
+      });
+    }
+    const canonicalScratchRoot = yield* realPath(scratchRoot);
+    const canonicalFolder = yield* realPath(folder);
+    if (
+      canonicalFolder === canonicalScratchRoot ||
+      path.dirname(canonicalFolder) !== canonicalScratchRoot
     ) {
       return yield* new ThreadWorkspaceError({
         reason: "Only a No project thread with its own folder can become a project.",
@@ -204,9 +241,6 @@ const make = Effect.gen(function* () {
       return yield* Effect.uninterruptible(
         Effect.gen(function* () {
           const projectId = yield* createProject(thread.title, folder);
-          yield* scheduledTasks
-            .moveThreadTasks({ threadIds: [...moveSet.keys()], projectId })
-            .pipe(Effect.mapError(fail("Could not move the thread's scheduled tasks.")));
           for (const candidate of moveSet.values()) {
             const commandId = CommandId.make(`scratch-promotion:${yield* randomId}`);
             yield* threads
@@ -218,6 +252,9 @@ const make = Effect.gen(function* () {
               })
               .pipe(Effect.mapError(fail(`Could not move "${candidate.title}". Try again.`)));
           }
+          yield* scheduledTasks
+            .moveThreadTasks({ threadIds: [...moveSet.keys()], projectId })
+            .pipe(Effect.mapError(fail("Could not move the thread's scheduled tasks.")));
           return { projectId };
         }),
       );
@@ -331,12 +368,13 @@ const make = Effect.gen(function* () {
     workspaceRoot: string,
   ) {
     const id = yield* randomId;
+    const normalizedRoot = path.resolve(workspaceRoot);
     const { projectId, archived } = yield* projects
       .bootstrap({
         commandId: CommandId.make(`scratch-promotion-project:${id}`),
         projectId: ProjectId.make(id),
         title,
-        workspaceRoot,
+        workspaceRoot: normalizedRoot,
       })
       .pipe(
         Effect.map(({ project }) => ({
@@ -347,10 +385,25 @@ const make = Effect.gen(function* () {
         Effect.catchTags({
           ProjectConflictError: (conflict) =>
             projects.getById(conflict.conflictingProjectId).pipe(
-              Effect.map((existing) => ({
-                projectId: conflict.conflictingProjectId,
-                archived: Option.isSome(existing) && existing.value.archivedAt != null,
-              })),
+              Effect.flatMap((existing) => {
+                if (
+                  Option.isNone(existing) ||
+                  existing.value.deletedAt !== null ||
+                  normalizeProjectPathForComparison(existing.value.workspaceRoot) !==
+                    normalizeProjectPathForComparison(normalizedRoot)
+                ) {
+                  return Effect.fail(
+                    new ProjectService.ProjectInvalidError({
+                      projectId: conflict.conflictingProjectId,
+                      detail: "The destination project is no longer available. Try again.",
+                    }),
+                  );
+                }
+                return Effect.succeed({
+                  projectId: conflict.conflictingProjectId,
+                  archived: existing.value.archivedAt != null,
+                });
+              }),
             ),
         }),
         Effect.mapError(workspaceFailure("Could not create the project.")),
@@ -361,6 +414,7 @@ const make = Effect.gen(function* () {
           commandId: CommandId.make(`scratch-promotion-unarchive:${id}`),
           projectId,
           archived: false,
+          expectedWorkspaceRoot: normalizedRoot,
         })
         .pipe(Effect.mapError(workspaceFailure("Could not restore the existing project.")));
     }

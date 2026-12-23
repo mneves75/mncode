@@ -380,7 +380,6 @@ async function runTurnThreadIntoProject(
     type: "loading",
     title: m(msg("Creating project…")),
     description: title,
-    timeout: 0,
   });
   try {
     const result = await createProjectFromThread({

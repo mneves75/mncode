@@ -205,7 +205,16 @@ export function canTurnThreadIntoProject(input: {
   ) {
     return false;
   }
-  const parent = getBrowseParentPath(thread.worktreePath);
+  const normalized = normalizeProjectPathForDispatch(thread.worktreePath);
+  const parts = splitAbsolutePath(normalized);
+  if (parts?.segments.some((segment) => segment === "." || segment === "..")) {
+    return false;
+  }
+  const leaf = getBrowseLeafPathSegment(normalized);
+  if (leaf === "" || leaf === "." || leaf === "..") {
+    return false;
+  }
+  const parent = getBrowseParentPath(normalized);
   const root = scratchWorkspaceRoot ?? project.workspaceRoot;
   return (
     parent !== null &&

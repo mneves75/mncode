@@ -10885,6 +10885,45 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       })).find((row) => row.id === threadId);
       assert.isDefined(nullResetFailoverCandidate);
       assert.isNull(nullResetFailoverCandidate!.usageLimitResetAt);
+      // A refused continuation with a null raw resetAt still upgrades an auto-armed snooze-only recovery.
+      const refusedRunRow = (yield* sql<{ readonly payload_json: string }>`
+        SELECT payload_json FROM orchestration_v2_projection_runs WHERE run_id = ${original.id}
+      `)[0]!;
+      const synthesizedRetry = DateTime.formatIso(DateTime.add(now, { minutes: 2 }));
+      yield* sql`UPDATE orchestration_v2_projection_runs
+        SET payload_json = json_set(payload_json, '$.usageLimitContinuationOfRunId', 'run:prior-limited')
+        WHERE run_id = ${original.id}`;
+      yield* sql`UPDATE orchestration_v2_projection_threads
+        SET payload_json = json_set(payload_json, '$.limitRecovery', json(${encodeUnknownJsonString(
+          {
+            runId: original.id,
+            resetAt: synthesizedRetry,
+            autoResume: false,
+            snooze: true,
+            requestId: CommandId.make("limit-arm:refused"),
+          },
+        )}))
+        WHERE thread_id = ${threadId}`;
+      assert.isDefined(
+        (yield* store.getLimitRecoveryCandidates({
+          now,
+          autoResume: true,
+          snooze: true,
+        })).find((row) => row.id === threadId),
+      );
+      yield* sql`UPDATE orchestration_v2_projection_threads
+        SET payload_json = json_set(payload_json, '$.limitRecovery.requestId', 'manual-cancel:refused')
+        WHERE thread_id = ${threadId}`;
+      assert.isUndefined(
+        (yield* store.getLimitRecoveryCandidates({
+          now,
+          autoResume: true,
+          snooze: true,
+        })).find((row) => row.id === threadId),
+      );
+      yield* sql`UPDATE orchestration_v2_projection_runs
+        SET payload_json = ${refusedRunRow.payload_json}
+        WHERE run_id = ${original.id}`;
       yield* sql`UPDATE orchestration_v2_projection_turn_items
         SET payload_json = json_set(payload_json, '$.failure.resetAt', ${limitItem.failure.resetAt})
         WHERE turn_item_id = ${limitItem.id}`;

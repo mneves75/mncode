@@ -63,6 +63,7 @@ export interface ProjectCreateInput extends ProjectCreatePayload {
 
 export interface ProjectUpdateInput extends ProjectUpdatePayload {
   readonly expectedMissingWorkspaceRoot?: string;
+  readonly expectedWorkspaceRoot?: string;
   readonly commandId: CommandId;
   readonly projectId: ProjectId;
   /** Added to, and removed by path from, the list the project has when the update commits. */
@@ -754,6 +755,16 @@ export const make = Effect.gen(function* () {
                 detail: "The project directory is available. Reopen the thread and try again.",
               });
             }
+          }
+          if (
+            input.expectedWorkspaceRoot !== undefined &&
+            normalizeProjectPathForComparison(current.workspaceRoot) !==
+              normalizeProjectPathForComparison(input.expectedWorkspaceRoot)
+          ) {
+            return yield* new ProjectInvalidError({
+              projectId: input.projectId,
+              detail: "The destination project moved to another folder. Try again.",
+            });
           }
           const root = command.workspaceRoot ?? current.workspaceRoot;
           // Moving the project's folder re-checks the folders it keeps tracking.
