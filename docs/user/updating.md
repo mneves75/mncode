@@ -4,7 +4,7 @@ T3 Code clients and servers can run on different machines and must share a compa
 
 ## Update everything at once
 
-The desktop app and servers running as a T3 Code background service download updates for their current track in advance. Preparing an update leaves the app and server running. Choose when to install it, since restarting can interrupt work. Nightly builds can download several times a day.
+On a machine that is always on (up about 22 hours a day for two of the last three days), the desktop app and the T3 Code background service download updates for their current track in advance. On other machines, such as laptops and new installs, updates download when you choose to update. Preparing an update leaves the app and server running. Choose when to install it, since restarting can interrupt work. Nightly builds can download several times a day. The desktop app also waits for you when Windows or NetworkManager marks the connection as metered.
 
 Click the **Update** button at the bottom of the sidebar (web or desktop) to update outdated providers, behind servers, and the desktop app in one step.
 
@@ -24,7 +24,10 @@ In the desktop app, change **Settings → About → Update track** to switch con
 **Settings → Maintenance → Continue threads after restarts** is enabled by default. After an update, crash, or reboot (once T3 Code starts again), supported active threads automatically resume—and threads waiting on subagents or monitors are woken and notified that background work stopped.
 
 - Threads waiting for your approval/answer/secret—or archived, snoozed, or settled—are not auto-resumed.
-- Threads resume four at a time, one group every 30 seconds, so their builds and tests do not all start together. A new message on a waiting thread starts right away.
+- Automatic resumes start in groups of up to four, roughly 30 seconds apart. A delayed group can start after 25 seconds. When 12 resumed turns are working, new automatic resumes wait for one to finish or ask for input. The same limits apply when a provider process exits unexpectedly.
+- Subagents can start even when the queue is full. Their resumed turns still count toward the limit. You can answer a question or send a new message immediately.
+- Switching a waiting thread to another worktree cancels its automatic resume. Send a message to continue in the new folder. If the resumed turn is starting, stop it before switching.
+- An empty restart queue means the server processed the requests. Check each thread for its actual result. If a provider usage limit interrupted a turn, review any changes already made before continuing once the limit resets.
 - After 3 consecutive crash recoveries of an unfinished turn, the thread waits for your next message.
 - Updating from V1? Read [Threads from older T3 Code versions](./thread-migration.md).
 

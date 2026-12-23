@@ -2607,7 +2607,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
     }).pipe(Effect.provide(Layer.fresh(layerTest))),
   );
 
-  it.effect("a question card answer from the web can get a next-prompt suggestion", () =>
+  it.effect("a question card answer from the web preserves suggestions and queue holds", () =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
       const threadId = ThreadId.make("runtime-async-question-suggestion");
@@ -2625,7 +2625,44 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
         branch: null,
         worktreePath: process.cwd(),
       });
-      const { requestId } = yield* seedPendingQuestion(threadId, null, { type: "message" });
+      for (const text of ["ask", "later"]) {
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          commandId: CommandId.make(`${threadId}:${text}`),
+          messageId: MessageId.make(`${threadId}:${text}`),
+          threadId,
+          createdBy: "user",
+          creationSource: "web",
+          text,
+          attachments: [],
+          dispatchMode: { type: "queue_after_active" },
+        });
+      }
+      const { runs } = yield* orchestrator.getThreadProjection(threadId);
+      const { requestId } = yield* seedPendingQuestion(threadId, runs[0]!.id, {
+        type: "message",
+      });
+      yield* orchestrator.dispatch({
+        type: "thread.stop",
+        commandId: CommandId.make(`${threadId}:stop`),
+        threadId,
+      });
+      const stopped = yield* orchestrator.getThreadProjection(threadId);
+      const held = stopped.runs.find((run) => run.status === "queued");
+      assert.isTrue(held?.queueHeld);
+
+      // An agent can start a turn without releasing the user's queue. The answer must wait its turn.
+      yield* orchestrator.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make(`${threadId}:agent`),
+        messageId: MessageId.make(`${threadId}:agent`),
+        threadId,
+        createdBy: "agent",
+        creationSource: "server",
+        text: "Agent follow-up",
+        attachments: [],
+        dispatchMode: { type: "start_immediately" },
+      });
       yield* orchestrator.dispatch({
         type: "runtime-request.respond",
         commandId: CommandId.make("runtime-async-question-suggestion-answer"),
@@ -2635,9 +2672,16 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
         requestId,
         answers: { color: "Blue", sizes: [], note: "" },
       });
-      const { thread, messages } = yield* orchestrator.getThreadProjection(threadId);
-      assert.lengthOf(messages, 1);
-      assert.isTrue(canSuggestPrompt({ appThread: thread, message: messages[0]! }));
+      const answered = yield* orchestrator.getThreadProjection(threadId);
+      const answer = answered.messages.find(
+        (message) => message.id === `async-answer:${requestId}`,
+      );
+      assert.isDefined(answer);
+      assert.isTrue(canSuggestPrompt({ appThread: answered.thread, message: answer }));
+      const answerRun = answered.runs.find((run) => run.userMessageId === answer.id);
+      assert.equal(answerRun?.status, "queued");
+      assert.isNotTrue(answerRun?.queueHeld);
+      assert.isTrue(answered.runs.find((run) => run.id === held?.id)?.queueHeld);
     }).pipe(Effect.provide(Layer.fresh(layerTest))),
   );
 
@@ -3695,6 +3739,91 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       assert.equal(projection.thread.modelSelection.model, "gpt-5.5");
       assert.isNotNull(projection.thread.archivedAt);
       assert.isNotNull(projection.thread.deletedAt);
+    }),
+  );
+
+  it.effect("ends the resume a finished run is owed when its thread changes worktree", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const eventSink = yield* EventSink.EventSinkV2;
+      const outbox = yield* EffectOutbox.EffectOutboxV2;
+      const threadId = ThreadId.make("runtime-layer-owed-resume-worktree");
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        createdBy: "user",
+        creationSource: "web",
+        commandId: CommandId.make("owed-resume-create"),
+        threadId,
+        projectId: ProjectId.make("restart-project"),
+        title: "Owed resume",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: "/tmp/runtime-layer-owed-resume",
+      });
+      yield* orchestrator.dispatch({
+        type: "message.dispatch",
+        createdBy: "user",
+        creationSource: "web",
+        commandId: CommandId.make("owed-resume-message"),
+        threadId,
+        messageId: MessageId.make("owed-resume-message"),
+        text: "Watch the build",
+        attachments: [],
+        modelSelection,
+        dispatchMode: { type: "start_immediately" },
+      });
+      const run = (yield* orchestrator.getThreadProjection(threadId)).runs[0]!;
+      const now = yield* DateTime.now;
+      const commandId = CommandId.make("owed-resume-reconcile");
+      yield* eventSink.commitCommand({
+        commandId,
+        threadId,
+        commandType: "provider-runtime.reconcile",
+        acceptedAt: now,
+        events: [
+          {
+            id: EventId.make("owed-resume-run"),
+            type: "run.updated",
+            threadId,
+            runId: run.id,
+            occurredAt: now,
+            payload: { ...run, status: "completed", completedAt: now },
+          },
+          {
+            id: EventId.make("owed-resume-work"),
+            type: "run.background-work-cancelled",
+            threadId,
+            runId: run.id,
+            occurredAt: now,
+            payload: {
+              runId: run.id,
+              restartCancelledBackgroundWork: [
+                { kind: "monitor", label: "sleep 25", awaited: true },
+              ],
+            },
+          },
+        ],
+        effects: [
+          {
+            id: `effect:restart-continuation:${run.id}`,
+            commandId,
+            threadId,
+            request: { type: "provider-runtime.continue", sourceRunId: run.id },
+            availableAt: DateTime.add(now, { hours: 1 }),
+          },
+        ],
+      });
+      assert.isTrue(yield* outbox.hasUnsettledContinuation(threadId));
+
+      yield* orchestrator.dispatch({
+        type: "thread.metadata.update",
+        commandId: CommandId.make("owed-resume-switch"),
+        threadId,
+        worktreePath: "/tmp/runtime-layer-owed-resume-elsewhere",
+      });
+      assert.isFalse(yield* outbox.hasUnsettledContinuation(threadId));
     }),
   );
 
@@ -5210,6 +5339,13 @@ it.layer(layerScratchPromotionTest)("turning a No project thread into a project"
         effectTypes: ["provider-runtime.continue"],
         reason: "resume settled by fixture",
       });
+      const tracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
+      const release = yield* tracker.holdWorkspace(threadId);
+      const blocked = yield* workspace.moveWorkspace({ threadId, target }).pipe(Effect.flip);
+      assert.match(blocked.message, /Finish or stop/);
+      assert.equal((yield* shellOf(threadId))?.projectId, SCRATCH_PROJECT_ID);
+      yield* tracker.failWorkspace(threadId, "Worktree creation failed.");
+      yield* release;
       const moved = yield* workspace.moveWorkspace({ threadId, target });
       assert.equal((yield* shellOf(sideId))?.projectId, SCRATCH_PROJECT_ID);
       assert.deepEqual(moved, { projectId: newProjectId, cwd: destination });
@@ -5577,6 +5713,17 @@ it.layer(layerScratchPromotionTest)("turning a No project thread into a project"
           cwd: destA,
           movesWhenTurnEnds: true,
         });
+
+        // The second turn replaced this resume, so it must not hold the deferred move.
+        yield* outbox.enqueue([
+          {
+            id: `effect:restart-continuation:${activeRun.id}`,
+            commandId: CommandId.make("agent-move-replaced-resume"),
+            threadId,
+            request: { type: "provider-runtime.continue", sourceRunId: activeRun.id },
+            availableAt: DateTime.add(yield* DateTime.now, { hours: 1 }),
+          },
+        ]);
 
         const captureEffectId = "effect:checkpoint.capture:agent-move-capture";
         const { runs: secondRuns } = yield* orchestrator.getThreadProjection(threadId);

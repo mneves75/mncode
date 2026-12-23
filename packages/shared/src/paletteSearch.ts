@@ -122,18 +122,25 @@ function foldCharacter(character: string): string {
     .replace(/[łøđðħı]/, (letter) => STROKE_LETTERS[letter]!);
 }
 
+// Needs no limit: keys are single UTF-16 units, so it cannot outgrow the BMP.
+const foldedUnitCache = new Map<string, string>();
+
+function foldUnit(character: string): string {
+  const cached = foldedUnitCache.get(character);
+  if (cached !== undefined) return cached;
+  const folded = foldCharacter(character);
+  const unit = folded.length === 1 ? folded : character;
+  foldedUnitCache.set(character, unit);
+  return unit;
+}
+
 /**
  * `text` with case and accents folded one UTF-16 unit at a time, so offsets
  * and word starts still read from `text` and highlights need no mapping. A
  * letter that folds to more or less than one unit ("ß", "ﬁ") stays as it is.
  */
 function foldInPlace(text: string): string {
-  return text
-    .replace(/[\u0080-\uffff]/g, (character) => {
-      const folded = foldCharacter(character);
-      return folded.length === 1 ? folded : character;
-    })
-    .toLowerCase();
+  return text.replace(/[\u0080-\uffff]/g, foldUnit).toLowerCase();
 }
 
 function stripCombiningAccents(word: string): string {
@@ -1296,7 +1303,7 @@ function matchSearchFields(
 const MESSAGE_TOKEN_MIN_LENGTH = 3;
 const HTTP_URL_PREFIX = /^https?:\/\//i;
 const DOMAIN_PATH_TOKEN =
-  /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*(?:\.[a-z]{2,})(?::\d+)?\/\S+$/;
+  /^(?:localhost(?::\d+)?|[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*(?:\.[a-z]{2,})(?::\d+)?)\/\S+$/;
 
 /** Strips `http(s)://` and trailing slashes when the remaining host/path is long enough to search. */
 function stripHttpUrlScheme(token: string): string | null {
@@ -1330,19 +1337,20 @@ function normalizeMessageQueryToken(token: string): string {
   return DOMAIN_PATH_TOKEN.test(token) ? token.replace(/\/+$/, "") : token;
 }
 
+function urlNormalizableTokens(query: string): ReadonlyArray<string> {
+  const rawTokens = rawMessageQueryTokens(query);
+  return isExactQuery(query) && rawTokens.length > 1 ? [] : rawTokens;
+}
+
 /** Whether any token in `query` is a web URL eligible to match Markdown link destinations. */
 export function hasWebUrlQueryToken(query: string): boolean {
-  const rawTokens = rawMessageQueryTokens(query);
-  if (isExactQuery(query) && rawTokens.length > 1) return false;
-  return rawTokens.some(isWebUrlQueryToken);
+  return urlNormalizableTokens(query).some(isWebUrlQueryToken);
 }
 
 /** Normalized tokens in `query` that originated from a web URL token. */
 export function queryWebUrlTokens(query: string): ReadonlySet<string> {
-  const rawTokens = rawMessageQueryTokens(query);
   const webTokens = new Set<string>();
-  if (isExactQuery(query) && rawTokens.length > 1) return webTokens;
-  for (const token of rawTokens) {
+  for (const token of urlNormalizableTokens(query)) {
     if (isWebUrlQueryToken(token)) webTokens.add(normalizeMessageQueryToken(token));
   }
   return webTokens;
@@ -1451,6 +1459,7 @@ function messagePhraseFinder(query: string) {
   const foldedPhrase = wordsTogether(
     words.map((word) => stripCombiningAccents(foldInPlace(word))),
     exact,
+    true,
   );
   const queryNonAscii = NON_ASCII.test(query);
   // Apostrophes are straight in the query, and straightening keeps offsets.
@@ -1700,7 +1709,7 @@ export function messageMatcher(query: string): (text: string) => MessageMatch | 
     return {
       token,
       folded,
-      accented: new RegExp(accentedWordPattern(folded), "gu"),
+      accented: new RegExp(accentedWordPattern(folded, true), "gu"),
       nonAscii: NON_ASCII.test(token),
       mustStartWord: Array.from(token).length < MESSAGE_WORD_START_LENGTH,
       // Too short to search, so it only narrows: grading by it would reorder
@@ -1729,8 +1738,10 @@ export function messageMatcher(query: string): (text: string) => MessageMatch | 
         const foldedFound = findMessageToken(
           text,
           (folded ??= foldInPlace(text)),
-          // oxlint-disable-next-line eslint/no-cond-assign -- memoizes the decomposed-accent test per text, the first time a token needs it, like the folded text on the line above
-          (decomposed ??= DROPPED_ACCENT.test(text)) ? accented : foldedToken,
+          // oxlint-disable-next-line eslint/no-cond-assign -- memoizes the decomposed-accent or kana-voicing-mark test per text, the first time a token needs it, like the folded text on the line above
+          (decomposed ??= DROPPED_ACCENT.test(text) || KANA_VOICING_MARK.test(text))
+            ? accented
+            : foldedToken,
           tokens.length === 1,
         );
         if (foldedFound !== null && (found === null || foldedFound.quality >= found.quality)) {
@@ -2495,9 +2506,10 @@ function prepareThreadQuery(normalizedQuery: string): PreparedThreadQuery {
     .replace(/^#\s*/, "")
     .replace(WORKTREE_BRANCH_PREFIX_PATTERN, "")
     .replace(FLAT_BRANCH_QUERY_PREFIX_PATTERN, "$1");
-  const stripped = rawStripped.includes(" ")
-    ? rawStripped
-    : (stripHttpUrlScheme(rawStripped) ?? rawStripped);
+  const stripped =
+    phrase !== null && /\s/.test(rawStripped)
+      ? rawStripped
+      : rawStripped.replace(/\S+/g, normalizeMessageQueryToken);
   const fieldQuery = phrase === null || stripped.length === 0 ? stripped : `"${stripped}"`;
   const referenceQuery = phrase ?? normalizedQuery;
   const canMatchReference = referenceQuery.length >= REFERENCE_PREFIX_MIN;

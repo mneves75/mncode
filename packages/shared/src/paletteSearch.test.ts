@@ -878,6 +878,7 @@ describe("scoreMessageMatch", () => {
       ["changed files", '"file"', null],
       ["Open किताबें", '"open किताब"', null],
       ["Open शक्\u200Dति", '"open शक्"', null],
+      ["フ\u309aロ テスト", '"プロ テスト"', { quality: 1.25, offset: 0 }],
     ] as const) {
       expect(scoreMessageMatch(text, query), `${query} in ${text}`).toEqual(expected);
     }
@@ -982,6 +983,7 @@ describe("scoreMessageMatch", () => {
     for (const url of [
       "https://somemcena.mvneves.dev/agacezao",
       "somemcena.mvneves.dev/agacezao",
+      "localhost:3000/test",
     ]) {
       expect(hasWebUrlQueryToken(url), url).toBe(true);
     }
@@ -997,8 +999,14 @@ describe("scoreMessageMatch", () => {
     ]);
 
     const titled = [thread("Aceite da rota mvneves.dev/somemcena")];
-    expect(rankTitles("https://mvneves.dev/somemcena", titled)).toEqual([
-      "Aceite da rota mvneves.dev/somemcena",
-    ]);
+    for (const titleQuery of [
+      "https://mvneves.dev/somemcena",
+      "Aceite https://mvneves.dev/somemcena/",
+      "mvneves.dev/somemcena/",
+    ]) {
+      expect(rankTitles(titleQuery, titled), titleQuery).toEqual([
+        "Aceite da rota mvneves.dev/somemcena",
+      ]);
+    }
   });
 });
