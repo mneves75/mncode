@@ -1911,12 +1911,12 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
                   threadId,
                   ...(canResume ? { afterSequence: sequence } : {}),
                   ...(canResume && eventLogId !== undefined ? { eventLogId } : {}),
-                  ...(canResume && eventLogId !== undefined ? { eventLogId } : {}),
                   compactWire: true as const,
                 }
               : {
                   threadId,
                   ...(canResume ? { afterSequence: sequence } : {}),
+                  ...(canResume && eventLogId !== undefined ? { eventLogId } : {}),
                   requestCompletionMarker: true as const,
                   ...(acceptBoundedSnapshot
                     ? {
