@@ -4913,8 +4913,7 @@ const layerWsRpc = (
               .promote(input)
               .pipe(
                 Effect.mapError(
-                  (cause) =>
-                    new OrchestrationDispatchCommandError({ message: cause.message, cause }),
+                  (cause) => new OrchestrationDispatchCommandError({ message: cause.message }),
                 ),
               ),
           [WS_METHODS.projectCloneCancel]: (input) =>

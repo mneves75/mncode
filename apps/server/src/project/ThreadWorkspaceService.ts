@@ -46,19 +46,25 @@ const isProjectInvalid = Schema.is(ProjectService.ProjectInvalidError);
 const isProjectOperationError = Schema.is(ProjectService.ProjectOperationError);
 const isWorkspaceRootNotExists = Schema.is(WorkspacePaths.WorkspaceRootNotExistsError);
 const isDispatchError = Schema.is(OrchestratorDispatchError);
-const workspaceFailure = (fallback: string) => (cause: unknown) =>
-  new ThreadWorkspaceError({
+const workspaceFailure = (fallback: string) => (cause: unknown) => {
+  if (
+    isProjectOperationError(cause) &&
+    cause.operation === "normalize-workspace" &&
+    isWorkspaceRootNotExists(cause.cause)
+  ) {
+    return new ThreadWorkspaceError({
+      reason: "This thread's folder does not exist on disk.",
+    });
+  }
+  return new ThreadWorkspaceError({
     reason: isProjectInvalid(cause)
       ? cause.detail
-      : isProjectOperationError(cause) &&
-          cause.operation === "normalize-workspace" &&
-          isWorkspaceRootNotExists(cause.cause)
-        ? "This thread's folder does not exist on disk."
-        : isDispatchError(cause) && typeof cause.cause === "string"
-          ? (userFacingDispatchErrorMessage(cause.cause) ?? fallback)
-          : fallback,
+      : isDispatchError(cause) && typeof cause.cause === "string"
+        ? (userFacingDispatchErrorMessage(cause.cause) ?? fallback)
+        : fallback,
     cause,
   });
+};
 
 export class ThreadWorkspaceService extends Context.Service<
   ThreadWorkspaceService,
@@ -116,8 +122,6 @@ const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
   const path = yield* Path.Path;
   const fileSystem = yield* FileSystem.FileSystem;
-  const realPath = (folder: string) =>
-    fileSystem.realPath(folder).pipe(Effect.orElseSucceed(() => folder));
 
   const fail = (reason: string) => (cause: unknown) => new ThreadWorkspaceError({ reason, cause });
   const moves = yield* KeyedLock.make<ThreadId>();
@@ -185,7 +189,7 @@ const make = Effect.gen(function* () {
       });
     }
     const folderStat = yield* fileSystem
-      .lstat(folder)
+      .lstat(trimmedFolder)
       .pipe(
         Effect.mapError((error) =>
           error.reason._tag === "NotFound"
@@ -198,8 +202,25 @@ const make = Effect.gen(function* () {
         reason: "Only a No project thread with its own folder can become a project.",
       });
     }
-    const canonicalScratchRoot = yield* realPath(scratchRoot);
-    const canonicalFolder = yield* realPath(folder);
+    const canonicalScratchRoot = yield* fileSystem.realPath(scratchRoot).pipe(
+      Effect.tapError((cause) =>
+        Effect.logWarning("thread-workspace.scratch-root-realpath-failed", {
+          errorTag: cause.reason._tag,
+        }),
+      ),
+      Effect.mapError(
+        () => new ThreadWorkspaceError({ reason: "Could not inspect this thread's folder." }),
+      ),
+    );
+    const canonicalFolder = yield* fileSystem
+      .realPath(trimmedFolder)
+      .pipe(
+        Effect.mapError((error) =>
+          error.reason._tag === "NotFound"
+            ? new ThreadWorkspaceError({ reason: "This thread's folder does not exist on disk." })
+            : new ThreadWorkspaceError({ reason: "Could not inspect this thread's folder." }),
+        ),
+      );
     if (
       canonicalFolder === canonicalScratchRoot ||
       path.dirname(canonicalFolder) !== canonicalScratchRoot
@@ -249,8 +270,16 @@ const make = Effect.gen(function* () {
               })
               .pipe(Effect.mapError(fail(`Could not move "${candidate.title}". Try again.`)));
           }
+          const [activeProjectThreads, archivedProjectThreads] = yield* Effect.all([
+            threads.listProjectThreads({ projectId, includeSubagents: true }),
+            threads.listProjectThreads({ projectId, includeSubagents: true, archived: true }),
+          ]).pipe(Effect.mapError(fail("Could not read the project's threads.")));
+          const taskThreadIds = new Set<ThreadId>(moveSet.keys());
+          for (const entry of [...activeProjectThreads, ...archivedProjectThreads]) {
+            taskThreadIds.add(entry.id);
+          }
           yield* scheduledTasks
-            .moveThreadTasks({ threadIds: [...moveSet.keys()], projectId })
+            .moveThreadTasks({ threadIds: [...taskThreadIds], projectId })
             .pipe(Effect.mapError(fail("Could not move the thread's scheduled tasks.")));
           return { projectId };
         }),
