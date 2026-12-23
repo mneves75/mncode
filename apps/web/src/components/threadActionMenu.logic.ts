@@ -147,6 +147,8 @@ export interface ThreadActionMenuState {
   readonly canMoveWorkspace?: boolean;
   /** A No project thread with its own folder, on a server that can promote it. */
   readonly canTurnIntoProject?: boolean;
+  /** Disables Turn into project while the thread or folder cannot be changed (or promotion is running). */
+  readonly canTurnIntoProjectDisabled?: boolean;
   /** Whether the user can curate threads for local MLX fine-tuning on this environment. */
   readonly canCurateForTraining?: boolean;
   /** Whether this thread is already curated for the local training dataset. */
@@ -454,7 +456,7 @@ export function buildSidebarThreadMenuItems(
           {
             id: "turn-into-project" as const,
             label: resolve(msg("Turn into project")),
-            disabled: state.isRunning,
+            disabled: state.canTurnIntoProjectDisabled ?? state.isRunning,
           },
         ]
       : []),
@@ -685,7 +687,7 @@ export function buildThreadActionMenuItems(
             id: "turn-into-project" as const,
             label: resolve(msg("Turn into project")),
             icon: "folder-plus",
-            disabled: state.isRunning,
+            disabled: state.canTurnIntoProjectDisabled ?? state.isRunning,
           },
         ]
       : []),

@@ -1947,7 +1947,7 @@ describe("automatic account failover", () => {
   );
 
   it.effect(
-    "preserves ADR 0032 parking (autoResume=false) after side effects when autoSwitchOnUsageLimit is false and no quota pool is enabled",
+    "auto-resumes on the same account after side effects when autoResumeLimitedThreads is true and autoSwitchOnUsageLimit is false",
     () =>
       Effect.gen(function* () {
         const driver = ProviderDriverKind.make("antigravity");
@@ -2136,10 +2136,241 @@ describe("automatic account failover", () => {
           yield* sweeps.get("usage-limit-recovery")!;
           yield* worker.drain();
 
+          const armed = yield* orchestrator.getThreadProjection(threadId);
+          assert.lengthOf(armed.runs, 1);
+          assert.equal(armed.thread.providerInstanceId, agyA);
+          assert.equal(armed.thread.limitRecovery?.autoResume, true);
+
+          const resumed = yield* watch(
+            (event) =>
+              event.threadId === threadId &&
+              event.type === "provider-turn.updated" &&
+              event.payload.status === "running",
+          );
+          yield* TestClock.adjust("10 minutes");
+          yield* sweeps.get("usage-limit-recovery")!;
+          yield* worker.drain();
+          yield* Fiber.join(resumed);
+
           const after = yield* orchestrator.getThreadProjection(threadId);
-          assert.lengthOf(after.runs, 1);
+          assert.lengthOf(after.runs, 2);
           assert.equal(after.thread.providerInstanceId, agyA);
-          assert.equal(after.thread.limitRecovery?.autoResume, false);
+          assert.equal(after.messages.at(-1)?.text, "Continue where you left off.");
+        }).pipe(Effect.provide(layerTest));
+      }),
+  );
+
+  it.effect(
+    "upgrades auto-armed snooze-only recovery when autoResumeLimitedThreads is enabled, but respects Stop and manual cancel",
+    () =>
+      Effect.gen(function* () {
+        const driver = ProviderDriverKind.make("antigravity");
+        const agyA = ProviderInstanceId.make("antigravity_upgrade_a");
+        const model = "gemini-4-neon";
+        const cwd = yield* checkpointWorkspace("upgrade-auto-snooze");
+        const turns: Array<McpToolkitSupport.ScriptedStartedTurn> = [];
+        const adapterA = McpToolkitSupport.makeScriptedProviderAdapter({
+          instanceId: agyA,
+          driver,
+          model,
+          cwd,
+          capabilities: ClaudeProviderCapabilities,
+          turns,
+        });
+        const sweeps = new Map<string, Effect.Effect<void>>();
+        const base = McpToolkitSupport.makeMcpTestBaseLayer({
+          prefix: "t3-upgrade-snooze-",
+          name: "upgrade-snooze",
+          adapterRegistry: ProviderAdapterRegistry.layerSingle(adapterA),
+          providerRegistry: ProviderRegistryMock.layer([
+            makeServerProvider(agyA, driver, "agy-a", model, 100),
+          ]),
+          settings: {
+            autoResumeLimitedThreads: false,
+            snoozeLimitedThreads: true,
+            providerInstances: {
+              [agyA]: { driver, enabled: true },
+            },
+          },
+          environmentDescriptor: descriptorOf(
+            EnvironmentId.make("environment:upgrade-snooze"),
+            "Upgrade Snooze",
+          ),
+        });
+        const layerQuota = ProviderQuotaPoolService.layer.pipe(Layer.provideMerge(base));
+        const layerTest = UsageLimitRecoveryWorker.layer.pipe(
+          Layer.provide(
+            Layer.succeed(Scheduler.Scheduler, {
+              register: <E, R>(name: string, work: Effect.Effect<void, E, R>) =>
+                Effect.gen(function* () {
+                  const context = yield* Effect.context<R>();
+                  sweeps.set(name, work.pipe(Effect.provideContext(context), Effect.orDie));
+                }),
+            }),
+          ),
+          Layer.provideMerge(layerQuota),
+        );
+
+        yield* Effect.gen(function* () {
+          const orchestrator = yield* Orchestrator.OrchestratorV2;
+          const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+          const eventSink = yield* EventSink.EventSinkV2;
+          const settings = yield* ServerSettings.ServerSettingsService;
+          const watch = (predicate: (event: OrchestrationV2DomainEvent) => boolean) =>
+            eventSink
+              .latestSequence()
+              .pipe(
+                Effect.flatMap((afterSequence) =>
+                  orchestrator
+                    .streamDomainEventsFrom(afterSequence)
+                    .pipe(
+                      Stream.filter(predicate),
+                      Stream.take(1),
+                      Stream.runDrain,
+                      Effect.forkScoped,
+                    ),
+                ),
+              );
+
+          const startAndFail = (threadId: ThreadId, resetAt: string) =>
+            Effect.gen(function* () {
+              yield* orchestrator.dispatch({
+                type: "thread.create",
+                commandId: CommandId.make(`create:${threadId}`),
+                threadId,
+                projectId: ProjectId.make("project:upgrade-snooze"),
+                title: threadId,
+                modelSelection: { instanceId: agyA, model },
+                runtimeMode: "full-access",
+                interactionMode: "default",
+                branch: null,
+                worktreePath: cwd,
+                createdBy: "user",
+                creationSource: "web",
+              });
+              const turnRunning = yield* watch(
+                (event) =>
+                  event.threadId === threadId &&
+                  event.type === "provider-turn.updated" &&
+                  event.payload.status === "running",
+              );
+              yield* orchestrator.dispatch({
+                type: "message.dispatch",
+                commandId: CommandId.make(`start:${threadId}`),
+                threadId,
+                messageId: MessageId.make(`message:start:${threadId}`),
+                text: "Start work",
+                attachments: [],
+                dispatchMode: { type: "start_immediately" },
+                createdBy: "user",
+                creationSource: "web",
+              });
+              yield* worker.drain();
+              yield* Fiber.join(turnRunning);
+
+              const turn = turns.find((entry) => entry.turn.threadId === threadId)!;
+              const projection = yield* orchestrator.getThreadProjection(threadId);
+              const providerTurn = projection.providerTurns[0]!;
+              const rootRun = projection.runs[0]!;
+              const failedAt = yield* DateTime.now;
+              const runFailed = yield* watch(
+                (event) =>
+                  event.type === "run.updated" &&
+                  event.payload.id === rootRun.id &&
+                  event.payload.status === "failed",
+              );
+              yield* Queue.offer(turn.events, {
+                type: "provider_turn.updated",
+                driver,
+                providerTurn: { ...providerTurn, status: "failed", completedAt: failedAt },
+              });
+              yield* Queue.offer(turn.events, {
+                type: "turn.terminal",
+                driver,
+                providerThreadId: providerTurn.providerThreadId,
+                providerTurnId: providerTurn.id,
+                runOrdinal: turn.turn.runOrdinal,
+                failureItemOrdinal: 3,
+                status: "failed",
+                failure: {
+                  class: "usage_limit",
+                  message: "Quota exhausted.",
+                  code: "QUOTA_EXHAUSTED",
+                  retryable: true,
+                  resetAt,
+                },
+                threadDisposition: "reusable",
+              });
+              yield* Fiber.join(runFailed);
+              yield* worker.drain();
+              return rootRun.id;
+            });
+
+          const now = yield* DateTime.now;
+          const resetAt = DateTime.formatIso(DateTime.add(now, { minutes: 10 }));
+          const threadUpgrade = ThreadId.make("thread:upgrade-auto-snooze");
+          const threadStopped = ThreadId.make("thread:upgrade-stopped");
+          const threadManualCancel = ThreadId.make("thread:upgrade-manual-cancel");
+          yield* startAndFail(threadUpgrade, resetAt);
+          yield* startAndFail(threadStopped, resetAt);
+          const manualRunId = yield* startAndFail(threadManualCancel, resetAt);
+
+          yield* sweeps.get("usage-limit-recovery")!;
+          yield* worker.drain();
+
+          for (const threadId of [threadUpgrade, threadStopped, threadManualCancel]) {
+            const recovery = (yield* orchestrator.getThreadProjection(threadId)).thread
+              .limitRecovery;
+            assert.equal(recovery?.autoResume, false);
+            assert.equal(recovery?.snooze, true);
+            assert.isTrue(recovery?.requestId?.startsWith("limit-arm:") === true);
+          }
+
+          yield* orchestrator.dispatch({
+            type: "thread.stop",
+            commandId: CommandId.make("stop-snoozed"),
+            threadId: threadStopped,
+          });
+          yield* orchestrator.dispatch({
+            type: "thread.metadata.update",
+            commandId: CommandId.make("manual-cancel-snooze"),
+            threadId: threadManualCancel,
+            limitRecovery: {
+              runId: manualRunId,
+              resetAt,
+              autoResume: false,
+              snooze: true,
+            },
+          });
+
+          yield* settings.updateSettings({ autoResumeLimitedThreads: true });
+          yield* TestClock.adjust("11 minutes");
+
+          const upgradedResumed = yield* watch(
+            (event) =>
+              event.threadId === threadUpgrade &&
+              event.type === "provider-turn.updated" &&
+              event.payload.status === "running",
+          );
+          yield* sweeps.get("usage-limit-recovery")!;
+          yield* worker.drain();
+          yield* sweeps.get("usage-limit-recovery")!;
+          yield* worker.drain();
+          yield* Fiber.join(upgradedResumed);
+
+          const afterUpgrade = yield* orchestrator.getThreadProjection(threadUpgrade);
+          assert.lengthOf(afterUpgrade.runs, 2);
+          assert.equal(afterUpgrade.messages.at(-1)?.text, "Continue where you left off.");
+
+          const afterStopped = yield* orchestrator.getThreadProjection(threadStopped);
+          assert.lengthOf(afterStopped.runs, 1);
+          assert.equal(afterStopped.thread.limitRecovery?.autoResume, false);
+          assert.equal(afterStopped.thread.limitRecovery?.requestId, "stop-snoozed");
+
+          const afterManualCancel = yield* orchestrator.getThreadProjection(threadManualCancel);
+          assert.lengthOf(afterManualCancel.runs, 1);
+          assert.equal(afterManualCancel.thread.limitRecovery?.autoResume, false);
+          assert.equal(afterManualCancel.thread.limitRecovery?.requestId, "manual-cancel-snooze");
         }).pipe(Effect.provide(layerTest));
       }),
   );

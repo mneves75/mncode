@@ -34,6 +34,7 @@ import { SidebarInset } from "../ui/sidebar";
 import { toastManager } from "../ui/toast";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { BotAvatar } from "./BotAvatar";
+import { BotProposalsStrip } from "./BotAutomationSections";
 import { BotInboxStrip } from "./BotInboxStrip";
 import {
   botActivityBadgeVariant,
@@ -245,16 +246,20 @@ export function BotWorkspaceView() {
             showStatusDot
           />
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <h1 className="truncate text-sm font-semibold text-foreground">{bot.name}</h1>
-              <span className="hidden truncate text-xs text-muted-foreground sm:inline">
+            <div className="flex min-w-0 flex-nowrap items-center gap-1.5">
+              <h1 className="min-w-0 truncate text-sm font-semibold text-foreground">{bot.name}</h1>
+              <span className="hidden min-w-0 truncate text-xs text-muted-foreground sm:inline">
                 @{bot.handle}
               </span>
-              <Badge size="sm" variant={botActivityBadgeVariant(bot.activity)}>
+              <Badge
+                size="sm"
+                variant={botActivityBadgeVariant(bot.activity)}
+                className="shrink-0 whitespace-nowrap"
+              >
                 {bot.activity.replaceAll("_", " ")}
               </Badge>
               {bot.archivedAt !== null ? (
-                <Badge size="sm" variant="outline">
+                <Badge size="sm" variant="outline" className="shrink-0 whitespace-nowrap">
                   <T>Archived</T>
                 </Badge>
               ) : null}
@@ -316,6 +321,11 @@ export function BotWorkspaceView() {
         environmentId={environmentId}
         botId={bot.id}
         onOpenThread={(threadId) => updateSearch({ thread: threadId })}
+      />
+      <BotProposalsStrip
+        key={`proposals:${botInstanceKey}`}
+        environmentId={environmentId}
+        botId={bot.id}
       />
 
       <div className="flex min-h-0 flex-1 overflow-hidden">

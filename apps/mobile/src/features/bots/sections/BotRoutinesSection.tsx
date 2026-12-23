@@ -14,6 +14,7 @@ import type {
   ScheduledTaskId,
   ThreadId,
 } from "@t3tools/contracts/baseSchemas";
+import type { BotNotificationMode, BotRoutineDeliveryMode } from "@t3tools/contracts/botAutomation";
 import type { BotRoutineSummary, BotWithLiveState } from "@t3tools/contracts/bots";
 import type { ScheduledTaskUpsertSchedule } from "@t3tools/contracts/scheduledTask";
 import { useGT, useMessages } from "gt-react-native";
@@ -93,6 +94,9 @@ export function BotRoutinesSection(props: {
   const [fixedTime, setFixedTime] = useState("09:00");
   const [fixedWeekdays, setFixedWeekdays] = useState<ReadonlyArray<number> | undefined>(undefined);
   const [onceIso, setOnceIso] = useState("");
+  const [deliveryMode, setDeliveryMode] = useState<BotRoutineDeliveryMode>("alongside");
+  const [notificationMode, setNotificationMode] = useState<BotNotificationMode>("inbox_only");
+  const [endsAt, setEndsAt] = useState("");
   const [webhookSignature, setWebhookSignature] = useState(() => webhookSignatureDraft(null));
   const [enabled, setEnabled] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -116,6 +120,9 @@ export function BotRoutinesSection(props: {
     setFixedTime("09:00");
     setFixedWeekdays(undefined);
     setOnceIso("");
+    setDeliveryMode("alongside");
+    setNotificationMode(props.bot.notificationMode ?? "inbox_only");
+    setEndsAt("");
     setWebhookSignature(webhookSignatureDraft(null));
     setEnabled(true);
     setErrorMessage(null);
@@ -128,6 +135,9 @@ export function BotRoutinesSection(props: {
     setProjectId(routine.task.projectId);
     setPlaybookSlug(routine.playbookSlug);
     setEnabled(routine.task.enabled);
+    setDeliveryMode(routine.deliveryMode ?? "alongside");
+    setNotificationMode(routine.notificationMode ?? props.bot.notificationMode ?? "inbox_only");
+    setEndsAt(routine.endsAt ?? "");
     const { schedule } = routine.task;
     setScheduleKind(schedule.type);
     if (schedule.type === "interval") {
@@ -200,6 +210,9 @@ export function BotRoutinesSection(props: {
         schedule,
         enabled,
         playbookSlug,
+        deliveryMode,
+        notificationMode,
+        endsAt: endsAt.trim().length > 0 ? endsAt.trim() : null,
       },
     });
     setSaving(false);
@@ -240,6 +253,14 @@ export function BotRoutinesSection(props: {
         schedule: upsertSchedule,
         enabled: nextEnabled,
         playbookSlug: routine.playbookSlug,
+        ...(routine.deliveryMode === undefined ? {} : { deliveryMode: routine.deliveryMode }),
+        ...(routine.notificationMode === undefined
+          ? {}
+          : { notificationMode: routine.notificationMode }),
+        ...(routine.endsAt === undefined ? {} : { endsAt: routine.endsAt }),
+        ...(routine.escalateAfterSeconds === undefined
+          ? {}
+          : { escalateAfterSeconds: routine.escalateAfterSeconds }),
       },
     });
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
@@ -395,6 +416,35 @@ export function BotRoutinesSection(props: {
             className="min-h-[76px] rounded-xl border border-border bg-screen px-3.5 py-2.5 text-base text-foreground"
             placeholderTextColor="#888888"
             textAlignVertical="top"
+          />
+
+          <SegmentedControl
+            options={[
+              { value: "alongside", label: gt`Alongside` },
+              { value: "in_chat", label: gt`In chat` },
+            ]}
+            selected={deliveryMode}
+            onSelect={setDeliveryMode}
+            size="compact"
+          />
+          <SegmentedControl
+            options={[
+              { value: "push", label: gt`Push` },
+              { value: "inbox_only", label: gt`Inbox only` },
+              { value: "silent", label: gt`Silent` },
+            ]}
+            selected={notificationMode}
+            onSelect={setNotificationMode}
+            size="compact"
+          />
+          <TextInput
+            value={endsAt}
+            onChangeText={setEndsAt}
+            placeholder={gt`Ends at (optional ISO timestamp)`}
+            autoCapitalize="none"
+            autoCorrect={false}
+            className="rounded-xl border border-border bg-screen px-3.5 py-2.5 text-base text-foreground"
+            placeholderTextColor="#888888"
           />
 
           <SegmentedControl

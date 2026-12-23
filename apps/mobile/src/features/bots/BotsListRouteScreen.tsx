@@ -34,6 +34,7 @@ import { useSavedRemoteConnections } from "../../state/use-remote-environment-re
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { useWorkspaceTabs } from "../layout/workspace/WorkspaceTabsContext";
 import { BotAvatar } from "./BotAvatar";
+import { BotTodayMobileStrip } from "./sections/BotAutomationMobileSection";
 import {
   BOT_STATUS_LABELS,
   filterBotsList,
@@ -228,6 +229,13 @@ export function BotsListRouteScreen(props: {
       keyboardShouldPersistTaps="handled"
     >
       {errorMessage ? <ErrorBanner message={errorMessage} /> : null}
+
+      {activeEnvironmentId !== null ? (
+        <BotTodayMobileStrip
+          environmentId={activeEnvironmentId}
+          onOpenThread={(threadId) => openThread(activeEnvironmentId, threadId)}
+        />
+      ) : null}
 
       {activeEnvironmentId === null ? (
         <EmptyState

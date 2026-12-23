@@ -70,6 +70,7 @@ const SKIPPED: ReadonlySet<ThreadActionMenuId> = new Set([
 
 const SEARCH_TERMS: Partial<Record<ThreadActionMenuId, ReadonlyArray<string>>> = {
   popout: ["popout", "pop out", "detach", "window", "new window", "main window"],
+  "turn-into-project": ["create project", "new project", "promote", "project", "scratch", "folder"],
 };
 
 /** The open thread's menu actions (settle, pin, snooze, archive...) as palette rows. */

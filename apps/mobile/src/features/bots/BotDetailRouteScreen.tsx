@@ -41,6 +41,7 @@ import {
   type BotDetailSection,
 } from "./botsModel";
 import { BotConnectedAppsSection } from "./sections/BotConnectedAppsSection";
+import { BotProposalsMobileSection } from "./sections/BotAutomationMobileSection";
 import { BotHandoffsSection } from "./sections/BotHandoffsSection";
 import { BotMemorySection } from "./sections/BotMemorySection";
 import { BotPlaybooksSection } from "./sections/BotPlaybooksSection";
@@ -260,6 +261,8 @@ function BotDetailScreenContent(props: {
                   />
                 </View>
               </View>
+
+              <BotProposalsMobileSection environmentId={environmentId} botId={bot.id} />
 
               {pendingInbox.length > 0 ? (
                 <ListSection title={gt`Pending inbox (${{ count: String(pendingInbox.length) }})`}>

@@ -166,8 +166,11 @@ import * as BotConnectedAppsService from "./bots/BotConnectedAppsService.ts";
 import * as BotEventRouter from "./bots/BotEventRouter.ts";
 import * as BotHandoffService from "./bots/BotHandoffService.ts";
 import * as BotMemoryService from "./bots/BotMemoryService.ts";
+import * as BotProposalsService from "./bots/BotProposalsService.ts";
 import * as BotService from "./bots/BotService.ts";
 import * as BotStore from "./bots/BotStore.ts";
+import * as BotTodayService from "./bots/BotTodayService.ts";
+import * as TelegramChannelService from "./bots/channels/TelegramChannelAdapter.ts";
 import {
   type AcpRegistryDisableProviderInput,
   type AcpRegistryListProvidersInput,
@@ -3775,6 +3778,9 @@ const layerWsRpc = (
         const botHandoffs = yield* BotHandoffService.BotHandoffService;
         const botConnectedApps = yield* BotConnectedAppsService.BotConnectedAppsService;
         const botEventRouter = yield* BotEventRouter.BotEventRouter;
+        const botToday = yield* BotTodayService.BotTodayService;
+        const botProposals = yield* BotProposalsService.BotProposalsService;
+        const telegramChannels = yield* TelegramChannelService.TelegramChannelService;
         const sourceControlDiscovery = yield* SourceControlDiscovery.SourceControlDiscovery;
         const secretCheck = yield* SecretCheck.SecretCheck;
         const otlpEndpointCheck = yield* OtlpEndpointCheck.OtlpEndpointCheck;
@@ -4913,8 +4919,7 @@ const layerWsRpc = (
               .promote(input)
               .pipe(
                 Effect.mapError(
-                  (cause) =>
-                    new OrchestrationDispatchCommandError({ message: cause.message, cause }),
+                  (cause) => new OrchestrationDispatchCommandError({ message: cause.message }),
                 ),
               ),
           [WS_METHODS.projectCloneCancel]: (input) =>
@@ -5640,6 +5645,9 @@ const layerWsRpc = (
             botHandoffs,
             botConnectedApps,
             botEventRouter,
+            botToday,
+            botProposals,
+            telegramChannels,
             canViewRoutineWebhooks: currentSession.scopes.includes(AuthOrchestrationOperateScope),
           }),
         });

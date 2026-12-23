@@ -3,6 +3,7 @@ import type { IssueCandidatesTarget } from "@t3tools/client-runtime/state/issues
 import type { DefaultBranchConfirmableAction } from "@t3tools/client-runtime/state/vcs";
 import type { AssetResource } from "@t3tools/contracts/assets";
 import type {
+  BotId,
   EnvironmentId,
   MessageId,
   ProjectId,
@@ -311,6 +312,15 @@ export type DetailRoutes = AddProjectRoutes & {
     readonly title: string;
   };
   /** Picks a label or author for the PR list by searching the hosts its environments reach. */
+  BotDetail: {
+    readonly environmentId: EnvironmentId;
+    readonly botId: BotId;
+    readonly title: string;
+  };
+  BotEditor: {
+    readonly environmentId: EnvironmentId;
+    readonly botId?: BotId;
+  };
   PullRequestFilterSearch: {
     readonly kind: "labels" | "authors";
     /** The list controls' scope: the environment the list is narrowed to, or every one. */
@@ -402,6 +412,7 @@ export type SettingsRoutes = {
   OverflowPullRequests: undefined;
   OverflowIssues: undefined;
   OverflowUsage: undefined;
+  OverflowBots: undefined;
 };
 
 export type UsageRoutes = {
@@ -417,12 +428,14 @@ export type UsageRoutes = {
 /** The Chats, PRs, and Issues tabs' stacks: their root screen, then the details they push. */
 export type TabStackRoutes = {
   Chats: undefined;
+  Bots: undefined;
   PullRequestList: undefined;
   IssueList: undefined;
 } & DetailRoutes;
 
 export type TabRoutes = {
   Chats: undefined;
+  BotsTab: undefined;
   PullRequests: undefined;
   IssuesTab: undefined;
   UsageTab: undefined;

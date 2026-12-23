@@ -55,6 +55,9 @@ const makeStubDeps = (canViewRoutineWebhooks: boolean): BotsWsHandlerDeps => ({
   botHandoffs: {} as BotsWsHandlerDeps["botHandoffs"],
   botConnectedApps: {} as BotsWsHandlerDeps["botConnectedApps"],
   botEventRouter: {} as BotsWsHandlerDeps["botEventRouter"],
+  botToday: {} as BotsWsHandlerDeps["botToday"],
+  botProposals: {} as BotsWsHandlerDeps["botProposals"],
+  telegramChannels: {} as BotsWsHandlerDeps["telegramChannels"],
   canViewRoutineWebhooks,
 });
 

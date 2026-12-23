@@ -17,8 +17,8 @@ android {
     applicationId = "com.t3tools.nitrotrial"
     minSdk = 26
     targetSdk = 36
-    versionCode = providers.gradleProperty("nitroVersionCode").orNull?.toInt() ?: 1
-    versionName = providers.gradleProperty("nitroVersionName").orNull ?: "1.0"
+    versionCode = providers.gradleProperty("nitroVersionCode").orNull?.toInt() ?: 2
+    versionName = providers.gradleProperty("nitroVersionName").orNull ?: "1.0.1"
   }
   sourceSets["main"].jniLibs.srcDir("../../../mobile/modules/t3-terminal/android/src/main/jniLibs")
   signingConfigs {

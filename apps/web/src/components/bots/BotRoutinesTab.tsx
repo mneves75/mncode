@@ -11,6 +11,7 @@ import type {
   ScheduledTaskId,
   ThreadId,
 } from "@t3tools/contracts/baseSchemas";
+import type { BotNotificationMode, BotRoutineDeliveryMode } from "@t3tools/contracts/botAutomation";
 import type { BotRoutineSummary, BotWithLiveState } from "@t3tools/contracts/bots";
 import type { ScheduledTaskUpsertSchedule } from "@t3tools/contracts/scheduledTask";
 import { T, useGT, useLocale, useMessages } from "gt-react";
@@ -101,6 +102,9 @@ export function BotRoutinesTab({
     undefined,
   );
   const [onceRunAt, setOnceRunAt] = useState("");
+  const [deliveryMode, setDeliveryMode] = useState<BotRoutineDeliveryMode>("alongside");
+  const [notificationMode, setNotificationMode] = useState<BotNotificationMode>("inbox_only");
+  const [endsAt, setEndsAt] = useState("");
   const [webhookSignature, setWebhookSignature] = useState(() => webhookSignatureDraft(null));
   const [saving, setSaving] = useState(false);
   const [testingId, setTestingId] = useState<ScheduledTaskId | null>(null);
@@ -159,6 +163,9 @@ export function BotRoutinesTab({
     setTimeOfDay("09:00");
     setFixedTimeWeekdays(undefined);
     setOnceRunAt("");
+    setDeliveryMode("alongside");
+    setNotificationMode(bot.notificationMode ?? "inbox_only");
+    setEndsAt("");
     setWebhookSignature(webhookSignatureDraft(null));
   };
 
@@ -170,6 +177,9 @@ export function BotRoutinesTab({
     setProjectId(routine.task.projectId);
     setPlaybookSlug(routine.playbookSlug ?? NO_PLAYBOOK_VALUE);
     setTriggerKind(routine.task.schedule.type);
+    setDeliveryMode(routine.deliveryMode ?? "alongside");
+    setNotificationMode(routine.notificationMode ?? bot.notificationMode ?? "inbox_only");
+    setEndsAt(routine.endsAt ?? "");
     setFixedTimeWeekdays(undefined);
     setWebhookSignature((current) => ({ ...current, signatureSecret: "" }));
     if (routine.task.schedule.type === "interval") {
@@ -253,6 +263,9 @@ export function BotRoutinesTab({
         schedule,
         enabled: true,
         playbookSlug: playbookSlug === NO_PLAYBOOK_VALUE ? null : playbookSlug,
+        deliveryMode,
+        notificationMode,
+        endsAt: endsAt.trim().length > 0 ? endsAt.trim() : null,
       },
     });
     setSaving(false);
@@ -302,6 +315,14 @@ export function BotRoutinesTab({
         schedule,
         enabled,
         playbookSlug: routine.playbookSlug,
+        ...(routine.deliveryMode === undefined ? {} : { deliveryMode: routine.deliveryMode }),
+        ...(routine.notificationMode === undefined
+          ? {}
+          : { notificationMode: routine.notificationMode }),
+        ...(routine.endsAt === undefined ? {} : { endsAt: routine.endsAt }),
+        ...(routine.escalateAfterSeconds === undefined
+          ? {}
+          : { escalateAfterSeconds: routine.escalateAfterSeconds }),
       },
     });
     if (result._tag === "Failure") {
@@ -545,6 +566,83 @@ export function BotRoutinesTab({
               />
             </div>
           )}
+
+          <div className="grid gap-2 sm:grid-cols-3">
+            <div className="space-y-1">
+              <Label>
+                <T>Delivery mode</T>
+              </Label>
+              <Select
+                value={deliveryMode}
+                onValueChange={(value) => {
+                  if (value !== null) setDeliveryMode(value as BotRoutineDeliveryMode);
+                }}
+              >
+                <SelectTrigger size="sm">
+                  <SelectValue>
+                    {deliveryMode === "in_chat" ? <T>In chat</T> : <T>Alongside</T>}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectPopup>
+                  <SelectItem value="alongside">
+                    <T>Alongside</T>
+                  </SelectItem>
+                  <SelectItem value="in_chat">
+                    <T>In chat</T>
+                  </SelectItem>
+                </SelectPopup>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label>
+                <T>Notification</T>
+              </Label>
+              <Select
+                value={notificationMode}
+                onValueChange={(value) => {
+                  if (value !== null) setNotificationMode(value as BotNotificationMode);
+                }}
+              >
+                <SelectTrigger size="sm">
+                  <SelectValue>
+                    {notificationMode === "push" ? (
+                      <T>Push</T>
+                    ) : notificationMode === "silent" ? (
+                      <T>Silent</T>
+                    ) : (
+                      <T>Inbox only</T>
+                    )}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectPopup>
+                  <SelectItem value="push">
+                    <T>Push</T>
+                  </SelectItem>
+                  <SelectItem value="inbox_only">
+                    <T>Inbox only</T>
+                  </SelectItem>
+                  <SelectItem value="silent">
+                    <T>Silent</T>
+                  </SelectItem>
+                </SelectPopup>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label>
+                <T>Ends at (optional ISO)</T>
+              </Label>
+              <Input
+                size="sm"
+                font="mono"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder="2027-01-31T00:00:00Z"
+                value={endsAt}
+                onChange={(event) => setEndsAt(event.target.value)}
+              />
+            </div>
+          </div>
 
           {playbooks.length > 0 ? (
             <div className="space-y-1">

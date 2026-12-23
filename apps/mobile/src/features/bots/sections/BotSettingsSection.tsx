@@ -18,6 +18,7 @@ import { ListSection } from "../../../components/ui/ListSection";
 import { ThemedSwitch } from "../../../components/ui/ThemedSwitch";
 import { cn } from "../../../lib/cn";
 import { botEnvironment } from "../../../state/bots";
+import { BotAutonomyMobileSection } from "./BotAutomationMobileSection";
 import { useProjects } from "../../../state/entities";
 import { useEnvironmentQuery } from "../../../state/query";
 import { useAtomCommand } from "../../../state/use-atom-command";
@@ -214,6 +215,12 @@ export function BotSettingsSection(props: {
           })
         )}
       </ListSection>
+
+      <BotAutonomyMobileSection
+        key={`${props.bot.id}:${props.bot.updatedAt}`}
+        environmentId={props.environmentId}
+        bot={props.bot}
+      />
 
       <ListSection
         title={gt`Environment bot limits`}

@@ -181,6 +181,7 @@ import * as InferenceServerRegistry from "./inference/InferenceServerRegistry.ts
 import * as InferenceRequests from "./persistence/InferenceRequests.ts";
 import { TrainingLayer } from "./training/index.ts";
 import { BotsLayer } from "./bots/index.ts";
+import * as BotsHttp from "./bots/http.ts";
 import * as ScheduledTaskDispatchHooks from "./scheduledTasks/ScheduledTaskDispatchHooks.ts";
 import * as ProjectFaviconResolver from "./project/ProjectFaviconResolver.ts";
 import * as T3ProjectFileLoader from "./project/T3ProjectFileLoader.ts";
@@ -1088,6 +1089,7 @@ const layerMakeRoutes = Layer.mergeAll(
       Layer.provide(PullRequestHttp.layer),
       Layer.provide(PreviewHttp.layer.pipe(Layer.provide(ThreadBrowser.layer))),
       Layer.provide(ProjectHttp.layer),
+      Layer.provide(BotsHttp.layer),
       Layer.provide(speechHttpApiLayer),
       Layer.provide(ServerHttp.layerServerEnvironmentHttpApi),
       Layer.provide(WebhookRoute.layer.pipe(Layer.provide(RelayDeliveryProof.layer))),

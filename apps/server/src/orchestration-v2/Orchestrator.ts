@@ -1,4 +1,5 @@
 import { graphemeSegmenter } from "@t3tools/shared/graphemes";
+import { normalizeProjectPathForComparison } from "@t3tools/shared/path";
 
 import {
   type GuestShareId,
@@ -296,6 +297,7 @@ import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAda
 import * as ServerSettings from "../serverSettings.ts";
 import { isAccountRotationEligibleForInstance } from "@t3tools/shared/accountRotation";
 import {
+  isAutoArmedSnoozeOnlyRecovery,
   LIMIT_FAILOVER_WINDOW_MS,
   limitRecoveryCommand,
   usageLimitFailoverChainState,
@@ -7361,9 +7363,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     if (Option.isNone(target) || target.value.deletedAt !== null) {
       return yield* reject(`cannot move to missing project ${command.projectId}.`);
     }
+    if (target.value.archivedAt != null) {
+      return yield* reject(`cannot move to archived project ${command.projectId}.`);
+    }
     // The thread always lands in the project root, so the move must not change its cwd.
     const cwd = thread.worktreePath ?? Option.getOrUndefined(current)?.workspaceRoot;
-    if (cwd !== target.value.workspaceRoot) {
+    if (
+      cwd === undefined ||
+      normalizeProjectPathForComparison(cwd) !==
+        normalizeProjectPathForComparison(target.value.workspaceRoot)
+    ) {
       return yield* reject(`does not work in ${target.value.workspaceRoot}.`);
     }
     const now = yield* DateTime.now;
@@ -16351,7 +16360,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         };
       }
     }
-    if (recovery && (recovery !== thread.limitRecovery || recovery.autoResume)) {
+    if (
+      recovery &&
+      (recovery !== thread.limitRecovery ||
+        recovery.autoResume ||
+        (latest !== null && isAutoArmedSnoozeOnlyRecovery(recovery, latest.id, recovery.resetAt)))
+    ) {
       thread = {
         ...thread,
         limitRecovery: {
@@ -19435,7 +19449,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           });
         }
         if (
-          isDelegatedAppThread(thread) &&
           latest?.status === "failed" &&
           latest.providerInstanceId === thread.providerInstanceId
         ) {
@@ -19445,6 +19458,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             turnItemRunId: latest.id,
           });
           if (latestRootProviderFailure(latest, turnItems)?.class === "usage_limit") {
+            const subject = isDelegatedAppThread(thread) ? "The delegated thread" : "The thread";
             // Arming and settlement share this lock, including commits at the snapshot's timestamp.
             const settings = yield* serverSettings.getSettings.pipe(Effect.orDie);
             const now = yield* DateTime.now;
@@ -19459,7 +19473,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               return yield* new OrchestratorDispatchError({
                 commandId: command.commandId,
                 commandType: command.type,
-                cause: "The delegated thread is waiting for usage-limit account failover.",
+                cause: `${subject} is waiting for usage-limit account failover.`,
               });
             }
             const recoveries = yield* projectionStore
@@ -19493,7 +19507,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               return yield* new OrchestratorDispatchError({
                 commandId: command.commandId,
                 commandType: command.type,
-                cause: "The delegated thread is waiting for usage-limit recovery.",
+                cause: `${subject} is waiting for usage-limit recovery.`,
               });
             }
           }
@@ -21515,11 +21529,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               ),
             );
           // Stop or an explicit recovery choice can commit after the sweep reads its candidate.
-          if (
+          const sameWindow =
             thread.limitRecovery?.runId === input.limitRecovery.runId &&
-            thread.limitRecovery.resetAt === input.limitRecovery.resetAt
-          )
-            return;
+            thread.limitRecovery.resetAt === input.limitRecovery.resetAt;
+          const upgradesAutoSnoozeOnly =
+            sameWindow &&
+            input.limitRecovery.autoResume === true &&
+            isAutoArmedSnoozeOnlyRecovery(
+              thread.limitRecovery,
+              input.limitRecovery.runId,
+              input.limitRecovery.resetAt,
+            );
+          if (sameWindow && !upgradesAutoSnoozeOnly) return;
           // An automatic arm never shortens a snooze the user chose.
           const keepsSnooze =
             thread.snoozedUntil != null &&

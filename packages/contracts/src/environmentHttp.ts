@@ -101,6 +101,12 @@ import {
   EnvironmentSpeechStatus,
   EnvironmentSpeechTranscriptionResult,
 } from "./speech.ts";
+import {
+  BotAutomationDelivery,
+  BotAutomationSendInput,
+  BotAutomationSendResult,
+} from "./botAutomation.ts";
+import { BotListResult } from "./bots.ts";
 import { PeerLinkClientPairingCredential, PeerLinkClientPairingRequest } from "./peerLink.ts";
 import { SecretReference } from "./secretReference.ts";
 import {
@@ -1219,6 +1225,100 @@ class EnvironmentWebhooksHttpApi extends HttpApiGroup.make("webhooks")
   .add(HttpApiEndpoint.get("webhookGet", WEBHOOK_PATH, webhookEndpoint))
   .annotate(HttpApi.RedactedNames, { params: ["token"] }) {}
 
+export class BotAutomationConflictError extends Schema.TaggedError<BotAutomationConflictError>()(
+  "BotAutomationConflictError",
+  {
+    code: Schema.Literal("conflict"),
+    message: TrimmedNonEmptyString,
+    traceId: TrimmedNonEmptyString,
+  },
+  { httpApiStatus: 409 },
+) {
+  [HttpServerRespondable.symbol]() {
+    return HttpServerResponse.schemaJson(BotAutomationConflictError)(this, { status: 409 });
+  }
+}
+
+export class BotAutomationNotFoundError extends Schema.TaggedError<BotAutomationNotFoundError>()(
+  "BotAutomationNotFoundError",
+  {
+    code: Schema.Literal("not_found"),
+    message: TrimmedNonEmptyString,
+    traceId: TrimmedNonEmptyString,
+  },
+  { httpApiStatus: 404 },
+) {
+  [HttpServerRespondable.symbol]() {
+    return HttpServerResponse.schemaJson(BotAutomationNotFoundError)(this, { status: 404 });
+  }
+}
+
+export class BotAutomationBadRequestError extends Schema.TaggedError<BotAutomationBadRequestError>()(
+  "BotAutomationBadRequestError",
+  {
+    code: Schema.Literal("invalid_request"),
+    message: TrimmedNonEmptyString,
+    traceId: TrimmedNonEmptyString,
+  },
+  { httpApiStatus: 400 },
+) {
+  [HttpServerRespondable.symbol]() {
+    return HttpServerResponse.schemaJson(BotAutomationBadRequestError)(this, { status: 400 });
+  }
+}
+
+const TelegramWebhookParams = Schema.Struct({
+  botId: TrimmedNonEmptyString,
+});
+
+const TelegramWebhookAck = Schema.Struct({
+  ok: Schema.Boolean,
+  status: Schema.Literals(["accepted", "deduplicated", "pairing_required", "ignored"]),
+  pairingCodeHint: Schema.optional(Schema.String),
+});
+
+class EnvironmentBotsHttpApi extends HttpApiGroup.make("bots")
+  .add(
+    HttpApiEndpoint.get("list", "/api/bots/list", {
+      headers: OptionalBearerHeaders,
+      success: BotListResult,
+      error: EnvironmentScopedOperationErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("automationSend", "/api/bots/automation/send", {
+      headers: OptionalBearerHeaders,
+      payload: BotAutomationSendInput,
+      success: BotAutomationSendResult,
+      error: [
+        ...EnvironmentScopedOperationErrors,
+        BotAutomationConflictError,
+        BotAutomationNotFoundError,
+        BotAutomationBadRequestError,
+      ],
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.get("automationDelivery", "/api/bots/automation/deliveries/:deliveryId", {
+      headers: OptionalBearerHeaders,
+      params: Schema.Struct({ deliveryId: TrimmedNonEmptyString }),
+      success: BotAutomationDelivery,
+      error: [...EnvironmentScopedOperationErrors, BotAutomationNotFoundError],
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("telegramWebhook", "/api/bots/channels/telegram/webhook/:botId", {
+      params: TelegramWebhookParams,
+      success: TelegramWebhookAck,
+      error: [
+        EnvironmentHttpUnauthorizedError,
+        BotAutomationNotFoundError,
+        BotAutomationBadRequestError,
+        EnvironmentHttpInternalServerError,
+      ],
+    }),
+  ) {}
+
 export class EnvironmentHttpApi extends HttpApi.make("environment")
   .add(EnvironmentMetadataHttpApi)
   .add(EnvironmentAuthHttpApi)
@@ -1227,6 +1327,7 @@ export class EnvironmentHttpApi extends HttpApi.make("environment")
   .add(EnvironmentPullRequestsHttpApi)
   .add(EnvironmentPreviewHttpApi)
   .add(EnvironmentProjectsHttpApi)
+  .add(EnvironmentBotsHttpApi)
   .add(EnvironmentVoiceHttpApi)
   .add(EnvironmentConnectHttpApi)
   .add(EnvironmentWebhooksHttpApi)

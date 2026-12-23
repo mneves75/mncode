@@ -1,0 +1,533 @@
+import { useAtomValue } from "@effect/atom-react";
+import {
+  formatNotificationModeLabel,
+  formatQuietHoursSummary,
+} from "@t3tools/client-runtime/state/bots";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { msg } from "gt-i18n";
+import { useState } from "react";
+import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
+import { Text, View } from "nitro-ui-renderer";
+
+import { useMessages } from "../../i18n/messages.ts";
+import type { DetailRoutes } from "../../routes.ts";
+import { botEnvironment, runBotCommand, useBotQuery } from "../../state/bots.ts";
+import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
+import { Button } from "../../ui/Button.tsx";
+import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
+import { ScrollPage } from "../../ui/ScrollPage.tsx";
+import { SegmentedControl } from "../../ui/SegmentedControl.tsx";
+import { useTheme } from "../../ui/theme.ts";
+
+type DetailSection = "inbox" | "threads" | "routines" | "handoffs" | "channels" | "settings";
+
+export function BotDetailScreen() {
+  const m = useMessages();
+  const theme = useTheme();
+  const route = useRoute<{
+    readonly key: string;
+    readonly name: "BotDetail";
+    readonly params: DetailRoutes["BotDetail"];
+  }>();
+  const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
+  const { environmentId, botId } = route.params;
+
+  const [section, setSection] = useState<DetailSection>("inbox");
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const botQuery = useBotQuery(botEnvironment.get({ environmentId, input: { botId } }));
+  const inboxQuery = useBotQuery(
+    botEnvironment.inboxList({ environmentId, input: { botId, status: "pending", limit: 25 } }),
+  );
+  const proposalsQuery = useBotQuery(
+    botEnvironment.proposalsList({ environmentId, input: { botId, status: "pending" } }),
+  );
+  const threadsQuery = useBotQuery(
+    botEnvironment.threadsList({ environmentId, input: { botId, limit: 25 } }),
+  );
+  const routinesQuery = useBotQuery(
+    botEnvironment.routinesList({ environmentId, input: { botId } }),
+  );
+  const handoffsQuery = useBotQuery(
+    botEnvironment.handoffsList({ environmentId, input: { botId, limit: 25 } }),
+  );
+  const channelsQuery = useBotQuery(
+    botEnvironment.channelsList({ environmentId, input: { botId } }),
+  );
+
+  const canEnsureMain = useAtomValue(botEnvironment.ensureMainThread.permissionAtom(environmentId));
+  const canUpdate = useAtomValue(botEnvironment.update.permissionAtom(environmentId));
+  const canRespond = useAtomValue(botEnvironment.inboxRespond.permissionAtom(environmentId));
+  const canDismiss = useAtomValue(botEnvironment.inboxDismiss.permissionAtom(environmentId));
+  const canResolveProposal = useAtomValue(
+    botEnvironment.proposalsResolve.permissionAtom(environmentId),
+  );
+  const canConfigureChannels = useAtomValue(
+    botEnvironment.channelsUpsert.permissionAtom(environmentId),
+  );
+
+  const bot = botQuery.data?.bot ?? null;
+  const openThread = (threadId: ThreadId, title: string) => {
+    navigation.push("Thread", {
+      environmentId,
+      threadId,
+      title,
+      subtitle: bot ? `@${bot.handle}` : "",
+    });
+  };
+
+  const handleOpenMain = async () => {
+    if (!bot) return;
+    if (bot.mainThreadId !== null) {
+      openThread(bot.mainThreadId, bot.name);
+      return;
+    }
+    if (!canEnsureMain) return;
+    setActionError(null);
+    const result = await runBotCommand(botEnvironment.ensureMainThread, {
+      environmentId,
+      input: { botId: bot.id },
+    });
+    if (result._tag === "Success") {
+      openThread(result.value.threadId, bot.name);
+      return;
+    }
+    setActionError(m(msg("Assign a project to this bot before starting its main conversation.")));
+  };
+
+  if (botQuery.isPending && !bot) {
+    return (
+      <ScrollPage gap={12} paddingHorizontal={16} paddingTop={24}>
+        <View key="loading" layout={{ alignItems: "center", paddingTop: 32 }}>
+          <ActivityIndicator />
+        </View>
+      </ScrollPage>
+    );
+  }
+
+  if (!bot) {
+    return (
+      <ScrollPage gap={12} paddingHorizontal={16} paddingTop={24}>
+        <GroupedSection key="missing">
+          <GroupedRow title={m(msg("Bot unavailable"))} />
+        </GroupedSection>
+      </ScrollPage>
+    );
+  }
+
+  const inboxItems = inboxQuery.data?.items ?? [];
+  const proposals = proposalsQuery.data?.proposals ?? [];
+  const threads = threadsQuery.data?.threads ?? [];
+  const routines = routinesQuery.data?.routines ?? [];
+  const handoffs = handoffsQuery.data?.handoffs ?? [];
+  const bindings = channelsQuery.data?.bindings ?? [];
+  const quietLabel = formatQuietHoursSummary(bot.quietHours);
+
+  return (
+    <ScrollPage gap={12} paddingHorizontal={16} paddingTop={12} paddingBottom={32}>
+      <View
+        key="hero"
+        style={{ background: theme.groupedCard, cornerRadius: 16 }}
+        layout={{ gap: 10, paddingLeft: 14, paddingRight: 14, paddingTop: 14, paddingBottom: 14 }}
+      >
+        <Text fontSize={18} fontWeight="bold" color={theme.foreground}>
+          {bot.name}
+        </Text>
+        <Text fontSize={13} color={theme.muted}>
+          {`@${bot.handle} · ${bot.activity.replaceAll("_", " ")}`}
+        </Text>
+        {bot.description ? (
+          <Text fontSize={13} color={theme.secondary}>
+            {bot.description}
+          </Text>
+        ) : null}
+        <View layout={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+          <Button
+            compact
+            tone="primary"
+            icon="text.bubble"
+            label={m(msg("Main thread"))}
+            disabled={bot.mainThreadId === null && !canEnsureMain}
+            onPress={() => void handleOpenMain()}
+          />
+          <Button
+            compact
+            tone="secondary"
+            icon="pencil"
+            label={m(msg("Edit"))}
+            disabled={!canUpdate}
+            onPress={() => navigation.push("BotEditor", { environmentId, botId: bot.id })}
+          />
+        </View>
+      </View>
+
+      <View key="tabs" layout={{ gap: 6 }}>
+        <SegmentedControl
+          compact
+          options={[
+            { value: "inbox" as const, label: m(msg("Inbox")) },
+            { value: "threads" as const, label: m(msg("Threads")) },
+            { value: "routines" as const, label: m(msg("Routines")) },
+          ]}
+          selected={
+            section === "inbox" || section === "threads" || section === "routines"
+              ? section
+              : undefined
+          }
+          onSelect={setSection}
+        />
+        <SegmentedControl
+          compact
+          options={[
+            { value: "handoffs" as const, label: m(msg("Handoffs")) },
+            { value: "channels" as const, label: m(msg("Channels")) },
+            { value: "settings" as const, label: m(msg("Settings")) },
+          ]}
+          selected={
+            section === "handoffs" || section === "channels" || section === "settings"
+              ? section
+              : undefined
+          }
+          onSelect={setSection}
+        />
+      </View>
+
+      {actionError ? (
+        <Text key="action-error" fontSize={13} color={theme.danger}>
+          {actionError}
+        </Text>
+      ) : null}
+
+      {section === "inbox" ? (
+        <>
+          {proposals.length > 0 ? (
+            <GroupedSection key="proposals" separated title={m(msg("Pending proposals"))}>
+              {proposals.map((proposal) => (
+                <View
+                  key={proposal.id}
+                  layout={{
+                    gap: 8,
+                    paddingLeft: 14,
+                    paddingRight: 14,
+                    paddingTop: 12,
+                    paddingBottom: 12,
+                  }}
+                >
+                  <Text fontSize={14} fontWeight="semibold" color={theme.foreground}>
+                    {proposal.title}
+                  </Text>
+                  <Text fontSize={12} color={theme.muted}>
+                    {proposal.targetPath}
+                  </Text>
+                  <Text fontSize={12} color={theme.secondary} numberOfLines={6}>
+                    {proposal.proposedContent}
+                  </Text>
+                  <View layout={{ flexDirection: "row", gap: 8 }}>
+                    <Button
+                      compact
+                      tone="primary"
+                      label={m(msg("Apply"))}
+                      disabled={!canResolveProposal || busyId === proposal.id}
+                      onPress={async () => {
+                        setBusyId(proposal.id);
+                        setActionError(null);
+                        const result = await runBotCommand(botEnvironment.proposalsResolve, {
+                          environmentId,
+                          input: { proposalId: proposal.id, decision: "apply" },
+                        });
+                        setBusyId(null);
+                        if (result._tag === "Failure") {
+                          setActionError(m(msg("Could not apply proposal.")));
+                        }
+                      }}
+                    />
+                    <Button
+                      compact
+                      tone="secondary"
+                      label={m(msg("Reject"))}
+                      disabled={!canResolveProposal || busyId === proposal.id}
+                      onPress={async () => {
+                        setBusyId(proposal.id);
+                        setActionError(null);
+                        const result = await runBotCommand(botEnvironment.proposalsResolve, {
+                          environmentId,
+                          input: { proposalId: proposal.id, decision: "reject" },
+                        });
+                        setBusyId(null);
+                        if (result._tag === "Failure") {
+                          setActionError(m(msg("Could not reject proposal.")));
+                        }
+                      }}
+                    />
+                  </View>
+                </View>
+              ))}
+            </GroupedSection>
+          ) : null}
+
+          <GroupedSection key="inbox" separated title={m(msg("Pending inbox"))}>
+            {inboxItems.length === 0 ? (
+              <GroupedRow title={m(msg("Nothing pending"))} />
+            ) : (
+              inboxItems.map((item) => (
+                <View
+                  key={item.id}
+                  layout={{
+                    gap: 8,
+                    paddingLeft: 14,
+                    paddingRight: 14,
+                    paddingTop: 12,
+                    paddingBottom: 12,
+                  }}
+                >
+                  <Text fontSize={14} fontWeight="semibold" color={theme.foreground}>
+                    {item.title}
+                  </Text>
+                  {item.summary ? (
+                    <Text fontSize={13} color={theme.muted}>
+                      {item.summary}
+                    </Text>
+                  ) : null}
+                  <View layout={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+                    {item.kind === "permission_approval" ? (
+                      <>
+                        <Button
+                          compact
+                          tone="primary"
+                          label={m(msg("Approve"))}
+                          disabled={!canRespond || busyId === item.id}
+                          onPress={async () => {
+                            setBusyId(item.id);
+                            setActionError(null);
+                            const result = await runBotCommand(botEnvironment.inboxRespond, {
+                              environmentId,
+                              input: { botId: bot.id, itemId: item.id, decision: "accept" },
+                            });
+                            setBusyId(null);
+                            if (result._tag === "Failure") {
+                              setActionError(m(msg("Could not approve inbox item.")));
+                            }
+                          }}
+                        />
+                        <Button
+                          compact
+                          tone="danger"
+                          label={m(msg("Decline"))}
+                          disabled={!canRespond || busyId === item.id}
+                          onPress={async () => {
+                            setBusyId(item.id);
+                            setActionError(null);
+                            const result = await runBotCommand(botEnvironment.inboxRespond, {
+                              environmentId,
+                              input: { botId: bot.id, itemId: item.id, decision: "decline" },
+                            });
+                            setBusyId(null);
+                            if (result._tag === "Failure") {
+                              setActionError(m(msg("Could not decline inbox item.")));
+                            }
+                          }}
+                        />
+                      </>
+                    ) : null}
+                    <Button
+                      compact
+                      tone="secondary"
+                      label={m(msg("Open"))}
+                      onPress={() => openThread(item.threadId, item.title)}
+                    />
+                    <Button
+                      compact
+                      tone="text"
+                      label={m(msg("Dismiss"))}
+                      disabled={!canDismiss || busyId === item.id}
+                      onPress={async () => {
+                        setBusyId(item.id);
+                        setActionError(null);
+                        const result = await runBotCommand(botEnvironment.inboxDismiss, {
+                          environmentId,
+                          input: { botId: bot.id, itemId: item.id },
+                        });
+                        setBusyId(null);
+                        if (result._tag === "Failure") {
+                          setActionError(m(msg("Could not dismiss inbox item.")));
+                        }
+                      }}
+                    />
+                  </View>
+                </View>
+              ))
+            )}
+          </GroupedSection>
+        </>
+      ) : null}
+
+      {section === "threads" ? (
+        <GroupedSection key="threads" separated title={m(msg("Threads"))}>
+          {threads.length === 0 ? (
+            <GroupedRow title={m(msg("No threads yet"))} />
+          ) : (
+            threads.map((link) => (
+              <GroupedRow
+                key={link.threadId}
+                title={link.kind}
+                subtitle={String(link.threadId)}
+                chevron
+                onPress={() => openThread(link.threadId, bot.name)}
+              />
+            ))
+          )}
+        </GroupedSection>
+      ) : null}
+
+      {section === "routines" ? (
+        <GroupedSection key="routines" separated title={m(msg("Routines"))}>
+          {routines.length === 0 ? (
+            <GroupedRow title={m(msg("No routines configured"))} />
+          ) : (
+            routines.map((routine) => (
+              <GroupedRow
+                key={routine.scheduledTaskId}
+                title={routine.task.title}
+                subtitle={`${routine.deliveryMode ?? "alongside"} · ${routine.notificationMode ?? "inbox_only"}`}
+                detail={routine.task.enabled ? m(msg("On")) : m(msg("Off"))}
+              />
+            ))
+          )}
+        </GroupedSection>
+      ) : null}
+
+      {section === "handoffs" ? (
+        <GroupedSection key="handoffs" separated title={m(msg("Handoffs"))}>
+          {handoffs.length === 0 ? (
+            <GroupedRow title={m(msg("No handoffs yet"))} />
+          ) : (
+            handoffs.map((handoff) => (
+              <GroupedRow
+                key={handoff.id}
+                title={handoff.status}
+                subtitle={handoff.summary ?? handoff.prompt}
+              />
+            ))
+          )}
+        </GroupedSection>
+      ) : null}
+
+      {section === "channels" ? (
+        <GroupedSection
+          key="channels"
+          separated
+          title={m(msg("Telegram channel"))}
+          footer={
+            channelsQuery.data?.configured
+              ? m(msg("Webhook configured. Approve or revoke peers below."))
+              : m(msg("Configure Telegram credentials on web or desktop settings."))
+          }
+        >
+          {bindings.length === 0 ? (
+            <GroupedRow title={m(msg("No paired peers"))} />
+          ) : (
+            bindings.map((binding) => (
+              <View
+                key={binding.id}
+                layout={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                  paddingLeft: 14,
+                  paddingRight: 14,
+                  paddingTop: 10,
+                  paddingBottom: 10,
+                }}
+              >
+                <View layout={{ flex: 1 }}>
+                  <Text
+                    fontSize={14}
+                    fontWeight="medium"
+                    color={theme.foreground}
+                    numberOfLines={1}
+                  >
+                    {binding.displayName ?? binding.externalPeerId}
+                  </Text>
+                  <Text fontSize={12} color={theme.muted} numberOfLines={2}>
+                    {`${binding.externalPeerId} · ${binding.externalChatId} · `}
+                    {binding.pairingStatus === "approved"
+                      ? m(msg("Approved"))
+                      : binding.pairingStatus === "revoked"
+                        ? m(msg("Revoked"))
+                        : m(msg("Pending"))}
+                    {binding.pairingCodeHint ? ` · **${binding.pairingCodeHint}` : ""}
+                  </Text>
+                </View>
+                <View layout={{ flexDirection: "row", gap: 6 }}>
+                  {binding.pairingStatus === "pending" ? (
+                    <Button
+                      compact
+                      tone="primary"
+                      label={m(msg("Approve"))}
+                      disabled={!canConfigureChannels || busyId === binding.id}
+                      onPress={async () => {
+                        setBusyId(binding.id);
+                        setActionError(null);
+                        const result = await runBotCommand(botEnvironment.channelsApprovePairing, {
+                          environmentId,
+                          input: { bindingId: binding.id },
+                        });
+                        setBusyId(null);
+                        if (result._tag === "Failure") {
+                          setActionError(m(msg("Could not approve Telegram pairing.")));
+                        }
+                      }}
+                    />
+                  ) : null}
+                  {binding.pairingStatus !== "revoked" ? (
+                    <Button
+                      compact
+                      tone="secondary"
+                      label={m(msg("Revoke"))}
+                      disabled={!canConfigureChannels || busyId === binding.id}
+                      onPress={async () => {
+                        setBusyId(binding.id);
+                        setActionError(null);
+                        const result = await runBotCommand(botEnvironment.channelsRevoke, {
+                          environmentId,
+                          input: { bindingId: binding.id },
+                        });
+                        setBusyId(null);
+                        if (result._tag === "Failure") {
+                          setActionError(m(msg("Could not revoke Telegram pairing.")));
+                        }
+                      }}
+                    />
+                  ) : null}
+                </View>
+              </View>
+            ))
+          )}
+        </GroupedSection>
+      ) : null}
+
+      {section === "settings" ? (
+        <GroupedSection key="settings" separated title={m(msg("Delivery & routing"))}>
+          <GroupedRow
+            title={m(msg("Notification mode"))}
+            detail={m(formatNotificationModeLabel(bot.notificationMode))}
+          />
+          <GroupedRow
+            title={m(msg("Quiet hours"))}
+            detail={typeof quietLabel === "string" ? quietLabel : m(quietLabel)}
+          />
+          <GroupedRow
+            title={m(msg("Smart routing"))}
+            detail={bot.allowSmartRouting ? m(msg("On")) : m(msg("Off"))}
+          />
+          <GroupedRow
+            title={m(msg("Freeze prompt prefix"))}
+            detail={bot.freezePromptPrefix ? m(msg("On")) : m(msg("Off"))}
+          />
+        </GroupedSection>
+      ) : null}
+    </ScrollPage>
+  );
+}

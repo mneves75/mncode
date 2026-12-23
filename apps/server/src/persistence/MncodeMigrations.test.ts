@@ -66,11 +66,16 @@ describe("MncodeMigrations", () => {
         assert.deepEqual(
           botTables.map((row) => row.name),
           [
+            "bot_attention_overrides",
+            "bot_automation_deliveries",
             "bot_autonomous_runs",
+            "bot_channel_bindings",
             "bot_factory_creations",
             "bot_handoffs",
             "bot_inbox_items",
+            "bot_instruction_proposals",
             "bot_router_cursor",
+            "bot_routine_metadata",
             "bot_schedule_links",
             "bot_settings",
             "bot_thread_links",
@@ -87,6 +92,9 @@ describe("MncodeMigrations", () => {
         assert.deepEqual(
           perfIndexes.map((row) => row.name),
           [
+            "mncode_bot_automation_deliveries_status_idx",
+            "mncode_bot_automation_deliveries_thread_run_idx",
+            "mncode_bot_channel_bindings_bot_idx",
             "mncode_bot_handoffs_created_idx",
             "mncode_bot_handoffs_working_idx",
             "mncode_bot_inbox_bot_created_idx",
@@ -94,6 +102,7 @@ describe("MncodeMigrations", () => {
             "mncode_bot_inbox_latest_run_idx",
             "mncode_bot_inbox_pending_idx",
             "mncode_bot_inbox_pending_questions_idx",
+            "mncode_bot_instruction_proposals_bot_status_idx",
             "mncode_bot_thread_links_bot_created_idx",
             "mncode_bot_thread_links_bot_idx",
             "mncode_bots_active_updated_idx",
@@ -150,6 +159,7 @@ describe("MncodeMigrations", () => {
           [14, "SearchTextLinkIndex"],
           [15, "WebhookSigning"],
           [16, "CommandSearch"],
+          [17, "BotAutomation"],
         ],
       );
       const ledger = yield* sql<{ readonly migration_id: number; readonly name: string }>`
@@ -174,6 +184,7 @@ describe("MncodeMigrations", () => {
           [14, "SearchTextLinkIndex"],
           [15, "WebhookSigning"],
           [16, "CommandSearch"],
+          [17, "BotAutomation"],
         ],
       );
       const continuityTables = yield* sql<{ readonly name: string }>`

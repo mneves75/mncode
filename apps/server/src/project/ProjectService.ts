@@ -61,6 +61,7 @@ export interface ProjectCreateInput extends ProjectCreatePayload {
 
 export interface ProjectUpdateInput extends ProjectUpdatePayload {
   readonly expectedMissingWorkspaceRoot?: string;
+  readonly expectedWorkspaceRoot?: string;
   readonly commandId: CommandId;
   readonly projectId: ProjectId;
   /** Added to, and removed by path from, the list the project has when the update commits. */
@@ -676,6 +677,10 @@ export const make = Effect.gen(function* () {
         }),
       );
       yield* projectEnrichment.invalidate([workspaceRoot]);
+      folderSyncDue.set(
+        input.projectId,
+        (yield* Clock.currentTimeMillis) + FOLDER_SYNC_INTERVAL_MS,
+      );
       return yield* readCommitted(input.projectId);
     },
   );
@@ -721,6 +726,7 @@ export const make = Effect.gen(function* () {
       } as const;
       // Checked against the row under the lock: an update that ran meanwhile may have moved the
       // project's folder or changed what it tracks.
+      let refreshedFolders = false;
       yield* commit(
         command,
         Effect.fnUntraced(function* (current) {
@@ -747,6 +753,16 @@ export const make = Effect.gen(function* () {
                 detail: "The project directory is available. Reopen the thread and try again.",
               });
             }
+          }
+          if (
+            input.expectedWorkspaceRoot !== undefined &&
+            normalizeProjectPathForComparison(current.workspaceRoot) !==
+              normalizeProjectPathForComparison(input.expectedWorkspaceRoot)
+          ) {
+            return yield* new ProjectInvalidError({
+              projectId: input.projectId,
+              detail: "The destination project moved to another folder. Try again.",
+            });
           }
           const root = command.workspaceRoot ?? current.workspaceRoot;
           // Moving the project's folder re-checks the folders it keeps tracking.
@@ -778,10 +794,17 @@ export const make = Effect.gen(function* () {
             ],
             current.trackedFolders,
           );
+          refreshedFolders = true;
           return { ...command, trackedFolders };
         }),
         saveProjectSettings(input.projectId, input),
       );
+      if (refreshedFolders) {
+        folderSyncDue.set(
+          input.projectId,
+          (yield* Clock.currentTimeMillis) + FOLDER_SYNC_INTERVAL_MS,
+        );
+      }
       if (workspaceRoot !== previousRoot || input.faviconPath !== undefined) {
         yield* projectEnrichment.invalidate([previousRoot, workspaceRoot]);
       }

@@ -71,6 +71,7 @@ import {
 import { foldSearchQuery, rankMessageMatches } from "@t3tools/shared/paletteSearch";
 import { openThreadSearchMatch } from "./chat/threadFindStore";
 import {
+  threadCanChangeProjectNow,
   threadRuntimeCanArchive,
   type EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/models";
@@ -145,6 +146,7 @@ import {
 } from "../threadSelectionStore";
 import {
   canTurnThreadIntoProject,
+  isTurningThreadIntoProject,
   useMarkThreadVisited,
   useThreadActions,
 } from "../hooks/useThreadActions";
@@ -3828,7 +3830,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 canContinueElsewhere:
                   threadCanStartHandoff(thread.handoff) &&
                   readCanMoveThreads(threadRef.environmentId),
-                canTurnIntoProject: canTurnThreadIntoProject(threadRef),
+                canTurnIntoProject: canTurnThreadIntoProject(thread),
+                canTurnIntoProjectDisabled:
+                  !threadCanChangeProjectNow(thread) || isTurningThreadIntoProject(threadRef),
                 canCurateForTraining: appAtomRegistry.get(
                   trainingEnvironment.setCuratedThread.permissionAtom(threadRef.environmentId),
                 ),
@@ -3933,23 +3937,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return;
           }
           case "turn-into-project": {
-            const result = await turnThreadIntoProject(threadRef);
-            if (result._tag === "Success") {
-              toastManager.add({
-                type: "success",
-                title: gt`Project created`,
-                description: thread.title,
-              });
-            } else if (!isAtomCommandInterrupted(result)) {
-              const error = squashAtomCommandFailure(result);
-              toastManager.add(
-                stackedThreadToast({
-                  type: "error",
-                  title: gt`Could not turn thread into a project`,
-                  description: thrownErrorMessage(error, messages) ?? gt`An error occurred.`,
-                }),
-              );
-            }
+            await turnThreadIntoProject(threadRef, { title: thread.title });
             return;
           }
           case "rename":
