@@ -2,6 +2,10 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.17-pr.16076.88] - 2026-12-23
+
+- **macOS packaging compile-cache fix:** disambiguated `apps/server/dist/server-*.mjs` by `layerApplication` in `scripts/lib/server-compile-cache.ts` after upstream's `@t3tools/contracts/server` chunk split emitted a second `server-*.mjs` chunk alongside the server entry. This is the published release carrying all `0.1.17-pr.16076.86` and `0.1.17-pr.16076.87` fixes plus upstream sync.
+
 ## [0.1.17-pr.16076.87] - 2026-12-23
 
 - **Cold-load build fix:** restored the lazy `ReadOnlySourcePreview` import (`./files/fileSurfaceChrome`) in `composerContextPresentation.tsx` so `apps/web` no longer pulls `@pierre/diffs/dist/components/FileDiff.js` into the initial `WorkerPoolContext` chunk. This is the published release carrying all `0.1.17-pr.16076.86` fixes and upstream sync (`v0.1.17-pr.16076.86` had no release assets).
