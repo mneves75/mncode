@@ -1902,6 +1902,45 @@ describe("ThreadContinuityService", () => {
     }).pipe(Effect.provide(harness.layer));
   });
 
+  it.effect("a resume cancelled while the server was down pauses its contract", () => {
+    const harness = pilot("continuity-cancelled-restart");
+    return Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const sink = yield* EventSink.EventSinkV2;
+      const continuity = yield* ThreadContinuityService.ThreadContinuityService;
+      const statuses: Array<string | undefined> = [];
+      // The user renewed t2's contract after its run was cancelled.
+      for (const [threadId, completedAt] of [
+        [t1, EPOCH],
+        [ThreadId.make("t2"), DateTime.makeUnsafe("1969-12-31T00:00:00.000Z")],
+      ] as const) {
+        yield* seedThreadWithCompletedRun(threadId);
+        const contract = yield* continuity.upsertContract(contractFor(threadId));
+        const cancelled = makeRun(threadId, RunId.make(`run-${threadId}-2`), EPOCH, {
+          providerInstanceId: ProviderInstanceId.make("codex"),
+          ordinal: 2,
+          status: "cancelled",
+          completedAt,
+        });
+        yield* sink.write({
+          events: [runEvent(`event:${threadId}:run-2`, "run.created", cancelled, EPOCH)],
+        });
+        yield* sql`
+          INSERT INTO thread_continuity_workspace_leases (
+            canonical_root, thread_id, contract_id, generation, admitted_run_id, acquired_at, expires_at, released_at
+          ) VALUES (
+            ${`/work/${threadId}`}, ${threadId}, ${contract.contractId}, 1, ${cancelled.id},
+            '2026-12-19T11:59:59.000Z', '2027-12-19T12:00:00.000Z', NULL
+          )
+        `;
+        yield* continuity.enforceActiveTimeouts();
+        const snapshot = yield* continuity.getSnapshot({ threadId });
+        statuses.push(snapshot.items[0]?.contract?.status);
+      }
+      expect(statuses).toEqual(["paused", "active"]);
+    }).pipe(Effect.provide(harness.layer));
+  });
+
   it.effect.each(["sweep", "pause", "stop"] as const)(
     "a %s finds the run of a resume whose lease and decision were never written",
     (first) => {

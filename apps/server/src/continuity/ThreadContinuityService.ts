@@ -2761,6 +2761,22 @@ const make = Effect.gen(function* () {
                 AND outcome = 'pilot_admitted'
             `;
           } else if (status === "interrupted" || status === "cancelled") {
+            // Restart recovery cancels runs before the reactor listens, so no event paused these.
+            yield* sql`
+              UPDATE thread_continuity_contracts
+              SET status = 'paused',
+                  revocation_generation = revocation_generation + 1,
+                  updated_at = ${nowIso}
+              WHERE thread_id = ${threadId}
+                AND status = 'active'
+                AND updated_at <= COALESCE(
+                  (
+                    SELECT completed_at FROM orchestration_v2_projection_runs
+                    WHERE run_id = ${runId}
+                  ),
+                  ${nowIso}
+                )
+            `;
             yield* sql`
               UPDATE thread_continuity_decisions
               SET outcome = 'pilot_stopped_by_user',

@@ -6,8 +6,9 @@ All notable changes to **mncode** are documented in this file.
 
 - **Continuity:** a resume whose run was not recorded, because the server stopped or a write failed, is found again, so pausing, revoking or stopping the thread also stops that run. A finished resume is always checked before the next one starts.
 - **Continuity:** pausing in settings stops a resume that is about to be sent and returns its attempt. A Stop still pauses the contract if the server ended before handling it. Revoked contracts can no longer be reopened by pausing them, and a run that ignores a forced stop gets another one each minute.
-- **Continuity:** when mncode restarts during a resume, that resume ends and the thread waits for you. The restart used to continue it outside its contract, where its limits no longer applied.
+- **Continuity:** when mncode restarts during a resume, that resume ends, its contract is paused and the thread waits for you, even after a crash. The restart used to continue it outside its contract, where its limits no longer applied.
 - **Account switching:** when the server refuses a switch for good, mncode asks again only after a setting or an account changes, instead of every few seconds.
+- **Search:** thread lists on both mobile apps show threads that match only by their messages again, and a thread that mentions a project is no longer listed below every thread of that project, on web and mobile. Both were lost in the `0.1.17-pr.16076.86` upstream sync.
 
 ## [0.1.17-pr.16076.88] - 2026-12-23
 
