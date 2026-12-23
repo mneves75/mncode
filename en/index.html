@@ -77,7 +77,7 @@
       <button id="menu" class="square" aria-controls="indice" aria-expanded="false" aria-label="Open menu" hidden><svg class="i"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button>
       <a class="brand" href="#overview"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a>
       <a class="publisher" href="https://conhecendoia.com.br">Conhecendo <b>IA</b></a>
-      <a class="version" href="#release-notes">v0.1.17-pr.16076.89</a>
+      <a class="version" href="#release-notes">v0.1.17-pr.16076.90</a>
       <a class="repo" href="https://github.com/mneves75/mncode" aria-label="mncode on GitHub"><svg class="i"><use href="#github"/></svg><span>GitHub</span><svg class="i"><use href="#external"/></svg></a>
       <a class="lang-switch" href="../?lang=pt" hreflang="pt-BR" lang="pt-BR" data-target-lang="pt-BR" aria-label="Ler em Português (BR)" title="Ler em Português (BR)"><span class="full">PT-BR</span><span class="short">PT</span></a>
       <button id="tema" class="square" aria-label="Use light theme" hidden>
@@ -101,13 +101,17 @@
           <h2>Getting started</h2>
           <a href="#overview" aria-current="location"><svg class="i"><use href="#book"/></svg>Overview</a>
           <a href="#install"><svg class="i"><path d="M5 17v3h14v-3M12 3v12m-5-5 5 5 5-5"/></svg>Installation</a>
+          <a href="#first-steps"><svg class="i"><path d="M7 4v16l13-8Z"/></svg>First 5 minutes</a>
           <a href="#providers"><svg class="i"><path d="m13 11 6-6m-3-2 5 5M4 20l4-4M6 10l8 8m-7-7-1 1a4 4 0 0 0 6 6l1-1m-4-4 2-2m1 5 2-2"/></svg>Providers &amp; accounts</a>
+          <a href="#account-rotation"><svg class="i"><path d="M4 12a8 8 0 0 1 14-5l2 2m0-5v5h-5M20 12a8 8 0 0 1-14 5l-2-2m0 5v-5h5"/></svg>Account rotation</a>
         </div>
         <div>
           <h2>Features</h2>
           <a href="#delegation"><svg class="i"><use href="#branch"/></svg>Multi-model delegation</a>
+          <a href="#workspace"><svg class="i"><path d="M3 6h7l2 3h9v11H3Z"/></svg>Organize your work</a>
           <a href="#control-plane"><svg class="i"><path d="M3 6h5m4 0h9M3 12h11m4 0h3M3 18h4m4 0h10"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg>Agent Control Plane</a>
           <a href="#bots"><svg class="i"><rect x="4" y="7" width="16" height="13" rx="3"/><path d="M12 3v4M9 3h3M2 12v3m20-3v3M9 12v2m6-2v2"/></svg>Bots &amp; routines</a>
+          <a href="#remote-access"><svg class="i"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>Remote &amp; mobile</a>
           <a href="#openconnect"><svg class="i"><path d="M6 18a5 5 0 0 1-1-9 7 7 0 0 1 14 1 4 4 0 0 1-1 8H6Z"/></svg>OpenConnect</a>
           <a href="#inference"><svg class="i"><use href="#chip"/></svg>Inference &amp; training</a>
         </div>
@@ -134,7 +138,7 @@
         </div>
         <div class="notice">
           <svg class="i"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9h.01"/></svg>
-          <p><strong>Independent, unofficial fork.</strong> mncode v0.1.17-pr.16076.89 (MIT) is derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
+          <p><strong>Independent, unofficial fork.</strong> mncode v0.1.17-pr.16076.90 (MIT) is derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
         </div>
         <h2>Why use mncode?</h2>
         <p>A thread brings together an agent's conversation and work. With Git worktrees, two agents can edit the same project in separate directories. Here is how to split one fix across three subscriptions.</p>
@@ -144,46 +148,148 @@
           <a href="#control-plane"><svg class="i"><path d="M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5Z M8 12l3 3 5-6"/></svg><b>Review</b><span>Antigravity</span></a>
         </div>
         <p>From the upstream project come threads, projects, worktrees, and the web, desktop (Electron), iOS, and Android clients. You bring your own subscriptions (BYOS) across Claude Code, Codex, Grok Build, Cursor, OpenCode, Antigravity, Kiro, Pi, Muse Code, fx, or any ACP-compatible agent.</p>
-        <p>mncode adds the <a href="#control-plane">Agent Control Plane</a> for tracking costs and approvals, <a href="#bots">Bots</a> for routines, and <a href="#openconnect">OpenConnect</a> for remote access. It also brings <a href="#inference">local inference and MLX fine-tuning</a>, <a href="#providers">account rotation, automatic thread organization, and multi-thread sidebar selection</a>. See recent updates in <a href="#release-notes">Release notes</a>.</p>
+        <h3>Where should I start?</h3>
+        <ul>
+          <li><strong>I am new here.</strong> <a href="#install">Install mncode</a> and follow <a href="#first-steps">your first 5 minutes</a>.</li>
+          <li><strong>My account keeps hitting limits.</strong> Set up <a href="#account-rotation">account rotation and auto-resume</a>.</li>
+          <li><strong>I want several models on one task.</strong> Go to <a href="#delegation">multi-model delegation</a>.</li>
+          <li><strong>I want work done on a schedule.</strong> Create a <a href="#bots">bot with a routine</a>.</li>
+          <li><strong>I need to approve things and watch costs.</strong> Open the <a href="#control-plane">Agent Control Plane</a>.</li>
+          <li><strong>I want to use it from my phone.</strong> See <a href="#remote-access">remote access and mobile</a>.</li>
+          <li><strong>I want models on my own machine.</strong> See <a href="#inference">local inference and MLX training</a>.</li>
+        </ul>
+        <p>Recent changes are in the <a href="#release-notes">release notes</a>.</p>
       </section>
 
       <section id="install">
         <h2>Installation</h2>
-        <p>The newest prebuilt binaries on GitHub Releases are from <code>v0.1.17-pr.16076.88</code>, for <strong>macOS arm64</strong> (<code>mncode-0.1.17-pr.16076.88-arm64.dmg</code>, <code>mncode-0.1.17-pr.16076.88-arm64.zip</code>, and CLI) and <strong>Linux x64</strong> (<code>t3-0.1.17-pr.16076.88-linux-x64.tar.gz</code>, via <code>scripts/install.sh</code>). Check downloads against the release's <code>SHA256SUMS</code> file.</p>
-        <p>Version <code>v0.1.17-pr.16076.89</code> is tagged on the <code>main</code> branch, but had no prebuilt binaries as of 2026-12-23. To run it or package an AppImage, build from source.</p>
-        <div class="tabs" data-label="Operating system">
+        <p>Install mncode on the machine where your agents will run. There are two ways to get it, and they are not the same version today.</p>
+        <dl>
+          <dt>Prebuilt: <code>v0.1.17-pr.16076.88</code></dt>
+          <dd>The quickest start, for macOS on Apple Silicon and Linux x64. It is the newest version with files on GitHub Releases.</dd>
+          <dt>From source: <code>v0.1.17-pr.16076.90</code></dt>
+          <dd>Everything on this page. It is tagged on <code>main</code>, but had no prebuilt files as of 2026-12-23.</dd>
+        </dl>
+        <p class="callout"><strong>What the prebuilt .88 does not have.</strong> The <code>mn bot</code> commands, the Today digest, Delivery &amp; Routing, the Telegram channel, instruction proposals, routine delivery modes and end dates, Bots in <code>mobile-nitro</code>, and the .90 fixes. Sections that need a source build say so.</p>
+        <div class="tabs" data-label="Installation method">
           <article>
-            <h3>Linux / Omarchy</h3>
-            <p>On Omarchy (Arch + Hyprland) or another Linux distribution, install the prebuilt x64 CLI or build from source with Git, Node.js 26.15.1, and pnpm 12.26.0 (the versions pinned in <code>package.json</code> on <code>v0.1.17-pr.16076.89</code>).</p>
-            <h4>Clone the repository and install dependencies</h4>
-            <pre><code>git clone https://github.com/mneves75/mncode.git &amp;&amp; cd mncode &amp;&amp; git checkout main &amp;&amp; pnpm install</code></pre>
-            <h4>Start the server and web interface</h4>
-            <pre><code>./node_modules/.bin/vp run dev</code></pre>
-            <p>Open the pairing URL printed in your terminal. The bare origin alone does not authenticate a fresh browser.</p>
-            <h4>Prefer the desktop interface?</h4>
-            <p>As an alternative to the browser UI, launch Electron in development mode.</p>
-            <pre><code>./node_modules/.bin/vp run dev:desktop</code></pre>
-            <h4>Build a Linux x64 AppImage</h4>
+            <h3>macOS app</h3>
+            <ol class="steps">
+              <li><h4>Download the DMG</h4>
+                <p>Open the <a href="https://github.com/mneves75/mncode/releases/latest">latest published release</a> and download <code>mncode-0.1.17-pr.16076.88-arm64.dmg</code>. The same page has a ZIP and <code>SHA256SUMS</code>. This build is for Apple Silicon only.</p>
+              </li>
+              <li><h4>Check the file (optional)</h4>
+                <p>Compare the result with the matching line in <code>SHA256SUMS</code>.</p>
+                <pre><code>shasum -a 256 ~/Downloads/mncode-0.1.17-pr.16076.88-arm64.dmg</code></pre>
+              </li>
+              <li><h4>Install and open it</h4>
+                <p>Open the DMG, drag mncode into <strong>Applications</strong>, and launch it. The desktop app starts its own local server, so you can skip browser pairing.</p>
+              </li>
+            </ol>
+            <p class="callout"><strong>If macOS blocks the first launch.</strong> The .88 app is signed with a Developer ID but not notarized by Apple. Apple explains how to review and allow an app in <a href="https://support.apple.com/en-us/102445">Safely open apps on your Mac</a>. Only do that for a file you downloaded from the release page above.</p>
+          </article>
+          <article>
+            <h3>CLI</h3>
+            <p>One script covers macOS on Apple Silicon and Linux x64. It downloads the newest published release, checks its SHA-256, and needs no Node.js. The Linux build was made on Ubuntu 22.04 (glibc 2.35).</p>
+            <pre><code>curl -fsSL https://raw.githubusercontent.com/mneves75/mncode/main/scripts/install.sh | sh
+mn --version</code></pre>
+            <p>The command is <code>mn</code>, installed in <code>~/.local/bin</code>. The installer also adds the <code>mncode</code> and <code>t3</code> aliases when those names are free. If your terminal cannot find <code>mn</code>, add the folder to your <code>PATH</code> and open a new terminal.</p>
+            <pre><code>export PATH="$HOME/.local/bin:$PATH"</code></pre>
+            <p>Everyday commands:</p>
+            <ul>
+              <li><code>mn</code> starts the server and opens the web app.</li>
+              <li><code>mn serve</code> starts the server without opening a browser.</li>
+              <li><code>mn status</code> shows whether it is running, and where.</li>
+              <li><code>mn pair</code> prints a one-time link for another browser or phone.</li>
+              <li><code>mn service install</code> keeps it running in the background.</li>
+              <li><code>mn update</code> installs the newest published release.</li>
+            </ul>
+          </article>
+          <article>
+            <h3>Source code</h3>
+            <p>You need Git, <strong>Node.js 26.15.1</strong>, and <strong>pnpm 12.26.0</strong>, the versions pinned in <code>package.json</code>.</p>
+            <h4>Get .90 and install dependencies</h4>
+            <pre><code>git clone https://github.com/mneves75/mncode.git
+cd mncode
+git checkout v0.1.17-pr.16076.90
+pnpm install</code></pre>
+            <p>To follow new work instead of this exact version, use <code>git checkout main</code>.</p>
+            <h4>Start the server and web app</h4>
+            <pre><code>./node_modules/.bin/vp run dev --home-dir ~/.mncode-dev</code></pre>
+            <p><code>--home-dir</code> keeps this build's data in its own folder, away from any installed copy. Leave the terminal open while you use the app.</p>
+            <h4>Prefer a desktop window?</h4>
+            <p>Run this instead of the previous command.</p>
+            <pre><code>./node_modules/.bin/vp run dev:desktop --home-dir ~/.mncode-dev</code></pre>
+            <h4>Package your own installer</h4>
+            <p>For a macOS DMG on Apple Silicon:</p>
+            <pre><code>./node_modules/.bin/vp run dist:desktop:dmg:arm64</code></pre>
+            <p>For a Linux x64 AppImage, which also needs Rust and the usual Linux build tools:</p>
             <pre><code>./node_modules/.bin/vp run dist:desktop:linux</code></pre>
             <details>
-              <summary>Can I try it on Arch without compiling first?</summary>
-              <p>The AUR packages upstream <a href="https://github.com/pingdotgg/t3code">T3 Code</a>. The command below installs that upstream project. To run mncode's Control Plane, Bots, and OpenConnect, follow the source steps above.</p>
-              <pre><code>yay -S t3code-bin</code></pre>
+              <summary>I use Omarchy or Arch. Is there a package?</summary>
+              <p>The AUR package <code>t3code-bin</code> installs the original <a href="https://github.com/pingdotgg/t3code">T3 Code</a>, not mncode. For the Control Plane, Bots, and OpenConnect, use the CLI tab or the source steps above.</p>
             </details>
           </article>
-          <article>
-            <h3>macOS Apple Silicon</h3>
-            <ol>
-              <li>Open the <a href="https://github.com/mneves75/mncode/releases/latest">latest published release page</a>. The newest prebuilt DMG is <code>mncode-0.1.17-pr.16076.88-arm64.dmg</code> (also available as a ZIP, <code>mncode-0.1.17-pr.16076.88-arm64.zip</code>, and a CLI tarball, <code>t3-0.1.17-pr.16076.88-darwin-arm64.tar.gz</code>).</li>
-              <li>Mount the DMG, drag mncode into <strong>Applications</strong>, and launch the app.</li>
-              <li>Open <strong>Settings → Providers</strong> and enable the provider you already use.</li>
-            </ol>
-            <p>The CLI installer also supports macOS arm64 and Linux x64 via <code>scripts/install.sh</code>.</p>
-            <h4>Coexisting with an upstream install</h4>
-            <p>The CLI binary is named <code>mncode</code> and coexists cleanly alongside <code>t3</code>. The app accepts both <code>mncode://</code> and <code>t3code://</code> pairing links — prefer <code>mncode://</code> to target the fork.</p>
-            <p>At process startup, any <code>MNCODE_*</code> environment variable supplies the fallback value for its matching <code>T3CODE_*</code> variable if unset. When both are defined, <code>T3CODE_*</code> wins.</p>
-          </article>
         </div>
+        <h3>Already using T3 Code?</h3>
+        <p>You can keep both. The mncode CLI stores its data in <code>~/.t3</code> by default, the same folder T3 Code uses. To keep them apart, give mncode its own folder every time you start it.</p>
+        <pre><code>mn serve --base-dir ~/.mncode</code></pre>
+        <p>The app accepts both <code>mncode://</code> and <code>t3code://</code> pairing links. Prefer <code>mncode://</code> to open the fork. A <code>MNCODE_*</code> variable is used only when its matching <code>T3CODE_*</code> variable is not set.</p>
+      </section>
+
+      <section id="first-steps">
+        <h2>Your first 5 minutes</h2>
+        <p>Go from an installed copy to a first answer from an agent. You need a project folder and an account with at least one coding agent.</p>
+        <dl>
+          <dt>Words you will see</dt>
+          <dd>A <strong>provider</strong> is the agent you connect, such as Claude Code or Codex. A <strong>project</strong> is a folder on your computer. A <strong>thread</strong> is one conversation and the work done in it. A <strong>worktree</strong> is a separate copy of a Git project, on its own branch. An <strong>environment</strong> is a machine running the mncode server.</dd>
+        </dl>
+        <p>This guide uses the English button names. To change the app's language, open <strong>Settings → General → Language</strong>.</p>
+        <ol class="steps">
+          <li><h4>Start the server</h4>
+            <p>On the desktop app, just open it. With the CLI, pass your project folder.</p>
+            <pre><code>mn ~/code/my-app</code></pre>
+            <p>From source, use the <code>vp run dev</code> command from <a href="#install">Installation</a>.</p>
+          </li>
+          <li><h4>Pair your browser</h4>
+            <p>A new browser needs a one-time link. A source build prints it after <code>pairingUrl:</code>. Open the full link, because the address on its own does not sign you in. To create another link with the installed CLI:</p>
+            <pre><code>mn pair</code></pre>
+            <p>With a source build, from the repository folder:</p>
+            <pre><code>node apps/server/src/bin.ts pair --base-dir ~/.mncode-dev</code></pre>
+            <p>Treat the link like a password. Whoever opens it first gets access to that server.</p>
+          </li>
+          <li><h4>Connect one agent</h4>
+            <p>The Welcome page lists the agents it can use. Click <strong>Set up</strong> next to yours and follow the sign-in. You can also sign in from a terminal on the same machine, with <code>codex login</code> for Codex, <code>opencode auth login</code> for OpenCode, or this for Claude Code:</p>
+            <pre><code>claude auth login</code></pre>
+            <p>When the agent is ready, click <strong>Start</strong>. To see this page again, open <strong>Settings → About → Welcome page</strong>.</p>
+          </li>
+          <li><h4>Add a project</h4>
+            <p>Press <code>Cmd/Ctrl+K</code>, choose <strong>Add project</strong>, and pick a folder. Choose <strong>Clone repository</strong> to start from a Git URL. The CLI does it too.</p>
+            <pre><code>mn project add ~/code/my-app</code></pre>
+          </li>
+          <li><h4>Open a thread in its own worktree</h4>
+            <p>Click <strong>New thread</strong>. Where it says <strong>Current checkout</strong>, switch to <strong>New worktree</strong>. The agent now edits a separate copy, and your open files stay as they are. This needs a Git repository.</p>
+          </li>
+          <li><h4>Send a safe first prompt</h4>
+            <p>Ask for reading, not writing.</p>
+            <pre data-kind="Prompt"><code>Read this project and explain in five bullet points what it does, how to run it, and how to run its tests. Name the files you used. Do not change anything.</code></pre>
+          </li>
+          <li><h4>Ask for a small change and review it</h4>
+            <pre data-kind="Prompt"><code>Fix one typo or unclear sentence in the README. Show me the diff and do not commit.</code></pre>
+            <p>Open the <strong>Diff</strong> panel on the right to read every changed line before you commit.</p>
+          </li>
+        </ol>
+        <h3>Decide how much the agent may do alone</h3>
+        <p>New threads start in <strong>Full access</strong>, which does not ask before running commands. While you are learning, change the default in <strong>Settings → Threads → New threads → Permissions</strong>.</p>
+        <dl>
+          <dt>Supervised</dt><dd>Asks before commands and file changes. The best choice for your first days.</dd>
+          <dt>Auto-accept edits</dt><dd>Edits files without asking and may still ask about other actions.</dd>
+          <dt>Auto</dt><dd>Uses the provider's automatic review to approve routine actions and ask about risky ones.</dd>
+          <dt>Full access</dt><dd>Runs without asking. Use it only in projects and worktrees you can afford to lose.</dd>
+        </dl>
+        <details><summary>The page opens but asks me to pair</summary><p>You opened the plain address or a link that was already used. Create a new one with the pairing command above and open it whole.</p></details>
+        <details><summary>The command says a server is already running</summary><p>Connect to it with <code>mn pair</code>, or start a second one with its own data folder: <code>mn serve --base-dir ~/.mncode-test</code>.</p></details>
+        <details><summary>My agent does not show up</summary><p>Check that its command works in a terminal on the machine that runs the server, then open <strong>Settings → Providers</strong>. On a remote environment, the agent must be installed and signed in on that remote machine.</p></details>
       </section>
 
       <section id="providers">
@@ -217,17 +323,40 @@ opencode auth login</code></pre>
             <p class="callout"><strong>Heads-up on Full access.</strong> On a managed server, only threads running in <strong>Full access</strong> load repository-level <code>opencode.json</code>, <code>.opencode</code>, <code>AGENTS.md</code>, and <code>.claude</code>/<code>.agents</code> skills. Your global config always applies.</p>
           </article>
         </div>
-        <h3>Account rotation &amp; fallback model</h3>
-        <p>In <strong>Settings → Providers → Account rotation</strong>, toggle on <strong>Rotate accounts &amp; auto-switch on usage limits</strong> and mark accounts per environment. That configuration (<code>accountRotation</code>) is saved on the server per environment and shared across web, desktop, and mobile.</p>
-        <p>Each new thread picks the marked account with the highest remaining quota window for the selected model (duplicate logins count once). With <strong>Auto-switch active &amp; delegated threads on usage limit</strong> enabled, active or delegated threads that hit a quota limit automatically switch to the next healthy marked account — or the configured <strong>Fallback model</strong> — via context handoff.</p>
-        <h3>Organize unlinked threads automatically</h3>
-        <p>Turn on <strong>Settings → Threads → Auto-assign No project threads</strong>. Once a top-level turn finishes inside <strong>No project</strong>, mncode inspects local Git metadata and moves the thread to its matching repository project — creating the project with discovered brand or README icons if needed — with zero model calls.</p>
-        <h3>Multi-thread sidebar selection</h3>
-        <p>Organize multiple threads in batches across desktop, web, and mobile.</p>
+      </section>
+
+      <section id="account-rotation">
+        <h2>Account rotation &amp; auto-resume</h2>
+        <p>When an account reaches its usage limit, mncode can continue the thread on another account of yours, or wait and resume when the limit resets. Both are off until you turn them on.</p>
+        <h3>Switch to another account</h3>
+        <ol class="steps">
+          <li><h4>Add a second account</h4>
+            <p>In <strong>Settings → Providers</strong>, add another instance of the same provider and sign in. Give each instance its own config folder, as in the Claude Code example <a href="#providers">above</a>.</p>
+          </li>
+          <li><h4>Turn on rotation</h4>
+            <p>Go to <strong>Settings → Providers → Account rotation</strong> (also under <strong>Settings → Threads → Usage limits</strong>) and enable <strong>Rotate accounts &amp; auto-switch on usage limits</strong>. If no account is marked, mncode marks every enabled account in groups with two or more. Unmark any you do not want to use.</p>
+          </li>
+          <li><h4>Cover work already running</h4>
+            <p>Enable <strong>Auto-switch active &amp; delegated threads on usage limit</strong>. A thread or subagent that reaches a limit then continues on the next marked account, with its context handed over.</p>
+          </li>
+          <li><h4>Add a plan B (optional)</h4>
+            <p>Under <strong>Cross-provider fallback chain</strong>, click <strong>Add fallback</strong> and order the providers to try when every marked account is out of usage.</p>
+          </li>
+        </ol>
+        <p>The setting (<code>accountRotation</code>) lives on the server, one per environment, so web, desktop, and mobile share it. New threads start on the marked account with the most usage left for the chosen model.</p>
+        <p>Rotation has brakes. It never moves threads you stopped or snoozed yourself, and it stops after 5 switches in the same chain of failures by default. If tools had already run, the next account is told to check the files and Git state before repeating anything.</p>
+        <h3>Or wait for the limit to reset</h3>
+        <p>With rotation off, use <strong>Settings → Threads</strong>:</p>
         <ul>
-          <li><strong>Web &amp; desktop:</strong> enter selection mode from the sidebar header toggle, right-click a thread or project folder and choose <strong>Select threads</strong>, or <code>Cmd/Ctrl</code>-click (<code>Shift</code>-click for a range). Click rows to toggle; with focus in the sidebar header, list, or action bar, press <code>Cmd/Ctrl+A</code> to select visible threads (text fields keep normal Select All). Press <code>Esc</code> or <strong>Done selecting</strong> to exit.</li>
-          <li><strong>Bulk actions:</strong> use the footer selection bar or right-click menu to <strong>Settle</strong>, <strong>Un-settle</strong>, <strong>Archive</strong> (skips running threads, offers 5-second bulk Undo, and keeps a newer selection open if started while an earlier archive finishes), <strong>Delete</strong> (single confirmation), <strong>Snooze</strong> (presets or custom schedule), <strong>Wake</strong>, <strong>Pin / Unpin</strong>, <strong>Mark unread</strong>, <strong>Regenerate titles</strong>, or organize threads into <strong>Thread groups</strong>.</li>
-          <li><strong>Mobile:</strong> choose <strong>Select threads</strong> from the thread list menu, tap rows, and use the action bar plus <strong>More actions</strong>.</li>
+          <li><strong>Resume after usage limits</strong> continues the thread by itself after the reset.</li>
+          <li><strong>Snooze until limits reset</strong> hides the thread until then and lets you decide what to do.</li>
+        </ul>
+        <p>You can also choose for a single thread, with <strong>Resume at reset</strong>, <strong>Snooze until reset</strong>, or <strong>Cancel auto-resume</strong>.</p>
+        <h3>What .90 fixes</h3>
+        <ul>
+          <li>Automatic resumes are scheduled correctly for top-level threads.</li>
+          <li>If the provider still refuses and gives no new reset time, mncode tries again after 2, 5, and 15 minutes. Those times are now saved.</li>
+          <li>Threads that mncode had only snoozed are upgraded to resume when you turn auto-resume on. Threads you cancelled by hand stay cancelled.</li>
         </ul>
       </section>
 
@@ -252,15 +381,42 @@ opencode auth login</code></pre>
           <figcaption>The lead agent integrates verified outputs. Track blocked tasks, usage, and approvals in the Control Plane.</figcaption>
         </figure>
         <h3>Use the mncode-team skill</h3>
-        <p>Open a checkout of this repository in mncode with a skill-aware agent. Delegation starts inside the app; external MCP clients cannot invoke <code>delegate_task</code>.</p>
-        <pre data-kind="Prompt"><code>Use mncode-team to check which available models can implement and review a change in this repository. Check profile restrictions and flag any accounts that still need login, without starting any tasks.</code></pre>
-        <ol>
-          <li>Call <code>orchestrator_capabilities</code> once per environment. Match the provider instance, model, and options together — catalog entries alone do not prove an active login. Since <code>v0.1.16-pr.16076.65</code>, per-provider workspace probes are bounded to a 5-second timeout so a stalled scan does not block capability discovery.</li>
-          <li>Inspect profile constraints with <code>mn_agent_profiles</code>. Assign a reviewer running a different model from the author for an independent second pass.</li>
-          <li>Dispatch scoped work via <code>delegate_task</code> using <code>target.providerInstanceId</code> and <code>target.model</code>. For parallel independent writers on a committed base, pass <code>isolation: "worktree"</code>.</li>
-          <li>To review an uncommitted diff, pause edits, pass <code>isolation: "shared"</code>, and forbid edits explicitly in the brief — shared isolation does not enforce read-only access on its own.</li>
-          <li>Save the task ID and wait for completion wake. Read <code>task_status</code> (pass <code>fullSummaries: true</code> if truncated), re-run checks yourself, and call <code>mn_tree_usage</code> to measure tree-wide consumption.</li>
+        <p>Delegation starts inside mncode. External MCP clients cannot call <code>delegate_task</code>. The <code>mncode-team</code> skill ships in the mncode repository, so open a checkout of it with an agent that supports skills. In other projects, name the tools in your prompt, as in the second example below.</p>
+        <ol class="steps">
+          <li><h4>Ask what is available, without starting anything</h4>
+            <pre data-kind="Prompt"><code>Use mncode-team to check which available models can implement and review a change in this repository. Check profile restrictions and flag any accounts that still need login. Do not start any tasks.</code></pre>
+            <p>The agent calls <code>orchestrator_capabilities</code> once per environment and <code>mn_agent_profiles</code> for restrictions. A model in the catalog does not prove that its account is signed in.</p>
+          </li>
+          <li><h4>Delegate one small, bounded task</h4>
+            <pre data-kind="Prompt"><code>Call orchestrator_capabilities. Then use delegate_task to give OpenCode one task in isolation "worktree": add a test for the date parser in src/date.ts, including one invalid date. It must not delegate further. When it finishes, run the test yourself, show me the diff, and report the cost with mn_tree_usage.</code></pre>
+          </li>
+          <li><h4>Have a different model review it</h4>
+            <pre data-kind="Prompt"><code>Delegate a read-only review of that diff to a Claude model with isolation "shared". It must not edit files. Ask for concrete bugs with file and line, then check each one yourself before changing anything.</code></pre>
+          </li>
         </ol>
+        <h3>Which isolation should I use?</h3>
+        <dl>
+          <dt><code>isolation: "worktree"</code></dt>
+          <dd>Creates a new checkout from the parent's last commit. Use it when agents edit at the same time. Your uncommitted changes are not included, so commit first if the child needs them.</dd>
+          <dt><code>isolation: "shared"</code> (default)</dt>
+          <dd>Works in the parent's folder and sees uncommitted changes. Use it for reviews. It does not block writing, so say "do not edit" in the task.</dd>
+        </dl>
+        <h3>What the call looks like</h3>
+        <p>You normally ask in plain language and the agent fills this in. Take the provider and model names from <code>orchestrator_capabilities</code>.</p>
+        <pre data-kind="JSON"><code>{
+  "task": "Add a test for the date parser in src/date.ts. Do not delegate further.",
+  "target": {
+    "providerInstanceId": "PROVIDER_INSTANCE_ID",
+    "model": "MODEL_ID"
+  },
+  "isolation": "worktree"
+}</code></pre>
+        <ul>
+          <li>The task runs in the background and returns a <code>taskId</code>. The parent is told when it ends.</li>
+          <li><code>task_status</code> shows the result. If it was cut short, ask for <code>fullSummaries: true</code>. <code>task_cancel</code> stops the task.</li>
+          <li><code>mn_tree_usage</code> adds up the main thread and every child. You can see the same totals in <a href="#control-plane">Control plane → Usage</a>.</li>
+          <li>A child never gets more permission than its parent, and stopping the parent stops its children.</li>
+        </ul>
         <h3>Delegation brief template</h3>
         <p>The child agent sees only the task text. Fill out every line before dispatching and leave credentials out.</p>
         <pre data-kind="Briefing"><code>Goal and acceptance criteria — [observable behavior]
@@ -273,76 +429,277 @@ Return — diff summary, verification outputs, and any blockers.
 Stop if edits outside scope are needed; leave integration to the lead.</code></pre>
       </section>
 
+      <section id="workspace">
+        <h2>Organize your work</h2>
+        <p>As threads pile up, these tools help you file them, act on many at once, and find what an agent did last week.</p>
+        <h3>Start loose, then turn it into a project</h3>
+        <ol>
+          <li>Start a thread in <strong>No project</strong> to try an idea. mncode creates a scratch folder for it.</li>
+          <li>If the idea is worth keeping, open the thread menu, or press <code>Cmd/Ctrl+K</code>, and choose <strong>Turn into project</strong>. The folder becomes a project where it is.</li>
+          <li>To put it under version control, choose <strong>Initialize Git</strong> in the Git actions.</li>
+        </ol>
+        <p>In .90 the action is in the menus and command palettes of web, desktop, and both mobile clients. It also checks folder limits and symbolic links, handles nested folders and trailing slashes, and can be retried if it stops halfway.</p>
+        <h3>Let mncode file threads for you</h3>
+        <p>Turn on <strong>Settings → Threads → Auto-assign No project threads</strong>. After a turn ends, mncode reads the folder's local Git data and moves the thread to the matching project, creating it if needed. The repository needs a hosted <code>origin</code>. This uses no model calls. To move one by hand, use <strong>Move to project…</strong>.</p>
+        <h3>Act on many threads at once</h3>
+        <ol>
+          <li>Right-click a thread and choose <strong>Select threads</strong>, or <code>Cmd/Ctrl</code>-click threads in the sidebar. <code>Shift</code>-click selects a range.</li>
+          <li>With the focus in the sidebar, press <code>Cmd/Ctrl+A</code> to select every visible thread.</li>
+          <li>Use the bar at the bottom to <strong>Settle</strong>, <strong>Archive</strong>, <strong>Snooze</strong>, <strong>Pin</strong>, <strong>Mark unread</strong>, <strong>Regenerate titles</strong>, group, or <strong>Delete</strong>. Archive skips running threads and offers <strong>Undo</strong> for 5 seconds.</li>
+          <li>Press <code>Esc</code> or <strong>Done selecting</strong> to leave.</li>
+        </ol>
+        <p>On mobile, choose <strong>Select threads</strong> in the list menu, tap the rows, and open <strong>More actions</strong>.</p>
+        <h3>See why a thread stopped</h3>
+        <p><strong>Continuity</strong> in the sidebar shows stopped threads and who needs to act. By default it runs in <code>shadow</code> mode: it records what it would resume and never starts a turn.</p>
+        <p>To make a thread eligible to resume, choose <strong>Define completion</strong> and write the objective, the next authorized step, and the exit criteria. <strong>Pilot mode</strong> can then resume it, but it needs a cost cap and works only with Codex threads that run in a sandbox. <strong>Pause automatic continuity</strong> stops new resumes at once.</p>
+        <h3>Start a task from a webhook</h3>
+        <ol class="steps">
+          <li><h4>Create the task</h4>
+            <p>In <strong>Settings → Scheduled tasks</strong>, create a task, choose <strong>On webhook</strong>, and set a signing secret. A task without a secret refuses every request.</p>
+          </li>
+          <li><h4>Send a signed test</h4>
+            <p>Run this line, paste the task's secret, and press Enter. Nothing shows on the screen while you paste.</p>
+            <pre><code>read -rs WEBHOOK_SECRET</code></pre>
+            <p>In the same terminal, replace the address with the task's URL and send the request. The signature is an HMAC-SHA256 of the exact body, in the same format GitHub uses.</p>
+            <pre><code>WEBHOOK_URL="https://mncode.example.com/TASK-WEBHOOK-PATH"
+BODY='{"event":"test","n":1}'
+SIG=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac "$WEBHOOK_SECRET" | sed 's/^.* //')
+curl -X POST "$WEBHOOK_URL" \
+  -H "Content-Type: application/json" \
+  -H "X-Hub-Signature-256: sha256=$SIG" \
+  --data "$BODY"</code></pre>
+            <p>Each signed body runs once. Change <code>n</code> to test again.</p>
+          </li>
+          <li><h4>Connect the real sender</h4>
+            <p>On GitHub, paste the URL and the same secret and choose <code>application/json</code>. The sender must be able to reach your server over the internet.</p>
+          </li>
+        </ol>
+        <h3>Find anything</h3>
+        <p>Press <code>Cmd/Ctrl+K</code> and type. Search covers titles, branches, pull requests, messages, <strong>archived threads</strong>, <strong>subagent messages</strong>, and the <strong>commands agents ran</strong>. Command output is not searched. Use quotes for an exact phrase, and <strong>Show more results</strong> to go deeper.</p>
+        <pre data-kind="Search"><code>"rate limit"
+git rebase</code></pre>
+      </section>
+
       <section id="control-plane">
         <h2>Agent Control Plane</h2>
-        <p>Open <strong>Settings → Control plane</strong>. Switch through the five tabs below to see where to intervene when a run stalls or costs climb.</p>
+        <p>This is where you answer pending requests, check what agents did, and see what it cost. Open <strong>Settings → Control plane</strong>, or press <code>Cmd/Ctrl+K</code> and choose <strong>Open Agent Control Plane</strong>. Click through the five tabs below to see what each one is for.</p>
         <div class="tabs preview" data-label="Control Plane tabs">
           <article>
             <h3>Inbox</h3>
-            <h4>Act on pending decisions first</h4>
-            <p>Review pending approvals, stuck-loop alerts, and blocked runs listed via <code>mn_attention_list</code>. When a cross-thread <em>stretch budget</em> pauses execution, check measured consumption and click the 1-click <strong>Continue</strong> token to resume. Also surfaces <em>Thread Continuity</em> pauses.</p>
+            <h4>Answer what is waiting for you</h4>
+            <ol>
+              <li>Look under <strong>Needs your attention</strong> and click <strong>Review request</strong>.</li>
+              <li>Read <strong>Why requested</strong>, the risk, and when it expires.</li>
+              <li>Choose <strong>Deny</strong> or <strong>Approve &amp; Execute</strong>.</li>
+            </ol>
+            <p>If a thread paused because it used up its budget, check its usage and click <strong>Continue stretch</strong>. The tab also has <strong>Thread continuity</strong>, with <strong>Open board</strong> and <strong>Pause automatic continuity</strong>.</p>
           </article>
           <article>
             <h3>Audit log</h3>
-            <h4>Audit actions before and after execution</h4>
-            <p>Fail-closed deterministic MCP governance binds each approval to a single-use SHA-256 request digest and re-evaluates live policy at execution time.</p>
-            <p>If policy tightened before execution, look for <code>refused_at_execution</code>. Filter the redacted <code>mcp_audit</code> trail by tool name or thread ID with <code>mn_mcp_audit_list</code>.</p>
+            <h4>Check what was allowed and what ran</h4>
+            <p>Filter by tool name or thread ID. Each row shows an outcome, such as <strong>Allowed</strong>, <strong>Denied</strong>, <strong>Approval requested</strong>, <strong>Executed</strong>, or <strong>Failed</strong>. Sensitive values are hidden.</p>
+            <p><strong>Refused at execution by live policy</strong> means the rules changed after you approved, and mncode checked them again before running the action. Each approval works once, for that exact request.</p>
           </article>
           <article>
             <h3>Usage</h3>
-            <h4>Measure the entire thread tree</h4>
-            <p>Tree-wide usage (<code>mn_tree_usage</code>) separates uncached input, cache reads and writes, and output (including reasoning). Always verify metered-turn coverage (complete, partial, or unmetered) before comparing USD estimates alongside provider quota pools and stretch budgets.</p>
+            <h4>See the cost of a thread and its children</h4>
+            <ol>
+              <li>Search for the main thread by title and click <strong>View usage</strong>, or paste its ID and click <strong>Look up ID</strong>.</li>
+              <li>Compare <strong>Total tokens</strong> and <strong>Estimated cost</strong>. Uncached input, cache, and output have separate lines.</li>
+              <li>Watch for the warning about missing or incomplete usage data. With it, the real total is higher than the one shown.</li>
+            </ol>
           </article>
           <article>
             <h3>Agents</h3>
-            <h4>Profiles &amp; governance matrix</h4>
-            <p>Manage <code>@explorer</code>, <code>@reviewer</code>, and Persona Pack presets via <code>mn_agent_profiles</code>. Check the per-provider governance matrix to see where <code>nativeSandbox</code> isolation is supported.</p>
+            <h4>Know what each agent can do</h4>
+            <p><strong>Agent profiles</strong> lists ready-made roles, such as <code>@explorer</code> and <code>@reviewer</code>, with their sandbox and tool groups. <strong>Provider capabilities</strong> shows what each provider supports fully, partly, or not at all. Check it before you count on a sandbox.</p>
           </article>
           <article>
             <h3>Memory</h3>
-            <h4>Store facts with provenance</h4>
-            <p>Query <code>memory_find</code> before storing a <code>fact</code> note via <code>memory_note</code>. Scope repository facts to their project and keep cross-repo preferences global.</p>
-            <p>Backed by FTS5 full-text search, provenance access control, and automatic secret checks, every entry supports 1-click <strong>Retract</strong> (Undo) and <strong>Restore</strong>.</p>
+            <h4>Save a decision agents can find later</h4>
+            <ol>
+              <li>Click <strong>Add note</strong> and choose where to save it and its type: Fact, Decision, Preference, or Lesson.</li>
+              <li>Write a short title and the note, then click <strong>Save owner note</strong>.</li>
+              <li>If it stops being true, click <strong>Retract</strong>. Turn on <strong>Show retracted</strong> to find it and <strong>Restore</strong> it.</li>
+            </ol>
+            <p>Agents use the same notes through <code>memory_find</code> and <code>memory_note</code>. Notes that look like secrets are refused.</p>
           </article>
         </div>
-        <h3>Governance &amp; browser handoff</h3>
-        <dl>
-          <dt>Agent Profiles</dt>
-          <dd>Use <code>@explorer</code>, <code>@reviewer</code>, or Persona Pack presets. Check the provider governance matrix to confirm whether <code>nativeSandbox</code> isolation is supported.</dd>
-          <dt>Curated &amp; strict rules</dt>
-          <dd>Rule 1.8 is enabled by default in both modes, guiding agents to search before reading, reuse cached findings, and resume from the last verified step. Customize rules anytime in <strong>Settings</strong>.</dd>
-          <dt>Take-the-Wheel</dt>
-          <dd>Take manual control of the embedded browser preview without fighting automation, then release when done. Locks bind to the current preview generation so stale releases never touch a new session.</dd>
-        </dl>
+        <h3>Put the memory to work</h3>
+        <pre data-kind="Prompt"><code>Search memory_find for decisions about this project's database. If there is none about migrations, save one with memory_note: "Migrations are reviewed before they run in production." Keep it scoped to this project.</code></pre>
+        <h3>Take the wheel in the browser</h3>
+        <p>When an agent is using the built-in browser and reaches a login or a choice that is yours:</p>
+        <ol>
+          <li>Click <strong>Take the wheel</strong> in the preview toolbar. The agent's browser actions pause.</li>
+          <li>Do your part in the page.</li>
+          <li>Click <strong>Hand browser back to agent</strong>.</li>
+        </ol>
+        <p>Browser tabs streamed from the server call these buttons <strong>Take control</strong> and <strong>Release control</strong>.</p>
       </section>
 
       <section id="bots">
-        <h2>Bots, routines &amp; playbooks</h2>
-        <p>Visit <code>/bots</code> or switch the sidebar from <strong>Projects Mode</strong> to <strong>Bot Mode</strong>. Start with a reviewer bot that stays silent unless it spots something actionable.</p>
-        <h3>Create a bot with Hatch a Bot</h3>
-        <p>Chat with <code>@hatch</code> or click <strong>New Bot</strong> for manual setup. Hatch asks concise clarifying questions, drafts the role, anti-jobs, tools, and schedule, and creates the bot only after your explicit approval.</p>
-        <pre data-kind="Prompt"><code>@hatch I want a bot that reviews recent commits across my selected projects once a day against a playbook and cites relevant files. Never edit files or post public comments. Stay silent on quiet days with no updates, and show me the full config before creating the bot.</code></pre>
-        <h3>From first run to recurring schedule</h3>
-        <ol>
-          <li><strong>Playbooks.</strong> Author reusable Markdown instructions under <code>playbooks/&lt;slug&gt;.md</code> with optimistic-concurrency conflict detection, then run on demand or attach to a routine.</li>
-          <li><strong>Routines.</strong> Trigger by interval, fixed schedule, one-shot run, or signed webhook. Cap hourly runs per bot, enable silent no-update runs to prevent notification spam, and verify with 1-click test runs.</li>
-          <li><strong>Memory.</strong> Inspect <code>IDENTITY.md</code>, <code>MEMORY.md</code>, and <code>topics/recent-activity.md</code>. Bot Markdown memory is path-confined, written atomically, and scrubbed for secrets.</li>
+        <h2>Bots &amp; routines</h2>
+        <p>A bot is an agent with a name, a role, its own memory, and a schedule. In this tutorial you create a reviewer, talk to it, give it a daily routine, and send it messages from a script.</p>
+        <p class="callout"><strong>Version check.</strong> Creating bots, playbooks, routines, and memory works in the prebuilt .88. Today, Delivery &amp; Routing, Telegram, instruction proposals, routine delivery modes and end dates, and <code>mn bot</code> need .89 or later, which today means a <a href="#install">source build</a>.</p>
+        <h3>Create your first bot</h3>
+        <ol class="steps">
+          <li><h4>Open Bots</h4>
+            <p>Go to <code>/bots</code>, or click <strong>Switch to Bot Mode</strong> in the sidebar. Then click <strong>New Bot</strong>.</p>
+          </li>
+          <li><h4>Fill in the form</h4>
+            <p>For <strong>Name</strong>, type <code>Reviewer</code>. For <strong>Handle</strong>, type <code>reviewer</code>: it is how you call the bot, with lowercase letters, numbers, hyphens, and underscores. Choose the project under <strong>Assigned projects</strong>, set <strong>Default runtime mode</strong> to <strong>Approval required</strong>, and paste this into <strong>Role prompt</strong>.</p>
+            <pre data-kind="Role prompt"><code>You review recent commits in the assigned projects.
+Look for bugs, missing tests, and risky changes. Cite the file and line.
+Never edit files, push, or post public comments.
+If there is nothing worth reporting, say so in one sentence.</code></pre>
+          </li>
+          <li><h4>Create it and say hello</h4>
+            <p>Click <strong>Create Bot</strong>, then <strong>Start main conversation</strong>, and send a first message.</p>
+            <pre data-kind="Prompt"><code>Review the last 3 commits. Start with the most serious problem.</code></pre>
+          </li>
         </ol>
-        <p>A single bot can coordinate across multiple projects with nested child threads. Use <code>@mentions</code> to hand off tasks between bots — the server enforces cycle prevention, bounded delegation depth, and coalesced notifications.</p>
-        <h3>Automation over CLI, HTTP, and Telegram</h3>
-        <p>The features below are in <code>v0.1.17-pr.16076.89</code> on the <code>main</code> branch. The prebuilt <code>v0.1.17-pr.16076.88</code> binaries do not include them yet.</p>
-        <pre><code>mn bot list
-mn bot send reviewer "Review today's commits" --id review-2026-12-23 --wait
-mn bot status DELIVERY_ID</code></pre>
+        <p>Not sure what to write? Click <strong>Hatch a Bot</strong> and describe what you want. It asks up to three questions, shows the configuration, and creates the bot only after you approve.</p>
+        <p>The panel on the right has tabs for <strong>Threads</strong>, <strong>Memory</strong>, <strong>Playbooks</strong>, <strong>Routines</strong>, <strong>Apps</strong>, <strong>Handoffs</strong>, and <strong>Settings</strong>. A playbook is a reusable set of instructions, saved as <code>playbooks/&lt;slug&gt;.md</code>.</p>
+
+        <h3>Give it a routine</h3>
+        <ol class="steps">
+          <li><h4>Create the routine</h4>
+            <p>In the <strong>Routines</strong> tab, click <strong>New routine</strong>. Choose <strong>Fixed time</strong>, set <code>09:00</code>, and pick the weekdays. The other triggers are <strong>Interval</strong>, <strong>Once</strong>, and <strong>Webhook</strong>.</p>
+          </li>
+          <li><h4>Choose where it runs</h4>
+            <p><strong>Alongside</strong> (<code>alongside</code>, the default) opens a separate thread for the run. <strong>In chat</strong> (<code>in_chat</code>) continues in the bot's main conversation.</p>
+          </li>
+          <li><h4>Set an end date (optional)</h4>
+            <p><strong>Ends at</strong> takes an ISO-8601 date with a time zone. This one ends on January 31, 2027, at midnight UTC.</p>
+            <pre data-kind="ISO-8601"><code>2027-01-31T00:00:00Z</code></pre>
+            <p>The routine turns itself off the first time it tries to run after that moment, and shows up in Today.</p>
+          </li>
+          <li><h4>Save and test</h4>
+            <p>Click <strong>Save routine</strong> and then <strong>Run test</strong>, so you do not have to wait until tomorrow. Use the switch on the routine to pause and resume it.</p>
+          </li>
+        </ol>
+
+        <h3>Start the day with Today</h3>
+        <p>The <strong>Today</strong> panel at the top of <code>/bots</code> gathers what needs you from approvals, bots, pull requests, and routines.</p>
         <ul>
-          <li><strong>CLI and HTTP.</strong> With the server running, use <code>mn bot</code> or the <code>/api/bots/*</code> endpoints. Repeating the same <code>--id</code> with the same content does not duplicate the delivery. Receipts redact detected secrets, and deliveries interrupted by a crash are reconciled at startup.</li>
-          <li><strong>Telegram.</strong> The webhook checks the configured secret before accepting messages. Configuring, approving, and revoking pairings requires the <code>orchestration:operate</code> scope. Paired chats use separate threads, with message rate limits. Anonymous senders, bots, and messages sent on behalf of channels are ignored.</li>
-          <li><strong>Today.</strong> Collect pending items from approvals, bots, PRs, and routines in one digest. The server filters by topic, and you can snooze an item or bring it back.</li>
-          <li><strong>Instruction proposals.</strong> Apply or reject changes to <code>IDENTITY.md</code>, <code>MEMORY.md</code>, and <code>playbooks/*.md</code>. The server validates the path and refuses content where it detects secrets.</li>
-          <li><strong>Routine mode.</strong> <code>alongside</code> opens a separate thread and <code>in_chat</code> continues in the bot's main conversation. Set <code>endsAt</code> in ISO-8601 to end the routine. Quiet hours hold back push notifications, except urgent approvals.</li>
+          <li><strong>Filter</strong> with <strong>All</strong>, <strong>Approvals</strong>, <strong>Bots</strong>, <strong>PRs</strong>, or <strong>Routines</strong>. Start with <strong>Approvals</strong>, because someone is waiting for you there.</li>
+          <li><strong>Pin</strong> an item with the pin icon to keep it first.</li>
+          <li><strong>Snooze</strong> it with <strong>1h</strong>. It comes back after an hour.</li>
+          <li><strong>Bring it back sooner</strong>: click the <strong>snoozed</strong> counter and then <strong>Unsnooze</strong>.</li>
         </ul>
-        <p>Follow Bots on web, desktop, and the React Native and <code>mobile-nitro</code> mobile clients. In <code>mobile-nitro</code> you approve Telegram pairings, but set up the credentials on web or desktop.</p>
-        <p class="callout"><strong>Connected apps.</strong> Configure GitHub, Linear, and Streamable HTTP MCP entries with write-only secret storage and URL validation. Runtime injection of per-bot MCP catalogs into provider sessions is still planned.</p>
+
+        <h3>Choose when it may interrupt you</h3>
+        <p>Open the bot's <strong>Settings</strong> tab and find <strong>Delivery &amp; Routing</strong>.</p>
+        <dl>
+          <dt>Notification mode</dt>
+          <dd><strong>Push</strong> notifies your devices. <strong>Inbox only</strong>, the default, leaves the result in the app. <strong>Silent</strong> does not notify.</dd>
+          <dt>Quiet hours</dt>
+          <dd>Set the start, the end, and the time zone. From <code>22</code> to <code>7</code>, push notifications are held back, except urgent approvals.</dd>
+          <dt>Opt-in smart routing</dt>
+          <dd>Off by default. When a message in the main conversation has no <code>@mention</code>, mncode can pass it to another bot whose description matches. List who may receive it in <strong>Allowed handles</strong>. It compares words, uses no model call, and passes on at most 3 messages an hour.</dd>
+        </dl>
+        <p>Click <strong>Save delivery preferences</strong> to apply.</p>
+
+        <h3>Send messages from a script</h3>
+        <p>With the server running, <code>mn bot</code> talks to your bots from a terminal, a cron job, or CI.</p>
+        <pre><code>mn bot list
+mn bot send @reviewer "Review today's commits" --id review-2026-12-23 --json
+mn bot status DELIVERY_ID</code></pre>
+        <p>From a source build, run the same commands through the repository.</p>
+        <pre><code>node apps/server/src/bin.ts bot list --base-dir ~/.mncode-dev</code></pre>
+        <p>The <code>--id</code> makes retries safe. Choose one per job, such as the date or the build number:</p>
+        <dl>
+          <dt>Same ID, same message</dt><dd>Nothing is sent again. The JSON answer has <code>"deduplicated": true</code>.</dd>
+          <dt>Same ID, different message</dt><dd>The command fails and says the key <q>was already used with a different payload</q>. Changing the notification or thread mode counts as different too.</dd>
+          <dt>No ID</dt><dd>Every call is a new delivery.</dd>
+        </dl>
+        <p>Add <code>--wait</code> to wait up to 30 seconds for the result. The command exits with an error if the run fails or is still going. Other options are <code>--file</code> to read the message from a file, <code>--new-thread</code>, and <code>--mode push|inbox_only|silent</code>. Receipts hide secrets that mncode detects.</p>
+
+        <h3>Receive messages from Telegram</h3>
+        <p class="callout"><strong>One-way in .90.</strong> Messages from Telegram reach the bot, but its answers appear in mncode. The server does not send messages back to Telegram.</p>
+        <ol class="steps">
+          <li><h4>Get a bot token from Telegram</h4>
+            <p>In Telegram, talk to <code>@BotFather</code>, send <code>/newbot</code>, and keep the token private.</p>
+          </li>
+          <li><h4>Create a webhook secret</h4>
+            <p>Telegram will send this secret with every message, and mncode refuses requests that do not have it.</p>
+            <pre><code>openssl rand -hex 32</code></pre>
+          </li>
+          <li><h4>Save both in mncode</h4>
+            <p>In the bot's <strong>Settings</strong> tab, under <strong>Telegram Channel</strong>, fill in <strong>Bot token</strong> and <strong>Webhook secret token</strong>. Click <strong>Save Telegram credentials</strong>. The badge changes to <strong>Configured</strong>.</p>
+          </li>
+          <li><h4>Tell Telegram where to deliver</h4>
+            <p>mncode does not do this step for you. You need a public HTTPS address that reaches your server. The bot ID is the last part of the address when the bot is open: <code>/bots/BOT_ID</code>.</p>
+            <p>Run each line on its own, paste the value, and press Enter. Nothing shows on the screen while you paste.</p>
+            <pre><code>read -rs TELEGRAM_BOT_TOKEN</code></pre>
+            <pre><code>read -rs TELEGRAM_WEBHOOK_SECRET</code></pre>
+            <p>In the same terminal, replace the address and <code>BOT_ID</code>, then register the webhook.</p>
+            <pre><code>curl "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
+  --data-urlencode "url=https://mncode.example.com/api/bots/channels/telegram/webhook/BOT_ID" \
+  --data-urlencode "secret_token=$TELEGRAM_WEBHOOK_SECRET"</code></pre>
+          </li>
+          <li><h4>Approve your chat</h4>
+            <p>Send any message to the bot in Telegram. It appears in mncode as <strong>Pending</strong> and is not run. Check that the name is yours, click <strong>Approve</strong>, and send the message again. To cut access, click <strong>Revoke</strong>.</p>
+          </li>
+        </ol>
+        <p>The route is <code>POST /api/bots/channels/telegram/webhook/:botId</code>, and the secret arrives in the <code>X-Telegram-Bot-Api-Secret-Token</code> header. A wrong secret or an unknown bot gets a 401. Only text messages count. Messages from other bots, anonymous admins, or channels (<code>sender_chat</code>) are dropped. Each approved chat has its own thread, limited to 20 messages an hour, with 60 an hour for the whole bot.</p>
+
+        <h3>Review instruction proposals</h3>
+        <p>A proposal is a suggested change to the bot's <code>IDENTITY.md</code>, <code>MEMORY.md</code>, or a file in <code>playbooks/</code>. It appears at the top of the bot's page with the reason and the new text. Click <strong>Apply</strong> to accept it or <strong>Reject</strong> to discard it. If the file changed in the meantime, mncode reports a conflict and does not overwrite it.</p>
+        <p>In .90, proposals can only be created through the server's API (<code>bots.proposals.create</code>). No button or agent tool creates them yet, so an empty list is normal.</p>
+        <h3>Limits worth knowing</h3>
+        <ul>
+          <li>Bots can hand work to each other with <code>@handle</code>. The server blocks loops and limits how deep a chain can go.</li>
+          <li>You can cap how many times a bot runs by itself per hour, and silence runs that found nothing new.</li>
+          <li>The <strong>Apps</strong> tab stores connections such as GitHub, Linear, and MCP servers, but does not yet pass them to the agent's session.</li>
+        </ul>
+      </section>
+
+      <section id="remote-access">
+        <h2>Remote access &amp; mobile</h2>
+        <p>Your agents keep running on one machine, and you follow them from another computer or a phone. The host must stay on. Start with the simplest option that reaches your device.</p>
+        <div class="tabs" data-label="Connection type">
+          <article>
+            <h3>Same network</h3>
+            <p>For a phone or laptop on the same Wi-Fi. Start the server:</p>
+            <pre><code>mn serve --lan</code></pre>
+            <p>In another terminal, create the link:</p>
+            <pre><code>mn pair</code></pre>
+            <p>Scan the QR code or open the link on the other device. On the desktop app, turn on <strong>Settings → Sharing &amp; access → Network access</strong> and create a pairing link there.</p>
+          </article>
+          <article>
+            <h3>Tailscale</h3>
+            <p>For access from anywhere between your own devices, with no public address. Both devices must be on your tailnet, with MagicDNS and HTTPS certificates turned on. Start the server:</p>
+            <pre><code>mn serve --tailscale-serve</code></pre>
+            <p>In another terminal, create the link:</p>
+            <pre><code>mn pair --tailscale</code></pre>
+          </article>
+          <article>
+            <h3>OpenConnect</h3>
+            <p>For access through a relay that you host. mncode does not come with a default relay address, so <a href="#openconnect">publish yours</a> first. Then, on the host:</p>
+            <ol>
+              <li>Open <strong>Settings → Sharing &amp; access</strong>, sign in, and turn on <strong>OpenConnect</strong>. On a machine with no screen, run <code>mn connect</code>.</li>
+              <li>Sign in with the same account on the other device. Your environments appear there.</li>
+              <li>Turn on <strong>Require approval for new devices</strong>. A new device then shows a code, and you approve it from one you already trust.</li>
+            </ol>
+            <pre><code>mn auth connect-device approve CODE</code></pre>
+          </article>
+        </div>
+        <p>A paired device that goes 30 days without use has to pair again. You can revoke any device in <strong>Settings → Sharing &amp; access</strong>.</p>
+        <h3>Use it on your phone</h3>
+        <p>mncode has two mobile clients. The T3 Code apps in the App Store and Google Play belong to the original project. For now, you build the mncode ones from source.</p>
+        <dl>
+          <dt><code>apps/mobile</code>: use this one</dt>
+          <dd>The complete client, in React Native, for iOS and Android. It covers threads, approvals, and Bots, including Telegram credentials.</dd>
+          <dt><code>apps/mobile-nitro</code>: still a trial</dt>
+          <dd>The future client, built with Nitro UI. It has Today, creates and edits bots, and approves Telegram chats. You still set Telegram credentials on web or desktop, and parts of the Android version are missing.</dd>
+        </dl>
+        <p>To run the React Native client, connect a phone or open a simulator and run these commands from the repository folder. Expo Go does not work, because the app has native code.</p>
+        <pre><code>./node_modules/.bin/vp run mobile:install ios
+cd apps/mobile
+../../node_modules/.bin/vp run dev:client</code></pre>
+        <p>For Android, use <code>android</code> in place of <code>ios</code>.</p>
+        <p>Then open the app and pair it with the QR code from <code>mn pair</code>.</p>
       </section>
 
       <section id="openconnect">
@@ -379,11 +736,13 @@ mn bot status DELIVERY_ID</code></pre>
             <pre><code>wrangler d1 migrations apply INDEX_DB --remote</code></pre>
           </li>
           <li><h4>Generate an Ed25519 keypair and upload secrets</h4>
-            <p>Check that the temp paths are free, provide a private bootstrap token when prompted, and delete the temporary key files right after uploading.</p>
+            <p>Check that the temp paths are free, then provide a private bootstrap token when prompted.</p>
             <pre><code>openssl genpkey -algorithm ED25519 -out /tmp/oc-ed25519.pem &amp;&amp; openssl pkey -in /tmp/oc-ed25519.pem -pubout -out /tmp/oc-ed25519.pub.pem
 wrangler secret put OPENCONNECT_SIGNING_PRIVATE_KEY_PEM &lt; /tmp/oc-ed25519.pem
 wrangler secret put OPENCONNECT_SIGNING_PUBLIC_KEY_PEM &lt; /tmp/oc-ed25519.pub.pem
 wrangler secret put OPENCONNECT_BOOTSTRAP_TOKEN</code></pre>
+            <p>Delete the two temporary key files right away.</p>
+            <pre><code>rm -f /tmp/oc-ed25519.pem /tmp/oc-ed25519.pub.pem</code></pre>
           </li>
           <li><h4>Configure both origins</h4>
             <p>In <code>wrangler.jsonc</code>, set <code>vars</code> and replace all remaining example domains, including allowed origins and passkey RP settings.</p>
@@ -395,7 +754,7 @@ wrangler secret put OPENCONNECT_BOOTSTRAP_TOKEN</code></pre>
           </li>
           <li><h4>Deploy the Worker</h4>
             <pre><code>wrangler deploy</code></pre>
-            <p>Or use Cloudflare's <code>cf deploy</code> CLI.</p>
+            <p>Or use Cloudflare's <code>cf deploy</code> CLI. When you update the relay later, apply the D1 migrations again before each deploy.</p>
           </li>
           <li><h4>Point your server and clients to the relay</h4>
             <p>Set the first variable on your server (or its <code>MNCODE_RELAY_URL</code> alias), the second for web/desktop builds, and the third for mobile.</p>
@@ -419,7 +778,7 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
         <h3>Train an adapter on Apple Silicon</h3>
         <p>Open <strong>Settings → Training</strong> to move from curated SQLite threads to a served adapter.</p>
         <dl>
-          <dt>Datasets</dt><dd>Select threads from SQLite, audit the 9-category secret/PII redaction preview before export, and extract SFT examples or DPO preference pairs (or use <strong>Convert DPO to SFT</strong>).</dd>
+          <dt>Datasets</dt><dd>Select threads from SQLite, audit the 9-category secret/PII redaction preview before export, and extract SFT examples or DPO preference pairs (<strong>Create SFT dataset from chosen</strong> turns DPO data into SFT).</dd>
           <dt>Jobs</dt><dd>Run <code>mlx_lm.lora</code> under an exclusive GPU/Inference drain lock while live charts track loss and throughput in tokens/sec.</dd>
           <dt>Artifacts</dt><dd>Serve the finished adapter straight into the Inference Gateway in one click or merge weights with <code>mlx_lm.fuse</code>, backed by offline coding and held-out perplexity evals.</dd>
         </dl>
@@ -427,14 +786,33 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
 
       <section id="release-notes">
         <h2>Release notes</h2>
-        <p>User-facing highlights from recent mncode releases. The latest version on the <code>main</code> branch is <code>v0.1.17-pr.16076.89</code>. The newest prebuilt binaries on GitHub Releases are from <code>v0.1.17-pr.16076.88</code> (macOS arm64 DMG/ZIP/CLI and Linux x64 CLI).</p>
+        <p>User-facing highlights from recent mncode releases. The latest version on the <code>main</code> branch is <code>v0.1.17-pr.16076.90</code>, which had no prebuilt files as of 2026-12-23. The newest prebuilt binaries on GitHub Releases are from <code>v0.1.17-pr.16076.88</code> (macOS arm64 DMG/ZIP/CLI and Linux x64 CLI).</p>
         <div class="release-list">
           <div class="release-card is-latest">
+            <div class="release-head">
+              <h3>v0.1.17-pr.16076.90</h3>
+              <div class="release-meta">
+                <span>2026-12-23</span>
+                <span class="release-tag is-primary">Latest · main</span>
+              </div>
+            </div>
+            <p class="release-summary">Auto-resume after usage limits works again, and Turn into project is safer and available in more places.</p>
+            <ul>
+              <li><strong>Auto-resume:</strong> top-level threads are scheduled correctly after a usage limit, and retry times are saved when the provider refuses again.</li>
+              <li><strong>From snooze to resume:</strong> threads that mncode had only snoozed are upgraded when you turn auto-resume on. Threads you cancelled by hand are left alone.</li>
+              <li><strong>Turn into project:</strong> now in the menus and command palettes of web, desktop, and both mobile clients, and quicker to appear in the menu.</li>
+              <li><strong>Safer promotion:</strong> stricter checks on scratch folders and symbolic links, correct handling of nested folders and trailing slashes, and retries that also bring scheduled tasks along.</li>
+              <li><strong>Smaller fixes:</strong> error messages no longer carry internal details, and completion notices close by themselves again.</li>
+              <li><strong>Availability:</strong> tag on the <code>main</code> branch, to <a href="#install">build from source</a>. The newest prebuilt files are from <code>v0.1.17-pr.16076.88</code>.</li>
+            </ul>
+          </div>
+
+          <div class="release-card">
             <div class="release-head">
               <h3>v0.1.17-pr.16076.89</h3>
               <div class="release-meta">
                 <span>2026-12-23</span>
-                <span class="release-tag is-primary">Latest · main</span>
+                <span class="release-tag">main</span>
               </div>
             </div>
             <p class="release-summary">Bot automation over CLI, HTTP, and Telegram, with a Today digest, instruction proposals, and Bots in mobile-nitro.</p>
@@ -444,7 +822,7 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
               <li><strong>Today and proposals:</strong> a digest of pending items with topic filters and reversible snooze, plus proposed changes to <code>IDENTITY.md</code>, <code>MEMORY.md</code>, and <code>playbooks/*.md</code> for you to apply or reject.</li>
               <li><strong>Routines:</strong> <code>alongside</code> and <code>in_chat</code> modes, an <code>endsAt</code> end date, and quiet hours for push notifications.</li>
               <li><strong>Mobile clients:</strong> Bots arrives in <code>mobile-nitro</code>, and web and mobile translations are updated across 11 locales. Versions: React Native <code>2.6.3</code> and <code>mobile-nitro</code> <code>1.0.1</code> (iOS build <code>48</code>).</li>
-              <li><strong>Availability:</strong> tagged on the <code>main</code> branch, to build from source. The newest prebuilt binaries are from <code>v0.1.17-pr.16076.88</code>.</li>
+              <li><strong>Availability:</strong> tag on the <code>main</code> branch, with no prebuilt files. To build from source, prefer .90.</li>
             </ul>
           </div>
 
@@ -656,7 +1034,7 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
 
       <section id="comparison">
         <h2>How mncode compares</h2>
-        <p><strong>mncode v0.1.17-pr.16076.89 (MIT) is an independent, unofficial fork</strong> of the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
+        <p><strong>mncode v0.1.17-pr.16076.90 (MIT) is an independent, unofficial fork</strong> of the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
         <table>
           <caption>Shared foundation and fork additions in this release</caption>
           <thead><tr><th scope="col">Capability</th><th scope="col">T3 Code</th><th scope="col">mncode</th></tr></thead>
@@ -667,13 +1045,13 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
             <tr><th scope="row">Oversight &amp; routines</th><td>Agent threads</td><td>Adds Agent Control Plane and autonomous Bots, with CLI, HTTP, and Telegram automation on <code>main</code></td></tr>
             <tr><th scope="row">Remote access</th><td>T3 Connect</td><td>Self-hosted E2EE OpenConnect on Cloudflare Workers</td></tr>
             <tr><th scope="row">Local models</th><td>Per-provider integrations</td><td>Inference Gateway and in-app MLX fine-tuning</td></tr>
-            <tr><th scope="row">Linux</th><td>t3code-bin AUR package</td><td>Prebuilt x64 CLI on GitHub Releases (glibc 2.34+), source build, or local AppImage</td></tr>
+            <tr><th scope="row">Linux</th><td>t3code-bin AUR package</td><td>Prebuilt x64 CLI on GitHub Releases (built on glibc 2.35), source build, or local AppImage</td></tr>
           </tbody>
         </table>
         <h3>Frequently asked questions</h3>
-        <details><summary>Can I run mncode alongside T3 Code on the same machine?</summary><p>Yes. The <code>mncode</code> and <code>t3</code> CLIs coexist cleanly. Prefer <code>mncode://</code> pairing links for the fork; <code>t3code://</code> links remain compatible.</p></details>
+        <details><summary>Can I run mncode alongside T3 Code on the same machine?</summary><p>Yes, but both use <code>~/.t3</code> by default. <a href="#install">Give mncode its own data folder</a> to keep them apart. Prefer <code>mncode://</code> pairing links for the fork; <code>t3code://</code> links remain compatible.</p></details>
         <details><summary>Does mncode require an extra subscription?</summary><p>No. mncode is MIT-licensed open source. You only bring your own provider subscriptions or API keys and any self-hosted infrastructure you choose to run.</p></details>
-        <details><summary>How do I run it on Linux or Omarchy today?</summary><p>Follow the <a href="#install">source installation steps</a> above to launch the web UI or Electron in dev mode, or build a local x64 AppImage. The AUR package tracks upstream T3 Code.</p></details>
+        <details><summary>How do I run it on Linux or Omarchy today?</summary><p>Use the prebuilt x64 CLI or build from source; both are in <a href="#install">Installation</a>. From source you can run the web app, run Electron in development mode, or package an x64 AppImage. The AUR package installs the original T3 Code.</p></details>
         <details><summary>Does OpenConnect really fit on Cloudflare's Free plan?</summary><p>Yes, within Cloudflare Free tier quotas. WebSocket hibernation zeros out idle Durable Object duration billing, while active requests, compute, storage, and domain registration still apply.</p></details>
         <details><summary>Where should I file issues or pull requests?</summary><p>Report mncode bugs and send PRs to <a href="https://github.com/mneves75/mncode">mneves75/mncode</a> — never upstream at T3 Code.</p></details>
       </section>
@@ -689,7 +1067,7 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
       </div>
       <footer>
         <div class="signature"><a class="brand" href="#overview"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a><span>Marcus Neves · <a href="https://conhecendoia.com.br">Conhecendo IA</a></span></div>
-        <p>mncode v0.1.17-pr.16076.89 · MIT-licensed source code. Independent, unofficial fork derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. Not affiliated with, endorsed by, or maintained by T3 Tools, Inc. Official upstream site at <a href="https://t3.codes">t3.codes</a>.</p>
+        <p>mncode v0.1.17-pr.16076.90 · MIT-licensed source code. Independent, unofficial fork derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. Not affiliated with, endorsed by, or maintained by T3 Tools, Inc. Official upstream site at <a href="https://t3.codes">t3.codes</a>.</p>
       </footer>
     </main>
   </div>

@@ -41,10 +41,14 @@
     const map = {
       "#visao-geral": "#overview",
       "#instalacao": "#install",
+      "#primeiros-passos": "#first-steps",
       "#provedores": "#providers",
+      "#rotacao-de-contas": "#account-rotation",
       "#delegacao": "#delegation",
+      "#organizacao": "#workspace",
       "#controle": "#control-plane",
       "#bots": "#bots",
+      "#acesso-remoto": "#remote-access",
       "#openconnect": "#openconnect",
       "#inferencia": "#inference",
       "#notas-de-versao": "#release-notes",
@@ -111,7 +115,7 @@
       <button id="menu" class="square" aria-controls="indice" aria-expanded="false" aria-label="Abrir menu" hidden><svg class="i"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button>
       <a class="brand" href="#visao-geral"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a>
       <a class="publisher" href="https://conhecendoia.com.br">Conhecendo <b>IA</b></a>
-      <a class="version" href="#notas-de-versao">v0.1.17-pr.16076.89</a>
+      <a class="version" href="#notas-de-versao">v0.1.17-pr.16076.90</a>
       <a class="repo" href="https://github.com/mneves75/mncode" aria-label="mncode no GitHub"><svg class="i"><use href="#github"/></svg><span>GitHub</span><svg class="i"><use href="#external"/></svg></a>
       <a class="lang-switch" href="./en/?lang=en" hreflang="en-US" lang="en-US" data-target-lang="en-US" aria-label="Read in English (US)" title="Read in English (US)"><span class="full">EN-US</span><span class="short">EN</span></a>
       <button id="tema" class="square" aria-label="Usar tema claro" hidden>
@@ -135,13 +139,17 @@
           <h2>Primeiros passos</h2>
           <a href="#visao-geral" aria-current="location"><svg class="i"><use href="#book"/></svg>Visão geral</a>
           <a href="#instalacao"><svg class="i"><path d="M5 17v3h14v-3M12 3v12m-5-5 5 5 5-5"/></svg>Instalação</a>
+          <a href="#primeiros-passos"><svg class="i"><path d="M7 4v16l13-8Z"/></svg>Primeiros 5 minutos</a>
           <a href="#provedores"><svg class="i"><path d="m13 11 6-6m-3-2 5 5M4 20l4-4M6 10l8 8m-7-7-1 1a4 4 0 0 0 6 6l1-1m-4-4 2-2m1 5 2-2"/></svg>Provedores e contas</a>
+          <a href="#rotacao-de-contas"><svg class="i"><path d="M4 12a8 8 0 0 1 14-5l2 2m0-5v5h-5M20 12a8 8 0 0 1-14 5l-2-2m0 5v-5h5"/></svg>Rotação de contas</a>
         </div>
         <div>
           <h2>Recursos</h2>
           <a href="#delegacao"><svg class="i"><use href="#branch"/></svg>Delegação multi-modelo</a>
+          <a href="#organizacao"><svg class="i"><path d="M3 6h7l2 3h9v11H3Z"/></svg>Organize seu trabalho</a>
           <a href="#controle"><svg class="i"><path d="M3 6h5m4 0h9M3 12h11m4 0h3M3 18h4m4 0h10"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg>Agent Control Plane</a>
           <a href="#bots"><svg class="i"><rect x="4" y="7" width="16" height="13" rx="3"/><path d="M12 3v4M9 3h3M2 12v3m20-3v3M9 12v2m6-2v2"/></svg>Bots e rotinas</a>
+          <a href="#acesso-remoto"><svg class="i"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>Acesso remoto e celular</a>
           <a href="#openconnect"><svg class="i"><path d="M6 18a5 5 0 0 1-1-9 7 7 0 0 1 14 1 4 4 0 0 1-1 8H6Z"/></svg>OpenConnect</a>
           <a href="#inferencia"><svg class="i"><use href="#chip"/></svg>Inferência e treino</a>
         </div>
@@ -168,7 +176,7 @@
         </div>
         <div class="notice">
           <svg class="i"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9h.01"/></svg>
-          <p><strong>Fork independente e não oficial.</strong> O mncode v0.1.17-pr.16076.89 (MIT) deriva do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). Não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela.</p>
+          <p><strong>Fork independente e não oficial.</strong> O mncode v0.1.17-pr.16076.90 (MIT) deriva do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). Não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela.</p>
         </div>
         <h2>Por que usar o mncode?</h2>
         <p>Uma thread reúne a conversa e o trabalho de um agente. Com worktrees do Git, dois agentes podem editar o mesmo projeto em diretórios separados. Veja como dividir uma correção entre três assinaturas.</p>
@@ -178,46 +186,148 @@
           <a href="#controle"><svg class="i"><path d="M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5Z M8 12l3 3 5-6"/></svg><b>Revisar</b><span>Antigravity</span></a>
         </div>
         <p>Do projeto original vêm as threads, os projetos, as worktrees e os clientes web, desktop (Electron), iOS e Android. Você usa suas próprias assinaturas (BYOS) com Claude Code, Codex, Grok Build, Cursor, OpenCode, Antigravity, Kiro, Pi, Muse Code, fx ou agentes compatíveis com ACP.</p>
-        <p>O mncode acrescenta o <a href="#controle">Agent Control Plane</a> para acompanhar custos e aprovações, <a href="#bots">Bots</a> para rotinas e <a href="#openconnect">OpenConnect</a> para acesso remoto. Também oferece <a href="#inferencia">inferência local e fine-tuning com MLX</a>, <a href="#provedores">rotação de contas, organização automática e seleção múltipla de threads</a>. Veja as novidades recentes em <a href="#notas-de-versao">Notas de versão</a>.</p>
+        <h3>Por onde começar?</h3>
+        <ul>
+          <li><strong>É minha primeira vez.</strong> <a href="#instalacao">Instale o mncode</a> e siga <a href="#primeiros-passos">seus primeiros 5 minutos</a>.</li>
+          <li><strong>Minha conta vive batendo no limite.</strong> Configure a <a href="#rotacao-de-contas">rotação de contas e a retomada automática</a>.</li>
+          <li><strong>Quero vários modelos na mesma tarefa.</strong> Vá para <a href="#delegacao">delegação multi-modelo</a>.</li>
+          <li><strong>Quero trabalho feito com hora marcada.</strong> Crie um <a href="#bots">bot com uma rotina</a>.</li>
+          <li><strong>Preciso aprovar ações e acompanhar custos.</strong> Abra o <a href="#controle">Agent Control Plane</a>.</li>
+          <li><strong>Quero usar no celular.</strong> Veja <a href="#acesso-remoto">acesso remoto e celular</a>.</li>
+          <li><strong>Quero modelos na minha própria máquina.</strong> Veja <a href="#inferencia">inferência local e treino com MLX</a>.</li>
+        </ul>
+        <p>As mudanças recentes estão nas <a href="#notas-de-versao">notas de versão</a>.</p>
       </section>
 
       <section id="instalacao">
         <h2>Instalação</h2>
-        <p>Os binários prontos mais recentes no GitHub Releases são os da <code>v0.1.17-pr.16076.88</code>, para <strong>macOS arm64</strong> (<code>mncode-0.1.17-pr.16076.88-arm64.dmg</code>, <code>mncode-0.1.17-pr.16076.88-arm64.zip</code> e CLI) e <strong>Linux x64</strong> (<code>t3-0.1.17-pr.16076.88-linux-x64.tar.gz</code>, via <code>scripts/install.sh</code>). Confira os downloads com o arquivo <code>SHA256SUMS</code> da release.</p>
-        <p>A versão <code>v0.1.17-pr.16076.89</code> tem tag na branch <code>main</code>, mas em 2026-12-23 ainda não havia binários prontos dela. Para usá-la ou gerar um AppImage, compile a partir do código-fonte.</p>
-        <div class="tabs" data-label="Sistema operacional">
+        <p>Instale o mncode na máquina em que seus agentes vão rodar. Há dois caminhos, e hoje eles não levam à mesma versão.</p>
+        <dl>
+          <dt>Pronto para usar: <code>v0.1.17-pr.16076.88</code></dt>
+          <dd>O começo mais rápido, para macOS com Apple Silicon e Linux x64. É a versão mais nova com arquivos no GitHub Releases.</dd>
+          <dt>A partir do código-fonte: <code>v0.1.17-pr.16076.90</code></dt>
+          <dd>Tudo o que está nesta página. Tem tag na <code>main</code>, mas em 2026-12-23 ainda não havia arquivos prontos.</dd>
+        </dl>
+        <p class="callout"><strong>O que falta na .88 pronta.</strong> Os comandos <code>mn bot</code>, o resumo Today, Delivery &amp; Routing, o canal do Telegram, as propostas de instruções, os modos de entrega e a data de término das rotinas, os Bots no <code>mobile-nitro</code> e as correções da .90. As seções que pedem o código-fonte avisam.</p>
+        <div class="tabs" data-label="Forma de instalação">
           <article>
-            <h3>Linux / Omarchy</h3>
-            <p>No Omarchy (Arch + Hyprland) ou em outra distribuição Linux, instale a CLI pronta ou compile a partir do código-fonte com Git, Node.js 26.15.1 e pnpm 12.26.0 (versões fixadas em <code>package.json</code> na <code>v0.1.17-pr.16076.89</code>).</p>
-            <h4>Clone o projeto e instale as dependências</h4>
-            <pre><code>git clone https://github.com/mneves75/mncode.git &amp;&amp; cd mncode &amp;&amp; git checkout main &amp;&amp; pnpm install</code></pre>
-            <h4>Inicie o servidor e a interface web</h4>
-            <pre><code>./node_modules/.bin/vp run dev</code></pre>
-            <p>Abra a URL de pareamento exibida no terminal. O endereço base sozinho não autentica um navegador novo.</p>
-            <h4>Prefere a interface desktop?</h4>
-            <p>Como alternativa ao comando anterior, inicie o Electron em modo de desenvolvimento.</p>
-            <pre><code>./node_modules/.bin/vp run dev:desktop</code></pre>
-            <h4>Gere um AppImage para Linux x64</h4>
+            <h3>App macOS</h3>
+            <ol class="steps">
+              <li><h4>Baixe o DMG</h4>
+                <p>Abra a <a href="https://github.com/mneves75/mncode/releases/latest">versão publicada mais recente</a> e baixe <code>mncode-0.1.17-pr.16076.88-arm64.dmg</code>. A mesma página traz um ZIP e o <code>SHA256SUMS</code>. Este arquivo serve apenas para Apple Silicon.</p>
+              </li>
+              <li><h4>Confira o arquivo (opcional)</h4>
+                <p>Compare o resultado com a linha correspondente em <code>SHA256SUMS</code>.</p>
+                <pre><code>shasum -a 256 ~/Downloads/mncode-0.1.17-pr.16076.88-arm64.dmg</code></pre>
+              </li>
+              <li><h4>Instale e abra</h4>
+                <p>Abra o DMG, arraste o mncode para <strong>Applications</strong> (Aplicativos) e inicie o app. O app desktop inicia o próprio servidor local, então você pode pular o pareamento do navegador.</p>
+              </li>
+            </ol>
+            <p class="callout"><strong>Se o macOS bloquear a primeira abertura.</strong> O app da .88 é assinado com Developer ID, mas não foi autenticado (notarizado) pela Apple. A Apple explica como avaliar e liberar um app em <a href="https://support.apple.com/pt-br/102445">Abrir apps com segurança no Mac</a>. Faça isso apenas com o arquivo baixado da página acima.</p>
+          </article>
+          <article>
+            <h3>CLI</h3>
+            <p>Um único script atende macOS com Apple Silicon e Linux x64. Ele baixa a versão publicada mais nova, confere o SHA-256 e não precisa de Node.js. O arquivo para Linux foi gerado no Ubuntu 22.04 (glibc 2.35).</p>
+            <pre><code>curl -fsSL https://raw.githubusercontent.com/mneves75/mncode/main/scripts/install.sh | sh
+mn --version</code></pre>
+            <p>O comando é <code>mn</code>, instalado em <code>~/.local/bin</code>. O instalador também cria os atalhos <code>mncode</code> e <code>t3</code> quando esses nomes estão livres. Se o terminal não encontrar <code>mn</code>, inclua a pasta no <code>PATH</code> e abra um novo terminal.</p>
+            <pre><code>export PATH="$HOME/.local/bin:$PATH"</code></pre>
+            <p>Comandos do dia a dia:</p>
+            <ul>
+              <li><code>mn</code> inicia o servidor e abre o app web.</li>
+              <li><code>mn serve</code> inicia o servidor sem abrir o navegador.</li>
+              <li><code>mn status</code> mostra se ele está rodando e onde.</li>
+              <li><code>mn pair</code> gera um link de uso único para outro navegador ou celular.</li>
+              <li><code>mn service install</code> mantém o servidor em segundo plano.</li>
+              <li><code>mn update</code> instala a versão publicada mais nova.</li>
+            </ul>
+          </article>
+          <article>
+            <h3>Código-fonte</h3>
+            <p>Você precisa de Git, <strong>Node.js 26.15.1</strong> e <strong>pnpm 12.26.0</strong>, as versões fixadas em <code>package.json</code>.</p>
+            <h4>Baixe a .90 e instale as dependências</h4>
+            <pre><code>git clone https://github.com/mneves75/mncode.git
+cd mncode
+git checkout v0.1.17-pr.16076.90
+pnpm install</code></pre>
+            <p>Para acompanhar as novidades em vez de ficar nesta versão exata, use <code>git checkout main</code>.</p>
+            <h4>Inicie o servidor e o app web</h4>
+            <pre><code>./node_modules/.bin/vp run dev --home-dir ~/.mncode-dev</code></pre>
+            <p><code>--home-dir</code> guarda os dados desta cópia em uma pasta própria, longe de qualquer versão instalada. Deixe o terminal aberto enquanto usa o app.</p>
+            <h4>Prefere uma janela desktop?</h4>
+            <p>Rode este comando no lugar do anterior.</p>
+            <pre><code>./node_modules/.bin/vp run dev:desktop --home-dir ~/.mncode-dev</code></pre>
+            <h4>Gere seu próprio instalador</h4>
+            <p>Para um DMG de macOS com Apple Silicon:</p>
+            <pre><code>./node_modules/.bin/vp run dist:desktop:dmg:arm64</code></pre>
+            <p>Para um AppImage de Linux x64, que também precisa do Rust e das ferramentas de compilação usuais do Linux:</p>
             <pre><code>./node_modules/.bin/vp run dist:desktop:linux</code></pre>
             <details>
-              <summary>Posso testar no Arch sem compilar?</summary>
-              <p>O AUR oferece o <a href="https://github.com/pingdotgg/t3code">T3 Code</a> original. O comando abaixo instala esse projeto. Para experimentar o Control Plane, Bots e OpenConnect do mncode, siga o passo a passo acima.</p>
-              <pre><code>yay -S t3code-bin</code></pre>
+              <summary>Uso Omarchy ou Arch. Existe um pacote?</summary>
+              <p>O pacote <code>t3code-bin</code> do AUR instala o <a href="https://github.com/pingdotgg/t3code">T3 Code</a> original, não o mncode. Para usar o Control Plane, os Bots e o OpenConnect, siga a aba CLI ou os passos acima.</p>
             </details>
           </article>
-          <article>
-            <h3>macOS Apple Silicon</h3>
-            <ol>
-              <li>Abra a <a href="https://github.com/mneves75/mncode/releases/latest">página da versão mais recente publicada</a>. O DMG pronto mais recente é <code>mncode-0.1.17-pr.16076.88-arm64.dmg</code> (também disponível em ZIP, <code>mncode-0.1.17-pr.16076.88-arm64.zip</code>, e em CLI tarball, <code>t3-0.1.17-pr.16076.88-darwin-arm64.tar.gz</code>).</li>
-              <li>Abra o DMG, arraste o mncode para <strong>Applications</strong> e inicie o app.</li>
-              <li>Em <strong>Settings → Providers</strong>, habilite o provedor que você já usa.</li>
-            </ol>
-            <p>O instalador CLI também funciona no macOS arm64 e no Linux x64 via <code>scripts/install.sh</code>.</p>
-            <h4>Convivência com a instalação original</h4>
-            <p>O nome da CLI é <code>mncode</code> e pode coexistir com <code>t3</code>. O aplicativo aceita links de pareamento <code>mncode://</code> e <code>t3code://</code>. Prefira o primeiro para identificar o fork.</p>
-            <p>Ao iniciar o processo, uma variável <code>MNCODE_*</code> fornece o valor da correspondente <code>T3CODE_*</code> apenas se esta estiver ausente. Se definir as duas, prevalece <code>T3CODE_*</code>.</p>
-          </article>
         </div>
+        <h3>Já usa o T3 Code?</h3>
+        <p>Você pode manter os dois. A CLI do mncode guarda os dados em <code>~/.t3</code> por padrão, a mesma pasta do T3 Code. Para separá-los, informe uma pasta própria sempre que iniciar o mncode.</p>
+        <pre><code>mn serve --base-dir ~/.mncode</code></pre>
+        <p>O app aceita links de pareamento <code>mncode://</code> e <code>t3code://</code>. Prefira <code>mncode://</code> para abrir o fork. Uma variável <code>MNCODE_*</code> só vale quando a <code>T3CODE_*</code> correspondente não está definida.</p>
+      </section>
+
+      <section id="primeiros-passos">
+        <h2>Seus primeiros 5 minutos</h2>
+        <p>Saia da instalação e chegue à primeira resposta de um agente. Você precisa de uma pasta de projeto e de uma conta em pelo menos um agente de código.</p>
+        <dl>
+          <dt>Palavras que você vai encontrar</dt>
+          <dd>Um <strong>provedor</strong> é o agente que você conecta, como Claude Code ou Codex. Um <strong>projeto</strong> é uma pasta do seu computador. Uma <strong>thread</strong> é uma conversa e o trabalho feito nela. Um <strong>worktree</strong> é uma cópia separada de um projeto Git, em uma branch própria. Um <strong>ambiente</strong> é uma máquina que roda o servidor do mncode.</dd>
+        </dl>
+        <p>Este guia mostra os botões em inglês e, entre parênteses, a tradução usada no app em português. Para trocar o idioma, abra <strong>Settings → General → Language</strong> (Configurações → Geral → Idioma).</p>
+        <ol class="steps">
+          <li><h4>Inicie o servidor</h4>
+            <p>No app desktop, basta abri-lo. Na CLI, informe a pasta do projeto.</p>
+            <pre><code>mn ~/code/my-app</code></pre>
+            <p>No código-fonte, use o comando <code>vp run dev</code> da <a href="#instalacao">Instalação</a>.</p>
+          </li>
+          <li><h4>Pareie o navegador</h4>
+            <p>Um navegador novo precisa de um link de uso único. Quem compila o código-fonte encontra o link no terminal, depois de <code>pairingUrl:</code>. Abra o link inteiro, porque o endereço sozinho não faz login. Para criar outro link com a CLI instalada:</p>
+            <pre><code>mn pair</code></pre>
+            <p>No código-fonte, a partir da pasta do repositório:</p>
+            <pre><code>node apps/server/src/bin.ts pair --base-dir ~/.mncode-dev</code></pre>
+            <p>Trate o link como uma senha. Quem abrir primeiro ganha acesso ao servidor.</p>
+          </li>
+          <li><h4>Conecte um agente</h4>
+            <p>A página de boas-vindas (Welcome page) lista os agentes que pode usar. Clique em <strong>Set up</strong> (Configurar) ao lado do seu e siga o login. Você também pode entrar por um terminal da mesma máquina, com <code>codex login</code> para o Codex, <code>opencode auth login</code> para o OpenCode ou este comando para o Claude Code:</p>
+            <pre><code>claude auth login</code></pre>
+            <p>Quando o agente estiver pronto, clique em <strong>Start</strong> (Começar). Para voltar a essa página, abra <strong>Settings → About → Welcome page</strong>.</p>
+          </li>
+          <li><h4>Adicione um projeto</h4>
+            <p>Pressione <code>Cmd/Ctrl+K</code>, escolha <strong>Add project</strong> (Adicionar projeto) e selecione uma pasta. Use <strong>Clone repository</strong> para partir de uma URL do Git. A CLI também faz isso.</p>
+            <pre><code>mn project add ~/code/my-app</code></pre>
+          </li>
+          <li><h4>Abra uma thread em um worktree próprio</h4>
+            <p>Clique em <strong>New thread</strong> (Nova thread). Onde aparece <strong>Current checkout</strong> (Checkout atual), troque para <strong>New worktree</strong> (Novo worktree). O agente passa a editar uma cópia separada, e seus arquivos abertos ficam como estão. É preciso ter um repositório Git.</p>
+          </li>
+          <li><h4>Envie um primeiro pedido seguro</h4>
+            <p>Peça leitura, não escrita.</p>
+            <pre data-kind="Prompt"><code>Leia este projeto e explique em cinco tópicos o que ele faz, como rodar e como executar os testes. Cite os arquivos que você usou. Não altere nada.</code></pre>
+          </li>
+          <li><h4>Peça uma mudança pequena e revise</h4>
+            <pre data-kind="Prompt"><code>Corrija um erro de digitação ou uma frase confusa no README. Mostre o diff e não faça commit.</code></pre>
+            <p>Abra o painel <strong>Diff</strong>, à direita, e leia cada linha alterada antes do commit.</p>
+          </li>
+        </ol>
+        <h3>Defina até onde o agente vai sozinho</h3>
+        <p>Threads novas começam em <strong>Full access</strong>, que não pergunta antes de executar comandos. Enquanto aprende, mude o padrão em <strong>Settings → Threads → New threads → Permissions</strong>.</p>
+        <dl>
+          <dt>Supervised</dt><dd>Pergunta antes de comandos e de mudanças em arquivos. É a melhor opção para os primeiros dias.</dd>
+          <dt>Auto-accept edits</dt><dd>Edita arquivos sem perguntar e ainda pode perguntar sobre outras ações.</dd>
+          <dt>Auto</dt><dd>Usa a revisão automática do provedor para liberar ações de rotina e perguntar sobre as arriscadas.</dd>
+          <dt>Full access</dt><dd>Executa sem perguntar. Use apenas em projetos e worktrees que você pode perder.</dd>
+        </dl>
+        <details><summary>A página abre, mas pede pareamento</summary><p>Você abriu o endereço simples ou um link já usado. Crie outro com o comando de pareamento acima e abra o link inteiro.</p></details>
+        <details><summary>O comando diz que já existe um servidor rodando</summary><p>Conecte-se a ele com <code>mn pair</code> ou inicie um segundo com pasta de dados própria: <code>mn serve --base-dir ~/.mncode-test</code>.</p></details>
+        <details><summary>Meu agente não aparece</summary><p>Veja se o comando dele funciona em um terminal da máquina que roda o servidor e abra <strong>Settings → Providers</strong> (Configurações → Provedores). Em um ambiente remoto, o agente precisa estar instalado e com login feito naquela máquina.</p></details>
       </section>
 
       <section id="provedores">
@@ -251,17 +361,40 @@ opencode auth login</code></pre>
             <p class="callout"><strong>Atenção ao Full access.</strong> No servidor gerenciado, só threads com esse nível de acesso carregam <code>opencode.json</code>, <code>.opencode</code>, <code>AGENTS.md</code> e as skills em <code>.claude</code> e <code>.agents</code> do repositório. A configuração global continua valendo.</p>
           </article>
         </div>
-        <h3>Rotação de contas e modelo de reserva</h3>
-        <p>Em <strong>Settings → Providers → Account rotation</strong>, ative <strong>Rotate accounts &amp; auto-switch on usage limits</strong> e marque as contas por ambiente. A configuração (<code>accountRotation</code>) fica salva no servidor por ambiente e é compartilhada entre web, desktop e celular.</p>
-        <p>Cada nova thread prioriza a conta marcada com mais cota disponível na janela do modelo escolhido (logins repetidos contam uma vez). Com <strong>Auto-switch active &amp; delegated threads on usage limit</strong> ativo, threads e delegações em andamento que atingem o limite de uso continuam automaticamente na próxima conta saudável marcada — ou no <strong>Fallback model</strong> configurado — por meio de transferência de contexto.</p>
-        <h3>Organize threads sem projeto</h3>
-        <p>Ative <strong>Settings → Threads → Auto-assign No project threads</strong>. Ao terminar um turno na thread principal em <strong>No project</strong>, o mncode consulta os metadados locais do Git e move a conversa para o projeto correspondente. Se necessário, cria o projeto e procura o logo nos arquivos de marca ou no README. Isso não consome chamadas ao modelo.</p>
-        <h3>Seleção múltipla na barra lateral</h3>
-        <p>Organize várias threads em lote no desktop, na web e no celular.</p>
+      </section>
+
+      <section id="rotacao-de-contas">
+        <h2>Rotação de contas e retomada automática</h2>
+        <p>Quando uma conta atinge o limite de uso, o mncode pode continuar a thread em outra conta sua ou esperar o limite voltar e retomar. As duas opções ficam desligadas até você ativar.</p>
+        <h3>Troque para outra conta</h3>
+        <ol class="steps">
+          <li><h4>Adicione uma segunda conta</h4>
+            <p>Em <strong>Settings → Providers</strong> (Configurações → Provedores), adicione outra instância do mesmo provedor e faça login. Use uma pasta de configuração para cada uma, como no exemplo do Claude Code <a href="#provedores">acima</a>.</p>
+          </li>
+          <li><h4>Ative a rotação</h4>
+            <p>Abra <strong>Settings → Providers → Account rotation</strong> (também em <strong>Settings → Threads → Usage limits</strong>) e ative <strong>Rotate accounts &amp; auto-switch on usage limits</strong> (Rotacionar contas e trocar automaticamente ao atingir limite). Se nenhuma conta estiver marcada, o mncode marca todas as contas ativas dos grupos com duas ou mais. Desmarque as que não quiser usar.</p>
+          </li>
+          <li><h4>Inclua o trabalho em andamento</h4>
+            <p>Ative <strong>Auto-switch active &amp; delegated threads on usage limit</strong> (Trocar automaticamente threads ativas e delegadas ao atingir limite). Uma thread ou um subagente que atingir o limite continua na próxima conta marcada e leva o contexto junto.</p>
+          </li>
+          <li><h4>Tenha um plano B (opcional)</h4>
+            <p>Em <strong>Cross-provider fallback chain</strong> (Cadeia de fallback entre provedores), clique em <strong>Add fallback</strong> (Adicionar fallback) e ordene os provedores para quando todas as contas marcadas estiverem sem uso disponível.</p>
+          </li>
+        </ol>
+        <p>A configuração (<code>accountRotation</code>) fica no servidor, uma por ambiente, e vale para web, desktop e celular. Threads novas começam na conta marcada com mais uso disponível para o modelo escolhido.</p>
+        <p>A rotação tem freios. Ela nunca move threads que você parou ou adiou e, por padrão, para depois de 5 trocas na mesma sequência de falhas. Se alguma ferramenta já tiver rodado, a próxima conta recebe o aviso de conferir os arquivos e o estado do Git antes de repetir qualquer ação.</p>
+        <h3>Ou espere o limite voltar</h3>
+        <p>Com a rotação desligada, use <strong>Settings → Threads</strong>:</p>
         <ul>
-          <li><strong>Web e desktop:</strong> ative o modo de seleção no cabeçalho da barra lateral, clique com o botão direito em uma thread ou pasta de projeto e escolha <strong>Select threads</strong>, ou use <code>Cmd/Ctrl</code>-clique (<code>Shift</code>-clique para intervalo). Clique nas linhas para marcar ou desmarcar. Com foco no cabeçalho, na lista ou na barra de ações, pressione <code>Cmd/Ctrl+A</code> para selecionar as threads visíveis (campos de texto continuam selecionando texto). Pressione <code>Esc</code> ou clique em <strong>Done selecting</strong> para sair.</li>
-          <li><strong>Ações em lote:</strong> use a barra inferior ou o menu de contexto para <strong>Settle</strong>, <strong>Un-settle</strong>, <strong>Archive</strong> (ignora threads em execução, oferece <strong>Undo</strong> por 5 segundos e preserva uma nova seleção se você iniciá-la enquanto o arquivamento anterior termina), <strong>Delete</strong> (confirmação única), <strong>Snooze</strong> (atalhos ou horário personalizado), <strong>Wake</strong>, <strong>Pin / Unpin</strong>, <strong>Mark unread</strong>, <strong>Regenerate titles</strong> ou agrupar em <strong>Thread groups</strong>.</li>
-          <li><strong>Celular:</strong> escolha <strong>Select threads</strong> no menu da lista, toque nas linhas desejadas e use a barra inferior e <strong>More actions</strong>.</li>
+          <li><strong>Resume after usage limits</strong> (Retomar após limites de uso) continua a thread sozinho depois que o limite volta.</li>
+          <li><strong>Snooze until limits reset</strong> (Adiar até os limites serem redefinidos) esconde a thread até lá e deixa a decisão com você.</li>
+        </ul>
+        <p>Você também pode escolher em uma única thread, com <strong>Resume at reset</strong>, <strong>Snooze until reset</strong> ou <strong>Cancel auto-resume</strong>.</p>
+        <h3>O que a .90 corrige</h3>
+        <ul>
+          <li>A retomada automática é agendada corretamente nas threads principais.</li>
+          <li>Se o provedor recusar de novo sem informar outro horário, o mncode tenta outra vez depois de 2, 5 e 15 minutos. Esses horários agora ficam salvos.</li>
+          <li>Threads que o mncode tinha apenas adiado passam a ser retomadas quando você ativa a retomada automática. As que você cancelou continuam canceladas.</li>
         </ul>
       </section>
 
@@ -286,15 +419,42 @@ opencode auth login</code></pre>
           <figcaption>O agente principal integra o resultado. No Control Plane, acompanhe bloqueios, consumo e aprovações.</figcaption>
         </figure>
         <h3>Use a skill mncode-team</h3>
-        <p>Abra um checkout deste repositório no mncode com um agente que reconheça skills. A delegação começa dentro do app. Clientes MCP externos não podem chamar <code>delegate_task</code>.</p>
-        <pre data-kind="Prompt"><code>Use mncode-team para conferir quais modelos disponíveis podem implementar e revisar uma mudança neste projeto. Verifique as restrições dos perfis e indique quais contas ainda precisam de login. Não inicie tarefas.</code></pre>
-        <ol>
-          <li>Consulte <code>orchestrator_capabilities</code> uma vez por ambiente. Confira a instância, o modelo e as opções. Estar no catálogo não comprova o login. Desde <code>v0.1.16-pr.16076.65</code>, a varredura de workspace por provedor tem limite de 5 segundos para que uma sonda travada não bloqueie a consulta.</li>
-          <li>Verifique as restrições em <code>mn_agent_profiles</code>. Escolha um revisor com modelo diferente do autor para ter uma segunda leitura.</li>
-          <li>Envie o escopo em <code>delegate_task</code> com <code>target.providerInstanceId</code> e <code>target.model</code>. Para edições independentes em paralelo, use <code>isolation: "worktree"</code>. Cada agente parte do commit base, sem as edições locais.</li>
-          <li>Para revisar um diff ainda sem commit, pause as edições, use <code>isolation: "shared"</code> e proíba alterações no pedido. Compartilhar o checkout por si só não bloqueia a escrita.</li>
-          <li>Guarde o ID e aguarde o aviso de conclusão. Leia <code>task_status</code> e, se o resumo vier truncado, peça <code>fullSummaries: true</code>. Reproduza as verificações e consulte <code>mn_tree_usage</code> para medir o consumo da árvore.</li>
+        <p>A delegação começa dentro do mncode. Clientes MCP externos não podem chamar <code>delegate_task</code>. A skill <code>mncode-team</code> vem no repositório do mncode, então abra um checkout dele com um agente que reconheça skills. Em outros projetos, cite as ferramentas no pedido, como no segundo exemplo abaixo.</p>
+        <ol class="steps">
+          <li><h4>Pergunte o que está disponível, sem iniciar nada</h4>
+            <pre data-kind="Prompt"><code>Use mncode-team para conferir quais modelos disponíveis podem implementar e revisar uma mudança neste repositório. Verifique as restrições dos perfis e indique quais contas ainda precisam de login. Não inicie tarefas.</code></pre>
+            <p>O agente chama <code>orchestrator_capabilities</code> uma vez por ambiente e <code>mn_agent_profiles</code> para ver as restrições. Um modelo no catálogo não prova que a conta dele está com login feito.</p>
+          </li>
+          <li><h4>Delegue uma tarefa pequena e bem delimitada</h4>
+            <pre data-kind="Prompt"><code>Chame orchestrator_capabilities. Depois use delegate_task para dar ao OpenCode uma tarefa com isolation "worktree": adicionar um teste ao parser de datas em src/date.ts, incluindo uma data inválida. Ele não deve delegar novamente. Quando terminar, rode o teste você mesmo, mostre o diff e informe o custo com mn_tree_usage.</code></pre>
+          </li>
+          <li><h4>Peça a revisão a outro modelo</h4>
+            <pre data-kind="Prompt"><code>Delegue uma revisão somente leitura desse diff a um modelo Claude com isolation "shared". Ele não deve editar arquivos. Peça bugs concretos com arquivo e linha e confira cada um antes de mudar qualquer coisa.</code></pre>
+          </li>
         </ol>
+        <h3>Qual isolamento usar?</h3>
+        <dl>
+          <dt><code>isolation: "worktree"</code></dt>
+          <dd>Cria um checkout novo a partir do último commit do agente principal. Use quando agentes editam ao mesmo tempo. Suas mudanças sem commit ficam de fora, então faça o commit antes se o agente precisar delas.</dd>
+          <dt><code>isolation: "shared"</code> (padrão)</dt>
+          <dd>Trabalha na pasta do agente principal e enxerga mudanças sem commit. Use para revisões. Não bloqueia a escrita, então diga “não edite” na tarefa.</dd>
+        </dl>
+        <h3>Como é a chamada</h3>
+        <p>Normalmente você pede em linguagem comum e o agente preenche isto. Os nomes do provedor e do modelo vêm de <code>orchestrator_capabilities</code>.</p>
+        <pre data-kind="JSON"><code>{
+  "task": "Adicione um teste ao parser de datas em src/date.ts. Não delegue novamente.",
+  "target": {
+    "providerInstanceId": "PROVIDER_INSTANCE_ID",
+    "model": "MODEL_ID"
+  },
+  "isolation": "worktree"
+}</code></pre>
+        <ul>
+          <li>A tarefa roda em segundo plano e devolve um <code>taskId</code>. O agente principal é avisado quando ela termina.</li>
+          <li><code>task_status</code> mostra o resultado. Se vier cortado, peça <code>fullSummaries: true</code>. <code>task_cancel</code> interrompe a tarefa.</li>
+          <li><code>mn_tree_usage</code> soma a thread principal e todas as filhas. Você vê os mesmos totais em <a href="#controle">Control plane → Usage</a>.</li>
+          <li>Uma tarefa filha nunca recebe mais permissão que a principal, e parar a principal para as filhas.</li>
+        </ul>
         <h3>Modelo de pedido para um agente</h3>
         <p>O agente recebe apenas o texto da tarefa. Preencha os campos antes de enviar e deixe credenciais de fora.</p>
         <pre data-kind="Briefing"><code>Objetivo e critério de aceite — [comportamento observável]
@@ -307,76 +467,277 @@ Retorno — informe o diff, os resultados e os bloqueios.
 Pare se precisar alterar algo fora do escopo. Deixe a integração com o agente principal.</code></pre>
       </section>
 
+      <section id="organizacao">
+        <h2>Organize seu trabalho</h2>
+        <p>Quando as threads se acumulam, estas ferramentas ajudam a arquivar, agir em várias de uma vez e achar o que um agente fez na semana passada.</p>
+        <h3>Comece solto e depois transforme em projeto</h3>
+        <ol>
+          <li>Inicie uma thread em <strong>No project</strong> (Nenhum projeto) para testar uma ideia. O mncode cria uma pasta de rascunho para ela.</li>
+          <li>Se a ideia valer a pena, abra o menu da thread, ou pressione <code>Cmd/Ctrl+K</code>, e escolha <strong>Turn into project</strong> (Transformar em projeto). A pasta vira um projeto no lugar em que está.</li>
+          <li>Para versionar, escolha <strong>Initialize Git</strong> nas ações do Git.</li>
+        </ol>
+        <p>Na .90, a ação está nos menus e nas paletas de comandos da web, do desktop e dos dois clientes móveis. Ela também confere os limites da pasta e os links simbólicos, aceita pastas aninhadas e barras no final e pode ser repetida se parar no meio.</p>
+        <h3>Deixe o mncode arrumar as threads</h3>
+        <p>Ative <strong>Settings → Threads → Auto-assign No project threads</strong> (Atribuir automaticamente threads sem projeto). Ao fim de um turno, o mncode lê os dados locais do Git na pasta e move a thread para o projeto correspondente, que é criado se não existir. O repositório precisa de um <code>origin</code> hospedado. Isso não usa chamadas ao modelo. Para mover à mão, use <strong>Move to project…</strong> (Mover para projeto…).</p>
+        <h3>Aja em várias threads de uma vez</h3>
+        <ol>
+          <li>Clique com o botão direito em uma thread e escolha <strong>Select threads</strong> (Selecionar threads), ou use <code>Cmd/Ctrl</code>-clique na barra lateral. <code>Shift</code>-clique seleciona um intervalo.</li>
+          <li>Com o foco na barra lateral, pressione <code>Cmd/Ctrl+A</code> para selecionar todas as threads visíveis.</li>
+          <li>Use a barra inferior para <strong>Settle</strong>, <strong>Archive</strong>, <strong>Snooze</strong>, <strong>Pin</strong>, <strong>Mark unread</strong>, <strong>Regenerate titles</strong>, agrupar ou <strong>Delete</strong>. O arquivamento ignora threads em execução e oferece <strong>Undo</strong> por 5 segundos.</li>
+          <li>Pressione <code>Esc</code> ou clique em <strong>Done selecting</strong> (Concluir seleção) para sair.</li>
+        </ol>
+        <p>No celular, escolha <strong>Select threads</strong> no menu da lista, toque nas linhas e abra <strong>More actions</strong>.</p>
+        <h3>Veja por que uma thread parou</h3>
+        <p><strong>Continuity</strong> (Retomadas), na barra lateral, mostra as threads paradas e quem precisa agir. Por padrão, funciona em modo <code>shadow</code>: registra o que retomaria e nunca inicia um turno.</p>
+        <p>Para que uma thread possa ser retomada, escolha <strong>Define completion</strong> (Definir término) e escreva o objetivo, o próximo passo autorizado e os critérios de conclusão. O <strong>Pilot mode</strong> pode então retomá-la, mas exige um teto de custo e só funciona com threads do Codex em sandbox. <strong>Pause automatic continuity</strong> (Pausar retomadas automáticas) interrompe novas retomadas na hora.</p>
+        <h3>Inicie uma tarefa por webhook</h3>
+        <ol class="steps">
+          <li><h4>Crie a tarefa</h4>
+            <p>Em <strong>Settings → Scheduled tasks</strong> (Configurações → Tarefas agendadas), crie uma tarefa, escolha <strong>On webhook</strong> (Por webhook) e defina um segredo de assinatura. Uma tarefa sem segredo recusa todas as requisições.</p>
+          </li>
+          <li><h4>Envie um teste assinado</h4>
+            <p>Rode esta linha, cole o segredo da tarefa e pressione Enter. Nada aparece na tela enquanto você cola.</p>
+            <pre><code>read -rs WEBHOOK_SECRET</code></pre>
+            <p>No mesmo terminal, troque o endereço pela URL da tarefa e envie a requisição. A assinatura é um HMAC-SHA256 do corpo exato, no mesmo formato que o GitHub usa.</p>
+            <pre><code>WEBHOOK_URL="https://mncode.example.com/TASK-WEBHOOK-PATH"
+BODY='{"event":"test","n":1}'
+SIG=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac "$WEBHOOK_SECRET" | sed 's/^.* //')
+curl -X POST "$WEBHOOK_URL" \
+  -H "Content-Type: application/json" \
+  -H "X-Hub-Signature-256: sha256=$SIG" \
+  --data "$BODY"</code></pre>
+            <p>Cada corpo assinado roda uma única vez. Mude <code>n</code> para testar de novo.</p>
+          </li>
+          <li><h4>Conecte o remetente real</h4>
+            <p>No GitHub, cole a URL e o mesmo segredo e escolha <code>application/json</code>. O remetente precisa alcançar seu servidor pela internet.</p>
+          </li>
+        </ol>
+        <h3>Encontre qualquer coisa</h3>
+        <p>Pressione <code>Cmd/Ctrl+K</code> e digite. A busca cobre títulos, branches, pull requests, mensagens, <strong>threads arquivadas</strong>, <strong>mensagens de subagentes</strong> e os <strong>comandos que os agentes executaram</strong>. A saída dos comandos não entra na busca. Use aspas para uma frase exata e <strong>Show more results</strong> (Mostrar mais resultados) para ir mais fundo.</p>
+        <pre data-kind="Busca"><code>"rate limit"
+git rebase</code></pre>
+      </section>
+
       <section id="controle">
         <h2>Agent Control Plane</h2>
-        <p>Abra <strong>Settings → Control plane</strong>. Explore as cinco abas abaixo para saber onde agir quando uma tarefa parar ou o custo sair do esperado.</p>
+        <p>É aqui que você responde a pedidos pendentes, confere o que os agentes fizeram e vê quanto custou. Abra <strong>Settings → Control plane</strong> (Configurações → Controle) ou pressione <code>Cmd/Ctrl+K</code> e escolha <strong>Open Agent Control Plane</strong>. Clique nas cinco abas abaixo para ver a função de cada uma.</p>
         <div class="tabs preview" data-label="Abas do Control Plane">
           <article>
             <h3>Inbox</h3>
-            <h4>Aja primeiro nas decisões pendentes</h4>
-            <p>Revise aprovações pendentes, alertas de repetição sem progresso e itens bloqueados em <code>mn_attention_list</code>. Se um limite de orçamento entre threads (<i lang="en">stretch budget</i>) pausou o trabalho, confira o consumo e use o token de <strong>Continue</strong> em um clique para retomar. Também exibe pausas de continuidade de thread (<i lang="en">Thread Continuity</i>).</p>
+            <h4>Responda ao que espera por você</h4>
+            <ol>
+              <li>Procure em <strong>Needs your attention</strong> e clique em <strong>Review request</strong> (Revisar solicitação).</li>
+              <li>Leia <strong>Why requested</strong>, o risco e o prazo de validade.</li>
+              <li>Escolha <strong>Deny</strong> (Negar) ou <strong>Approve &amp; Execute</strong> (Aprovar e executar).</li>
+            </ol>
+            <p>Se uma thread parou porque gastou o orçamento, confira o uso e clique em <strong>Continue stretch</strong> (Retomar execução). A aba também traz <strong>Thread continuity</strong>, com <strong>Open board</strong> (Abrir painel) e <strong>Pause automatic continuity</strong> (Pausar retomadas automáticas).</p>
           </article>
           <article>
             <h3>Audit log</h3>
-            <h4>Audite decisões antes e depois da execução</h4>
-            <p>A governança MCP aplica uma política determinística que falha fechada (<i lang="en">fail-closed</i>). Cada aprovação é vinculada a um resumo SHA-256 de uso único e revalida a política vigente no momento da execução.</p>
-            <p>Se a ação deixou de ser permitida, procure <code>refused_at_execution</code>. Filtre a trilha <code>mcp_audit</code> por ferramenta e ID da thread com <code>mn_mcp_audit_list</code>. Valores sensíveis aparecem ocultos.</p>
+            <h4>Confira o que foi permitido e o que rodou</h4>
+            <p>Filtre por nome da ferramenta ou ID da thread. Cada linha mostra um resultado, como <strong>Allowed</strong>, <strong>Denied</strong>, <strong>Approval requested</strong>, <strong>Executed</strong> ou <strong>Failed</strong>. Valores sensíveis ficam ocultos.</p>
+            <p><strong>Refused at execution by live policy</strong> significa que as regras mudaram depois da sua aprovação, e o mncode as conferiu de novo antes de executar. Cada aprovação vale uma vez, para aquele pedido exato.</p>
           </article>
           <article>
             <h3>Usage</h3>
-            <h4>Confira o custo da árvore inteira</h4>
-            <p>O consumo da árvore (<code>mn_tree_usage</code>) separa entrada sem cache, leituras e gravações de cache e saída (incluindo raciocínio). Antes de comparar estimativas em USD, confira a cobertura de turnos medidos (completos, parciais ou ausentes), além das cotas por provedor e dos <i lang="en">stretch budgets</i>.</p>
+            <h4>Veja o custo de uma thread e das filhas</h4>
+            <ol>
+              <li>Busque a thread principal pelo título e clique em <strong>View usage</strong> (Ver uso), ou cole o ID e clique em <strong>Look up ID</strong>.</li>
+              <li>Compare <strong>Total tokens</strong> e <strong>Estimated cost</strong>. Entrada sem cache, cache e saída têm linhas separadas.</li>
+              <li>Fique de olho no aviso de dados de uso ausentes ou incompletos. Com ele, o total real é maior que o exibido.</li>
+            </ol>
           </article>
           <article>
             <h3>Agents</h3>
-            <h4>Perfis e matriz de governança</h4>
-            <p>Gerencie os perfis <code>@explorer</code>, <code>@reviewer</code> e os presets do Persona Pack em <code>mn_agent_profiles</code>. Consulte a matriz de governança por provedor para verificar onde há isolamento nativo em <code>nativeSandbox</code>.</p>
+            <h4>Saiba o que cada agente pode fazer</h4>
+            <p><strong>Agent profiles</strong> (Perfis de agentes) lista papéis prontos, como <code>@explorer</code> e <code>@reviewer</code>, com o sandbox e os grupos de ferramentas de cada um. <strong>Provider capabilities</strong> (Recursos dos provedores) mostra o que cada provedor aceita por completo, em parte ou não aceita. Confira antes de contar com um sandbox.</p>
           </article>
           <article>
             <h3>Memory</h3>
-            <h4>Guarde uma decisão e confira a origem</h4>
-            <p>Busque com <code>memory_find</code> antes de registrar um <code>fact</code> com <code>memory_note</code>. Restrinja decisões do repositório ao projeto e use o escopo global para preferências gerais.</p>
-            <p>A busca usa FTS5, o acesso depende da procedência da memória e as notas passam por uma verificação de segredos. Use <strong>Retract</strong> (Undo) para retirar uma nota em um clique e <strong>Restore</strong> para recuperá-la.</p>
+            <h4>Guarde uma decisão para os agentes acharem depois</h4>
+            <ol>
+              <li>Clique em <strong>Add note</strong> (Adicionar nota) e escolha onde salvar e o tipo: Fact, Decision, Preference ou Lesson.</li>
+              <li>Escreva um título curto e a nota e clique em <strong>Save owner note</strong> (Salvar nota do proprietário).</li>
+              <li>Se ela deixar de valer, clique em <strong>Retract</strong> (Retirar). Ative <strong>Show retracted</strong> (Mostrar retiradas) para encontrá-la e <strong>Restore</strong> (Restaurar).</li>
+            </ol>
+            <p>Os agentes usam as mesmas notas com <code>memory_find</code> e <code>memory_note</code>. Notas que parecem segredos são recusadas.</p>
           </article>
         </div>
-        <h3>Quem pode fazer o quê?</h3>
-        <dl>
-          <dt>Agent Profiles</dt>
-          <dd>Escolha <code>@explorer</code>, <code>@reviewer</code> ou um perfil do Persona Pack. Confira na matriz de governança se o provedor oferece isolamento nativo em <code>nativeSandbox</code>.</dd>
-          <dt>Regras curated e strict</dt>
-          <dd>A regra 1.8 vem ativa nos dois modos. Ela orienta a buscar antes de ler, reaproveitar resultados e retomar do último passo verificado. Personalize as regras em <strong>Settings</strong>.</dd>
-          <dt>Take-the-Wheel</dt>
-          <dd>Assuma o controle da prévia do navegador para interagir sem disputa com a automação. Libere o controle ao terminar. A trava pertence à geração atual da prévia, para que uma liberação antiga não afete a nova sessão.</dd>
-        </dl>
+        <h3>Coloque a memória para trabalhar</h3>
+        <pre data-kind="Prompt"><code>Busque com memory_find as decisões sobre o banco de dados deste projeto. Se não houver nenhuma sobre migrações, salve uma com memory_note: "Migrações são revisadas antes de rodar em produção." Restrinja a nota a este projeto.</code></pre>
+        <h3>Assuma o volante no navegador</h3>
+        <p>Quando um agente está usando o navegador embutido e chega a um login ou a uma escolha que é sua (Take-the-Wheel):</p>
+        <ol>
+          <li>Clique em <strong>Take the wheel</strong> na barra da prévia. As ações do agente no navegador ficam em pausa.</li>
+          <li>Faça a sua parte na página.</li>
+          <li>Clique em <strong>Hand browser back to agent</strong>.</li>
+        </ol>
+        <p>Nas abas transmitidas pelo servidor, esses botões se chamam <strong>Take control</strong> (Assumir o controle) e <strong>Release control</strong> (Liberar o controle).</p>
       </section>
 
       <section id="bots">
-        <h2>Bots, rotinas e playbooks</h2>
-        <p>Abra <code>/bots</code> ou troque <strong>Projects Mode</strong> por <strong>Bot Mode</strong> na barra lateral. Como primeiro bot, experimente um revisor que só avisa quando encontra uma mudança relevante.</p>
-        <h3>Crie o bot com Hatch a Bot</h3>
-        <p>Converse com <code>@hatch</code> ou escolha <strong>New Bot</strong> para configurar manualmente. O assistente faz perguntas curtas e propõe a função, o que o bot deve evitar, as ferramentas e as rotinas. Só cria o bot depois da sua aprovação explícita.</p>
-        <pre data-kind="Prompt"><code>@hatch Quero um bot que revise mudanças nos projetos que eu selecionar. Uma vez por dia, compare os commits novos com os critérios do playbook e cite os arquivos relevantes. Não edite arquivos nem publique comentários. Se não houver novidade, fique em silêncio. Mostre a configuração antes de criar o bot.</code></pre>
-        <h3>Da primeira execução à rotina</h3>
-        <ol>
-          <li><strong>Playbooks.</strong> Escreva os critérios em <code>playbooks/&lt;slug&gt;.md</code>. A edição usa controle de concorrência otimista para detectar versões conflitantes. Execute sob demanda ou associe à rotina.</li>
-          <li><strong>Routines.</strong> Escolha intervalo, horário fixo, execução única ou webhook assinado. Defina o limite de execuções por hora do bot, silencie rodadas sem novidades e rode um teste em um clique.</li>
-          <li><strong>Memory.</strong> Confira <code>IDENTITY.md</code>, <code>MEMORY.md</code> e <code>topics/recent-activity.md</code>. A memória em Markdown fica restrita aos caminhos do bot, com escrita atômica e ocultação de segredos.</li>
+        <h2>Bots e rotinas</h2>
+        <p>Um bot é um agente com nome, função, memória própria e agenda. Neste tutorial, você cria um revisor, conversa com ele, dá a ele uma rotina diária e envia mensagens por script.</p>
+        <p class="callout"><strong>Confira a versão.</strong> Criar bots, playbooks, rotinas e memória funciona na .88 pronta. Today, Delivery &amp; Routing, Telegram, propostas de instruções, modos de entrega e data de término das rotinas e <code>mn bot</code> pedem a .89 ou mais nova, o que hoje significa <a href="#instalacao">compilar o código-fonte</a>.</p>
+        <h3>Crie seu primeiro bot</h3>
+        <ol class="steps">
+          <li><h4>Abra os Bots</h4>
+            <p>Acesse <code>/bots</code> ou clique em <strong>Switch to Bot Mode</strong> na barra lateral. Depois clique em <strong>New Bot</strong>.</p>
+          </li>
+          <li><h4>Preencha o formulário</h4>
+            <p>Em <strong>Name</strong>, escreva <code>Reviewer</code>. Em <strong>Handle</strong>, escreva <code>reviewer</code>: é como você chama o bot, com letras minúsculas, números, hifens e sublinhados. Escolha o projeto em <strong>Assigned projects</strong>, defina <strong>Default runtime mode</strong> como <strong>Approval required</strong> e cole isto em <strong>Role prompt</strong>.</p>
+            <pre data-kind="Role prompt"><code>Você revisa os commits recentes dos projetos atribuídos.
+Procure bugs, testes ausentes e mudanças arriscadas. Cite o arquivo e a linha.
+Nunca edite arquivos, faça push ou publique comentários.
+Se não houver nada relevante, diga isso em uma frase.</code></pre>
+          </li>
+          <li><h4>Crie e diga olá</h4>
+            <p>Clique em <strong>Create Bot</strong>, depois em <strong>Start main conversation</strong> e envie a primeira mensagem.</p>
+            <pre data-kind="Prompt"><code>Revise os últimos 3 commits. Comece pelo problema mais grave.</code></pre>
+          </li>
         </ol>
-        <p>Um bot pode atuar em vários projetos. As threads que ele inicia aparecem aninhadas na conversa principal. Use <code>@mentions</code> para transferir tarefas entre bots. O servidor evita ciclos, limita a profundidade e agrupa notificações de conclusão.</p>
-        <h3>Automação por CLI, HTTP e Telegram</h3>
-        <p>Os recursos abaixo estão na <code>v0.1.17-pr.16076.89</code>, na branch <code>main</code>. Os binários prontos da <code>v0.1.17-pr.16076.88</code> ainda não os incluem.</p>
-        <pre><code>mn bot list
-mn bot send revisor "Revise os commits de hoje" --id revisao-2026-12-23 --wait
-mn bot status ID_DA_ENTREGA</code></pre>
+        <p>Não sabe o que escrever? Clique em <strong>Hatch a Bot</strong> e descreva o que você quer. Ele faz até três perguntas, mostra a configuração e só cria o bot depois da sua aprovação.</p>
+        <p>O painel da direita tem as abas <strong>Threads</strong>, <strong>Memory</strong>, <strong>Playbooks</strong>, <strong>Routines</strong>, <strong>Apps</strong>, <strong>Handoffs</strong> e <strong>Settings</strong>. Um playbook é um conjunto reutilizável de instruções, salvo em <code>playbooks/&lt;slug&gt;.md</code>.</p>
+
+        <h3>Dê uma rotina a ele</h3>
+        <ol class="steps">
+          <li><h4>Crie a rotina</h4>
+            <p>Na aba <strong>Routines</strong>, clique em <strong>New routine</strong>. Escolha <strong>Fixed time</strong>, defina <code>09:00</code> e marque os dias da semana. Os outros gatilhos são <strong>Interval</strong>, <strong>Once</strong> e <strong>Webhook</strong>.</p>
+          </li>
+          <li><h4>Escolha onde ela roda</h4>
+            <p><strong>Alongside</strong> (Em paralelo, <code>alongside</code>), o padrão, abre uma thread separada para a execução. <strong>In chat</strong> (No chat, <code>in_chat</code>) continua na conversa principal do bot.</p>
+          </li>
+          <li><h4>Defina uma data de término (opcional)</h4>
+            <p><strong>Ends at</strong> (Termina em) aceita uma data ISO-8601 com fuso horário. Esta termina em 31 de janeiro de 2027, à meia-noite UTC.</p>
+            <pre data-kind="ISO-8601"><code>2027-01-31T00:00:00Z</code></pre>
+            <p>A rotina se desliga na primeira vez que tenta rodar depois desse momento e aparece em Today.</p>
+          </li>
+          <li><h4>Salve e teste</h4>
+            <p>Clique em <strong>Save routine</strong> e depois em <strong>Run test</strong>, para não precisar esperar até amanhã. Use a chave da rotina para pausar e retomar.</p>
+          </li>
+        </ol>
+
+        <h3>Comece o dia pelo Today</h3>
+        <p>O painel <strong>Today</strong> (Hoje), no topo de <code>/bots</code>, reúne o que precisa de você em aprovações, bots, pull requests e rotinas.</p>
         <ul>
-          <li><strong>CLI e HTTP.</strong> Com o servidor em execução, use <code>mn bot</code> ou os endpoints <code>/api/bots/*</code>. Repetir o mesmo <code>--id</code> com o mesmo conteúdo não duplica a entrega. Os recibos ocultam segredos detectados, e entregas interrompidas por uma queda são reconciliadas na inicialização.</li>
-          <li><strong>Telegram.</strong> O webhook confere o segredo configurado antes de aceitar mensagens. Configurar, aprovar e revogar pareamentos exige o escopo <code>orchestration:operate</code>. Conversas pareadas usam threads separadas, com limites de mensagens. Remetentes anônimos, bots e mensagens enviadas em nome de canais são ignorados.</li>
-          <li><strong>Today.</strong> Reúna pendências de aprovações, bots, PRs e rotinas em um resumo. O servidor filtra por tópico, e você pode adiar um item ou trazê-lo de volta.</li>
-          <li><strong>Propostas de instruções.</strong> Aplique ou rejeite mudanças em <code>IDENTITY.md</code>, <code>MEMORY.md</code> e <code>playbooks/*.md</code>. O servidor valida o caminho e recusa conteúdo em que detecta segredos.</li>
-          <li><strong>Modo da rotina.</strong> <code>alongside</code> abre uma thread separada e <code>in_chat</code> continua na conversa principal do bot. Defina <code>endsAt</code> em ISO-8601 para encerrar a rotina. O horário de silêncio suspende notificações push, exceto aprovações urgentes.</li>
+          <li><strong>Filtre</strong> por <strong>All</strong>, <strong>Approvals</strong> (Aprovações), <strong>Bots</strong>, <strong>PRs</strong> ou <strong>Routines</strong>. Comece por <strong>Approvals</strong>, porque ali alguém espera por você.</li>
+          <li><strong>Fixe</strong> um item com o ícone de alfinete para mantê-lo no topo.</li>
+          <li><strong>Adie</strong> com <strong>1h</strong>. Ele volta depois de uma hora.</li>
+          <li><strong>Traga de volta antes</strong>: clique no contador de itens adiados (<strong>snoozed</strong>) e depois em <strong>Unsnooze</strong>.</li>
         </ul>
-        <p>Acompanhe os Bots na web, no desktop e nos clientes móveis React Native e <code>mobile-nitro</code>. No <code>mobile-nitro</code>, você aprova pareamentos do Telegram, mas configura as credenciais na web ou no desktop.</p>
-        <p class="callout"><strong>Connected apps.</strong> O catálogo inclui GitHub, Linear e MCP via Streamable HTTP. Os segredos podem ser gravados sem ficar disponíveis para leitura pela interface. A injeção dessas conexões MCP nas sessões dos provedores ainda está planejada.</p>
+
+        <h3>Escolha quando ele pode interromper você</h3>
+        <p>Abra a aba <strong>Settings</strong> do bot e encontre <strong>Delivery &amp; Routing</strong> (Entrega e roteamento).</p>
+        <dl>
+          <dt>Notification mode (Modo de notificação)</dt>
+          <dd><strong>Push</strong> avisa seus dispositivos. <strong>Inbox only</strong> (Somente caixa de entrada), o padrão, deixa o resultado no app. <strong>Silent</strong> (Silencioso) não avisa.</dd>
+          <dt>Quiet hours (Horário silencioso)</dt>
+          <dd>Defina o início, o fim e o fuso horário. De <code>22</code> a <code>7</code>, as notificações push ficam retidas, exceto aprovações urgentes.</dd>
+          <dt>Opt-in smart routing (Roteamento inteligente opcional)</dt>
+          <dd>Desligado por padrão. Quando uma mensagem da conversa principal não tem <code>@mention</code>, o mncode pode passá-la a outro bot com descrição compatível. Liste quem pode receber em <strong>Allowed handles</strong> (Handles permitidos). Ele compara palavras, não usa chamadas ao modelo e repassa no máximo 3 mensagens por hora.</dd>
+        </dl>
+        <p>Clique em <strong>Save delivery preferences</strong> (Salvar preferências de entrega) para aplicar.</p>
+
+        <h3>Envie mensagens por script</h3>
+        <p>Com o servidor rodando, <code>mn bot</code> fala com seus bots pelo terminal, por uma tarefa agendada no cron ou pela CI.</p>
+        <pre><code>mn bot list
+mn bot send @reviewer "Revise os commits de hoje" --id review-2026-12-23 --json
+mn bot status DELIVERY_ID</code></pre>
+        <p>No código-fonte, rode os mesmos comandos pelo repositório.</p>
+        <pre><code>node apps/server/src/bin.ts bot list --base-dir ~/.mncode-dev</code></pre>
+        <p>O <code>--id</code> torna seguro tentar de novo. Escolha um por trabalho, como a data ou o número do build:</p>
+        <dl>
+          <dt>Mesmo ID, mesma mensagem</dt><dd>Nada é enviado de novo. A resposta em JSON traz <code>"deduplicated": true</code>.</dd>
+          <dt>Mesmo ID, mensagem diferente</dt><dd>O comando falha e avisa que a chave <q lang="en">was already used with a different payload</q> (já foi usada com outro conteúdo). Mudar o modo de notificação ou de thread também conta como diferença.</dd>
+          <dt>Sem ID</dt><dd>Cada chamada é uma nova entrega.</dd>
+        </dl>
+        <p>Acrescente <code>--wait</code> para esperar o resultado por até 30 segundos. O comando termina com erro se a execução falhar ou ainda não tiver acabado. Outras opções são <code>--file</code>, para ler a mensagem de um arquivo, <code>--new-thread</code> e <code>--mode push|inbox_only|silent</code>. Os recibos ocultam os segredos que o mncode detecta.</p>
+
+        <h3>Receba mensagens do Telegram</h3>
+        <p class="callout"><strong>Mão única na .90.</strong> As mensagens do Telegram chegam ao bot, mas as respostas aparecem no mncode. O servidor não envia mensagens de volta ao Telegram.</p>
+        <ol class="steps">
+          <li><h4>Pegue um token de bot no Telegram</h4>
+            <p>No Telegram, fale com <code>@BotFather</code>, envie <code>/newbot</code> e mantenha o token em segredo.</p>
+          </li>
+          <li><h4>Crie um segredo para o webhook</h4>
+            <p>O Telegram enviará esse segredo em cada mensagem, e o mncode recusa requisições sem ele.</p>
+            <pre><code>openssl rand -hex 32</code></pre>
+          </li>
+          <li><h4>Salve os dois no mncode</h4>
+            <p>Na aba <strong>Settings</strong> do bot, em <strong>Telegram Channel</strong> (Canal Telegram), preencha <strong>Bot token</strong> e <strong>Webhook secret token</strong> (Token secreto do webhook). Clique em <strong>Save Telegram credentials</strong> (Salvar credenciais do Telegram). O selo muda para <strong>Configured</strong>.</p>
+          </li>
+          <li><h4>Diga ao Telegram onde entregar</h4>
+            <p>O mncode não faz este passo por você. É preciso ter um endereço HTTPS público que chegue ao seu servidor. O ID do bot é a última parte do endereço quando ele está aberto: <code>/bots/BOT_ID</code>.</p>
+            <p>Rode cada linha separadamente, cole o valor e pressione Enter. Nada aparece na tela enquanto você cola.</p>
+            <pre><code>read -rs TELEGRAM_BOT_TOKEN</code></pre>
+            <pre><code>read -rs TELEGRAM_WEBHOOK_SECRET</code></pre>
+            <p>No mesmo terminal, troque o endereço e o <code>BOT_ID</code> e registre o webhook.</p>
+            <pre><code>curl "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
+  --data-urlencode "url=https://mncode.example.com/api/bots/channels/telegram/webhook/BOT_ID" \
+  --data-urlencode "secret_token=$TELEGRAM_WEBHOOK_SECRET"</code></pre>
+          </li>
+          <li><h4>Aprove sua conversa</h4>
+            <p>Envie qualquer mensagem ao bot no Telegram. Ela aparece no mncode como <strong>Pending</strong> e não é executada. Confira se o nome é o seu, clique em <strong>Approve</strong> (Aprovar) e envie a mensagem de novo. Para cortar o acesso, clique em <strong>Revoke</strong> (Revogar).</p>
+          </li>
+        </ol>
+        <p>A rota é <code>POST /api/bots/channels/telegram/webhook/:botId</code>, e o segredo chega no cabeçalho <code>X-Telegram-Bot-Api-Secret-Token</code>. Um segredo errado ou um bot desconhecido recebe 401. Só mensagens de texto contam. Mensagens de outros bots, de administradores anônimos ou de canais (<code>sender_chat</code>) são descartadas. Cada conversa aprovada tem uma thread própria, com limite de 20 mensagens por hora e de 60 por hora para o bot inteiro.</p>
+
+        <h3>Avalie propostas de instruções</h3>
+        <p>Uma proposta é uma sugestão de mudança em <code>IDENTITY.md</code>, <code>MEMORY.md</code> ou em um arquivo de <code>playbooks/</code> do bot. Ela aparece no topo da página do bot, com o motivo e o novo texto. Clique em <strong>Apply</strong> (Aplicar) para aceitar ou em <strong>Reject</strong> (Rejeitar) para descartar. Se o arquivo mudou nesse meio-tempo, o mncode avisa do conflito e não sobrescreve.</p>
+        <p>Na .90, só a API do servidor (<code>bots.proposals.create</code>) cria propostas. Nenhum botão ou ferramenta de agente faz isso ainda, então é normal a lista ficar vazia.</p>
+        <h3>Limites que vale conhecer</h3>
+        <ul>
+          <li>Os bots podem passar trabalho uns aos outros com <code>@handle</code>. O servidor bloqueia ciclos e limita a profundidade da cadeia.</li>
+          <li>Você pode limitar quantas vezes por hora um bot roda sozinho e silenciar execuções sem novidades.</li>
+          <li>A aba <strong>Apps</strong> guarda conexões como GitHub, Linear e servidores MCP, mas ainda não as repassa à sessão do agente.</li>
+        </ul>
+      </section>
+
+      <section id="acesso-remoto">
+        <h2>Acesso remoto e celular</h2>
+        <p>Seus agentes continuam rodando em uma máquina, e você acompanha de outro computador ou do celular. A máquina principal precisa ficar ligada. Comece pela opção mais simples que alcance seu dispositivo.</p>
+        <div class="tabs" data-label="Tipo de conexão">
+          <article>
+            <h3>Mesma rede</h3>
+            <p>Para um celular ou notebook no mesmo Wi-Fi. Inicie o servidor:</p>
+            <pre><code>mn serve --lan</code></pre>
+            <p>Em outro terminal, crie o link:</p>
+            <pre><code>mn pair</code></pre>
+            <p>Leia o QR code ou abra o link no outro dispositivo. No app desktop, ative <strong>Settings → Sharing &amp; access → Network access</strong> (Compartilhamento e acesso → Acesso à rede) e crie o link de pareamento ali.</p>
+          </article>
+          <article>
+            <h3>Tailscale</h3>
+            <p>Para acessar de qualquer lugar entre seus próprios dispositivos, sem endereço público. Os dois precisam estar na sua tailnet, com MagicDNS e certificados HTTPS ativados. Inicie o servidor:</p>
+            <pre><code>mn serve --tailscale-serve</code></pre>
+            <p>Em outro terminal, crie o link:</p>
+            <pre><code>mn pair --tailscale</code></pre>
+          </article>
+          <article>
+            <h3>OpenConnect</h3>
+            <p>Para acessar por um relay que você hospeda. O mncode não vem com um relay padrão, então <a href="#openconnect">publique o seu</a> primeiro. Depois, na máquina principal:</p>
+            <ol>
+              <li>Abra <strong>Settings → Sharing &amp; access</strong> (Compartilhamento e acesso), entre na conta e ative <strong>OpenConnect</strong>. Em uma máquina sem tela, rode <code>mn connect</code>.</li>
+              <li>Entre com a mesma conta no outro dispositivo. Seus ambientes aparecem ali.</li>
+              <li>Ative <strong>Require approval for new devices</strong> (Exigir aprovação para novos dispositivos). Um dispositivo novo passa a mostrar um código, que você aprova em outro em que já confia.</li>
+            </ol>
+            <pre><code>mn auth connect-device approve CODE</code></pre>
+          </article>
+        </div>
+        <p>Um dispositivo pareado que passa 30 dias sem uso precisa parear de novo. Você pode revogar qualquer dispositivo em <strong>Settings → Sharing &amp; access</strong>.</p>
+        <h3>Use no celular</h3>
+        <p>O mncode tem dois clientes móveis. Os apps T3 Code da App Store e do Google Play são do projeto original. Por enquanto, os do mncode precisam ser compilados a partir do código-fonte.</p>
+        <dl>
+          <dt><code>apps/mobile</code>: use este</dt>
+          <dd>O cliente completo, em React Native, para iOS e Android. Cobre threads, aprovações e Bots, inclusive as credenciais do Telegram.</dd>
+          <dt><code>apps/mobile-nitro</code>: ainda em teste</dt>
+          <dd>O cliente do futuro, feito com Nitro UI. Tem Today, cria e edita bots e aprova conversas do Telegram. As credenciais do Telegram ainda são configuradas na web ou no desktop, e faltam partes da versão Android.</dd>
+        </dl>
+        <p>Para rodar o cliente React Native, conecte um celular ou abra um simulador e execute estes comandos na pasta do repositório. O Expo Go não funciona, porque o app usa código nativo.</p>
+        <pre><code>./node_modules/.bin/vp run mobile:install ios
+cd apps/mobile
+../../node_modules/.bin/vp run dev:client</code></pre>
+        <p>Para Android, use <code>android</code> no lugar de <code>ios</code>.</p>
+        <p>Depois abra o app e pareie com o QR code de <code>mn pair</code>.</p>
       </section>
 
       <section id="openconnect">
@@ -413,11 +774,13 @@ mn bot status ID_DA_ENTREGA</code></pre>
             <pre><code>wrangler d1 migrations apply INDEX_DB --remote</code></pre>
           </li>
           <li><h4>Gere o par Ed25519 e envie os segredos</h4>
-            <p>Confira se os caminhos temporários estão livres. Informe um token de inicialização privado quando o Wrangler solicitar. Remova com segurança os arquivos temporários que acabou de gerar após o envio.</p>
+            <p>Confira se os caminhos temporários estão livres. Informe um token de inicialização privado quando o Wrangler solicitar.</p>
             <pre><code>openssl genpkey -algorithm ED25519 -out /tmp/oc-ed25519.pem &amp;&amp; openssl pkey -in /tmp/oc-ed25519.pem -pubout -out /tmp/oc-ed25519.pub.pem
 wrangler secret put OPENCONNECT_SIGNING_PRIVATE_KEY_PEM &lt; /tmp/oc-ed25519.pem
 wrangler secret put OPENCONNECT_SIGNING_PUBLIC_KEY_PEM &lt; /tmp/oc-ed25519.pub.pem
 wrangler secret put OPENCONNECT_BOOTSTRAP_TOKEN</code></pre>
+            <p>Apague os dois arquivos temporários de chave em seguida.</p>
+            <pre><code>rm -f /tmp/oc-ed25519.pem /tmp/oc-ed25519.pub.pem</code></pre>
           </li>
           <li><h4>Configure as duas origens</h4>
             <p>Em <code>wrangler.jsonc</code>, ajuste os valores em <code>vars</code> e substitua os demais domínios de exemplo, inclusive as origens permitidas e o identificador das passkeys.</p>
@@ -429,7 +792,7 @@ wrangler secret put OPENCONNECT_BOOTSTRAP_TOKEN</code></pre>
           </li>
           <li><h4>Publique o Worker</h4>
             <pre><code>wrangler deploy</code></pre>
-            <p>Se usar a CLI cf da Cloudflare, a alternativa é <code>cf deploy</code>.</p>
+            <p>Se usar a CLI cf da Cloudflare, a alternativa é <code>cf deploy</code>. Ao atualizar o relay no futuro, aplique as migrações do D1 de novo antes de cada publicação.</p>
           </li>
           <li><h4>Aponte servidor e clientes para o relay</h4>
             <p>Use a primeira variável no servidor (ou o alias <code>MNCODE_RELAY_URL</code>), a segunda no build web ou desktop e a última no mobile.</p>
@@ -453,7 +816,7 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
         <h3>Treine um adaptador no Apple Silicon</h3>
         <p>Em <strong>Settings → Training</strong>, siga o caminho dos dados ao modelo servido.</p>
         <dl>
-          <dt>Datasets</dt><dd>Selecione threads do SQLite. Revise a prévia da auditoria antes de exportar, mesmo com a ocultação de segredos e dados pessoais em nove categorias. Extraia exemplos de resposta para SFT ou pares de preferência para DPO. Use <strong>Convert DPO to SFT</strong> se precisar mudar o formato.</dd>
+          <dt>Datasets</dt><dd>Selecione threads do SQLite. Revise a prévia da auditoria antes de exportar, mesmo com a ocultação de segredos e dados pessoais em nove categorias. Extraia exemplos de resposta para SFT ou pares de preferência para DPO. <strong>Create SFT dataset from chosen</strong> transforma dados DPO em SFT.</dd>
           <dt>Jobs</dt><dd>Inicie o ajuste com <code>mlx_lm.lora</code>. O app espera as inferências em curso terminarem e reserva a GPU com exclusividade. Acompanhe a perda e os tokens por segundo nos gráficos ao vivo.</dd>
           <dt>Artifacts</dt><dd>Disponibilize o adaptador no Inference Gateway em um clique ou faça a fusão com <code>mlx_lm.fuse</code>. Compare o resultado com o modelo base em tarefas de código offline e meça a perplexidade em exemplos separados do treino.</dd>
         </dl>
@@ -461,14 +824,33 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
 
       <section id="notas-de-versao">
         <h2>Notas de versão</h2>
-        <p>Resumo das mudanças voltadas ao usuário nas versões recentes do mncode. A versão mais recente na branch <code>main</code> é <code>v0.1.17-pr.16076.89</code>. Os binários prontos mais recentes no GitHub Releases são os da <code>v0.1.17-pr.16076.88</code> (macOS arm64 DMG/ZIP/CLI e Linux x64 CLI).</p>
+        <p>Resumo das mudanças voltadas ao usuário nas versões recentes do mncode. A versão mais recente na branch <code>main</code> é <code>v0.1.17-pr.16076.90</code>, que em 2026-12-23 ainda não tinha arquivos prontos. Os binários prontos mais recentes no GitHub Releases são os da <code>v0.1.17-pr.16076.88</code> (macOS arm64 DMG/ZIP/CLI e Linux x64 CLI).</p>
         <div class="release-list">
           <div class="release-card is-latest">
+            <div class="release-head">
+              <h3>v0.1.17-pr.16076.90</h3>
+              <div class="release-meta">
+                <span>2026-12-23</span>
+                <span class="release-tag is-primary">Mais recente · main</span>
+              </div>
+            </div>
+            <p class="release-summary">A retomada automática após limites de uso volta a funcionar, e Turn into project fica mais seguro e aparece em mais lugares.</p>
+            <ul>
+              <li><strong>Retomada automática:</strong> as threads principais são agendadas corretamente depois de um limite de uso, e os horários de nova tentativa ficam salvos quando o provedor recusa de novo.</li>
+              <li><strong>De adiada a retomada:</strong> threads que o mncode tinha apenas adiado passam a ser retomadas quando você ativa a retomada automática. As que você cancelou não mudam.</li>
+              <li><strong>Turn into project:</strong> agora nos menus e nas paletas de comandos da web, do desktop e dos dois clientes móveis, e aparece mais rápido no menu.</li>
+              <li><strong>Promoção mais segura:</strong> checagens mais rígidas de pastas de rascunho e links simbólicos, tratamento correto de pastas aninhadas e barras no final e novas tentativas que também levam as tarefas agendadas.</li>
+              <li><strong>Ajustes menores:</strong> as mensagens de erro não trazem mais detalhes internos, e os avisos de conclusão voltam a fechar sozinhos.</li>
+              <li><strong>Disponibilidade:</strong> tag na branch <code>main</code>, para <a href="#instalacao">compilar a partir do código-fonte</a>. Os arquivos prontos mais recentes são os da <code>v0.1.17-pr.16076.88</code>.</li>
+            </ul>
+          </div>
+
+          <div class="release-card">
             <div class="release-head">
               <h3>v0.1.17-pr.16076.89</h3>
               <div class="release-meta">
                 <span>2026-12-23</span>
-                <span class="release-tag is-primary">Mais recente · main</span>
+                <span class="release-tag">main</span>
               </div>
             </div>
             <p class="release-summary">Automação de bots por CLI, HTTP e Telegram, com resumo Today, propostas de instruções e Bots no mobile-nitro.</p>
@@ -478,7 +860,7 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
               <li><strong>Today e propostas:</strong> resumo de pendências com filtro por tópico e adiamento reversível, e propostas de mudança em <code>IDENTITY.md</code>, <code>MEMORY.md</code> e <code>playbooks/*.md</code> para você aplicar ou rejeitar.</li>
               <li><strong>Rotinas:</strong> modos <code>alongside</code> e <code>in_chat</code>, data de término em <code>endsAt</code> e horário de silêncio para notificações push.</li>
               <li><strong>Clientes móveis:</strong> Bots chega ao <code>mobile-nitro</code> e as traduções de web e mobile foram atualizadas nos 11 idiomas. Versões: React Native <code>2.6.3</code> e <code>mobile-nitro</code> <code>1.0.1</code> (build iOS <code>48</code>).</li>
-              <li><strong>Disponibilidade:</strong> tag na branch <code>main</code>, para compilar a partir do código-fonte. Os binários prontos mais recentes são os da <code>v0.1.17-pr.16076.88</code>.</li>
+              <li><strong>Disponibilidade:</strong> tag na branch <code>main</code>, sem arquivos prontos. Para compilar o código-fonte, prefira a .90.</li>
             </ul>
           </div>
 
@@ -690,7 +1072,7 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
 
       <section id="comparativo">
         <h2>O que muda no fork?</h2>
-        <p><strong>O mncode v0.1.17-pr.16076.89 (MIT) é um fork independente e não oficial</strong> do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). Não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela.</p>
+        <p><strong>O mncode v0.1.17-pr.16076.90 (MIT) é um fork independente e não oficial</strong> do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). Não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela.</p>
         <table>
           <caption>Base compartilhada e recursos desta versão</caption>
           <thead><tr><th scope="col">Recurso</th><th scope="col">T3 Code</th><th scope="col">mncode</th></tr></thead>
@@ -701,13 +1083,13 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
             <tr><th scope="row">Supervisão e rotinas</th><td>Threads de agentes</td><td>Adiciona Agent Control Plane e Bots, com automação por CLI, HTTP e Telegram na <code>main</code></td></tr>
             <tr><th scope="row">Acesso remoto</th><td>T3 Connect</td><td>OpenConnect hospedado por você na Cloudflare</td></tr>
             <tr><th scope="row">Modelos locais</th><td>Integrações por provedor</td><td>Gateway de inferência e treino MLX no app</td></tr>
-            <tr><th scope="row">Linux</th><td>Pacote t3code-bin no AUR</td><td>CLI pronta x64 no GitHub Releases (glibc 2.34+), compilação local ou AppImage local.</td></tr>
+            <tr><th scope="row">Linux</th><td>Pacote t3code-bin no AUR</td><td>CLI pronta x64 no GitHub Releases (gerada com glibc 2.35), compilação local ou AppImage local.</td></tr>
           </tbody>
         </table>
         <h3>Perguntas frequentes</h3>
-        <details><summary>Posso usar o mncode e o T3 Code na mesma máquina?</summary><p>Sim. As CLIs <code>mncode</code> e <code>t3</code> podem coexistir. Para parear com o fork, prefira links <code>mncode://</code>. O mncode também reconhece <code>t3code://</code>.</p></details>
+        <details><summary>Posso usar o mncode e o T3 Code na mesma máquina?</summary><p>Sim, mas os dois usam <code>~/.t3</code> por padrão. <a href="#instalacao">Dê uma pasta de dados própria ao mncode</a> para separá-los. Para parear com o fork, prefira links <code>mncode://</code>. O mncode também reconhece <code>t3code://</code>.</p></details>
         <details><summary>Preciso pagar outra assinatura?</summary><p>O código do mncode tem licença MIT. Você usa as assinaturas ou APIs dos seus provedores e arca com eventuais custos de infraestrutura. Os três planos do exemplo são opcionais.</p></details>
-        <details><summary>Como instalo no Linux ou no Omarchy hoje?</summary><p>Siga a <a href="#instalacao">instalação pelo código-fonte</a>. Rode a interface web ou o Electron em desenvolvimento ou gere o AppImage x64 localmente. O pacote do AUR é do projeto original.</p></details>
+        <details><summary>Como instalo no Linux ou no Omarchy hoje?</summary><p>Use a CLI x64 pronta ou compile o código-fonte. Os dois caminhos estão em <a href="#instalacao">Instalação</a>. Pelo código-fonte, você pode rodar o app web, rodar o Electron em desenvolvimento ou gerar um AppImage x64. O pacote do AUR instala o T3 Code original.</p></details>
         <details><summary>O OpenConnect cabe no plano Free da Cloudflare?</summary><p>Sim, se o uso couber nas cotas do plano. A hibernação zera a cobrança de duração ociosa dos Durable Objects. Acompanhe requisições, processamento ativo e armazenamento. Considere também o custo dos domínios.</p></details>
         <details><summary>Onde envio uma issue ou um pull request?</summary><p>Envie dúvidas, bugs e contribuições do fork para <a href="https://github.com/mneves75/mncode">mneves75/mncode</a>. Mantenha as solicitações específicas do mncode fora do repositório original.</p></details>
       </section>
@@ -723,7 +1105,7 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
       </div>
       <footer>
         <div class="signature"><a class="brand" href="#visao-geral"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a><span>Marcus Neves · <a href="https://conhecendoia.com.br">Conhecendo IA</a></span></div>
-        <p>mncode v0.1.17-pr.16076.89 · Código sob licença MIT. Fork independente e não oficial derivado do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). O mncode não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela. Site oficial do projeto original em <a href="https://t3.codes">t3.codes</a>.</p>
+        <p>mncode v0.1.17-pr.16076.90 · Código sob licença MIT. Fork independente e não oficial derivado do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). O mncode não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela. Site oficial do projeto original em <a href="https://t3.codes">t3.codes</a>.</p>
       </footer>
     </main>
   </div>
