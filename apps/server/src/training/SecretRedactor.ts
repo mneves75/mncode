@@ -2,17 +2,17 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodeOS from "node:os";
 
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
   RedactionAuditFinding,
   RedactionAuditReport,
   RedactionAuditSourceKind,
   RedactionOptions,
   RedactionRuleCategory,
-  ThreadId,
   TrainingChatMessage,
   TrainingDpoRecord,
   TrainingSftRecord,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/training";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

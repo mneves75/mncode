@@ -1,11 +1,7 @@
-import {
-  EnvironmentId,
-  type ProjectId,
-  type ProviderDriverKind,
-  type ProviderInstanceId,
-  type ProviderQuotaPoolConfig,
-  type ServerProvider,
-} from "@t3tools/contracts";
+import { EnvironmentId, type ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderQuotaPoolConfig } from "@t3tools/contracts/controlPlane";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import {
   chooseRotatedProviderInstance,
   providerIdentityInput,

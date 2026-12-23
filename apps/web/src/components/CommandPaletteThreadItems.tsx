@@ -1,6 +1,7 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { openThreadSearchMatch } from "./chat/threadFindStore";
 import {
+  leadFor,
   nextShownOrder,
   threadSearchMatchThread,
   threadSearchRemainder,
@@ -10,20 +11,18 @@ import {
 } from "@t3tools/client-runtime/state/thread-search";
 import {
   foldSearchQuery,
+  isMessageWordMatch,
   PALETTE_MESSAGE_LIMIT,
   PALETTE_THREAD_LIMIT,
   pickedQuery,
   rankMessageMatches,
 } from "@t3tools/shared/paletteSearch";
-import {
-  THREAD_SEARCH_EXPANDED_LIMIT,
-  type EnvironmentId,
-  type ScopedThreadRef,
-  type ThreadId,
-} from "@t3tools/contracts";
+import * as Atom from "effect/reactivity/Atom";
 import { useAtomValue } from "@effect/atom-react";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { THREAD_SEARCH_EXPANDED_LIMIT } from "@t3tools/contracts/threadSearch";
 import { useNavigate } from "@tanstack/react-router";
-import { Atom } from "effect/reactivity";
 import { ArchiveIcon, ChevronDownIcon, MessageSquareIcon } from "lucide-react";
 import { createContext, use, useState } from "react";
 import { useGT, useMessages } from "gt-react";
@@ -331,15 +330,21 @@ export function useCommandPaletteThreadItems(input: {
 
   const { isExpanded } = messageSearch;
   const messageLimit = isExpanded ? THREAD_SEARCH_EXPANDED_LIMIT : PALETTE_MESSAGE_LIMIT;
+  const messageItemByValue = new Map(rankedMessageItems.map((item) => [item.value, item]));
   const order = nextShownOrder(
     shownOrder,
     messageSearch.query,
     rankedMessageItems.map((item) => item.value),
     messageLimit,
-    { locked: hasInteractedWithResults || messageSearch.isSettled },
+    {
+      locked: hasInteractedWithResults || messageSearch.isSettled,
+      canLead: (value) => {
+        const item = messageItemByValue.get(value);
+        return !item?.secondary && isMessageWordMatch(item?.threadContentMatch.quality);
+      },
+    },
   );
   if (order !== shownOrder) setShownOrder(order);
-  const messageItemByValue = new Map(rankedMessageItems.map((item) => [item.value, item]));
   const threadMessageItems = order.keys
     .slice(0, order.shown)
     .flatMap((value) => messageItemByValue.get(value) ?? []);
@@ -463,6 +468,7 @@ export function useCommandPaletteThreadItems(input: {
       item: remainderItem,
       threadsCut: remainder === "more" || remainder === "narrow",
     },
+    leadingMessageValue: leadFor(order, threadSearchQuery),
     now,
     isSearchPending: messageSearch.isPending,
     isSearchFailed: messageSearch.failed,

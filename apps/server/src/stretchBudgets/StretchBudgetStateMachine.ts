@@ -1,5 +1,4 @@
-import type { StretchInitiator } from "@t3tools/contracts";
-
+import type { StretchInitiator } from "@t3tools/contracts/controlPlane";
 export type StretchPauseReason =
   | "max_total_delegates"
   | "stretch_uncached_token_budget"

@@ -1,10 +1,10 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   InferenceDiscoveredServer,
   InferenceDiscoveryResult,
-  ProviderDriverKind,
-  ServerProvider,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/inference";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
   type AtomCommandResult,

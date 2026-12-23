@@ -1,9 +1,9 @@
+import { BotId } from "@t3tools/contracts/baseSchemas";
 import {
   BOT_MAX_HANDOFF_DEPTH,
-  BotId,
   type BotHandoffStatus,
   type BotInboxItemStatus,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/bots";
 import * as Result from "effect/Result";
 import { assert, describe, it } from "@effect/vitest";
 

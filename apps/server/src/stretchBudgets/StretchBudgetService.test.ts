@@ -8,13 +8,12 @@ import * as Path from "effect/Path";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 import { describe, expect, it } from "@effect/vitest";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   DEFAULT_AGENT_SAFETY_CONFIG,
-  ThreadId,
   type AgentSafetyConfig,
   type PeerDelegationEnvelope,
-} from "@t3tools/contracts";
-
+} from "@t3tools/contracts/controlPlane";
 import { turnBudgetTokens, turnTokenCounts } from "../usage/turnTokenCounts.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as StretchBudgetService from "./StretchBudgetService.ts";

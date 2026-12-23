@@ -4,7 +4,7 @@ import {
   type WorkflowRun,
   type WorkflowRunStatus,
   type WorkflowRunsSnapshot,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/workflow";
 import { arb, forAll } from "@t3tools/shared/testing/propertyCheck";
 
 import {

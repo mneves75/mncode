@@ -1,3 +1,4 @@
+import * as Atom from "effect/reactivity/Atom";
 import { useAtomValue } from "@effect/atom-react";
 import {
   searchableThreadGroups,
@@ -5,12 +6,10 @@ import {
   threadGroupSearch,
 } from "@t3tools/client-runtime/state/thread-groups";
 import { filterVisibleThreadListThreads } from "@t3tools/client-runtime/state/thread-list";
-import type { ThreadGroup } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import { T, useGT } from "gt-react";
 import { ListTreeIcon } from "lucide-react";
-import { lazy, Suspense, useState } from "react";
-
+import { Suspense, lazy, useState } from "react";
 import { randomUUID } from "../lib/utils";
 import { readThreadShells } from "../state/entities";
 import { environmentThreadShells } from "../state/threads";
@@ -72,7 +71,7 @@ export function ThreadGroupDialogBody({
     request.kind === "rename"
       ? (request.group.icon ??
         readThreadShells().find(
-          (thread) => thread.group?.id === request.group.id && thread.group.icon,
+          (thread) => thread.group?.id === request.group.id && thread.group?.icon,
         )?.group?.icon)
       : undefined,
   );

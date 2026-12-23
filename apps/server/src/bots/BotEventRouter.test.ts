@@ -6,14 +6,16 @@ import {
   MessageId,
   NodeId,
   ProjectId,
-  ProviderInstanceId,
   RunId,
   RuntimeRequestId,
   ThreadId,
-  type BotRecord,
-  type OrchestrationV2DomainEvent,
-  type OrchestrationV2StoredEvent,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type { BotRecord } from "@t3tools/contracts/bots";
+import type {
+  OrchestrationV2DomainEvent,
+  OrchestrationV2StoredEvent,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
@@ -38,8 +40,7 @@ import { isSilentBotReply, stripQuietBotMarker } from "./BotStateMachines.ts";
 import * as BotStore from "./BotStore.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import { OrchestratorDispatchError } from "../orchestration-v2/Orchestrator.ts";
-import { CommandId, TurnItemId } from "@t3tools/contracts";
-
+import { CommandId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 const makeTestLayer = (options?: {
   readonly stateDir?: string;
   readonly launches?: Array<{ readonly projectId: ProjectId; readonly threadId?: ThreadId }>;

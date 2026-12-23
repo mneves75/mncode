@@ -1,4 +1,4 @@
-import type { DesktopAppBranding } from "@t3tools/contracts";
+import type { DesktopAppBranding } from "@t3tools/contracts/ipc";
 import { desktopDownloadPage } from "@t3tools/shared/cliRelease";
 import {
   formatAppDisplayName,

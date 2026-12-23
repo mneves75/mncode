@@ -1,5 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
-import { AgentProfileId, type RuntimeMode, ThreadId } from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { AgentProfileId } from "@t3tools/contracts/controlPlane";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";

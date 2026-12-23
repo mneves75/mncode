@@ -2,11 +2,8 @@
 import * as NodeChildProcess from "node:child_process";
 import * as NodeNet from "node:net";
 
-import {
-  InferenceServerId,
-  type TrainingArtifact,
-  type TrainingArtifactId,
-} from "@t3tools/contracts";
+import { InferenceServerId } from "@t3tools/contracts/inference";
+import type { TrainingArtifact, TrainingArtifactId } from "@t3tools/contracts/training";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

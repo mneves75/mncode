@@ -8,20 +8,21 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import {
-  BOT_MAX_HANDOFF_DEPTH,
   BotId,
   CommandId,
   ProjectId,
-  ProviderInstanceId,
   RunId,
   ScheduledTaskId,
   ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import {
+  BOT_MAX_HANDOFF_DEPTH,
   type BotHandoffStatus,
   type BotLifecycleStatus,
-  type OrchestrationV2Run,
-  type WorkflowRunStatus,
-  type WorkflowRunsSnapshot,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/bots";
+import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { WorkflowRunStatus, WorkflowRunsSnapshot } from "@t3tools/contracts/workflow";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

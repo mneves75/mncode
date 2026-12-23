@@ -1,5 +1,5 @@
-import type { OrchestrationV2Run, TurnTokenUsage } from "@t3tools/contracts";
-
+import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
+import type { TurnTokenUsage } from "@t3tools/contracts/providerRuntime";
 /** The input counter includes cache reads and writes; reasoning is part of output. */
 export function turnTokenCounts(usage: TurnTokenUsage | undefined) {
   const measured = usage?.usageStatus === "unavailable" || usage?.localCommand ? undefined : usage;

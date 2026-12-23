@@ -1,8 +1,8 @@
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { InferenceServerId } from "@t3tools/contracts/inference";
 import {
-  InferenceServerId,
   RedactionAuditReport,
   RedactionOptions,
-  ThreadId,
   TrainerBackendId,
   TrainingArtifact,
   TrainingArtifactId,
@@ -23,7 +23,7 @@ import {
   TrainingJobStatus,
   TrainingMetricTick,
   TrainingObjective,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/training";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

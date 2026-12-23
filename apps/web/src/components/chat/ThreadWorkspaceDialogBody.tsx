@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { ProjectId } from "@t3tools/contracts";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import { foldSearchText } from "@t3tools/shared/path";
 import { T, useGT, useMessages } from "gt-react";
 import { SearchIcon, MessageSquareDashedIcon } from "lucide-react";

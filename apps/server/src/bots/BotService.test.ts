@@ -1,13 +1,11 @@
 import { assert, describe, it } from "@effect/vitest";
+import { ProjectId, ScheduledTaskId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   DEFAULT_WEBHOOK_SIGNATURE,
-  ProjectId,
-  ProviderInstanceId,
-  ScheduledTaskId,
-  ThreadId,
   type ScheduledTask,
   type ScheduledTaskUpsertInput,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/scheduledTask";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";

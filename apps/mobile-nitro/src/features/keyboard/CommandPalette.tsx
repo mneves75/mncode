@@ -22,13 +22,12 @@ import {
   type EnvironmentThreadSearchMatch,
   type ShownOrder,
 } from "@t3tools/client-runtime/state/thread-search";
-import {
-  AuthOrchestrationOperateScope,
-  type EnvironmentId,
-  type ScopedThreadRef,
-  THREAD_JUMP_KEYBINDING_COMMANDS,
-  THREAD_SEARCH_EXPANDED_LIMIT,
-} from "@t3tools/contracts";
+import { pickTriageEnvironment } from "@t3tools/client-runtime/state/triage-target";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { THREAD_JUMP_KEYBINDING_COMMANDS } from "@t3tools/contracts/keybindings";
+import { THREAD_SEARCH_EXPANDED_LIMIT } from "@t3tools/contracts/threadSearch";
 import {
   foldSearchQuery,
   PALETTE_MESSAGE_LIMIT,
@@ -41,7 +40,7 @@ import {
 import { searchMatchHintLabel } from "@t3tools/shared/paletteSearchCopy";
 import { POP_DIRECTIONAL_ISOLATE, textDirectionIsolate } from "@t3tools/shared/textDirection";
 import { T3UIKit } from "app-t3uikit";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
 import {
   createContext,
@@ -99,7 +98,6 @@ import {
   turnThreadIntoProject,
 } from "../home/threadListActions.ts";
 import { useCanMoveThreadWorkspace } from "../thread/useThreadWorkspace.ts";
-import { pickTriageEnvironment } from "../triage/triageTarget.ts";
 import { startTriage } from "../triage/useStartTriage.ts";
 import {
   type CommandPaletteItem,
@@ -322,13 +320,13 @@ function OpenCommandPaletteContent() {
   const query = useAtomValue(queryAtom);
   const now = useAtomValue(openedAtAtom);
   const activeRoute = useAtomValue(activeNavigationRouteAtom);
-  const presentations = [...useAtomValue(environmentPresentations.presentationsAtom).values()];
+  const presentationById = useAtomValue(environmentPresentations.presentationsAtom);
+  // The items and results derive from this; a new array would filter them again on every key press.
+  const presentations = useMemo(() => [...presentationById.values()], [presentationById]);
   const projects = useAtomValue(environmentProjects.projectsAtom);
   const threads = useAtomValue(paletteThreadShellsAtom);
   const draft = useAtomValue(newChatDraftAtom);
-  const boringSidebarEnabled = useAtomValue(preferencesAtom, (prefs) =>
-    prefs.labsWarningAccepted ? prefs.boringSidebarEnabled : null,
-  );
+  const boringSidebarEnabled = useAtomValue(preferencesAtom, (prefs) => prefs.boringSidebarEnabled);
 
   const selection = useAtomValue(selectionAtom);
   const inputRef = useRef<TextInputRef | null>(null);
@@ -525,22 +523,20 @@ function OpenCommandPaletteContent() {
       });
     }
 
-    if (boringSidebarEnabled !== null) {
-      actions.push({
-        key: "toggleBoringSidebar",
-        kind: "action",
-        title: boringSidebarEnabled
-          ? m(msg("Turn off boring sidebar"))
-          : m(msg("Turn on boring sidebar")),
-        searchTerms: [
-          "toggle boring sidebar",
-          "group by project",
-          "project folders",
-          m(msg("Boring sidebar (group by project)")),
-        ],
-        run: () => void savePreferences({ boringSidebarEnabled: !boringSidebarEnabled }),
-      });
-    }
+    actions.push({
+      key: "toggleBoringSidebar",
+      kind: "action",
+      title: boringSidebarEnabled
+        ? m(msg("Turn off boring sidebar"))
+        : m(msg("Turn on boring sidebar")),
+      searchTerms: [
+        "toggle boring sidebar",
+        "group by project",
+        "project folders",
+        m(msg("Boring sidebar (group by project)")),
+      ],
+      run: () => void savePreferences({ boringSidebarEnabled: !boringSidebarEnabled }),
+    });
 
     if (canTriage && triageEnvironmentId !== null) {
       const label = labelByEnvironmentId.get(triageEnvironmentId);
@@ -581,8 +577,8 @@ function OpenCommandPaletteContent() {
         ["agents", m(msg("Agents")), ["agents", "subagents", "workers"]],
         ["files", m(msg("Go to file")), ["open", "files", "browse", "search"]],
         ["terminal", m(msg("Open terminal")), ["shell", "console"]],
-        ["review", m(msg("Review changes")), ["diff", "git", "pull request"]],
-        ["copyThreadReference", m(msg("Copy PR link or thread")), ["reference", "clipboard"]],
+        ["review", m(msg("Review changes")), ["diff", "git", "pull request", "merge request"]],
+        ["copyThreadReference", m(msg("Copy PR link or thread")), ["mr", "reference", "clipboard"]],
       ] as const;
       actions.push(
         ...threadActions.map(([command, title, searchTerms]) => ({

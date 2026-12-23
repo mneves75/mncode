@@ -1,13 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import {
-  BOT_HANDLE_PATTERN,
-  type BotId,
-  type BotWithLiveState,
-  type EnvironmentId,
-  type ProjectId,
-  type RuntimeMode,
-} from "@t3tools/contracts";
+import type { BotId, EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { BOT_HANDLE_PATTERN, type BotWithLiveState } from "@t3tools/contracts/bots";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { ArchiveIcon, RotateCcwIcon, Trash2Icon } from "lucide-react";

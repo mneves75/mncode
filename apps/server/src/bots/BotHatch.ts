@@ -1,11 +1,6 @@
-import {
-  type BotCreateInput,
-  type BotFactoryPlaybook,
-  type BotId,
-  ScheduledTaskId,
-  type ScheduledTaskUpsertInput,
-} from "@t3tools/contracts";
-
+import { type BotId, ScheduledTaskId } from "@t3tools/contracts/baseSchemas";
+import type { BotCreateInput, BotFactoryPlaybook } from "@t3tools/contracts/bots";
+import type { ScheduledTaskUpsertInput } from "@t3tools/contracts/scheduledTask";
 export const HATCH_HANDLE = "hatch";
 export const HATCH_HEALTHCHECK_RUNTIME_MODE = "approval-required" as const;
 export const HATCH_HEALTHCHECK_INTERACTION_MODE = "plan" as const;

@@ -1,7 +1,9 @@
-import { EnvironmentId, type TrainingJobSnapshot } from "@t3tools/contracts";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { TrainingJobSnapshot } from "@t3tools/contracts/training";
 import { expect, it, vi } from "vite-plus/test";
-
 import {
   EMPTY_TRAINING_LIVE_STATE,
   type TrainingLiveState,

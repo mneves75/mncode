@@ -66,7 +66,12 @@ export function filterCommandPaletteItems(
     (
       item,
       options,
-    ): (SearchTermsMatch & { explain?: () => SearchMatchHint | undefined }) | null => {
+    ):
+      | (SearchTermsMatch & {
+          explain?: () => SearchMatchHint | undefined;
+          contextOnly?: boolean;
+        })
+      | null => {
       const match = item.threadSearch
         ? scoreThreadSearch(normalizedQuery, item.threadSearch, now, options)
         : scoreSearchTerms(normalizedQuery, [item.title, ...item.searchTerms], options);
@@ -102,7 +107,12 @@ export function filterCommandPaletteItems(
         break;
       }
       const matchHint = match.explain?.();
-      const result = { ...item, titleRanges: match.ranges, ...(matchHint ? { matchHint } : {}) };
+      const result = {
+        ...item,
+        titleRanges: match.ranges,
+        ...(matchHint ? { matchHint } : {}),
+        ...(match.contextOnly ? { contextOnly: true } : {}),
+      };
       (wholeName ? wholeNames : ranked).push(result);
       remaining -= 1;
     }

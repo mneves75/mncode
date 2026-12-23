@@ -1,4 +1,5 @@
-import { OrchestratorMcpFailure, type TrainingOperationError } from "@t3tools/contracts";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import type { TrainingOperationError } from "@t3tools/contracts/training";
 import * as Effect from "effect/Effect";
 
 import * as TrainingService from "../../../training/TrainingService.ts";

@@ -10,7 +10,7 @@ import type {
   ContinuityCauseMetric,
   ContinuityDecisionOutcome,
   ContinuityDecisionRecord,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/controlPlane";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { ClipboardListIcon } from "lucide-react";
 

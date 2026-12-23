@@ -1,28 +1,3 @@
-import { msg } from "gt-i18n";
-import { translatableDetail } from "../errors/translatable.ts";
-import {
-  applyServerProviderCheckStamps,
-  applyServerProviderDeltas,
-  applyUsageLimitSourceCheckStamps,
-  expandSnapshotUnchangedConfig,
-  SERVER_SETTINGS_DEFAULTS_DIGEST,
-  serverConfigSnapshotDigest,
-  type ServerConfig,
-  type ServerConfigStreamEvent,
-  type ServerProvider,
-  type UsageLimitSourceSnapshot,
-  WsSubscribeServerConfigRpc,
-  WS_METHODS,
-} from "@t3tools/contracts";
-import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
-import { KEYBINDINGS_DEFAULTS_DIGEST } from "@t3tools/shared/keybindings";
-import {
-  DEFAULT_SOCKET_ACK_WINDOW,
-  joinSocketFrameParts,
-  SOCKET_ACK_WINDOW_QUERY_PARAM,
-  SOCKET_BYTE_WINDOWED_STREAMS,
-  SOCKET_FRAME_PARTS_QUERY_PARAM,
-} from "@t3tools/shared/socketFrameParts";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -46,37 +21,58 @@ import * as RpcClient from "effect/rpc/RpcClient";
 import * as RpcClientError from "effect/rpc/RpcClientError";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as Socket from "effect/socket/Socket";
-
+import * as Persistence from "../platform/persistence.ts";
+import { msg } from "gt-i18n";
+import { translatableDetail } from "../errors/translatable.ts";
+import type { UsageLimitSourceSnapshot } from "@t3tools/contracts/providerUsageLimits";
+import { WS_METHODS, WsSubscribeServerConfigRpc } from "@t3tools/contracts/rpc";
+import {
+  type ServerConfig,
+  type ServerConfigStreamEvent,
+  type ServerProvider,
+  applyServerProviderCheckStamps,
+  applyServerProviderDeltas,
+  applyUsageLimitSourceCheckStamps,
+  expandSnapshotUnchangedConfig,
+  serverConfigSnapshotDigest,
+} from "@t3tools/contracts/server";
+import { SERVER_SETTINGS_DEFAULTS_DIGEST } from "@t3tools/contracts/settings";
+import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
+import { KEYBINDINGS_DEFAULTS_DIGEST } from "@t3tools/shared/keybindings";
+import {
+  DEFAULT_SOCKET_ACK_WINDOW,
+  SOCKET_ACK_WINDOW_QUERY_PARAM,
+  SOCKET_BYTE_WINDOWED_STREAMS,
+  SOCKET_FRAME_PARTS_QUERY_PARAM,
+  joinSocketFrameParts,
+} from "@t3tools/shared/socketFrameParts";
 import {
   LOCAL_PING_TIMEOUT,
-  makeWsRpcProtocolClient,
   PING_TIMEOUT,
   type WsRpcProtocolClient,
+  makeWsRpcProtocolClient,
 } from "./protocol.ts";
 import {
   createOpenConnectE2eeWebSocketConstructor,
   supportsOpenConnectE2eeRuntime,
 } from "./e2eeSocket.ts";
 import { NETWORK_BLOCKING_HINT, UNRESPONSIVE_HOST_HINT } from "../errors/network.ts";
-import type {
-  ConnectionAttemptError,
-  ConnectionTarget,
-  ConnectionTransientError,
-  PreparedConnection,
-} from "../connection/model.ts";
 import {
+  type ConnectionAttemptError,
   ConnectionBlockedError,
+  type ConnectionTarget,
+  type ConnectionTransientError,
   ConnectionTransientError as ConnectionTransientErrorClass,
+  type PreparedConnection,
 } from "../connection/model.ts";
 import {
+  type ServerConfigProjection,
   applyServerConfigProjection,
   expandServerConfigStreamEvent,
-  type ServerConfigProjection,
   withoutEnvironmentThemes,
 } from "../state/serverConfigProjection.ts";
 import { environmentMismatchError } from "../connection/errors.ts";
 import { recordServerClock } from "../clock.ts";
-import * as Persistence from "../platform/persistence.ts";
 
 const SOCKET_OPEN_TIMEOUT = "15 seconds";
 const DEFAULT_PING_INTERVAL = Duration.seconds(5);

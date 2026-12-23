@@ -1,24 +1,5 @@
-import {
-  type AuthEnvironmentScope,
-  AuthStandardClientScopes,
-  ExecutionEnvironmentDescriptor,
-  ORCHESTRATION_PROTOCOL_VERSION,
-  PortSchema,
-} from "@t3tools/contracts";
-import { cliInstallVersionCommand, isForkOrPrBuildVersion } from "@t3tools/shared/cliRelease";
-import { resolveWorktreeT3Home } from "@t3tools/shared/devHome";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { formatHostForUrl, isWildcardHost } from "@t3tools/shared/hostClassification";
-import { DEFAULT_SIGNAL_EXPORT } from "@t3tools/shared/observability";
-import { buildPairingAppLink } from "@t3tools/shared/remote";
 import * as OtelEnvironment from "@t3tools/shared/otelEnvironment";
-import {
-  buildTailscaleHttpsBaseUrl,
-  DEFAULT_TAILSCALE_SERVE_PORT,
-  ensureTailscaleServe,
-  readTailscaleServeRootHolder,
-  readTailscaleStatus,
-} from "@t3tools/tailscale";
 import * as Config from "effect/Config";
 import * as Console from "effect/Console";
 import * as DateTime from "effect/DateTime";
@@ -28,13 +9,34 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as References from "effect/References";
 import * as Schema from "effect/Schema";
-import { Command, Flag, GlobalFlag } from "effect/cli";
-import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
-
+import * as Command from "effect/cli/Command";
+import * as Flag from "effect/cli/Flag";
+import * as GlobalFlag from "effect/cli/GlobalFlag";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ServerConfig from "../config.ts";
 import * as ManagedLimits from "../policy/managedLimits.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
+import { type AuthEnvironmentScope, AuthStandardClientScopes } from "@t3tools/contracts/auth";
+import { PortSchema } from "@t3tools/contracts/baseSchemas";
+import {
+  ExecutionEnvironmentDescriptor,
+  ORCHESTRATION_PROTOCOL_VERSION,
+} from "@t3tools/contracts/environment";
+import { cliInstallVersionCommand, isForkOrPrBuildVersion } from "@t3tools/shared/cliRelease";
+import { resolveWorktreeT3Home } from "@t3tools/shared/devHome";
+import { formatHostForUrl, isWildcardHost } from "@t3tools/shared/hostClassification";
+import { DEFAULT_SIGNAL_EXPORT } from "@t3tools/shared/observability";
+import { buildPairingAppLink } from "@t3tools/shared/remote";
+import {
+  DEFAULT_TAILSCALE_SERVE_PORT,
+  buildTailscaleHttpsBaseUrl,
+  ensureTailscaleServe,
+  readTailscaleServeRootHolder,
+  readTailscaleStatus,
+} from "@t3tools/tailscale";
 import { resolveBaseDir } from "../os-jank.ts";
 import { isServerRuntimeStateLive } from "../serverOwnership.ts";
 import {
@@ -48,7 +50,7 @@ import {
   resolveHeadlessConnectionString,
 } from "../startupAccess.ts";
 import { authScopesFlag } from "./authScopes.ts";
-import { baseDirFlag, DurationFromString } from "./config.ts";
+import { DurationFromString, baseDirFlag } from "./config.ts";
 import { hostShellWord, resolveHostCliCommand, resolveHostCliHint } from "./invocation.ts";
 
 const WELL_KNOWN_ENVIRONMENT_PATH = "/.well-known/t3/environment";

@@ -2,6 +2,21 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.17-pr.16076.88] - 2026-12-23
+
+- **macOS packaging compile-cache fix:** disambiguated `apps/server/dist/server-*.mjs` by `layerApplication` in `scripts/lib/server-compile-cache.ts` after upstream's `@t3tools/contracts/server` chunk split emitted a second `server-*.mjs` chunk alongside the server entry. This is the published release carrying all `0.1.17-pr.16076.86` and `0.1.17-pr.16076.87` fixes plus upstream sync.
+
+## [0.1.17-pr.16076.87] - 2026-12-23
+
+- **Cold-load build fix:** restored the lazy `ReadOnlySourcePreview` import (`./files/fileSurfaceChrome`) in `composerContextPresentation.tsx` so `apps/web` no longer pulls `@pierre/diffs/dist/components/FileDiff.js` into the initial `WorkerPoolContext` chunk. This is the published release carrying all `0.1.17-pr.16076.86` fixes and upstream sync (`v0.1.17-pr.16076.86` had no release assets).
+
+## [0.1.17-pr.16076.86] - 2026-12-23
+
+- **Self-update fallback:** when a fork/PR build has no managed mirror or `T3CODE_RELEASE_BASE_URL` and its pinned release checksums return HTTP 404, `mn` now resolves the newest published GitHub release on the same track, installs and activates it when strictly newer than the running server (or fails with a clear message when already at/ahead of the latest release), and propagates the resolved `targetVersion` into client progress state.
+- **Desktop updater and download links:** default desktop release links and updater feed recognition point to `mneves75/mncode` (alongside PR #36 download links), and signed macOS release builds now ship `Contents/Resources/app-update.yml`.
+- **SSH runtime discovery:** `t3_installed_runtime()` sorts candidate directories newest-first before running `t3 --version`, avoiding redundant probes and lock/staging stalls across hosts with many older runtimes.
+- **Upstream sync:** merged T3 Code `upstream/main` through `2eae88f4b5d` (from `t3/t3code-sync-openbot-agent-plan`, `5e9eae1ad19`), including migrations `179`–`181`, `@t3tools/contracts/ipc` subpath imports, and SQLite `ThreadSearch` / CJK trigger fixes.
+
 ## [0.1.17-pr.16076.85] - 2026-12-22
 
 - **Webhook redaction in search:** webhook URLs with uppercase `/HOOKS/` paths and secrets inside Markdown link labels now withhold their token consistently across messages, snippets, commands, and in-thread Find.

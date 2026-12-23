@@ -1,15 +1,13 @@
+import { BotPlaybookId, type RunId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   BOT_MAX_MEMORY_FILE_BYTES,
-  BotPlaybookId,
   type BotMemoryFile,
   type BotMemoryFileKind,
   type BotPlaybook,
   type BotPlaybookSaveInput,
   type BotRecord,
-  type RedactionOptions,
-  type RunId,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/bots";
+import type { RedactionOptions } from "@t3tools/contracts/training";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import * as Context from "effect/Context";

@@ -1,13 +1,20 @@
 import {
+  BotHandoffId,
+  BotId,
+  BotInboxItemId,
+  ProjectId,
+  RunId,
+  ScheduledTaskId,
+  ThreadId,
+  TrimmedNonEmptyString,
+} from "@t3tools/contracts/baseSchemas";
+import {
   BotConnectedAppCatalogEntry,
   BotFactoryCreateInput,
   BotFactoryUpdateInput,
   BotHandoff,
   BotHandoffCreateInput,
-  BotHandoffId,
   BotHandle,
-  BotId,
-  BotInboxItemId,
   BotInboxItemStatus,
   BotManagedThreadLink,
   BotMemoryFile,
@@ -21,16 +28,15 @@ import {
   BotSummary,
   BotThreadsLaunchInput,
   BotThreadsListInput,
-  OrchestratorMcpFailure,
-  ProjectId,
+} from "@t3tools/contracts/bots";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import {
   ProviderApprovalDecision,
   ProviderUserInputAnswers,
-  RunId,
-  ScheduledTaskId,
-  ThreadId,
-  TrimmedNonEmptyString,
-} from "@t3tools/contracts";
-import { McpSchema, Tool, Toolkit } from "effect/ai";
+} from "@t3tools/contracts/providerPolicy";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
 import * as Schema from "effect/Schema";
 
 import * as BotConnectedAppsService from "../../../bots/BotConnectedAppsService.ts";

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
-import { isListedThreadLineage } from "@t3tools/contracts";
-
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { isListedThreadLineage } from "@t3tools/contracts/orchestrationV2";
 import { threadKey } from "./entities.ts";
 import { resolveListedAncestorThreadRef, type ListedAncestorThread } from "./threadShell.ts";
 

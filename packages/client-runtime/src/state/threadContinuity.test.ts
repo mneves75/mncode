@@ -1,11 +1,9 @@
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   DEFAULT_THREAD_CONTINUITY_CONFIG,
-  EnvironmentId,
-  ProjectId,
-  ProviderInstanceId,
-  ThreadId,
   type ContinuitySnapshotResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/controlPlane";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { EnvironmentThreadShell } from "./models.ts";

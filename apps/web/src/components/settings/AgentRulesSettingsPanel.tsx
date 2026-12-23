@@ -3,13 +3,13 @@ import {
   AGENT_RULE_GROUPS,
   AGENT_RULE_IDS,
   DEFAULT_AGENT_RULES_SETTINGS,
-  isManagedSettingPath,
   resolveAgentRule,
   utf8ByteLength,
   type AgentRuleId,
   type AgentRulesSettings,
   type ResolvedAgentRule,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/agentRules";
+import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
 import { T, Var, useGT } from "gt-react";
 import { ChevronRightIcon, PencilIcon, RotateCcwIcon, SearchIcon, XIcon } from "lucide-react";
 import { useState } from "react";

@@ -1,4 +1,6 @@
-import { msg, T, useGT, useMessages } from "gt-react-native";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Dialog from "../../components/ui/Dialog";
+import { msg, useGT, useMessages } from "gt-react-native";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { useNavigation } from "@react-navigation/native";
 import { useAtomValue } from "@effect/atom-react";
@@ -6,19 +8,15 @@ import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { managedRelaySessionAtom } from "@t3tools/client-runtime/relay";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
-  runMobileServerUpdateAll,
   type MobileServerUpdateEntry,
+  runMobileServerUpdateAll,
 } from "@t3tools/client-runtime/state/server";
-import type { EnvironmentId } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useRef, useState } from "react";
 import { View } from "react-native";
-import * as Dialog from "../../components/ui/Dialog";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-
 import { AppText as Text } from "../../components/ui/AppText";
-
 import { SettingsScreen } from "./components/SettingsScreen";
 import { CloudEnvironmentRows } from "../connection/CloudEnvironmentRows";
 import { LocalEnvironmentList } from "../connection/LocalEnvironmentList";
@@ -38,10 +36,10 @@ import { relayEnvironmentDiscovery } from "../../state/relay";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { canMaintainEnvironment, findEnvironmentUpdate } from "./environment-maintenance";
 import {
-  applyShowcaseLocalEnvironmentDisplayUrls,
-  resolveShowcaseEnvironmentUpdateDisplayUrl,
   SHOWCASE_AVAILABLE_CLOUD_ENVIRONMENTS,
   SHOWCASE_CONNECTED_CLOUD_ENVIRONMENTS,
+  applyShowcaseLocalEnvironmentDisplayUrls,
+  resolveShowcaseEnvironmentUpdateDisplayUrl,
 } from "../showcase/showcaseEnvironmentRows";
 
 const SHOWCASE_ENABLED = process.env.EXPO_PUBLIC_SHOWCASE === "1";
@@ -260,8 +258,8 @@ export function SettingsEnvironmentsRouteScreen() {
         {pinnedEnvironments.length > 0 ? (
           <View collapsable={false} className="mb-5 gap-3">
             <View className="px-1">
-              <Text className="text-sm font-t3-bold uppercase text-foreground-muted">
-                <T context="section heading for pinned environments">Pinned</T>
+              <Text className="text-sm font-t3-bold text-foreground-muted">
+                {gt({ context: "section heading for pinned environments" })`Pinned`.toUpperCase()}
               </Text>
             </View>
             <LocalEnvironmentList
@@ -284,8 +282,10 @@ export function SettingsEnvironmentsRouteScreen() {
           <View collapsable={false} className={pinnedEnvironments.length > 0 ? "gap-3" : undefined}>
             {pinnedEnvironments.length > 0 ? (
               <View className="px-1">
-                <Text className="text-sm font-t3-bold uppercase text-foreground-muted">
-                  <T context="section heading for unpinned environments">Other environments</T>
+                <Text className="text-sm font-t3-bold text-foreground-muted">
+                  {gt({
+                    context: "section heading for unpinned environments",
+                  })`Other environments`.toUpperCase()}
                 </Text>
               </View>
             ) : null}

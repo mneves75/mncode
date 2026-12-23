@@ -1,5 +1,4 @@
-import type { TrainingJobErrorCategory, TrainingJobStatus } from "@t3tools/contracts";
-
+import type { TrainingJobErrorCategory, TrainingJobStatus } from "@t3tools/contracts/training";
 export type TrainingJobLifecycleState =
   | { readonly phase: "queued" }
   | { readonly phase: "draining_inference" }

@@ -1,4 +1,5 @@
-import type { InferenceServerId, InferenceServerSnapshot, TrainingJobId } from "@t3tools/contracts";
+import type { InferenceServerId, InferenceServerSnapshot } from "@t3tools/contracts/inference";
+import type { TrainingJobId } from "@t3tools/contracts/training";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

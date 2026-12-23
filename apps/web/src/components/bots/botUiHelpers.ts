@@ -1,10 +1,6 @@
 import type { BotNestedThreadOrigin } from "@t3tools/client-runtime/state/bots";
-import type {
-  BotActivityStatus,
-  BotAvatar,
-  BotSummary,
-  ScheduledTaskSchedule,
-} from "@t3tools/contracts";
+import type { BotActivityStatus, BotAvatar, BotSummary } from "@t3tools/contracts/bots";
+import type { ScheduledTaskSchedule } from "@t3tools/contracts/scheduledTask";
 import { getLocale, mSource, msg } from "gt-react";
 
 import { type MessageResolver } from "../../i18n/messages";

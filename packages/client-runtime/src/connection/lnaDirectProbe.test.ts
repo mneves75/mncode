@@ -1,4 +1,4 @@
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Base64Url from "effect/encoding/Base64Url";
 import { describe, expect, it } from "@effect/vitest";
 

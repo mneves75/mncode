@@ -1,19 +1,5 @@
-import {
-  defaultInstanceIdForDriver,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  providerInstanceConfigEnabledFlag,
-  isLocalProviderInstance,
-  resolveProviderInstanceEnabled,
-  type ProviderInstanceConfig,
-  type ProviderInstanceConfigMap,
-  ServerSettings,
-} from "@t3tools/contracts";
 import * as NodeUtil from "node:util";
-
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { resolveCommandPath } from "@t3tools/shared/shell";
-import { noNameServerAnswers } from "@t3tools/provider-noname/server";
 import type * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -21,11 +7,9 @@ import * as Layer from "effect/Layer";
 import type * as SqlClient from "effect/sql/SqlClient";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
-
 import * as ManagedProviders from "../policy/managedProviders.ts";
 import * as Settings from "../serverSettings.ts";
 import * as SecretResolver from "../secrets/SecretResolver.ts";
-import { BUILT_IN_DRIVERS, type BuiltInDriversEnv } from "./builtInDrivers.ts";
 import * as ProviderInstanceRegistry from "./ProviderInstanceRegistry.ts";
 import * as ProviderInstanceRegistryMutator from "./ProviderInstanceRegistryMutator.ts";
 import * as ProviderOrchestrationAdapterInfrastructure from "./ProviderOrchestrationAdapterInfrastructure.ts";
@@ -35,6 +19,22 @@ import type * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import type * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as ServerConfig from "../config.ts";
 import type * as PortScanner from "../preview/PortScanner.ts";
+import {
+  ProviderDriverKind,
+  type ProviderInstanceConfig,
+  type ProviderInstanceConfigMap,
+  ProviderInstanceId,
+  defaultInstanceIdForDriver,
+  isLocalProviderInstance,
+} from "@t3tools/contracts/providerInstance";
+import {
+  ServerSettings,
+  providerInstanceConfigEnabledFlag,
+  resolveProviderInstanceEnabled,
+} from "@t3tools/contracts/settings";
+import { resolveCommandPath } from "@t3tools/shared/shell";
+import { noNameServerAnswers } from "@t3tools/provider-noname/server";
+import { BUILT_IN_DRIVERS, type BuiltInDriversEnv } from "./builtInDrivers.ts";
 
 type ProviderInstanceRegistryHydrationEnv =
   | Exclude<

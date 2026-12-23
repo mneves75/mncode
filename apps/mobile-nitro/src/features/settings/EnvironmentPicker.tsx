@@ -8,17 +8,13 @@ import {
   isSettingsConfigPending,
   isSettingsScopeConfigPending,
 } from "@t3tools/client-runtime/state/shared-settings";
-import { hasToolsSettings } from "@t3tools/client-runtime/tools-settings";
-import type { EnvironmentId } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
 import { useMemo } from "react";
 
 import { useLocale, useMessages } from "../../i18n/messages.ts";
-import {
-  environmentPresentations,
-  mcpFailuresByEnvironmentAtom,
-} from "../../state/environments.ts";
+import { environmentPresentations } from "../../state/environments.ts";
 import { preferencesAtom } from "../../state/preferences.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { environmentProjects } from "../../state/threads.ts";
@@ -65,12 +61,7 @@ const selectedSettingsProjectKeyAtom = Atom.make<string | null>(null).pipe(
   Atom.withLabel("nitro:settings-project-key"),
 );
 
-const chosenEnvironmentAtom = Atom.make<EnvironmentId | null>(null).pipe(
-  Atom.keepAlive,
-  Atom.withLabel("nitro:settings-environment"),
-);
-
-function selectSettingsProject(projectKey: string | null): void {
+export function selectSettingsProject(projectKey: string | null): void {
   appAtomRegistry.set(selectedSettingsProjectKeyAtom, projectKey);
 }
 
@@ -91,7 +82,6 @@ function toggleSettingsScopeEnvironment(
     Array.from(presentations.values(), (presentation) => presentation.entry.target),
   );
   appAtomRegistry.set(selectedEnvironmentIdsAtom, next);
-  appAtomRegistry.set(chosenEnvironmentAtom, environmentId);
 }
 
 /** Multi-environment + project-group scope filter for Settings and Server Settings, matching RN. */
@@ -175,7 +165,6 @@ export function useSettingsEnvironmentMenu(): {
   } | null;
   readonly noServerTargets: boolean;
   readonly hasAgentFeedback: boolean;
-  readonly hasToolsSettings: boolean;
 } {
   const m = useMessages();
   const {
@@ -188,8 +177,6 @@ export function useSettingsEnvironmentMenu(): {
     toggleEnvironment,
     selectProject,
   } = useSettingsScopeFilter();
-
-  const mcpFailures = useAtomValue(mcpFailuresByEnvironmentAtom);
 
   const envGroup = m(msg({ context: "filter menu heading" })`Environment`);
   const projectGroup = m(msg({ context: "filter menu heading" })`Project`);
@@ -235,12 +222,6 @@ export function useSettingsEnvironmentMenu(): {
 
   return {
     noServerTargets: selectedTargets.length === 0,
-    // As on web, Tools shows once an environment has MCP servers, one that failed, or the gateway on.
-    hasToolsSettings: selectedTargets.some(
-      (target) =>
-        hasToolsSettings(target.serverConfig.settings) ||
-        mcpFailures.some((entry) => entry.environmentId === target.environmentId),
-    ),
     hasAgentFeedback:
       selectedProjectKey === null &&
       selectedTargets.some((target) => target.serverConfig.environment.capabilities.agentFeedback),

@@ -1,11 +1,6 @@
 import { groupBotNestedThreads } from "@t3tools/client-runtime/state/bots";
-import {
-  BotId,
-  EnvironmentId,
-  ThreadId,
-  type BotManagedThreadLink,
-  type BotSummary,
-} from "@t3tools/contracts";
+import { BotId, EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { BotManagedThreadLink, BotSummary } from "@t3tools/contracts/bots";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

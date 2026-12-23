@@ -4,7 +4,7 @@ import {
   TrainingDatasetId,
   type RedactionOptions,
   type TrainingDatasetFilter,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/training";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

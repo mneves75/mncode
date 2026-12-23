@@ -1,5 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
-import { MIN_SCHEDULED_TASK_INTERVAL_MS, type ScheduledTaskSchedule } from "@t3tools/contracts";
+import {
+  MIN_SCHEDULED_TASK_INTERVAL_MS,
+  type ScheduledTaskSchedule,
+} from "@t3tools/contracts/scheduledTask";
 import { arb, forAll } from "@t3tools/shared/testing/propertyCheck";
 import * as DateTime from "effect/DateTime";
 

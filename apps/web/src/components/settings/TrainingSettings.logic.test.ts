@@ -1,6 +1,5 @@
+import { IsoDateTime, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  IsoDateTime,
-  ThreadId,
   TrainingArtifactId,
   TrainingDatasetId,
   TrainingEvalRunId,
@@ -12,7 +11,7 @@ import {
   type TrainingEvalComparison,
   type TrainingJobSnapshot,
   type TrainingMetricTick,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/training";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

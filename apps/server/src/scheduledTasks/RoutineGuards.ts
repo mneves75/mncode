@@ -1,9 +1,8 @@
 import {
   DEFAULT_AGENT_SAFETY_CONFIG,
   type AgentSafetyConfig,
-  type ScheduledTaskSchedule,
-} from "@t3tools/contracts";
-
+} from "@t3tools/contracts/controlPlane";
+import type { ScheduledTaskSchedule } from "@t3tools/contracts/scheduledTask";
 export type RoutineGuardViolation =
   | {
       readonly code: "agent_interval_below_floor";

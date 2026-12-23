@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { DesktopUpdateState } from "@t3tools/contracts";
+import type { DesktopUpdateState } from "@t3tools/contracts/ipc";
 
 import {
   getDesktopUpdateButtonTooltip,
   getDesktopUpdateActionError,
+  getDesktopUpdateReleaseHistoryUrl,
+  getDesktopUpdateReleaseUrl,
   installDesktopUpdate,
   resolveDesktopUpdateButtonAction,
 } from "./desktopUpdate.logic";
@@ -99,5 +101,14 @@ describe("desktop update button state", () => {
       downloadedVersion: "1.1.0",
     };
     expect(resolveDesktopUpdateButtonAction(state)).toBe("download");
+  });
+
+  it("defaults desktop release links to the mncode repository", () => {
+    expect(getDesktopUpdateReleaseHistoryUrl(undefined)).toBe(
+      "https://github.com/mneves75/mncode/releases",
+    );
+    expect(getDesktopUpdateReleaseUrl("0.1.17-pr.16076.86", undefined)).toBe(
+      "https://github.com/mneves75/mncode/releases/tag/v0.1.17-pr.16076.86",
+    );
   });
 });

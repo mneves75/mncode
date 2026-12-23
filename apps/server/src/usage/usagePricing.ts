@@ -1,9 +1,9 @@
+import type { UsageModelPriceOverride } from "@t3tools/contracts/settings";
 import type {
   UsageCategoryCost,
   UsageCostSource,
-  UsageModelPriceOverride,
   UsageTokenTotals,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/usage";
 
 import type { UsageRecord, UsageSpeed } from "@t3tools/provider-core/server/usage";
 
@@ -548,7 +548,10 @@ function recordCacheSavingsUsd(record: PricedRecord, rates: TokenRates): number 
     : record.totals.cachedInputTokens * (rates.inputCostPerToken - rates.cacheReadCostPerToken);
 }
 
-/** Single-pass pricing and cache-savings calculation to avoid repeating rate resolution per record. */
+/**
+ * Single-pass pricing and cache-savings calculation to avoid repeating rate resolution per record.
+ * Reasoning tokens are already included in outputTokens; do not charge twice.
+ */
 export function priceUsageWithCacheSavings(
   table: RateTable,
   record: PricedRecord,
@@ -641,17 +644,4 @@ export function priceUsage(
     overrides,
   );
   return priced;
-}
-
-export function cacheSavingsUsd(
-  table: RateTable,
-  record: PricedRecord,
-  overrides?: RateTable,
-): number {
-  const rate = overrides?.get(record.model.trim()) ?? recordRate(table, record);
-  if (rate === null) return 0;
-  return (
-    recordCacheSavingsUsd(record, ratesAt(rate, record.speed, record.totals, record.modelCalls)) ??
-    0
-  );
 }

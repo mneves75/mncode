@@ -1,13 +1,10 @@
+import type { BotId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   BOT_DEFAULT_MAX_AUTONOMOUS_RUNS_PER_HOUR,
   BotOperationError,
-  isRuntimeModeAbove,
-  type BotId,
   type BotRecord,
-  type ProjectId,
-  type RuntimeMode,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/bots";
+import { isRuntimeModeAbove, type RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as Effect from "effect/Effect";
 
 export type BotMutationOrigin = "human_ui" | "human_thread" | "routine_run" | "bot_handoff";

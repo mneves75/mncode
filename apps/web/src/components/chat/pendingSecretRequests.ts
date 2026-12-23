@@ -1,5 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
-
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 export type FillSecret = (value: string) => boolean;
 
 const pendingRequests = new Map<string, Set<FillSecret>>();

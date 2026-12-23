@@ -1,17 +1,16 @@
-import {
-  type BotId,
-  type BotListInput,
-  type BotManagedThreadLink,
-  type BotSummary,
-  type BotThreadKind,
-  type EnvironmentId,
-  type ServerConfig,
-  type ThreadId,
-  WS_METHODS,
-} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
-import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
-
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import type { BotId, EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type {
+  BotListInput,
+  BotManagedThreadLink,
+  BotSummary,
+  BotThreadKind,
+} from "@t3tools/contracts/bots";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import { requestGuarded } from "../rpc/client.ts";
 import { createCommandPermissions } from "./commandPermissions.ts";

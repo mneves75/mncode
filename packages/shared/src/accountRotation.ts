@@ -1,18 +1,16 @@
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type {
+  ServerProviderUsageLimits,
+  ServerProviderUsageWindow,
+} from "@t3tools/contracts/providerUsageLimits";
+import { isProviderAvailable, type ServerProvider } from "@t3tools/contracts/server";
 import {
   type AccountRotationConfig,
-  type EnvironmentId,
-  isProviderAvailable,
   resolveProjectProviderInstanceEnabled,
-  type ModelSelection,
-  type ProjectId,
-  type ProviderDriverKind,
-  type ProviderInstanceId,
-  type ServerProvider,
-  type ServerProviderUsageLimits,
-  type ServerProviderUsageWindow,
   type ServerSettings,
-} from "@t3tools/contracts";
-
+} from "@t3tools/contracts/settings";
 const CLAUDE_SCOPED_WINDOW_PREFIX = "seven_day_";
 const CURSOR_AUTO_MODEL_PATTERN = /^(auto|default|grok|composer)/;
 

@@ -1,4 +1,11 @@
-import { IsoDateTime, MessageId, ProjectId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts";
+import {
+  IsoDateTime,
+  MessageId,
+  ProjectId,
+  RunId,
+  ThreadId,
+  TurnItemId,
+} from "@t3tools/contracts/baseSchemas";
 import { messageMatcher, messageSearchTokens } from "@t3tools/shared/paletteSearch";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
