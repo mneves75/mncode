@@ -1,7 +1,7 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { ThreadGroup } from "@t3tools/contracts";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import { useGT, useMessages } from "gt-react";
 import { lazy, Suspense } from "react";
 import { create } from "zustand";

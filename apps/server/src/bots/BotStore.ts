@@ -1,3 +1,10 @@
+import type {
+  BotHandoffId,
+  BotId,
+  BotInboxItemId,
+  ScheduledTaskId,
+  ThreadId,
+} from "@t3tools/contracts/baseSchemas";
 import {
   BOT_DEFAULT_MAX_AUTONOMOUS_RUNS_PER_HOUR,
   BOT_MAX_LIST_LIMIT,
@@ -6,15 +13,10 @@ import {
   BotInboxItem,
   BotManagedThreadLink,
   BotRecord,
-  type BotHandoffId,
-  type BotId,
-  type BotInboxItemId,
   type BotInboxItemStatus,
   type BotSlug,
   type BotThreadKind,
-  type ScheduledTaskId,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/bots";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

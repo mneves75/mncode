@@ -1,11 +1,12 @@
 import {
   BotId,
-  BotOperationError,
   CommandId,
-  DEFAULT_PROVIDER_INTERACTION_MODE,
-  DEFAULT_RUNTIME_MODE,
-  ScheduledTaskError,
   ThreadId,
+  type ProjectId,
+  type ScheduledTaskId,
+} from "@t3tools/contracts/baseSchemas";
+import {
+  BotOperationError,
   type BotActivityStatus,
   type BotAvatar,
   type BotCreateInput,
@@ -29,12 +30,15 @@ import {
   type BotThreadsLaunchResult,
   type BotUpdateInput,
   type BotWithLiveState,
-  type ModelSelection,
-  type ProjectId,
+} from "@t3tools/contracts/bots";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import {
+  DEFAULT_PROVIDER_INTERACTION_MODE,
+  DEFAULT_RUNTIME_MODE,
   type ProviderInteractionMode,
   type RuntimeMode,
-  type ScheduledTaskId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerPolicy";
+import { ScheduledTaskError } from "@t3tools/contracts/scheduledTask";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";

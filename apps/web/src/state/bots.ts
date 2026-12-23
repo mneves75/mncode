@@ -1,22 +1,16 @@
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { useAtomValue } from "@effect/atom-react";
 import {
+  type BotEnvironmentOverview,
+  EMPTY_BOT_ENVIRONMENT_OVERVIEW,
   collectBotOwnedThreadIds,
   createBotEnvironmentAtoms,
-  EMPTY_BOT_ENVIRONMENT_OVERVIEW,
   isBotsCapabilityEnabled,
-  type BotEnvironmentOverview,
 } from "@t3tools/client-runtime/state/bots";
-import type {
-  BotId,
-  BotListInput,
-  BotManagedThreadLink,
-  BotSummary,
-  EnvironmentId,
-  ThreadId,
-} from "@t3tools/contracts";
-import { AsyncResult, Atom } from "effect/reactivity";
+import type { BotId, EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { BotListInput, BotManagedThreadLink, BotSummary } from "@t3tools/contracts/bots";
 import { create } from "zustand";
-
 import { connectionAtomRuntime } from "../connection/runtime";
 import { useServerConfigs } from "./entities";
 import { useConnectedEnvironmentIds, usePrimaryEnvironmentId } from "./environments";

@@ -3,14 +3,12 @@ import {
   filterOutBotOwnedSidebarThreads,
   groupBotNestedThreads,
 } from "@t3tools/client-runtime/state/bots";
+import { BotId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   BOT_MENTION_KIND,
-  BotId,
-  ProjectId,
-  ThreadId,
   type BotManagedThreadLink,
   type BotSummary,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/bots";
 import { describe, expect, it } from "vite-plus/test";
 
 import { parsePersistedState } from "../../uiStateStore";

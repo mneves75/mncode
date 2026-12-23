@@ -3,10 +3,10 @@ import {
   AgentProfile,
   AgentProfileId,
   type AgentProfileToolGroup,
-  ProviderDriverKind,
   type ProviderGovernanceCapabilities,
-  type ServerSettingsError,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/controlPlane";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { ServerSettingsError } from "@t3tools/contracts/settings";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

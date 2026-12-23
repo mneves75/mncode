@@ -1,15 +1,15 @@
-import {
-  type AgentProfileId,
-  type AgentProfileToolGroup,
-  type AgentSandboxProfile,
-  EnvironmentId,
-  type McpAuditRecord,
-  type McpPolicyConfig,
-  type McpPolicyEffect,
-  type McpPolicyRule,
-  type RuntimeMode,
-  type StretchInitiator,
-} from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type {
+  AgentProfileId,
+  AgentProfileToolGroup,
+  AgentSandboxProfile,
+  McpAuditRecord,
+  McpPolicyConfig,
+  McpPolicyEffect,
+  McpPolicyRule,
+  StretchInitiator,
+} from "@t3tools/contracts/controlPlane";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import { HTML_RENDER_TOOL_NAME } from "@t3tools/shared/htmlRender";
 import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";

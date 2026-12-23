@@ -1,14 +1,14 @@
 // oxlint-disable effecttsgo/node-builtin-import -- pure synchronous audit UUID generation
 import * as NodeCrypto from "node:crypto";
 
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   AgentProfileId,
   McpAuditOutcome,
   type McpAuditRecord,
   McpPolicyEffect,
   StretchInitiator,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/controlPlane";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";

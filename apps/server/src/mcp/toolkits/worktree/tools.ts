@@ -1,27 +1,26 @@
-import {
-  GitStackedAction,
-  ProjectId,
-  TrimmedNonEmptyString,
-  VcsDriverKind,
-  WorktreeMcpFailure,
-  OrchestratorMcpEnvironmentTarget,
-  OrchestratorMcpFailure,
-  VcsListRefsInput,
-  VcsListRefsResult,
-  WorktreeMcpHandoffInput,
-  WorktreeMcpHandoffResult,
-  WorktreeMcpStatusResult,
-  GitRefName,
-  ThreadId,
-} from "@t3tools/contracts";
+import { GitRefName } from "@t3tools/contracts/baseSchemas";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Schema from "effect/Schema";
 import * as ProjectService from "../../../project/ProjectService.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
-import { McpSchema, Tool, Toolkit } from "effect/ai";
-
+import * as McpSchema from "effect/ai/McpSchema";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as WorktreeMcpService from "../../WorktreeMcpService.ts";
+import { ProjectId, ThreadId, TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
+import { GitStackedAction, VcsListRefsInput, VcsListRefsResult } from "@t3tools/contracts/git";
+import {
+  OrchestratorMcpEnvironmentTarget,
+  OrchestratorMcpFailure,
+} from "@t3tools/contracts/orchestratorMcp";
+import { VcsDriverKind } from "@t3tools/contracts/vcs";
+import {
+  WorktreeMcpFailure,
+  WorktreeMcpHandoffInput,
+  WorktreeMcpHandoffResult,
+  WorktreeMcpStatusResult,
+} from "@t3tools/contracts/worktreeMcp";
 
 const dependencies = [
   McpInvocationContext.McpInvocationContext,

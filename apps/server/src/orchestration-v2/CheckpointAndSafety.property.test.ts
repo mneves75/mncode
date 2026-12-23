@@ -1,30 +1,32 @@
 import { assert, describe, it } from "@effect/vitest";
 import {
   CommandId,
-  DEFAULT_SERVER_SETTINGS,
-  GUEST_PENDING_ATTACHMENT_BYTES_LIMIT,
-  GUEST_PENDING_MESSAGE_LIMIT,
-  GUEST_RESOLVED_MESSAGE_LIMIT,
   GuestMessageId,
   GuestShareId,
-  InferenceServerId,
   MessageId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
   ProviderSessionId,
   ProviderThreadId,
   RunAttemptId,
   RunId,
-  SecretProviderId,
   ThreadId,
-  UsageLimitSourceId,
-  type OrchestrationV2AppThread,
-  type OrchestrationV2ProviderCapabilities,
-  type OrchestrationV2ThreadProjection,
-  type ServerSettings,
+} from "@t3tools/contracts/baseSchemas";
+import {
+  GUEST_PENDING_ATTACHMENT_BYTES_LIMIT,
+  GUEST_PENDING_MESSAGE_LIMIT,
+  GUEST_RESOLVED_MESSAGE_LIMIT,
   type ThreadGuestShare,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/guestShare";
+import { InferenceServerId } from "@t3tools/contracts/inference";
+import type {
+  OrchestrationV2AppThread,
+  OrchestrationV2ProviderCapabilities,
+  OrchestrationV2ThreadProjection,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { SecretProviderId } from "@t3tools/contracts/secretReference";
+import { DEFAULT_SERVER_SETTINGS, type ServerSettings } from "@t3tools/contracts/settings";
+import { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
 import { isSlashCommand } from "@t3tools/shared/composerTrigger";
 import { arb, forAll, type Arbitrary } from "@t3tools/shared/testing/propertyCheck";
 import * as DateTime from "effect/DateTime";

@@ -1,3 +1,5 @@
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
@@ -8,13 +10,12 @@ import {
   continuityReasonDescription,
   continuityReasonLabel,
 } from "@t3tools/client-runtime/state/thread-continuity";
-import type { ContinuitySnapshotResult, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ContinuitySnapshotResult } from "@t3tools/contracts/controlPlane";
 import { useNavigate } from "@tanstack/react-router";
-import { AsyncResult, Atom } from "effect/reactivity";
-import { mSource, T, useGT, useMessages } from "gt-react";
+import { T, mSource, useGT, useMessages } from "gt-react";
 import { ActivityIcon } from "lucide-react";
 import { useState } from "react";
-
 import { controlPlaneEnvironment } from "../../state/controlPlane";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { ContinuityContractDialog } from "../continuity/ContinuityContractDialog";

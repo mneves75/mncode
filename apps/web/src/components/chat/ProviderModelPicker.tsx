@@ -1,19 +1,16 @@
-import {
-  ANTIGRAVITY_DEFAULT_MODEL,
-  type InferenceServerId,
-  type ProviderInstanceId,
-  type EnvironmentId,
-  type ProviderDriverKind,
-  type ResolvedKeybindingsConfig,
-} from "@t3tools/contracts";
+import * as Atom from "effect/reactivity/Atom";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
-import { Atom } from "effect/reactivity";
-import { T, useGT, plural, part } from "gt-react";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { InferenceServerId } from "@t3tools/contracts/inference";
+import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
+import { ANTIGRAVITY_DEFAULT_MODEL } from "@t3tools/contracts/model";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { T, part, plural, useGT } from "gt-react";
 import { CpuIcon } from "lucide-react";
 import {
+  type ReactNode,
   createContext,
   memo,
-  type ReactNode,
   useContext,
   useEffect,
   useEffectEvent,
@@ -35,9 +32,9 @@ import { ChatGptSharingControl } from "./ChatGptSharingControl";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { ModelEsque, getDisplayModelName, getTriggerDisplayModelName } from "./providerIconUtils";
 import {
+  type ProviderInstanceEntry,
   resolveProviderInstanceInitials,
   shouldShowInstanceBadge,
-  type ProviderInstanceEntry,
 } from "../../providerInstances";
 import { ComposerControl, type ComposerControlSize } from "./ComposerControl";
 import { takeOpenTarget, useComposerMenuProps } from "./composerEventScope";

@@ -1,14 +1,13 @@
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
+import { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  DEFAULT_SERVER_SETTINGS,
   DEFAULT_THREAD_CONTINUITY_CONFIG,
-  ProviderInstanceId,
-  RunId,
-  ThreadId,
   type ContinuityContract,
   type ContinuityWorkspaceInfo,
   type ThreadContinuityConfig,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/controlPlane";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 

@@ -3,9 +3,8 @@ import {
   type InferenceApiProtocol,
   type InferenceServerSnapshot,
   InferenceServerId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/inference";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as InferenceGateway from "@t3tools/provider-core/server/inferenceGateway";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
 import * as Deferred from "effect/Deferred";

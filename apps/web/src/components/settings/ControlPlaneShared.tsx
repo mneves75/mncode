@@ -1,7 +1,8 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, StretchInitiator, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { StretchInitiator } from "@t3tools/contracts/controlPlane";
 import { useNavigate } from "@tanstack/react-router";
 import { mSource, T, useGT } from "gt-react";
 import { ArrowUpRightIcon, RefreshCwIcon } from "lucide-react";

@@ -3,7 +3,8 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import type { ContinuityMode, EnvironmentId, ThreadContinuityConfig } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ContinuityMode, ThreadContinuityConfig } from "@t3tools/contracts/controlPlane";
 import { mSource, T, useGT } from "gt-react";
 import { useState } from "react";
 

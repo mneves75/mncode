@@ -18,8 +18,7 @@ import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
-import type { DesktopOpenConnectAuthState } from "@t3tools/contracts";
-
+import type { DesktopOpenConnectAuthState } from "@t3tools/contracts/ipc";
 import * as ElectronProtocol from "../electron/ElectronProtocol.ts";
 import * as ElectronSafeStorage from "../electron/ElectronSafeStorage.ts";
 import * as ElectronShell from "../electron/ElectronShell.ts";

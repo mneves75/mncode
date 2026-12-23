@@ -1,9 +1,9 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
-  threadSearchMatchThread,
   type EnvironmentThreadSearchMatch,
+  threadSearchMatchThread,
 } from "@t3tools/client-runtime/state/thread-search";
-import type { MessageId, RunId, TurnItemId } from "@t3tools/contracts";
+import type { MessageId, RunId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 
 // A palette message result opens its thread at that message. The thread
 // screen reads the request while it shows that thread, and finishes it once

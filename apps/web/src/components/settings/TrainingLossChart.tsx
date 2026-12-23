@@ -1,4 +1,4 @@
-import type { TrainingMetricTick } from "@t3tools/contracts";
+import type { TrainingMetricTick } from "@t3tools/contracts/training";
 import { T, useGT, Var } from "gt-react";
 
 import { formatTrainingLoss } from "./TrainingSettings.logic";

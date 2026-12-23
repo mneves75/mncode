@@ -4,16 +4,15 @@ import {
   filterSearchableThreads,
   threadTitleMatchesQuery,
 } from "@t3tools/client-runtime/state/thread-search";
-import {
-  PROVIDER_DISPLAY_NAMES,
-  ProviderDriverKind,
-  ThreadId,
-  type AgentSandboxProfile,
-  type DerivedRunOutcome,
-  type EnvironmentId,
-  type TreeUsageSummary,
-  type ProviderGovernanceCapabilities,
-} from "@t3tools/contracts";
+import { ThreadId, type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type {
+  AgentSandboxProfile,
+  DerivedRunOutcome,
+  TreeUsageSummary,
+  ProviderGovernanceCapabilities,
+} from "@t3tools/contracts/controlPlane";
+import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { msg, part, plural, T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 

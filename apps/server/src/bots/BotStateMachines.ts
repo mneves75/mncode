@@ -1,13 +1,13 @@
+import type { BotId } from "@t3tools/contracts/baseSchemas";
 import {
   BOT_MAX_HANDOFF_DEPTH,
   type BotActivityStatus,
   type BotHandoff,
   type BotHandoffStatus,
-  type BotId,
   type BotInboxItem,
   type BotInboxItemStatus,
   type BotLifecycleStatus,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/bots";
 import * as Result from "effect/Result";
 
 export type BotLifecycleEvent = { readonly type: "archive" } | { readonly type: "restore" };

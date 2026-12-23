@@ -4,21 +4,17 @@ import {
   resolveProviderSkillSourceKind,
   type ProviderSkillSourceKind,
 } from "@t3tools/client-runtime/providerSkills";
-import {
-  type BOT_MENTION_KIND,
-  type BotActivityStatus,
-  type BotAvatar as BotAvatarModel,
-  type BotId,
-  type EnvironmentId,
-  type EnvironmentMachineKind,
-  type ProjectEntry,
-  type ProviderDriverKind,
-  type ProviderInstanceId,
-  type PullRequestContextMetadata,
-  type ScopedThreadRef,
-  type ServerProviderSkill,
-  type ServerProviderSlashCommand,
-} from "@t3tools/contracts";
+import type { BotId, EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type {
+  BOT_MENTION_KIND,
+  BotActivityStatus,
+  BotAvatar as BotAvatarModel,
+} from "@t3tools/contracts/bots";
+import type { PullRequestContextMetadata } from "@t3tools/contracts/composerContext";
+import type { EnvironmentMachineKind, ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ProjectEntry } from "@t3tools/contracts/project";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProviderSkill, ServerProviderSlashCommand } from "@t3tools/contracts/server";
 import {
   BlocksIcon,
   FolderIcon,

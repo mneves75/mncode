@@ -1,3 +1,4 @@
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -6,22 +7,21 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
+  type ScopedContinuityThreadItem,
   continuityCauseLabel,
   continuityContractStatusLabel,
   continuityDestinationLabel,
   continuityOwnerLabel,
   continuityReasonDescription,
   continuityReasonLabel,
-  type ScopedContinuityThreadItem,
 } from "@t3tools/client-runtime/state/thread-continuity";
 import type {
   ContinuityDestination,
   ContinuityFeedbackVerdict,
   ThreadContinuityConfig,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/controlPlane";
 import { useNavigate } from "@tanstack/react-router";
-import { AsyncResult } from "effect/reactivity";
-import { mSource, T, useGT, useMessages, Var } from "gt-react";
+import { T, Var, mSource, useGT, useMessages } from "gt-react";
 import {
   ArrowLeftIcon,
   ChevronDownIcon,
@@ -35,7 +35,6 @@ import {
   XIcon,
 } from "lucide-react";
 import { useState } from "react";
-
 import { controlPlaneEnvironment } from "../../state/controlPlane";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { vcsEnvironment } from "../../state/vcs";

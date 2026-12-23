@@ -1,5 +1,4 @@
-import { BOT_HANDLE_PATTERN } from "@t3tools/contracts";
-
+import { BOT_HANDLE_PATTERN } from "@t3tools/contracts/bots";
 const HANDLE_CHAR = /^[a-z0-9-_]$/i;
 const PRECEDING_IDENTIFIER_CHAR = /^[a-z0-9_.+-]$/i;
 

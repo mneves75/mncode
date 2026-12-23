@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import { AgentProfileId, ProviderDriverKind, type AgentProfile } from "@t3tools/contracts";
+import { AgentProfileId, type AgentProfile } from "@t3tools/contracts/controlPlane";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";

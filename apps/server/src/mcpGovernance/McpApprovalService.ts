@@ -1,13 +1,13 @@
 // oxlint-disable effecttsgo/node-builtin-import -- pure synchronous SHA-256 actionHash and approval UUIDs
 import * as NodeCrypto from "node:crypto";
 
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   AgentProfileId,
   type McpApprovalRecord,
   McpApprovalStatus,
   StretchInitiator,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/controlPlane";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";

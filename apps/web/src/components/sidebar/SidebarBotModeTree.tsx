@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { groupBotNestedThreads } from "@t3tools/client-runtime/state/bots";
-import type { BotSummary, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { BotSummary } from "@t3tools/contracts/bots";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
 import {

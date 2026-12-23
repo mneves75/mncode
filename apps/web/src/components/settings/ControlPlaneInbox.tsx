@@ -1,14 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import { continuityDestinationLabel } from "@t3tools/client-runtime/state/thread-continuity";
-import {
-  AuthAccessWriteScope,
-  AuthOrchestrationOperateScope,
-  type ContinuitySnapshotResult,
-  type EnvironmentId,
-  type McpApprovalRecord,
-  type AttentionItem,
-} from "@t3tools/contracts";
+import { AuthAccessWriteScope, AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type {
+  ContinuitySnapshotResult,
+  McpApprovalRecord,
+  AttentionItem,
+} from "@t3tools/contracts/controlPlane";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { AlertTriangleIcon, CheckCircle2Icon, PlayIcon, ShieldAlertIcon } from "lucide-react";

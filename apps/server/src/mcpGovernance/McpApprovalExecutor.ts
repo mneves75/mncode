@@ -1,14 +1,11 @@
-import {
-  type AgentProfile,
-  EnvironmentId,
-  managedCapabilityDenial,
-  type McpApprovalRecord,
-  ProviderInstanceId,
-  RuntimeMode,
-} from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { AgentProfile, McpApprovalRecord } from "@t3tools/contracts/controlPlane";
+import { managedCapabilityDenial } from "@t3tools/contracts/managedPolicy";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import { compactT3McpToolOutput } from "@t3tools/shared/toolOutput";
-import { McpSchema } from "effect/ai";
+import * as McpSchema from "effect/ai/McpSchema";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

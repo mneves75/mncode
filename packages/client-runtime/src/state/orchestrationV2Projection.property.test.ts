@@ -1,15 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
+import type { ProviderTurnId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import type {
   OrchestrationV2DomainEvent,
   OrchestrationV2Run,
   OrchestrationV2RunAttempt,
   OrchestrationV2ThreadProjection,
   OrchestrationV2TurnItem,
-  ProviderTurnId,
-  RunId,
-  ThreadId,
-  TurnItemId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import { createOrchestrationV2TurnItemVisibility } from "@t3tools/shared/orchestrationV2Timeline";
 
 import { applyOrchestrationV2ProjectionEvent } from "./orchestrationV2Projection.ts";

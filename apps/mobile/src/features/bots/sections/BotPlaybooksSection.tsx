@@ -3,7 +3,8 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { BotPlaybook, BotWithLiveState, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { BotPlaybook, BotWithLiveState } from "@t3tools/contracts/bots";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
 import { Pressable, TextInput, View } from "react-native";

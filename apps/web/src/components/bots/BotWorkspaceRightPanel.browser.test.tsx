@@ -1,4 +1,5 @@
-import { BotId, EnvironmentId, IsoDateTime, type BotWithLiveState } from "@t3tools/contracts";
+import { BotId, EnvironmentId, IsoDateTime } from "@t3tools/contracts/baseSchemas";
+import type { BotWithLiveState } from "@t3tools/contracts/bots";
 import { useState } from "react";
 import { page, userEvent } from "vite-plus/test/browser";
 import { describe, expect, it, vi } from "vite-plus/test";

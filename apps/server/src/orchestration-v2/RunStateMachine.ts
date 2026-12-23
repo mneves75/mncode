@@ -1,5 +1,4 @@
-import type { OrchestrationV2Run } from "@t3tools/contracts";
-
+import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
 export type OrchestrationV2RunStatus = OrchestrationV2Run["status"];
 type RunCompletedAt = NonNullable<OrchestrationV2Run["completedAt"]>;
 
