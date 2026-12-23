@@ -165,10 +165,22 @@ export class BotService extends Context.Service<
   }
 >()("t3/bots/BotService") {}
 
-const ISO_8601_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+const ISO_8601_RE =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 function isValidIsoTimestamp(value: string): boolean {
-  return ISO_8601_RE.test(value) && !Number.isNaN(Date.parse(value));
+  const match = ISO_8601_RE.exec(value);
+  if (match === null || Number.isNaN(Date.parse(value))) return false;
+  const year = Number.parseInt(match[1]!, 10);
+  const month = Number.parseInt(match[2]!, 10);
+  const day = Number.parseInt(match[3]!, 10);
+  const hour = Number.parseInt(match[4]!, 10);
+  const minute = Number.parseInt(match[5]!, 10);
+  const second = Number.parseInt(match[6]!, 10);
+  if (month < 1 || month > 12 || hour > 23 || minute > 59 || second > 59) return false;
+  const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const maxDays = [31, isLeap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]!;
+  return day >= 1 && day <= maxDays;
 }
 
 const mapStoreError = (cause: BotStore.BotStoreError) =>

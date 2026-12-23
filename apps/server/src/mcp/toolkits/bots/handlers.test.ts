@@ -126,6 +126,8 @@ const callBotTool = (
                     runtimeMode: threadRuntimeMode,
                   }),
                 ),
+              getThreadRecords: () => Effect.succeed({ runs: [] } as never),
+              getMessagesById: () => Effect.succeed(new Map()),
             }),
             Layer.succeed(McpInvocationContext.McpInvocationContext, {
               environmentId: EnvironmentId.make("environment:bots-test"),
@@ -277,6 +279,19 @@ describe("Bots MCP toolkit adversarial security guards (B-01, B-02, B-03)", () =
               threadCallerScope(hatchRoutineThread),
             )) as { code?: string };
             assert.equal(writeMemFromRoutine.code, "invalid_request");
+
+            // H-02: An in_chat scheduled turn on a bot's main thread MUST also be treated as routine_run.
+            const writeMemFromInChatScheduled = (yield* callBotTool(
+              "bot_memory_write",
+              { botId: workerA.id, relativePath: "MEMORY.md", content: "in_chat injected" },
+              {
+                thread: {
+                  ...threadCallerScope(workerAMainThread).thread!,
+                  initiator: "scheduled",
+                },
+              },
+            )) as { code?: string };
+            assert.equal(writeMemFromInChatScheduled.code, "invalid_request");
 
             // B-01: Non-factory bot (canCreateBots !== true) MUST NOT create bots, update other bots, write another bot's memory/playbooks, overwrite IDENTITY.md, spawn another bot's thread, or run bot_hatch_setup.
             const nonFactoryCreate = (yield* callBotTool(

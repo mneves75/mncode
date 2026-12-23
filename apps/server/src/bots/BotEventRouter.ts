@@ -539,7 +539,9 @@ const make = Effect.gen(function* () {
     if (
       event.type === "run.updated" &&
       event.payload.status !== "completed" &&
-      event.payload.status !== "failed"
+      event.payload.status !== "failed" &&
+      event.payload.status !== "interrupted" &&
+      event.payload.status !== "cancelled"
     ) {
       yield* advanceCursor(false);
       return { handled: false, suppressedSilent: false };

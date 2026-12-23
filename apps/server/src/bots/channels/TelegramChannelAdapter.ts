@@ -51,6 +51,35 @@ export interface TelegramWebhookResult {
 
 const secretKeyFor = telegramSecretKeyFor;
 
+const SYNTHETIC_TELEGRAM_SENDER_IDS = new Set(["1087968824", "136817688", "777000"]);
+const MAX_PENDING_BINDINGS_PER_BOT = 50;
+const MAX_TELEGRAM_MESSAGES_PER_BINDING_PER_HOUR = 20;
+const MAX_TELEGRAM_MESSAGES_PER_BOT_PER_HOUR = 60;
+const HOUR_MS = 60 * 60 * 1000;
+
+function consumeSlidingWindow(
+  buckets: Map<string, Array<number>>,
+  key: string,
+  nowMs: number,
+  limit: number,
+): boolean {
+  const cutoff = nowMs - HOUR_MS;
+  const existing = buckets.get(key);
+  const active = existing === undefined ? [] : existing.filter((ts) => ts > cutoff);
+  if (active.length >= limit) {
+    buckets.set(key, active);
+    return false;
+  }
+  active.push(nowMs);
+  buckets.delete(key);
+  buckets.set(key, active);
+  if (buckets.size > 500) {
+    const oldest = buckets.keys().next().value;
+    if (oldest !== undefined) buckets.delete(oldest);
+  }
+  return true;
+}
+
 function parseTelegramUpdate(payload: unknown): InboundChannelMessage | null {
   if (typeof payload !== "object" || payload === null) return null;
   const record = payload as Record<string, unknown>;
@@ -60,9 +89,13 @@ function parseTelegramUpdate(payload: unknown): InboundChannelMessage | null {
   if (!message || typeof message.text !== "string" || message.text.trim().length === 0) {
     return null;
   }
+  // Reject delegated channel/anonymous senders because Telegram assigns shared compatibility `from.id` values.
+  if (message.sender_chat !== undefined && message.sender_chat !== null) return null;
   const from = message.from as Record<string, unknown> | undefined;
   const chat = message.chat as Record<string, unknown> | undefined;
-  if (from?.id === undefined || chat?.id === undefined) return null;
+  if (from?.id === undefined || chat?.id === undefined || from.is_bot === true) return null;
+  const externalPeerId = String(from.id);
+  if (SYNTHETIC_TELEGRAM_SENDER_IDS.has(externalPeerId)) return null;
   const displayName =
     typeof from.username === "string"
       ? `@${from.username}`
@@ -72,7 +105,7 @@ function parseTelegramUpdate(payload: unknown): InboundChannelMessage | null {
   return {
     channelKind: "telegram",
     updateId: String(updateId),
-    externalPeerId: String(from.id),
+    externalPeerId,
     externalChatId: String(chat.id),
     displayName,
     text: message.text,
@@ -128,6 +161,8 @@ const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const random = yield* SecureRandom.SecureRandom;
   const bindingLocks = new Map<string, Semaphore.Semaphore>();
+  const bindingWindow = new Map<string, Array<number>>();
+  const botWindow = new Map<string, Array<number>>();
   const getBindingLock = (bindingId: string): Semaphore.Semaphore => {
     let lock = bindingLocks.get(bindingId);
     if (lock === undefined) {
@@ -335,7 +370,10 @@ const make = Effect.gen(function* () {
         Effect.mapError((e) => new BotOperationError({ code: "io_error", message: e.message })),
       );
     if (bot === null || bot.archivedAt !== null) {
-      return yield* new BotOperationError({ code: "not_found", message: "Bot not found." });
+      return yield* new BotOperationError({
+        code: "policy_denied",
+        message: "Invalid Telegram webhook secret token.",
+      });
     }
     const expectedSecret = yield* getSecret(secretKeyFor(botId, "webhookSecret"));
     if (!verifySharedSecretConstantTime(input.secretHeader, expectedSecret)) {
@@ -405,6 +443,17 @@ const make = Effect.gen(function* () {
           ...(binding.pairingCodeHint === null ? {} : { pairingCodeHint: binding.pairingCodeHint }),
         };
       }
+      const existingBindings = yield* automationStore
+        .listChannelBindings(botId)
+        .pipe(
+          Effect.mapError((e) => new BotOperationError({ code: "io_error", message: e.message })),
+        );
+      if (
+        existingBindings.filter((entry) => entry.pairingStatus === "pending").length >=
+        MAX_PENDING_BINDINGS_PER_BOT
+      ) {
+        return { ok: true, status: "ignored" };
+      }
       const codeRaw = (yield* random.uuidV4()).replaceAll("-", "").slice(0, 6).toUpperCase();
       const hint = codeRaw.slice(-BOT_CHANNEL_PAIRING_CODE_HINT_LEN);
       const nowIso = DateTime.formatIso(yield* DateTime.now);
@@ -443,6 +492,20 @@ const make = Effect.gen(function* () {
           );
         if (freshBinding === null || freshBinding.pairingStatus !== "approved") {
           return null;
+        }
+        if (
+          !consumeSlidingWindow(
+            bindingWindow,
+            freshBinding.id,
+            nowMs,
+            MAX_TELEGRAM_MESSAGES_PER_BINDING_PER_HOUR,
+          ) ||
+          !consumeSlidingWindow(botWindow, botId, nowMs, MAX_TELEGRAM_MESSAGES_PER_BOT_PER_HOUR)
+        ) {
+          return yield* new BotOperationError({
+            code: "rate_limited",
+            message: "Telegram message rate limit exceeded for this bot.",
+          });
         }
         const dispatched = yield* automationService.sendDelivery({
           botHandleOrId: botId,

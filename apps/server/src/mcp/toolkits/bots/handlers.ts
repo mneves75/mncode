@@ -15,6 +15,7 @@ import * as BotService from "../../../bots/BotService.ts";
 import * as BotStore from "../../../bots/BotStore.ts";
 import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
 import * as ProjectStore from "../../../orchestration-v2/ProjectStore.ts";
+import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { loadCaller } from "../../threadAccess.ts";
@@ -123,11 +124,44 @@ const resolveBotCallerContext = Effect.gen(function* () {
   const loaded = yield* loadCaller();
   const store = yield* BotStore.BotStore;
   const orchestratorOpt = yield* Effect.serviceOption(Orchestrator.OrchestratorV2);
-  const { origin, threadLink } = yield* resolveThreadOriginFromLineage(
+  const { origin: lineageOrigin, threadLink } = yield* resolveThreadOriginFromLineage(
     store,
     orchestratorOpt,
     scope.thread?.threadId,
   );
+  // Also classify active in_chat scheduled turns as routine_run without altering the main thread link.
+  let origin: BotMutationOrigin = lineageOrigin;
+  if (scope.thread?.initiator === "scheduled") {
+    origin = "routine_run";
+  } else if (scope.thread?.threadId !== undefined && origin === "human_thread") {
+    const threadsOpt = yield* Effect.serviceOption(ThreadManagementService.ThreadManagementService);
+    if (Option.isSome(threadsOpt)) {
+      const recordsResult = yield* threadsOpt.value
+        .getThreadRecords(scope.thread.threadId, ["runs"])
+        .pipe(Effect.result);
+      if (recordsResult._tag === "Failure" || recordsResult.success === null) {
+        origin = "routine_run";
+      } else {
+        const activeRun = ThreadManagementService.latestActiveRun(recordsResult.success);
+        if (activeRun !== undefined) {
+          const messagesResult = yield* threadsOpt.value
+            .getMessagesById(scope.thread.threadId, [activeRun.userMessageId])
+            .pipe(Effect.result);
+          const triggerMsg =
+            messagesResult._tag === "Success"
+              ? messagesResult.success.get(activeRun.userMessageId)
+              : undefined;
+          if (
+            messagesResult._tag === "Failure" ||
+            triggerMsg === undefined ||
+            triggerMsg.scheduledTaskId !== undefined
+          ) {
+            origin = "routine_run";
+          }
+        }
+      }
+    }
+  }
   const runtimeMode = clampRuntimeMode(loaded.limits.runtimeMode, scope.runtimeModeCeiling);
   return {
     scope,

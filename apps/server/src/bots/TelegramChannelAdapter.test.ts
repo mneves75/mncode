@@ -277,6 +277,46 @@ describe("TelegramChannelService & BotProposalsService (Phase 2 vertical slice)"
             });
             assert.equal(otherRes.status, "pairing_required");
 
+            // 4d. Delegated sender_chat / synthetic Telegram user IDs are rejected even for approved chats (H-01).
+            const senderChatUpdate = new TextEncoder().encode(
+              JSON.stringify({
+                update_id: 2002,
+                message: {
+                  text: "Spoofed via channel",
+                  from: { id: 42, username: "marcus" },
+                  sender_chat: { id: -100123456, title: "Channel" },
+                  chat: { id: 77 },
+                },
+              }),
+            );
+            const senderChatRes = yield* tg.handleWebhook({
+              botId: bot.id,
+              secretHeader: "tg-secret-123",
+              rawBody: senderChatUpdate,
+              parsedBody: JSON.parse(new TextDecoder().decode(senderChatUpdate)),
+            });
+            assert.equal(senderChatRes.status, "ignored");
+            assert.equal(dispatched.length, 1);
+
+            const syntheticUpdate = new TextEncoder().encode(
+              JSON.stringify({
+                update_id: 2003,
+                message: {
+                  text: "Channel_Bot synthetic sender",
+                  from: { id: 136817688, username: "Channel_Bot" },
+                  chat: { id: 77 },
+                },
+              }),
+            );
+            const syntheticRes = yield* tg.handleWebhook({
+              botId: bot.id,
+              secretHeader: "tg-secret-123",
+              rawBody: syntheticUpdate,
+              parsedBody: JSON.parse(new TextDecoder().decode(syntheticUpdate)),
+            });
+            assert.equal(syntheticRes.status, "ignored");
+            assert.equal(dispatched.length, 1);
+
             // 5. Revoke stops future messages.
             yield* tg.revokeBinding(bindings[0]!.id);
             const body3 = new TextEncoder().encode(

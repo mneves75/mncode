@@ -115,7 +115,9 @@ export const layer = HttpApiBuilder.group(
           const secretHeader = request.headers["x-telegram-bot-api-secret-token"];
           const rawBuffer = yield* request.arrayBuffer.pipe(
             Effect.tapError((cause) =>
-              Effect.logWarning("Failed reading Telegram webhook body", { cause }),
+              Effect.logWarning("Failed reading Telegram webhook body", {
+                errorTag: cause._tag,
+              }),
             ),
             Effect.mapError(
               () =>

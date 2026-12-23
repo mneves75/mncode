@@ -540,6 +540,7 @@ const make = Effect.gen(function* () {
       SELECT * FROM bot_channel_bindings
       WHERE bot_id = ${botId}
       ORDER BY updated_at DESC
+      LIMIT 100
     `.pipe(Effect.mapError(mapError("listChannelBindings")));
     return rows.map(toBinding);
   });
