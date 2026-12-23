@@ -2,6 +2,10 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.17-pr.16076.87] - 2026-12-23
+
+- **Cold-load build fix:** restored the lazy `ReadOnlySourcePreview` import (`./files/fileSurfaceChrome`) in `composerContextPresentation.tsx` so `apps/web` no longer pulls `@pierre/diffs/dist/components/FileDiff.js` into the initial `WorkerPoolContext` chunk. This is the published release carrying all `0.1.17-pr.16076.86` fixes and upstream sync (`v0.1.17-pr.16076.86` had no release assets).
+
 ## [0.1.17-pr.16076.86] - 2026-12-23
 
 - **Self-update fallback:** when a fork/PR build has no managed mirror or `T3CODE_RELEASE_BASE_URL` and its pinned release checksums return HTTP 404, `mn` now resolves the newest published GitHub release on the same track, installs and activates it when strictly newer than the running server (or fails with a clear message when already at/ahead of the latest release), and propagates the resolved `targetVersion` into client progress state.
