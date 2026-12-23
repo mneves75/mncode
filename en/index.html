@@ -77,7 +77,7 @@
       <button id="menu" class="square" aria-controls="indice" aria-expanded="false" aria-label="Open menu" hidden><svg class="i"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button>
       <a class="brand" href="#overview"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a>
       <a class="publisher" href="https://conhecendoia.com.br">Conhecendo <b>IA</b></a>
-      <a class="version" href="#release-notes">v0.1.17-pr.16076.69</a>
+      <a class="version" href="#release-notes">v0.1.17-pr.16076.89</a>
       <a class="repo" href="https://github.com/mneves75/mncode" aria-label="mncode on GitHub"><svg class="i"><use href="#github"/></svg><span>GitHub</span><svg class="i"><use href="#external"/></svg></a>
       <a class="lang-switch" href="../?lang=pt" hreflang="pt-BR" lang="pt-BR" data-target-lang="pt-BR" aria-label="Ler em Português (BR)" title="Ler em Português (BR)"><span class="full">PT-BR</span><span class="short">PT</span></a>
       <button id="tema" class="square" aria-label="Use light theme" hidden>
@@ -134,7 +134,7 @@
         </div>
         <div class="notice">
           <svg class="i"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9h.01"/></svg>
-          <p><strong>Independent, unofficial fork.</strong> mncode v0.1.17-pr.16076.69 (MIT) is derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
+          <p><strong>Independent, unofficial fork.</strong> mncode v0.1.17-pr.16076.89 (MIT) is derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
         </div>
         <h2>Why use mncode?</h2>
         <p>A thread brings together an agent's conversation and work. With Git worktrees, two agents can edit the same project in separate directories. Here is how to split one fix across three subscriptions.</p>
@@ -149,11 +149,12 @@
 
       <section id="install">
         <h2>Installation</h2>
-        <p>Prebuilt mncode binaries published on GitHub Releases include <strong>macOS arm64</strong> (<code>mncode-0.1.17-pr.16076.69-arm64.dmg</code> and CLI) and <strong>Linux x64</strong> (<code>t3-0.1.17-pr.16076.69-linux-x64.tar.gz</code>, via <code>scripts/install.sh</code>). To build from source or package a local AppImage, use the <code>main</code> branch.</p>
+        <p>The newest prebuilt binaries on GitHub Releases are from <code>v0.1.17-pr.16076.88</code>, for <strong>macOS arm64</strong> (<code>mncode-0.1.17-pr.16076.88-arm64.dmg</code>, <code>mncode-0.1.17-pr.16076.88-arm64.zip</code>, and CLI) and <strong>Linux x64</strong> (<code>t3-0.1.17-pr.16076.88-linux-x64.tar.gz</code>, via <code>scripts/install.sh</code>). Check downloads against the release's <code>SHA256SUMS</code> file.</p>
+        <p>Version <code>v0.1.17-pr.16076.89</code> is tagged on the <code>main</code> branch, but had no prebuilt binaries as of 2026-12-23. To run it or package an AppImage, build from source.</p>
         <div class="tabs" data-label="Operating system">
           <article>
             <h3>Linux / Omarchy</h3>
-            <p>On Omarchy (Arch + Hyprland) or another Linux distribution, install the prebuilt x64 CLI or build from source with Git, Node.js 26.14.0+, and pnpm 12.26.0+ (the versions pinned in <code>package.json</code> on <code>v0.1.17-pr.16076.69</code>).</p>
+            <p>On Omarchy (Arch + Hyprland) or another Linux distribution, install the prebuilt x64 CLI or build from source with Git, Node.js 26.15.1, and pnpm 12.26.0 (the versions pinned in <code>package.json</code> on <code>v0.1.17-pr.16076.89</code>).</p>
             <h4>Clone the repository and install dependencies</h4>
             <pre><code>git clone https://github.com/mneves75/mncode.git &amp;&amp; cd mncode &amp;&amp; git checkout main &amp;&amp; pnpm install</code></pre>
             <h4>Start the server and web interface</h4>
@@ -173,7 +174,7 @@
           <article>
             <h3>macOS Apple Silicon</h3>
             <ol>
-              <li>Open the <a href="https://github.com/mneves75/mncode/releases/latest">latest published release page</a>. The newest prebuilt DMG is <code>mncode-0.1.17-pr.16076.69-arm64.dmg</code> (also available as CLI tarball <code>t3-0.1.17-pr.16076.69-darwin-arm64.tar.gz</code>).</li>
+              <li>Open the <a href="https://github.com/mneves75/mncode/releases/latest">latest published release page</a>. The newest prebuilt DMG is <code>mncode-0.1.17-pr.16076.88-arm64.dmg</code> (also available as a ZIP, <code>mncode-0.1.17-pr.16076.88-arm64.zip</code>, and a CLI tarball, <code>t3-0.1.17-pr.16076.88-darwin-arm64.tar.gz</code>).</li>
               <li>Mount the DMG, drag mncode into <strong>Applications</strong>, and launch the app.</li>
               <li>Open <strong>Settings → Providers</strong> and enable the provider you already use.</li>
             </ol>
@@ -217,8 +218,8 @@ opencode auth login</code></pre>
           </article>
         </div>
         <h3>Account rotation &amp; fallback model</h3>
-        <p>In <strong>Settings → Providers → Account rotation</strong>, toggle on <strong>Rotate accounts for new threads</strong> and mark accounts per environment. That preference stays in the current browser or desktop app; it does not sync across devices, and mobile does not rotate accounts.</p>
-        <p>Each new thread picks the marked account with the highest remaining quota window for the selected model. Duplicate logins share recency and quota state. If all marked accounts run dry, the configured <strong>Fallback model</strong> starts the thread when available. Existing threads never switch accounts mid-stream, even after hitting a limit.</p>
+        <p>In <strong>Settings → Providers → Account rotation</strong>, toggle on <strong>Rotate accounts &amp; auto-switch on usage limits</strong> and mark accounts per environment. That configuration (<code>accountRotation</code>) is saved on the server per environment and shared across web, desktop, and mobile.</p>
+        <p>Each new thread picks the marked account with the highest remaining quota window for the selected model (duplicate logins count once). With <strong>Auto-switch active &amp; delegated threads on usage limit</strong> enabled, active or delegated threads that hit a quota limit automatically switch to the next healthy marked account — or the configured <strong>Fallback model</strong> — via context handoff.</p>
         <h3>Organize unlinked threads automatically</h3>
         <p>Turn on <strong>Settings → Threads → Auto-assign No project threads</strong>. Once a top-level turn finishes inside <strong>No project</strong>, mncode inspects local Git metadata and moves the thread to its matching repository project — creating the project with discovered brand or README icons if needed — with zero model calls.</p>
         <h3>Multi-thread sidebar selection</h3>
@@ -274,24 +275,28 @@ Stop if edits outside scope are needed; leave integration to the lead.</code></p
 
       <section id="control-plane">
         <h2>Agent Control Plane</h2>
-        <p>Open <strong>Settings → Control plane</strong>. Switch through the four tabs below to see where to intervene when a run stalls or costs climb.</p>
+        <p>Open <strong>Settings → Control plane</strong>. Switch through the five tabs below to see where to intervene when a run stalls or costs climb.</p>
         <div class="tabs preview" data-label="Control Plane tabs">
           <article>
-            <h3>Attention</h3>
-            <h4>See why a task stopped</h4>
-            <p>Review stuck-loop alerts and blocked runs listed via <code>mn_attention_list</code>. When a cross-thread <em>stretch budget</em> pauses execution, check measured consumption and click the 1-click <strong>Continue</strong> token to resume.</p>
+            <h3>Inbox</h3>
+            <h4>Act on pending decisions first</h4>
+            <p>Review pending approvals, stuck-loop alerts, and blocked runs listed via <code>mn_attention_list</code>. When a cross-thread <em>stretch budget</em> pauses execution, check measured consumption and click the 1-click <strong>Continue</strong> token to resume. Also surfaces <em>Thread Continuity</em> pauses.</p>
           </article>
           <article>
-            <h3>Approvals</h3>
-            <h4>Audit actions before granting</h4>
-            <p>Fail-closed MCP governance enforces a deterministic policy engine. Each approval binds to a single-use SHA-256 request digest and re-evaluates live policy at execution time.</p>
-            <p>If policy tightened before execution, you'll see <code>refused_at_execution</code>. Filter the <code>mcp_audit</code> trail by tool name or thread ID with <code>mn_mcp_audit_list</code>; sensitive values remain redacted.</p>
+            <h3>Audit log</h3>
+            <h4>Audit actions before and after execution</h4>
+            <p>Fail-closed deterministic MCP governance binds each approval to a single-use SHA-256 request digest and re-evaluates live policy at execution time.</p>
+            <p>If policy tightened before execution, look for <code>refused_at_execution</code>. Filter the redacted <code>mcp_audit</code> trail by tool name or thread ID with <code>mn_mcp_audit_list</code>.</p>
           </article>
           <article>
-            <h3>Observatory</h3>
+            <h3>Usage</h3>
             <h4>Measure the entire thread tree</h4>
-            <p>The usage observatory (<code>mn_tree_usage</code>) rolls up uncached input, cache reads and writes, and output (including reasoning) across a thread and its delegates. Always verify complete, partial, and unmetered turn counts before comparing USD estimates.</p>
-            <p>Inspect provider quota pools and stretch budgets alongside it — interrupted and cancelled runs use measured token usage.</p>
+            <p>Tree-wide usage (<code>mn_tree_usage</code>) separates uncached input, cache reads and writes, and output (including reasoning). Always verify metered-turn coverage (complete, partial, or unmetered) before comparing USD estimates alongside provider quota pools and stretch budgets.</p>
+          </article>
+          <article>
+            <h3>Agents</h3>
+            <h4>Profiles &amp; governance matrix</h4>
+            <p>Manage <code>@explorer</code>, <code>@reviewer</code>, and Persona Pack presets via <code>mn_agent_profiles</code>. Check the per-provider governance matrix to see where <code>nativeSandbox</code> isolation is supported.</p>
           </article>
           <article>
             <h3>Memory</h3>
@@ -324,6 +329,19 @@ Stop if edits outside scope are needed; leave integration to the lead.</code></p
           <li><strong>Memory.</strong> Inspect <code>IDENTITY.md</code>, <code>MEMORY.md</code>, and <code>topics/recent-activity.md</code>. Bot Markdown memory is path-confined, written atomically, and scrubbed for secrets.</li>
         </ol>
         <p>A single bot can coordinate across multiple projects with nested child threads. Use <code>@mentions</code> to hand off tasks between bots — the server enforces cycle prevention, bounded delegation depth, and coalesced notifications.</p>
+        <h3>Automation over CLI, HTTP, and Telegram</h3>
+        <p>The features below are in <code>v0.1.17-pr.16076.89</code> on the <code>main</code> branch. The prebuilt <code>v0.1.17-pr.16076.88</code> binaries do not include them yet.</p>
+        <pre><code>mn bot list
+mn bot send reviewer "Review today's commits" --id review-2026-12-23 --wait
+mn bot status DELIVERY_ID</code></pre>
+        <ul>
+          <li><strong>CLI and HTTP.</strong> With the server running, use <code>mn bot</code> or the <code>/api/bots/*</code> endpoints. Repeating the same <code>--id</code> with the same content does not duplicate the delivery. Receipts redact detected secrets, and deliveries interrupted by a crash are reconciled at startup.</li>
+          <li><strong>Telegram.</strong> The webhook checks the configured secret before accepting messages. Configuring, approving, and revoking pairings requires the <code>orchestration:operate</code> scope. Paired chats use separate threads, with message rate limits. Anonymous senders, bots, and messages sent on behalf of channels are ignored.</li>
+          <li><strong>Today.</strong> Collect pending items from approvals, bots, PRs, and routines in one digest. The server filters by topic, and you can snooze an item or bring it back.</li>
+          <li><strong>Instruction proposals.</strong> Apply or reject changes to <code>IDENTITY.md</code>, <code>MEMORY.md</code>, and <code>playbooks/*.md</code>. The server validates the path and refuses content where it detects secrets.</li>
+          <li><strong>Routine mode.</strong> <code>alongside</code> opens a separate thread and <code>in_chat</code> continues in the bot's main conversation. Set <code>endsAt</code> in ISO-8601 to end the routine. Quiet hours hold back push notifications, except urgent approvals.</li>
+        </ul>
+        <p>Follow Bots on web, desktop, and the React Native and <code>mobile-nitro</code> mobile clients. In <code>mobile-nitro</code> you approve Telegram pairings, but set up the credentials on web or desktop.</p>
         <p class="callout"><strong>Connected apps.</strong> Configure GitHub, Linear, and Streamable HTTP MCP entries with write-only secret storage and URL validation. Runtime injection of per-bot MCP catalogs into provider sessions is still planned.</p>
       </section>
 
@@ -409,14 +427,101 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
 
       <section id="release-notes">
         <h2>Release notes</h2>
-        <p>User-facing highlights from recent mncode releases. Both the latest GitHub Release and the <code>main</code> branch are at <code>v0.1.17-pr.16076.69</code> (macOS arm64 DMG/CLI and Linux x64 CLI).</p>
+        <p>User-facing highlights from recent mncode releases. The latest version on the <code>main</code> branch is <code>v0.1.17-pr.16076.89</code>. The newest prebuilt binaries on GitHub Releases are from <code>v0.1.17-pr.16076.88</code> (macOS arm64 DMG/ZIP/CLI and Linux x64 CLI).</p>
         <div class="release-list">
           <div class="release-card is-latest">
+            <div class="release-head">
+              <h3>v0.1.17-pr.16076.89</h3>
+              <div class="release-meta">
+                <span>2026-12-23</span>
+                <span class="release-tag is-primary">Latest · main</span>
+              </div>
+            </div>
+            <p class="release-summary">Bot automation over CLI, HTTP, and Telegram, with a Today digest, instruction proposals, and Bots in mobile-nitro.</p>
+            <ul>
+              <li><strong>CLI and HTTP delivery:</strong> <code>mn bot send</code>, <code>status</code>, and <code>list</code>, plus <code>/api/bots/*</code> endpoints, with idempotency keys, secret-redacted receipts, and startup recovery for interrupted deliveries.</li>
+              <li><strong>Telegram:</strong> secret-verified webhook, pairing that you approve, a separate thread per paired chat, and message rate limits.</li>
+              <li><strong>Today and proposals:</strong> a digest of pending items with topic filters and reversible snooze, plus proposed changes to <code>IDENTITY.md</code>, <code>MEMORY.md</code>, and <code>playbooks/*.md</code> for you to apply or reject.</li>
+              <li><strong>Routines:</strong> <code>alongside</code> and <code>in_chat</code> modes, an <code>endsAt</code> end date, and quiet hours for push notifications.</li>
+              <li><strong>Mobile clients:</strong> Bots arrives in <code>mobile-nitro</code>, and web and mobile translations are updated across 11 locales. Versions: React Native <code>2.6.3</code> and <code>mobile-nitro</code> <code>1.0.1</code> (iOS build <code>48</code>).</li>
+              <li><strong>Availability:</strong> tagged on the <code>main</code> branch, to build from source. The newest prebuilt binaries are from <code>v0.1.17-pr.16076.88</code>.</li>
+            </ul>
+          </div>
+
+          <div class="release-card">
+            <div class="release-head">
+              <h3>v0.1.17-pr.16076.88</h3>
+              <div class="release-meta">
+                <span>2026-12-23</span>
+                <span class="release-tag">Release · Binaries</span>
+              </div>
+            </div>
+            <p class="release-summary">The newest prebuilt binaries, carrying the .86 and .87 fixes and the T3 Code sync.</p>
+            <ul>
+              <li><strong>Downloads:</strong> macOS arm64 (DMG, ZIP, and CLI) and Linux x64 (CLI), with <code>SHA256SUMS</code>.</li>
+              <li><strong>macOS packaging:</strong> the compile cache again identifies the correct server entry when the build emits two similarly named files.</li>
+              <li><strong>Initial load (.87):</strong> the <code>ReadOnlySourcePreview</code> code preview loads on demand again on the web.</li>
+              <li><strong>Updates (.86):</strong> if checksums for the pinned version return 404, <code>mn</code> looks for the newest GitHub release on the same track and installs it only if it is newer than the running version. The desktop updater points to <code>mneves75/mncode</code>.</li>
+              <li><strong>SSH and upstream (.86):</strong> discovery of installed runtimes over SSH starts with the newest, and the fork merges T3 Code <code>upstream/main</code>.</li>
+            </ul>
+          </div>
+
+          <div class="release-card">
+            <div class="release-head">
+              <h3>v0.1.17-pr.16076.82 – .85</h3>
+              <div class="release-meta">
+                <span>2026-12-22</span>
+              </div>
+            </div>
+            <p class="release-summary">A reorganized Control Plane, mandatory webhook signatures, and steadier page loads.</p>
+            <ul>
+              <li><strong>Control Plane:</strong> pending decisions come first, on a page split into <strong>Inbox</strong>, <strong>Audit log</strong>, <strong>Usage</strong>, <strong>Agents</strong>, and <strong>Memory</strong>.</li>
+              <li><strong>Signed webhooks (breaking):</strong> webhook tasks need a signing secret. Tasks without one refuse requests until you add it. For workflow hooks, run <code>mn workflow hooks</code> and set the secret on the sender.</li>
+              <li><strong>Search:</strong> recognizes more URL and Markdown link formats, checks commands in older threads more fairly, and withholds webhook tokens in more formats.</li>
+              <li><strong>Models and restarts:</strong> Claude Opus 5.6 and Sonnet 5.6 are available. After a restart, ordinary automatic resumes wait once 12 resumed turns are working.</li>
+              <li><strong>OpenConnect:</strong> Apple sign-in accepts valid ES256 tokens that were previously refused because of their signature format.</li>
+              <li><strong>Loading:</strong> on a slow, uncached connection, the worst layout shift measured across 49 pages went from 0.317 to 0.025. A first visit downloads 11% fewer bytes (2.51 MB to 2.23 MB).</li>
+            </ul>
+          </div>
+
+          <div class="release-card">
+            <div class="release-head">
+              <h3>v0.1.17-pr.16076.74 – .81</h3>
+              <div class="release-meta">
+                <span>2026-12-19 – 2026-12-22</span>
+              </div>
+            </div>
+            <p class="release-summary">Search in more places, account switching at usage limits, and installs from the fork's GitHub Releases.</p>
+            <ul>
+              <li><strong>Broader search:</strong> covers archived threads, subagent messages, and commands run by agents, without searching command output. Choosing a command opens the thread at that point.</li>
+              <li><strong>Server-side account rotation:</strong> <code>accountRotation</code> now applies per environment, across web, desktop, and mobile. With rotation and auto-switch on, threads and subagents that hit a usage limit continue on another marked account or the next provider in the fallback chain.</li>
+              <li><strong>Claude Code:</strong> the informational Advisor deprecation banner no longer appears. Notices that block work stay visible.</li>
+              <li><strong>Fork installs:</strong> install and update commands use GitHub Releases through <code>scripts/install.sh</code> and <code>scripts/install.ps1</code>.</li>
+            </ul>
+          </div>
+
+          <div class="release-card">
+            <div class="release-head">
+              <h3>v0.1.17-pr.16076.70 – .73</h3>
+              <div class="release-meta">
+                <span>2026-12-19</span>
+              </div>
+            </div>
+            <p class="release-summary">Thread continuity in observation mode, less remote traffic, and a hardened OpenConnect.</p>
+            <ul>
+              <li><strong>Thread Continuity (Retomadas):</strong> shows why a thread stopped and who needs to act. The default <code>shadow</code> mode records what it would resume without starting turns.</li>
+              <li><strong>OpenConnect:</strong> account deletion and environment unlinking handle concurrent operations and revoke the matching credentials.</li>
+              <li><strong>Remote connection:</strong> the measured traffic composite is 51% smaller (205,911 B to 100,875 B).</li>
+              <li><strong>Queries and verification:</strong> 10 indexes for frequent queries (<code>Mncode010</code>), and formal coverage expanded from 9 to 13 TLA+ specs with <code>everystate</code>.</li>
+            </ul>
+          </div>
+
+          <div class="release-card">
             <div class="release-head">
               <h3>v0.1.17-pr.16076.69</h3>
               <div class="release-meta">
                 <span>2026-12-19</span>
-                <span class="release-tag is-primary">Latest · Release</span>
+                <span class="release-tag">GitHub Releases · DMG</span>
               </div>
             </div>
             <p class="release-summary">T3 Code 0.1.17 upstream sync, prebuilt macOS arm64 and Linux x64 binaries, and web/mobile polish.</p>
@@ -551,7 +656,7 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
 
       <section id="comparison">
         <h2>How mncode compares</h2>
-        <p><strong>mncode v0.1.17-pr.16076.69 (MIT) is an independent, unofficial fork</strong> of the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
+        <p><strong>mncode v0.1.17-pr.16076.89 (MIT) is an independent, unofficial fork</strong> of the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
         <table>
           <caption>Shared foundation and fork additions in this release</caption>
           <thead><tr><th scope="col">Capability</th><th scope="col">T3 Code</th><th scope="col">mncode</th></tr></thead>
@@ -559,7 +664,7 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
             <tr><th scope="row">Core workflow</th><td>Threads, projects, and Git worktrees</td><td>Same foundation, auto-assignment for No project threads, and sidebar multi-thread selection with bulk actions</td></tr>
             <tr><th scope="row">Clients</th><td>Web, desktop, iOS, and Android</td><td>Same surfaces with neutral standalone branding</td></tr>
             <tr><th scope="row">Providers</th><td>Bring-your-own subscriptions &amp; ACP</td><td>Adds account rotation and fallback model routing</td></tr>
-            <tr><th scope="row">Oversight &amp; routines</th><td>Agent threads</td><td>Adds Agent Control Plane and autonomous Bots</td></tr>
+            <tr><th scope="row">Oversight &amp; routines</th><td>Agent threads</td><td>Adds Agent Control Plane and autonomous Bots, with CLI, HTTP, and Telegram automation on <code>main</code></td></tr>
             <tr><th scope="row">Remote access</th><td>T3 Connect</td><td>Self-hosted E2EE OpenConnect on Cloudflare Workers</td></tr>
             <tr><th scope="row">Local models</th><td>Per-provider integrations</td><td>Inference Gateway and in-app MLX fine-tuning</td></tr>
             <tr><th scope="row">Linux</th><td>t3code-bin AUR package</td><td>Prebuilt x64 CLI on GitHub Releases (glibc 2.34+), source build, or local AppImage</td></tr>
@@ -584,7 +689,7 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
       </div>
       <footer>
         <div class="signature"><a class="brand" href="#overview"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a><span>Marcus Neves · <a href="https://conhecendoia.com.br">Conhecendo IA</a></span></div>
-        <p>mncode v0.1.17-pr.16076.69 · MIT-licensed source code. Independent, unofficial fork derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. Not affiliated with, endorsed by, or maintained by T3 Tools, Inc. Official upstream site at <a href="https://t3.codes">t3.codes</a>.</p>
+        <p>mncode v0.1.17-pr.16076.89 · MIT-licensed source code. Independent, unofficial fork derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. Not affiliated with, endorsed by, or maintained by T3 Tools, Inc. Official upstream site at <a href="https://t3.codes">t3.codes</a>.</p>
       </footer>
     </main>
   </div>
