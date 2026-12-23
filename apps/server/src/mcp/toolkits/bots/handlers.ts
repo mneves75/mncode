@@ -260,6 +260,10 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
             skillNames: input.skillNames,
             connectedAppIds: input.connectedAppIds,
             browserProfileId: input.browserProfileId,
+            notificationMode: input.notificationMode,
+            quietHours: input.quietHours,
+            allowSmartRouting: input.allowSmartRouting,
+            smartRouteParticipants: input.smartRouteParticipants,
           },
           {
             caller,
@@ -724,6 +728,11 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
                     : { scheduledTaskId: input.scheduledTaskId }),
                   ...(input.enabled === undefined ? {} : { enabled: input.enabled }),
                   ...(input.playbookSlug === undefined ? {} : { playbookSlug: input.playbookSlug }),
+                  ...(input.deliveryMode === undefined ? {} : { deliveryMode: input.deliveryMode }),
+                  ...(input.notificationMode === undefined
+                    ? {}
+                    : { notificationMode: input.notificationMode }),
+                  ...(input.endsAt === undefined ? {} : { endsAt: input.endsAt }),
                 },
                 ctx.origin,
               )

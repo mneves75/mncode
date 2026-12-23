@@ -1,0 +1,302 @@
+import { assert, describe, it } from "@effect/vitest";
+import { BotId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as SqlClient from "effect/sql/SqlClient";
+
+import * as ServerConfig from "../config.ts";
+import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
+import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
+import { runMncodeMigrations } from "../persistence/MncodeMigrations.ts";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as BotAutomationService from "./BotAutomationService.ts";
+import * as BotAutomationStore from "./BotAutomationStore.ts";
+import { selectSmartRouteTarget, shouldSendPushNotification } from "./BotAutomationPolicy.ts";
+import * as BotMemoryService from "./BotMemoryService.ts";
+import * as BotProposalsService from "./BotProposalsService.ts";
+import * as BotService from "./BotService.ts";
+import * as BotStore from "./BotStore.ts";
+
+const makeTestLayer = (stateDir: string) => {
+  const dispatchedMessages: Array<{ readonly threadId: ThreadId; readonly text: string }> = [];
+  const launchedMessages: Array<{ readonly text: string }> = [];
+  const sqlite = NodeSqliteClient.layer({ filename: ":memory:" });
+  const configLayer = Layer.succeed(ServerConfig.ServerConfig, {
+    stateDir,
+    secretsDir: stateDir,
+  } as ServerConfig.ServerConfig["Service"]);
+  const providerLayer = Layer.succeed(
+    ProviderRegistry.ProviderRegistry,
+    ProviderRegistry.ProviderRegistry.of({
+      getProviders: Effect.succeed([
+        {
+          instanceId: ProviderInstanceId.make("codex"),
+          status: "ready",
+          enabled: true,
+          models: [{ slug: "gpt-5", isDefault: true }],
+        },
+      ] as never),
+    } as unknown as ProviderRegistry.ProviderRegistry["Service"]),
+  );
+  let threadSeq = 0;
+  const threadLaunchLayer = Layer.succeed(
+    ThreadLaunchService.ThreadLaunchService,
+    ThreadLaunchService.ThreadLaunchService.of({
+      launch: (
+        input: Parameters<ThreadLaunchService.ThreadLaunchService["Service"]["launch"]>[0],
+      ) => {
+        threadSeq += 1;
+        if (input.initialMessage !== undefined) {
+          launchedMessages.push({ text: input.initialMessage.text });
+        }
+        return Effect.succeed({
+          threadId: ThreadId.make(`thread-auto-${threadSeq}`),
+        } as never);
+      },
+    } as unknown as ThreadLaunchService.ThreadLaunchService["Service"]),
+  );
+  const orchestratorLayer = Layer.succeed(
+    Orchestrator.OrchestratorV2,
+    Orchestrator.OrchestratorV2.of({
+      dispatch: (command: Parameters<Orchestrator.OrchestratorV2["Service"]["dispatch"]>[0]) => {
+        if (command.type === "message.dispatch") {
+          dispatchedMessages.push({ threadId: command.threadId, text: command.text });
+        }
+        return Effect.succeed({
+          storedEvents: [
+            {
+              event: {
+                type: "run.created",
+                threadId: "threadId" in command ? command.threadId : ThreadId.make("thread-auto-1"),
+                payload: { id: "run-auto-1" },
+              },
+            },
+          ],
+        } as never);
+      },
+      getThreadShell: () => Effect.succeed(null as never),
+    } as unknown as Orchestrator.OrchestratorV2["Service"]),
+  );
+
+  const base = Layer.mergeAll(
+    BotStore.layer,
+    BotAutomationStore.layer,
+    BotMemoryService.layer,
+  ).pipe(
+    Layer.provideMerge(Layer.mergeAll(sqlite, configLayer, NodeCrypto.layer, NodeServices.layer)),
+  );
+
+  const botServiceLayer = BotService.layer.pipe(
+    Layer.provideMerge(Layer.mergeAll(base, providerLayer, threadLaunchLayer)),
+  );
+
+  const automationLayer = Layer.mergeAll(
+    BotAutomationService.layer,
+    BotProposalsService.layer,
+  ).pipe(Layer.provideMerge(Layer.mergeAll(botServiceLayer, orchestratorLayer)));
+
+  return { layer: automationLayer, dispatchedMessages, launchedMessages };
+};
+
+describe("BotAutomationService (Phase 0 vertical slice)", () => {
+  it.effect(
+    "deduplicates identical idempotency keys, rejects payload conflicts, preserves inbound secret tokens, and redacts receipts",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const dir = yield* fs.makeTempDirectoryScoped({ prefix: "bot-auto-" });
+          const { layer, dispatchedMessages, launchedMessages } = makeTestLayer(dir);
+
+          yield* Effect.gen(function* () {
+            yield* runMncodeMigrations();
+            const botService = yield* BotService.BotService;
+            const automation = yield* BotAutomationService.BotAutomationService;
+            const bot = yield* botService.create({
+              name: "Ops Assistant",
+              handle: "ops",
+              rolePrompt: "Assist with ops.",
+              assignedProjectIds: [ProjectId.make("proj-1")],
+              notificationMode: "inbox_only",
+            });
+
+            const inboundSecret = "sk-proj-ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890";
+            const message = `Rotate key ${inboundSecret} carefully`;
+            const first = yield* automation.sendDelivery({
+              botHandleOrId: "@ops",
+              idempotencyKey: "req-1",
+              message,
+              source: "cli",
+              threadMode: "main",
+            });
+            assert.isFalse(first.deduplicated);
+            assert.equal(first.delivery.botId, bot.id);
+            assert.equal(first.delivery.status, "queued");
+            assert.equal(dispatchedMessages.length, 1);
+            assert.include(dispatchedMessages[0]!.text, inboundSecret);
+            assert.equal(launchedMessages.length, 0);
+
+            const dup = yield* automation.sendDelivery({
+              botHandleOrId: "ops",
+              idempotencyKey: "req-1",
+              message,
+              source: "cli",
+              threadMode: "main",
+            });
+            assert.isTrue(dup.deduplicated);
+            assert.equal(dup.delivery.id, first.delivery.id);
+            assert.equal(dispatchedMessages.length, 1);
+
+            const conflictExit = yield* Effect.exit(
+              automation.sendDelivery({
+                botHandleOrId: "ops",
+                idempotencyKey: "req-1",
+                message,
+                source: "cli",
+                notificationMode: "push",
+                threadMode: "main",
+              }),
+            );
+            assert.isTrue(Exit.isFailure(conflictExit));
+
+            // New-thread delivery has runId: null initially and still settles via thread_id fallback.
+            const newThread = yield* automation.sendDelivery({
+              botHandleOrId: "ops",
+              idempotencyKey: "req-new-1",
+              message: "Run in new thread",
+              source: "cli",
+              threadMode: "new",
+            });
+            assert.isNull(newThread.delivery.runId);
+            yield* automation.recordRunTerminal({
+              threadId: newThread.delivery.threadId!,
+              runId: "run-late-1" as never,
+              status: "completed",
+              summary: "New thread finished",
+            });
+            const newThreadDone = yield* automation.getDelivery(newThread.delivery.id);
+            assert.equal(newThreadDone.status, "completed");
+            assert.equal(newThreadDone.receiptSummary, "New thread finished");
+
+            yield* automation.recordRunTerminal({
+              threadId: first.delivery.threadId!,
+              runId: first.delivery.runId!,
+              status: "completed",
+              summary: `Done rotating ${inboundSecret}`,
+            });
+            const done = yield* automation.getDelivery(first.delivery.id);
+            assert.equal(done.status, "completed");
+            assert.isNotNull(done.receiptSummary);
+            assert.notInclude(done.receiptSummary!, inboundSecret);
+            assert.include(done.receiptSummary!, "REDACTED");
+          }).pipe(Effect.provide(layer));
+        }),
+      ).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("reconciles all orphaned accepted deliveries immediately on startup", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "bot-auto-reconcile-" });
+        const { layer } = makeTestLayer(dir);
+
+        yield* Effect.gen(function* () {
+          yield* runMncodeMigrations();
+          const sql = yield* SqlClient.SqlClient;
+          const automation = yield* BotAutomationService.BotAutomationService;
+          const freshIso = "2026-12-23T12:00:00.000Z";
+          yield* sql`
+            INSERT INTO bots (id, handle, payload_json, archived_at, created_at, updated_at)
+            VALUES ('bot_1', 'ops-reconcile', '{}', NULL, ${freshIso}, ${freshIso})
+          `;
+          yield* sql`
+            INSERT INTO bot_automation_deliveries (
+              id, bot_id, idempotency_key, payload_sha256, status, source,
+              notification_mode, thread_id, run_id, receipt_summary, error_message,
+              created_at, updated_at, completed_at
+            ) VALUES (
+              'bd_stale', 'bot_1', 'k1', ${"a".repeat(64)}, 'accepted', 'cli',
+              'inbox_only', NULL, NULL, NULL, NULL, ${freshIso}, ${freshIso}, NULL
+            )
+          `;
+          const count = yield* automation.reconcileStaleDeliveries();
+          assert.equal(count, 1);
+          const reconciled = yield* automation.getDelivery("bd_stale");
+          assert.equal(reconciled.status, "failed");
+          assert.include(reconciled.errorMessage ?? "", "restarted");
+        }).pipe(Effect.provide(layer));
+      }),
+    ).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it("evaluates quiet hours, smart routing ACL, and outage-only failover rules", () => {
+    const quietBot = {
+      id: BotId.make("bot-1"),
+      handle: "ops",
+      notificationMode: "push" as const,
+      quietHours: { enabled: true, startHour: 22, endHour: 7, timezone: "UTC" },
+    };
+    assert.isFalse(
+      shouldSendPushNotification({
+        bot: quietBot,
+        routineMode: undefined,
+        isUrgentApproval: false,
+        now: DateTime.toDateUtc(DateTime.makeUnsafe("2026-12-23T23:30:00.000Z")),
+      }),
+    );
+    assert.isTrue(
+      shouldSendPushNotification({
+        bot: quietBot,
+        routineMode: undefined,
+        isUrgentApproval: true,
+        now: DateTime.toDateUtc(DateTime.makeUnsafe("2026-12-23T23:30:00.000Z")),
+      }),
+    );
+    assert.isFalse(
+      shouldSendPushNotification({
+        bot: { ...quietBot, notificationMode: "silent" },
+        routineMode: "push",
+        isUrgentApproval: true,
+        now: DateTime.toDateUtc(DateTime.makeUnsafe("2026-12-23T12:00:00.000Z")),
+      }),
+    );
+
+    const picked = selectSmartRouteTarget({
+      text: "Check the production deploy logs and kubernetes pod crash",
+      sourceBotId: BotId.make("bot-coord"),
+      allowlistHandles: ["deploy-bot"],
+      candidates: [
+        {
+          id: BotId.make("bot-coord"),
+          handle: "coord",
+          name: "Coordinator",
+          rolePrompt: "deploy kubernetes",
+          archivedAt: null,
+        },
+        {
+          id: BotId.make("bot-deploy"),
+          handle: "deploy-bot",
+          name: "Deploy Ops",
+          rolePrompt: "Handles production deploy, kubernetes, pod crashes",
+          archivedAt: null,
+        },
+        {
+          id: BotId.make("bot-unlisted"),
+          handle: "unlisted",
+          name: "Unlisted Deploy",
+          rolePrompt: "production deploy kubernetes pod crash logs",
+          archivedAt: null,
+        },
+      ],
+    });
+    assert.equal(picked?.handle, "deploy-bot");
+  });
+});

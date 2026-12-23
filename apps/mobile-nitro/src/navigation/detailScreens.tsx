@@ -1,6 +1,8 @@
 import { msg } from "gt-i18n";
 import { createStackNavigator } from "nitro-ui-navigation";
 
+import { BotDetailScreen } from "../features/bots/BotDetailScreen.tsx";
+import { BotEditorScreen } from "../features/bots/BotEditorScreen.tsx";
 import { BrowserPreviewScreen } from "../features/browser/BrowserPreviewScreen.tsx";
 import { LocalPreviewScreen } from "../features/browser/LocalPreviewScreen.tsx";
 import { DevicePreviewScreen } from "../features/devices/DevicePreviewScreen.tsx";
@@ -391,6 +393,19 @@ export function detailScreens(m: MessageResolver) {
         options={({ route }) => ({
           title:
             route.params.kind === "labels" ? m(msg("Filter by label")) : m(msg("Filter by author")),
+        })}
+      />
+      <DetailStack.Screen
+        name="BotDetail"
+        component={BotDetailScreen}
+        getId={({ params }) => `${params.environmentId}:${params.botId}`}
+        options={({ route }) => ({ title: route.params.title })}
+      />
+      <DetailStack.Screen
+        name="BotEditor"
+        component={BotEditorScreen}
+        options={({ route }) => ({
+          title: route.params.botId ? m(msg("Edit bot")) : m(msg("New bot")),
         })}
       />
     </>

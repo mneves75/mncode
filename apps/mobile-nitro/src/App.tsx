@@ -20,6 +20,7 @@ import pierrePullRequestFillIcon from "./ui/icons/pierre/pull-request-fill.svg";
 import pierrePullRequestIcon from "./ui/icons/pierre/pull-request.svg";
 import squircleDotFillIcon from "./ui/icons/pierre/squircle-dot-fill.svg";
 import squircleDotIcon from "./ui/icons/pierre/squircle-dot.svg";
+import { BotsScreen } from "./features/bots/BotsScreen.tsx";
 import { ConnectDeviceApprovalCoordinator } from "./features/connection/ConnectDeviceApprovalCoordinator.tsx";
 import { WelcomeCoordinator } from "./features/connection/WelcomeCoordinator.tsx";
 import { HomeScreen } from "./features/home/HomeScreen.tsx";
@@ -78,6 +79,25 @@ const TabStack = createSheetSplitNavigator<TabStackRoutes>();
 const visibleTabsKeyAtom = Atom.map(preferencesAtom, (prefs) =>
   visibleNavigationTabs(prefs.navigationTabOrder, prefs.hiddenNavigationTabs).join(","),
 ).pipe(Atom.keepAlive);
+
+function BotsTab() {
+  const m = useMessages();
+  return (
+    <TabStack.Navigator
+      tabName="BotsTab"
+      initialRouteName="Bots"
+      screenOptions={routePresentation}
+      placeholder={<SplitEmptyDetail kind="chats" />}
+    >
+      <TabStack.Screen
+        name="Bots"
+        component={BotsScreen}
+        options={{ title: m(msg({ context: "navigation tab, list of autonomous bots" })`Bots`) }}
+      />
+      {detailScreens(m)}
+    </TabStack.Navigator>
+  );
+}
 
 function ChatsTab() {
   const m = useMessages();
@@ -156,6 +176,7 @@ function UsageTab() {
 
 const ROUTE_FOR_TAB: Readonly<Record<NavigationTab, keyof TabRoutes>> = {
   threads: "Chats",
+  bots: "BotsTab",
   pullRequests: "PullRequests",
   issues: "IssuesTab",
   usage: "UsageTab",
@@ -295,6 +316,25 @@ function TabsScreen() {
                     title: m(NAVIGATION_TAB_LABELS.threads),
                     tabBarIcon: Platform.select({
                       ios: { sfSymbol: "text.bubble" },
+                      android: commentIcon,
+                    }),
+                    tabBarSelectedIcon: Platform.select({
+                      ios: undefined,
+                      android: commentFillIcon,
+                    }),
+                  }}
+                />
+              );
+            case "bots":
+              return (
+                <Tabs.Screen
+                  key="BotsTab"
+                  name="BotsTab"
+                  component={BotsTab}
+                  options={{
+                    title: m(NAVIGATION_TAB_LABELS.bots),
+                    tabBarIcon: Platform.select({
+                      ios: { sfSymbol: "sparkles" },
                       android: commentIcon,
                     }),
                     tabBarSelectedIcon: Platform.select({

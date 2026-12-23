@@ -51,12 +51,14 @@ import * as Result from "effect/Result";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
+import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ScheduledTaskDispatchHooks from "../scheduledTasks/ScheduledTaskDispatchHooks.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
+import { telegramSecretKeysForBot } from "./BotAutomationPolicy.ts";
 import {
   assertHumanInitiatedRoutineMutation,
   checkAutonomousRunBudget,
@@ -72,6 +74,7 @@ import {
   hatchStandingRoutines,
   hatchTemplate,
 } from "./BotHatch.ts";
+import * as BotAutomationStore from "./BotAutomationStore.ts";
 import * as BotMemoryService from "./BotMemoryService.ts";
 import { formatUntrustedTaskPrompt } from "./BotMemoryService.ts";
 import { normalizeBotHandle } from "./BotMentionParser.ts";
@@ -162,6 +165,12 @@ export class BotService extends Context.Service<
   }
 >()("t3/bots/BotService") {}
 
+const ISO_8601_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+
+function isValidIsoTimestamp(value: string): boolean {
+  return ISO_8601_RE.test(value) && !Number.isNaN(Date.parse(value));
+}
+
 const mapStoreError = (cause: BotStore.BotStoreError) =>
   new BotOperationError({ code: "io_error", message: cause.message });
 
@@ -205,6 +214,8 @@ const make = Effect.gen(function* () {
     ScheduledTaskDispatchHooks.ScheduledTaskDispatchHooks,
   );
   const providerRegistryOpt = yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry);
+  const automationStoreOpt = yield* Effect.serviceOption(BotAutomationStore.BotAutomationStore);
+  const secretStoreOpt = yield* Effect.serviceOption(ServerSecretStore.ServerSecretStore);
   const writeLock = yield* Semaphore.make(1);
   const budgetLock = yield* Semaphore.make(1);
   const snapshotLock = yield* Semaphore.make(1);
@@ -352,6 +363,13 @@ const make = Effect.gen(function* () {
     archivedAt: bot.archivedAt,
     ...(bot.canCreateBots === undefined ? {} : { canCreateBots: bot.canCreateBots }),
     ...(bot.template === undefined ? {} : { template: bot.template }),
+    ...(bot.notificationMode === undefined ? {} : { notificationMode: bot.notificationMode }),
+    ...(bot.quietHours === undefined ? {} : { quietHours: bot.quietHours }),
+    ...(bot.allowSmartRouting === undefined ? {} : { allowSmartRouting: bot.allowSmartRouting }),
+    ...(bot.smartRouteParticipants === undefined
+      ? {}
+      : { smartRouteParticipants: bot.smartRouteParticipants }),
+    ...(bot.freezePromptPrefix === undefined ? {} : { freezePromptPrefix: bot.freezePromptPrefix }),
     activity: bot.activity,
     pendingApprovalsCount: bot.pendingApprovalsCount,
     pendingQuestionsCount: bot.pendingQuestionsCount,
@@ -553,6 +571,19 @@ const make = Effect.gen(function* () {
             provenance,
             ...(input.canCreateBots === undefined ? {} : { canCreateBots: input.canCreateBots }),
             ...(input.template === undefined ? {} : { template: input.template }),
+            ...(input.notificationMode === undefined
+              ? {}
+              : { notificationMode: input.notificationMode }),
+            ...(input.quietHours === undefined ? {} : { quietHours: input.quietHours }),
+            ...(input.allowSmartRouting === undefined
+              ? {}
+              : { allowSmartRouting: input.allowSmartRouting }),
+            ...(input.smartRouteParticipants === undefined
+              ? {}
+              : { smartRouteParticipants: Array.from(new Set(input.smartRouteParticipants)) }),
+            ...(input.freezePromptPrefix === undefined
+              ? {}
+              : { freezePromptPrefix: input.freezePromptPrefix }),
           };
 
           yield* store.upsertBot(record).pipe(Effect.mapError(mapStoreError));
@@ -742,6 +773,31 @@ const make = Effect.gen(function* () {
                 ? {}
                 : { canCreateBots: existing.canCreateBots }
               : { canCreateBots: input.canCreateBots }),
+            ...(input.notificationMode === undefined
+              ? existing.notificationMode === undefined
+                ? {}
+                : { notificationMode: existing.notificationMode }
+              : { notificationMode: input.notificationMode }),
+            ...(input.quietHours === undefined
+              ? existing.quietHours === undefined
+                ? {}
+                : { quietHours: existing.quietHours }
+              : { quietHours: input.quietHours }),
+            ...(input.allowSmartRouting === undefined
+              ? existing.allowSmartRouting === undefined
+                ? {}
+                : { allowSmartRouting: existing.allowSmartRouting }
+              : { allowSmartRouting: input.allowSmartRouting }),
+            ...(input.smartRouteParticipants === undefined
+              ? existing.smartRouteParticipants === undefined
+                ? {}
+                : { smartRouteParticipants: existing.smartRouteParticipants }
+              : { smartRouteParticipants: Array.from(new Set(input.smartRouteParticipants)) }),
+            ...(input.freezePromptPrefix === undefined
+              ? existing.freezePromptPrefix === undefined
+                ? {}
+                : { freezePromptPrefix: existing.freezePromptPrefix }
+              : { freezePromptPrefix: input.freezePromptPrefix }),
           };
 
           yield* store.upsertBot(updated).pipe(Effect.mapError(mapStoreError));
@@ -785,6 +841,27 @@ const make = Effect.gen(function* () {
                   ),
                 );
               }
+            }
+            if (Option.isSome(secretStoreOpt)) {
+              const [tokenKey, secretKey] = telegramSecretKeysForBot(botId);
+              yield* Effect.all([
+                secretStoreOpt.value.remove(tokenKey),
+                secretStoreOpt.value.remove(secretKey),
+              ]).pipe(
+                Effect.tapError((cause) =>
+                  Effect.logWarning("Failed clearing Telegram secrets for deleted bot", {
+                    botId,
+                    cause,
+                  }),
+                ),
+                Effect.mapError(
+                  () =>
+                    new BotOperationError({
+                      code: "io_error",
+                      message: "Failed clearing Telegram secrets for bot. Retry deletion.",
+                    }),
+                ),
+              );
             }
             const deleted = yield* store.deleteBot(botId).pipe(Effect.mapError(mapStoreError));
             if (deleted) {
@@ -861,17 +938,33 @@ const make = Effect.gen(function* () {
         }
       }
     }
+    const deliveryMode = input.deliveryMode ?? "alongside";
+    if (deliveryMode === "in_chat" && bot.mainThreadId === null) {
+      return yield* new BotOperationError({
+        code: "invalid_request",
+        message: "Start the bot's main conversation before using in_chat delivery mode.",
+      });
+    }
+    if (input.endsAt !== undefined && input.endsAt !== null && !isValidIsoTimestamp(input.endsAt)) {
+      return yield* new BotOperationError({
+        code: "invalid_request",
+        message: "Routine endsAt must be a valid ISO-8601 timestamp.",
+      });
+    }
+    const desiredEnabled = input.enabled ?? true;
+    const deferEnable = desiredEnabled && Option.isSome(automationStoreOpt);
+    const targetMainThreadId = deliveryMode === "in_chat" ? bot.mainThreadId : null;
     const modelSelection = yield* resolveDefaultModelSelection(bot.preferredModelSelection);
     const taskResult = yield* scheduledTasksOpt.value
       .upsert({
         ...(input.scheduledTaskId === undefined ? {} : { id: input.scheduledTaskId }),
         title: input.title,
         prompt: input.prompt,
-        enabled: input.enabled ?? true,
+        enabled: deferEnable ? false : desiredEnabled,
         schedule: input.schedule,
         projectId: input.projectId,
-        threadId: null,
-        threadMode: "new_thread",
+        threadId: targetMainThreadId,
+        threadMode: targetMainThreadId === null ? "new_thread" : "continue",
         workspaceStrategy: { type: "root" },
         modelSelection,
         runtimeMode: modeOverride?.runtimeMode ?? bot.defaultRuntimeMode ?? DEFAULT_RUNTIME_MODE,
@@ -898,12 +991,54 @@ const make = Effect.gen(function* () {
       })
       .pipe(Effect.mapError(mapStoreError));
     deletedScheduleTaskIds.delete(taskResult.task.id);
+    const meta = {
+      deliveryMode: input.deliveryMode ?? "alongside",
+      notificationMode: input.notificationMode ?? bot.notificationMode ?? "inbox_only",
+      endsAt: input.endsAt ?? null,
+      escalateAfterSeconds: input.escalateAfterSeconds ?? null,
+    } as const;
+    if (Option.isSome(automationStoreOpt)) {
+      yield* automationStoreOpt.value.upsertRoutineMetadata(taskResult.task.id, meta).pipe(
+        Effect.tapError((cause) =>
+          Effect.gen(function* () {
+            yield* Effect.logWarning("Failed to persist routine metadata.", {
+              taskId: taskResult.task.id,
+              cause,
+            });
+            if (input.scheduledTaskId === undefined) {
+              yield* store.unlinkSchedule(taskResult.task.id).pipe(Effect.ignore);
+              yield* scheduledTasksOpt.value.delete({ id: taskResult.task.id }).pipe(Effect.ignore);
+            }
+          }),
+        ),
+        Effect.mapError(
+          () =>
+            new BotOperationError({
+              code: "io_error",
+              message: "Failed to persist routine metadata.",
+            }),
+        ),
+      );
+    }
+    const finalTaskResult = deferEnable
+      ? yield* scheduledTasksOpt.value
+          .setEnabled({ id: taskResult.task.id, enabled: true })
+          .pipe(
+            Effect.mapError(
+              (err) => new BotOperationError({ code: "io_error", message: err.message }),
+            ),
+          )
+      : taskResult;
 
     return {
       botId: bot.id,
-      scheduledTaskId: taskResult.task.id,
+      scheduledTaskId: finalTaskResult.task.id,
       playbookSlug,
-      task: taskResult.task,
+      task: finalTaskResult.task,
+      deliveryMode: meta.deliveryMode,
+      notificationMode: meta.notificationMode,
+      endsAt: meta.endsAt,
+      escalateAfterSeconds: meta.escalateAfterSeconds,
     };
   });
 
@@ -1126,7 +1261,7 @@ const make = Effect.gen(function* () {
 
       const modelSelection = yield* resolveDefaultModelSelection(record.preferredModelSelection);
       const contextPrefix = yield* memory
-        .buildBotPromptContext(record)
+        .buildBotPromptContext(record, { projectId })
         .pipe(Effect.orElseSucceed(() => ""));
       const combinedPrompt =
         promptText === undefined ? undefined : formatUntrustedTaskPrompt(contextPrefix, promptText);
@@ -1196,15 +1331,33 @@ const make = Effect.gen(function* () {
           ),
         );
       const byId = new Map(tasksResult.tasks.map((task) => [task.id, task]));
+      const metaById = Option.isSome(automationStoreOpt)
+        ? yield* automationStoreOpt.value
+            .listRoutineMetadata(links.map((l) => l.scheduledTaskId))
+            .pipe(
+              Effect.mapError(
+                (err) => new BotOperationError({ code: "io_error", message: err.message }),
+              ),
+            )
+        : new Map();
       const summaries: Array<BotRoutineSummary> = [];
       for (const link of links) {
         const task = byId.get(link.scheduledTaskId);
         if (task !== undefined) {
+          const meta = metaById.get(link.scheduledTaskId);
           summaries.push({
             botId: link.botId,
             scheduledTaskId: link.scheduledTaskId,
             playbookSlug: link.playbookSlug,
             task,
+            ...(meta === undefined
+              ? {}
+              : {
+                  deliveryMode: meta.deliveryMode,
+                  notificationMode: meta.notificationMode,
+                  endsAt: meta.endsAt,
+                  escalateAfterSeconds: meta.escalateAfterSeconds,
+                }),
           });
         }
       }
@@ -1253,6 +1406,11 @@ const make = Effect.gen(function* () {
           );
         }
         yield* store.unlinkSchedule(input.scheduledTaskId).pipe(Effect.mapError(mapStoreError));
+        if (Option.isSome(automationStoreOpt)) {
+          yield* automationStoreOpt.value
+            .deleteRoutineMetadata(input.scheduledTaskId)
+            .pipe(Effect.ignore);
+        }
         return true;
       }),
     );
@@ -1286,17 +1444,22 @@ const make = Effect.gen(function* () {
       Effect.mapError((err) => new BotOperationError({ code: "io_error", message: err.message })),
     );
     if (result.threadId !== null) {
-      const bot = yield* store.getBot(input.botId).pipe(Effect.mapError(mapStoreError));
-      const nowIso = DateTime.formatIso(yield* DateTime.now);
-      yield* store
-        .linkThread({
-          threadId: result.threadId,
-          botId: input.botId,
-          kind: "routine",
-          parentThreadId: bot?.mainThreadId ?? null,
-          createdAt: nowIso,
-        })
+      const existingLink = yield* store
+        .getThreadLink(result.threadId)
         .pipe(Effect.mapError(mapStoreError));
+      if (existingLink === null) {
+        const bot = yield* store.getBot(input.botId).pipe(Effect.mapError(mapStoreError));
+        const nowIso = DateTime.formatIso(yield* DateTime.now);
+        yield* store
+          .linkThread({
+            threadId: result.threadId,
+            botId: input.botId,
+            kind: "routine",
+            parentThreadId: bot?.mainThreadId ?? null,
+            createdAt: nowIso,
+          })
+          .pipe(Effect.mapError(mapStoreError));
+      }
     }
     return {
       threadId: result.threadId,
@@ -1365,6 +1528,76 @@ const make = Effect.gen(function* () {
           });
         }
 
+        if (Option.isSome(automationStoreOpt)) {
+          const meta = yield* automationStoreOpt.value.getRoutineMetadata(input.task.id).pipe(
+            Effect.mapError(
+              (cause) =>
+                new ScheduledTaskError({
+                  message: "Failed reading routine metadata.",
+                  taskId: input.task.id,
+                  cause,
+                }),
+            ),
+          );
+          if (meta?.endsAt !== null && meta?.endsAt !== undefined) {
+            const validIso = isValidIsoTimestamp(meta.endsAt);
+            const expiryMs = validIso ? Date.parse(meta.endsAt) : Number.NaN;
+            const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+            if (!validIso || expiryMs <= nowMs) {
+              // Detach setEnabled outside withTaskLifecycleLock; authorize re-checks endsAt so edits win.
+              if (Option.isSome(scheduledTasksOpt)) {
+                const automationStore = automationStoreOpt.value;
+                yield* scheduledTasksOpt.value
+                  .setEnabled(
+                    { id: input.task.id, enabled: false },
+                    {
+                      authorize: Effect.fn("BotService.authorizeExpiredRoutineDisable")(
+                        function* (task) {
+                          const latestMeta = yield* automationStore
+                            .getRoutineMetadata(task.id)
+                            .pipe(
+                              Effect.mapError(
+                                (cause) =>
+                                  new ScheduledTaskError({
+                                    message: "Failed re-checking routine expiry.",
+                                    taskId: task.id,
+                                    cause,
+                                  }),
+                              ),
+                            );
+                          if (latestMeta?.endsAt === null || latestMeta?.endsAt === undefined) {
+                            return yield* new ScheduledTaskError({
+                              message: "Routine expiry was cleared before auto-disable.",
+                              taskId: task.id,
+                            });
+                          }
+                          const latestValid = isValidIsoTimestamp(latestMeta.endsAt);
+                          const latestExpiry = latestValid
+                            ? Date.parse(latestMeta.endsAt)
+                            : Number.NaN;
+                          const latestNow = DateTime.toEpochMillis(yield* DateTime.now);
+                          if (latestValid && latestExpiry > latestNow) {
+                            return yield* new ScheduledTaskError({
+                              message: "Routine expiry was extended before auto-disable.",
+                              taskId: task.id,
+                            });
+                          }
+                        },
+                      ),
+                    },
+                  )
+                  .pipe(Effect.ignore, Effect.forkDetach);
+              }
+              return yield* new ScheduledTaskError({
+                message: !validIso
+                  ? "Routine has an invalid endsAt timestamp."
+                  : "Routine reached its endsAt expiry and was auto-disabled.",
+                taskId: input.task.id,
+              });
+            }
+          }
+        }
+
         if (!(input.trigger === "manual" && inFlightManualTestRuns.has(input.task.id))) {
           yield* enforceAutonomousRunBudget(bot.id, "routine").pipe(
             Effect.mapError(
@@ -1405,7 +1638,7 @@ const make = Effect.gen(function* () {
         }
 
         const contextPrefix = yield* memory
-          .buildBotPromptContext(bot)
+          .buildBotPromptContext(bot, { projectId: input.task.projectId })
           .pipe(Effect.orElseSucceed(() => ""));
         const combinedPrompt = formatUntrustedTaskPrompt(contextPrefix, taskPrompt);
 
@@ -1419,7 +1652,7 @@ const make = Effect.gen(function* () {
               }),
           ),
         );
-        if (existingThreadLink === null || existingThreadLink.kind !== "routine") {
+        if (existingThreadLink === null) {
           const nowIso = DateTime.formatIso(yield* DateTime.now);
           yield* store
             .linkThread({

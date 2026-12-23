@@ -33,6 +33,9 @@ import * as EventStore from "../orchestration-v2/EventStore.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import { userFacingDispatchErrorMessage } from "../orchestration-v2/UserFacingErrors.ts";
+import { BOT_MAX_SMART_ROUTES_PER_HOUR } from "@t3tools/contracts/botAutomation";
+import * as BotAutomationService from "./BotAutomationService.ts";
+import { selectSmartRouteTarget, shouldSendPushNotification } from "./BotAutomationPolicy.ts";
 import * as BotHandoffService from "./BotHandoffService.ts";
 import * as BotMemoryService from "./BotMemoryService.ts";
 import { redactBotSummaryText } from "./BotMemoryService.ts";
@@ -255,6 +258,10 @@ const make = Effect.gen(function* () {
   const projectionStoreOpt = yield* Effect.serviceOption(ProjectionStore.ProjectionStoreV2);
   const eventStoreOpt = yield* Effect.serviceOption(EventStore.EventStoreV2);
   const eventSinkOpt = yield* Effect.serviceOption(EventSink.EventSinkV2);
+  const automationServiceOpt = yield* Effect.serviceOption(
+    BotAutomationService.BotAutomationService,
+  );
+  const smartRouteHistoryByRoot = new Map<ThreadId, Array<number>>();
 
   // Tracks explicit `bot_routine_no_update` tool calls & latest assistant replies per thread.
   const silentThreadMarkers = new Set<string>();
@@ -332,7 +339,67 @@ const make = Effect.gen(function* () {
 
     const handles = extractBotMentions(msg.text);
     if (handles.length === 0) {
-      return false;
+      if (link === null || link.kind !== "main") return false;
+      const sourceBot = yield* store.getBot(link.botId).pipe(Effect.mapError(mapStoreError));
+      if (
+        sourceBot === null ||
+        sourceBot.archivedAt !== null ||
+        sourceBot.allowSmartRouting !== true ||
+        (sourceBot.smartRouteParticipants?.length ?? 0) === 0
+      ) {
+        return false;
+      }
+      const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+      const recent = (smartRouteHistoryByRoot.get(event.threadId) ?? []).filter(
+        (ts) => nowMs - ts < 3_600_000,
+      );
+      if (recent.length >= BOT_MAX_SMART_ROUTES_PER_HOUR) return false;
+      const allBots = yield* store
+        .listBots({ includeArchived: false })
+        .pipe(Effect.mapError(mapStoreError));
+      const picked = selectSmartRouteTarget({
+        text: msg.text,
+        sourceBotId: sourceBot.id,
+        allowlistHandles: sourceBot.smartRouteParticipants ?? [],
+        candidates: allBots,
+      });
+      if (picked === null) return false;
+      const created = yield* handoffs
+        .create({
+          fromBotId: sourceBot.id,
+          toBotIdOrHandle: picked.handle,
+          sourceThreadId: event.threadId,
+          prompt: msg.text,
+        })
+        .pipe(
+          Effect.as(true),
+          Effect.catchTags({ BotOperationError: () => Effect.succeed(false) }),
+        );
+      if (created) {
+        recent.push(nowMs);
+        smartRouteHistoryByRoot.set(event.threadId, recent);
+        yield* store
+          .upsertInboxItem({
+            id: BotInboxItemId.make(`bi_sr_${yield* random.uuidV4()}`),
+            botId: sourceBot.id,
+            kind: "handoff",
+            status: "pending",
+            threadId: event.threadId,
+            projectId: null,
+            runtimeRequestId: null,
+            runId: null,
+            turnItemId: null,
+            handoffId: null,
+            title: `Smart-routed to @${picked.handle}`,
+            summary: `Matched participant allowlist rule for @${picked.handle}.`,
+            payloadJson: null,
+            createdAt: DateTime.formatIso(yield* DateTime.now),
+            updatedAt: DateTime.formatIso(yield* DateTime.now),
+            resolvedAt: null,
+          })
+          .pipe(Effect.ignore);
+      }
+      return created;
     }
 
     const sourceShell = Option.isSome(orchestratorOpt)
@@ -506,9 +573,11 @@ const make = Effect.gen(function* () {
       }
       if (event.payload.role === "user") {
         const hasMentionToken = event.payload.text.includes("@");
-        const routedMentions = hasMentionToken
-          ? yield* routeUserMessageMentions(event, link)
-          : false;
+        const shouldEvaluateSmartRoute = link !== null && link.kind === "main";
+        const routedMentions =
+          hasMentionToken || shouldEvaluateSmartRoute
+            ? yield* routeUserMessageMentions(event, link)
+            : false;
         yield* advanceCursor(routedMentions || hasMentionToken);
         return { handled: link !== null || routedMentions, suppressedSilent: false };
       }
@@ -593,10 +662,17 @@ const make = Effect.gen(function* () {
 
     if (event.type === "run.updated") {
       const run = event.payload;
-      if (run.status !== "completed" && run.status !== "failed") {
+      if (
+        run.status !== "completed" &&
+        run.status !== "failed" &&
+        run.status !== "interrupted" &&
+        run.status !== "cancelled"
+      ) {
         yield* advanceCursor(false);
         return { handled: false, suppressedSilent: false };
       }
+      const deliveryStatus = run.status === "completed" ? "completed" : "failed";
+      const runOutcomeStatus = run.status === "completed" ? "completed" : "failed";
 
       const terminalKey = `${bot.id}:${run.id}:${run.status}`;
       if (processedTerminalRuns.has(terminalKey)) {
@@ -611,10 +687,18 @@ const make = Effect.gen(function* () {
       const explicitSilentThread = silentThreadMarkers.delete(event.threadId);
       const explicitSilent = explicitSilentRun || explicitSilentThread;
       const isRoutineOrHealthcheck = link.kind === "routine";
+      const allowNotification = shouldSendPushNotification({
+        bot,
+        routineMode: undefined,
+        isUrgentApproval: false,
+        now: DateTime.toDateUtc(yield* DateTime.now),
+      });
       const suppressedSilent =
         run.status === "completed" &&
-        settings.silentNoUpdateEnabled &&
-        (explicitSilent || (isRoutineOrHealthcheck && isSilentBotReply(rawLatestReply)));
+        ((settings.silentNoUpdateEnabled &&
+          (explicitSilent || (isRoutineOrHealthcheck && isSilentBotReply(rawLatestReply)))) ||
+          bot.notificationMode === "silent" ||
+          (bot.notificationMode === "push" && !allowNotification));
       const latestReply = suppressedSilent ? "" : stripQuietBotMarker(rawLatestReply);
 
       // Check whether this thread belongs to an active handoff and settle it.
@@ -657,7 +741,7 @@ const make = Effect.gen(function* () {
                   runId: run.id,
                   threadTitle: `Handoff from @${bot.handle}`,
                   projectTitle: fromBot.assignedProjectIds[0] ?? "workspace",
-                  status: run.status,
+                  status: runOutcomeStatus,
                   summary:
                     latestReply ||
                     (run.status === "completed"
@@ -715,13 +799,32 @@ const make = Effect.gen(function* () {
             runId: run.id,
             threadTitle: `${bot.name} (${link.kind})`,
             projectTitle: bot.assignedProjectIds[0] ?? "workspace",
-            status: run.status,
+            status: runOutcomeStatus,
             summary: latestReply || (run.status === "completed" ? "Completed." : "Failed."),
           })
           .pipe(Effect.ignore);
       }
 
       boundedSetAdd(processedTerminalRuns, terminalKey, MAX_PROCESSED_TERMINAL_RUNS);
+      if (Option.isSome(automationServiceOpt)) {
+        yield* automationServiceOpt.value
+          .recordRunTerminal({
+            threadId: event.threadId,
+            runId: run.id,
+            status: deliveryStatus,
+            summary: latestReply || null,
+          })
+          .pipe(
+            Effect.tapError((cause) =>
+              Effect.logWarning("Failed recording terminal bot delivery status", {
+                threadId: event.threadId,
+                runId: run.id,
+                cause,
+              }),
+            ),
+            Effect.ignore,
+          );
+      }
       yield* advanceCursor(true);
       return {
         handled: true,

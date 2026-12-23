@@ -18,6 +18,7 @@ import packageJson from "../package.json" with { type: "json" };
 import type { acpMcpBridgeCommand, acpMcpCallCommand } from "./cli/acpMcpBridge.ts";
 import type { appCommand } from "./cli/app.ts";
 import type { authCommand } from "./cli/auth.ts";
+import type { botCommand } from "./cli/bot.ts";
 import type { browserCommand } from "./cli/browser.ts";
 import type { claudeHistoryCommand } from "./cli/claudeHistory.ts";
 import type { mcpCommand } from "./cli/connect.ts";
@@ -129,6 +130,7 @@ type LoadedCliSubcommand =
   | typeof authCommand
   | typeof environmentCommand
   | typeof mcpCommand
+  | typeof botCommand
   | typeof browserCommand
   | typeof projectCommand
   | typeof threadCommand
@@ -219,6 +221,11 @@ function makeSubcommandEntries(
       name: "mcp",
       description: "Connect outside agents to this environment over MCP.",
       load: () => import("./cli/connect.ts").then((m) => m.mcpCommand),
+    },
+    {
+      name: "bot",
+      description: "List bots, send idempotent automation messages, and check delivery status.",
+      load: () => import("./cli/bot.ts").then((m) => m.botCommand),
     },
     {
       name: "browser",

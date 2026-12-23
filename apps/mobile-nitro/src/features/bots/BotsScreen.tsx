@@ -1,0 +1,332 @@
+import { useAtomValue } from "@effect/atom-react";
+import { filterBotSummaries } from "@t3tools/client-runtime/state/bots";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { BotTodayTopic } from "@t3tools/contracts/botAutomation";
+import { msg } from "gt-i18n";
+import { useState } from "react";
+import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
+import { Text, TextInput, View } from "nitro-ui-renderer";
+
+import { useMessages } from "../../i18n/messages.ts";
+import type { DetailRoutes } from "../../routes.ts";
+import {
+  botEnvironment,
+  runBotCommand,
+  useBotQuery,
+  useBotsEnabledEnvironmentIds,
+  useEnvironmentBots,
+  useEnvironmentBotsPending,
+} from "../../state/bots.ts";
+import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
+import { Button } from "../../ui/Button.tsx";
+import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
+import { Pressable } from "../../ui/Pressable.tsx";
+import { ScrollPage } from "../../ui/ScrollPage.tsx";
+import { SegmentedControl } from "../../ui/SegmentedControl.tsx";
+import { useTheme } from "../../ui/theme.ts";
+
+type BotListFilter = "active" | "archived";
+type TopicFilter = BotTodayTopic | "all";
+
+function BotTodayStripNitro(props: {
+  readonly environmentId: EnvironmentId;
+  readonly onOpenThread: (threadId: ThreadId) => void;
+}) {
+  const m = useMessages();
+  const theme = useTheme();
+  const [topic, setTopic] = useState<TopicFilter>("all");
+  const [showSnoozed, setShowSnoozed] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const query = useBotQuery(
+    botEnvironment.todayGet({
+      environmentId: props.environmentId,
+      input: {
+        limit: 3,
+        includeSnoozed: true,
+        ...(topic === "all" ? {} : { topic }),
+      },
+    }),
+  );
+  const canOverride = useAtomValue(
+    botEnvironment.todaySetOverride.permissionAtom(props.environmentId),
+  );
+  const digest = query.data;
+  if (
+    !digest ||
+    (topic === "all" && !showSnoozed && digest.totalPendingCount === 0 && digest.snoozedCount === 0)
+  )
+    return null;
+
+  const visible = showSnoozed ? (digest.snoozedItems ?? []) : digest.items;
+
+  const handleOverride = async (
+    itemId: string,
+    state: "pinned" | "snoozed" | null,
+    snoozeMinutes?: number,
+  ) => {
+    if (!canOverride || busyId !== null) return;
+    setBusyId(itemId);
+    await runBotCommand(botEnvironment.todaySetOverride, {
+      environmentId: props.environmentId,
+      input: {
+        itemId,
+        state,
+        ...(snoozeMinutes === undefined ? {} : { snoozeMinutes }),
+      },
+    });
+    setBusyId(null);
+  };
+
+  return (
+    <View
+      layout={{ gap: 10, paddingLeft: 12, paddingRight: 12, paddingTop: 12, paddingBottom: 12 }}
+      style={{ background: theme.groupedCard, cornerRadius: 16 }}
+    >
+      <View
+        layout={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}
+      >
+        <Text fontSize={14} fontWeight="semibold" color={theme.foreground}>
+          {m(msg("Today"))}
+        </Text>
+        <View layout={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <Text fontSize={12} color={theme.muted}>
+            {m(msg`${{ count: digest.totalPendingCount }} pending`)}
+          </Text>
+          {digest.snoozedCount > 0 ? (
+            <Button
+              compact
+              tone="secondary"
+              label={
+                showSnoozed ? m(msg("Pending")) : m(msg`${{ count: digest.snoozedCount }} snoozed`)
+              }
+              onPress={() => setShowSnoozed((current) => !current)}
+            />
+          ) : null}
+        </View>
+      </View>
+      <SegmentedControl
+        compact
+        options={[
+          { value: "all" as const, label: m(msg("All")) },
+          { value: "approvals" as const, label: m(msg("Approvals")) },
+          { value: "bots" as const, label: m(msg("Bots")) },
+          { value: "prs" as const, label: m(msg("PRs")) },
+          { value: "routines" as const, label: m(msg("Routines")) },
+        ]}
+        selected={topic}
+        onSelect={(next) => {
+          setShowSnoozed(false);
+          setTopic(next);
+        }}
+      />
+      {visible.length === 0 ? (
+        <Text fontSize={13} color={theme.muted}>
+          {showSnoozed
+            ? m(msg("No snoozed items right now."))
+            : m(msg("Nothing pending for this topic."))}
+        </Text>
+      ) : (
+        visible.map((item) => (
+          <View
+            key={item.id}
+            layout={{
+              flexDirection: "row",
+              alignItems: "flex-start",
+              justifyContent: "space-between",
+              gap: 8,
+              paddingTop: 6,
+              paddingBottom: 6,
+            }}
+          >
+            <Pressable
+              disabled={item.threadId === null}
+              onPress={() => item.threadId !== null && props.onOpenThread(item.threadId)}
+              layout={{ flex: 1, gap: 2 }}
+            >
+              <Text fontSize={14} fontWeight="medium" color={theme.foreground} numberOfLines={1}>
+                {item.title}
+              </Text>
+              {item.detail ? (
+                <Text fontSize={12} color={theme.muted} numberOfLines={1}>
+                  {item.detail}
+                </Text>
+              ) : null}
+            </Pressable>
+            <View layout={{ flexDirection: "row", gap: 6 }}>
+              {showSnoozed ? (
+                <Button
+                  compact
+                  tone="secondary"
+                  label={m(msg("Unsnooze"))}
+                  disabled={!canOverride || busyId === item.id}
+                  onPress={() => void handleOverride(item.id, null)}
+                />
+              ) : (
+                <>
+                  <Button
+                    compact
+                    tone="secondary"
+                    label={item.pinned ? m(msg("Unpin")) : m(msg("Pin"))}
+                    disabled={!canOverride || busyId === item.id}
+                    onPress={() => void handleOverride(item.id, item.pinned ? null : "pinned")}
+                  />
+                  <Button
+                    compact
+                    tone="secondary"
+                    label={m(msg("1h"))}
+                    disabled={!canOverride || busyId === item.id}
+                    onPress={() => void handleOverride(item.id, "snoozed", 60)}
+                  />
+                </>
+              )}
+            </View>
+          </View>
+        ))
+      )}
+    </View>
+  );
+}
+
+export function BotsScreen() {
+  const m = useMessages();
+  const theme = useTheme();
+  const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
+  const enabledEnvIds = useBotsEnabledEnvironmentIds();
+  const [selectedEnvId, setSelectedEnvId] = useState<EnvironmentId | null>(null);
+  const [filter, setFilter] = useState<BotListFilter>("active");
+  const [query, setQuery] = useState("");
+  const activeEnvironmentId =
+    selectedEnvId !== null && enabledEnvIds.includes(selectedEnvId)
+      ? selectedEnvId
+      : (enabledEnvIds[0] ?? null);
+
+  const allBots = useEnvironmentBots(activeEnvironmentId);
+  const pending = useEnvironmentBotsPending(activeEnvironmentId);
+  const canCreate = useAtomValue(botEnvironment.create.permissionAtom(activeEnvironmentId));
+  const visibleBots = filterBotSummaries(allBots, {
+    archived: filter === "archived",
+    query,
+  });
+
+  const openThread = (environmentId: EnvironmentId, threadId: ThreadId) => {
+    navigation.push("Thread", {
+      environmentId,
+      threadId,
+      title: m(msg("Bot")),
+      subtitle: "",
+    });
+  };
+
+  return (
+    <ScrollPage gap={12} lazy paddingHorizontal={16} paddingTop={12} paddingBottom={32}>
+      {activeEnvironmentId === null ? (
+        <GroupedSection
+          key="empty-env"
+          title={m(msg("Bots"))}
+          footer={m(msg("Connect to an environment with Bots enabled to create and manage bots."))}
+        >
+          <GroupedRow title={m(msg("No bots-enabled environment connected"))} />
+        </GroupedSection>
+      ) : (
+        <>
+          {enabledEnvIds.length > 1 ? (
+            <SegmentedControl
+              key="env-picker"
+              compact
+              options={enabledEnvIds.map((id) => ({ value: id, label: String(id).slice(0, 10) }))}
+              selected={activeEnvironmentId}
+              onSelect={setSelectedEnvId}
+            />
+          ) : null}
+
+          <View key="actions" layout={{ flexDirection: "row", gap: 8 }}>
+            <Button
+              compact
+              tone="primary"
+              icon="plus"
+              label={m(msg("New bot"))}
+              disabled={!canCreate}
+              onPress={() =>
+                navigation.push("BotEditor", {
+                  environmentId: activeEnvironmentId,
+                })
+              }
+            />
+          </View>
+
+          <View
+            key="search"
+            style={{ background: theme.groupedCard, cornerRadius: 12 }}
+            layout={{ paddingLeft: 12, paddingRight: 12, paddingTop: 6, paddingBottom: 6 }}
+          >
+            <TextInput
+              defaultValue={query}
+              placeholder={m(msg("Search bots..."))}
+              onTextChanged={(change) => setQuery(change.text)}
+              layout={{ minHeight: 36 }}
+            />
+          </View>
+
+          <SegmentedControl
+            key="filter"
+            compact
+            options={[
+              { value: "active" as const, label: m(msg("Active")) },
+              { value: "archived" as const, label: m(msg("Archived")) },
+            ]}
+            selected={filter}
+            onSelect={setFilter}
+          />
+
+          <BotTodayStripNitro
+            key="today"
+            environmentId={activeEnvironmentId}
+            onOpenThread={(threadId) => openThread(activeEnvironmentId, threadId)}
+          />
+
+          {pending ? (
+            <View
+              key="loading"
+              layout={{ alignItems: "center", paddingTop: 24, paddingBottom: 24 }}
+            >
+              <ActivityIndicator />
+            </View>
+          ) : visibleBots.length === 0 ? (
+            <GroupedSection
+              key="empty"
+              footer={
+                filter === "archived"
+                  ? m(msg("Archived bots appear here and can be restored anytime."))
+                  : m(msg("Create a bot to start delegating tasks and routines."))
+              }
+            >
+              <GroupedRow
+                title={filter === "archived" ? m(msg("No archived bots")) : m(msg("No bots yet"))}
+              />
+            </GroupedSection>
+          ) : (
+            <GroupedSection key="list" separated title={m(msg("Bots"))}>
+              {visibleBots.map((bot) => (
+                <GroupedRow
+                  key={bot.id}
+                  icon="sparkles"
+                  title={bot.name}
+                  subtitle={`@${bot.handle} · ${bot.activity.replaceAll("_", " ")}`}
+                  detail={bot.unreadCount > 0 ? String(bot.unreadCount) : undefined}
+                  chevron
+                  onPress={() =>
+                    navigation.push("BotDetail", {
+                      environmentId: activeEnvironmentId,
+                      botId: bot.id,
+                      title: bot.name,
+                    })
+                  }
+                />
+              ))}
+            </GroupedSection>
+          )}
+        </>
+      )}
+    </ScrollPage>
+  );
+}
