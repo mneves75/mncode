@@ -1,5 +1,4 @@
-import type { AgentSafetyConfig, AgentSandboxProfile } from "@t3tools/contracts";
-
+import type { AgentSafetyConfig, AgentSandboxProfile } from "@t3tools/contracts/controlPlane";
 export type ClaudeSandboxSettingsShape = {
   enabled: boolean;
   failIfUnavailable: boolean;

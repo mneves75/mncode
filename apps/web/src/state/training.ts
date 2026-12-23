@@ -1,15 +1,19 @@
-import {
-  type EnvironmentId,
-  type ThreadId,
-  type TrainingArtifact,
-  type TrainingCapabilitiesResult,
-  type TrainingDatasetSummary,
-  type TrainingEvalComparison,
-  type TrainingJobId,
-  type TrainingJobSnapshot,
-  type TrainingJobStreamEvent,
-  WS_METHODS,
-} from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import type {
+  TrainingArtifact,
+  TrainingCapabilitiesResult,
+  TrainingDatasetSummary,
+  TrainingEvalComparison,
+  TrainingJobId,
+  TrainingJobSnapshot,
+  TrainingJobStreamEvent,
+} from "@t3tools/contracts/training";
 import type { EnvironmentSupervisor } from "@t3tools/client-runtime/connection";
 import { subscribe } from "@t3tools/client-runtime/rpc";
 import {
@@ -19,15 +23,11 @@ import {
   environmentSessionGenerationAtom,
   runAtomCommand,
 } from "@t3tools/client-runtime/state/runtime";
-import * as Effect from "effect/Effect";
-import * as Stream from "effect/Stream";
-import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
-
 import {
   EMPTY_TRAINING_LIVE_STATE,
+  type TrainingLiveState,
   applyTrainingStreamEvent,
   mergeTrainingEvalRuns,
-  type TrainingLiveState,
 } from "../components/settings/TrainingSettings.logic";
 import { connectionAtomRuntime } from "../connection/runtime";
 

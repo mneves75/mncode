@@ -4,18 +4,17 @@ import { useGT } from "gt-react-native";
 import {
   AGENT_RULES_CATALOG,
   AGENT_RULE_GROUPS,
-  AuthSettingsWriteScope,
   DEFAULT_AGENT_RULES_SETTINGS,
-  type EnvironmentId,
-  isManagedSettingPath,
   resolveAgentRule,
   utf8ByteLength,
   type AgentRuleDefinition,
   type AgentRuleId,
   type AgentRulesSettings,
   type AgentRulesSettingsPatch,
-} from "@t3tools/contracts";
-
+} from "@t3tools/contracts/agentRules";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
 import { StatusPill } from "../../components/StatusPill";
 import { AppText as Text, AppTextInput } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";

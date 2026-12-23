@@ -1,11 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
   BotConnectedAppCatalogEntry,
   BotConnectedAppScope,
   BotWithLiveState,
-  EnvironmentId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/bots";
 import { T, useGT } from "gt-react";
 import { BookTextIcon, KeyRoundIcon, PlugIcon, SaveIcon } from "lucide-react";
 import { useState } from "react";

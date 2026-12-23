@@ -14,12 +14,10 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { getLatestThreadForProject } from "@t3tools/client-runtime/state/thread-sort";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
-import {
-  AuthOrchestrationOperateScope,
-  type EnvironmentId,
-  type Project,
-  type ScopedProjectRef,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
+import type { Project } from "@t3tools/contracts/project";
 import { useNavigate } from "@tanstack/react-router";
 import { mSource, msg, useGT, useMessages } from "gt-react";
 

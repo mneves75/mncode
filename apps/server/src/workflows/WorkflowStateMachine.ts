@@ -6,7 +6,7 @@ import {
   type WorkflowRunStatus,
   type WorkflowRunsSnapshot,
   type WorkflowRunsUpdate,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/workflow";
 import type * as Schema from "effect/Schema";
 
 export type WorkflowPoolPlaceState = "queued" | "held" | "away" | "returning";

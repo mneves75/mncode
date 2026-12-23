@@ -1,13 +1,12 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
-  DEFAULT_WEBHOOK_SIGNATURE,
   ProjectId,
   EnvironmentId,
-  ProviderInstanceId,
-  type ScheduledTask,
   ScheduledTaskId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { DEFAULT_WEBHOOK_SIGNATURE, type ScheduledTask } from "@t3tools/contracts/scheduledTask";
 import { cannotInheritWebhookSettings } from "@t3tools/client-runtime/scheduled-task-webhook";
 
 import {

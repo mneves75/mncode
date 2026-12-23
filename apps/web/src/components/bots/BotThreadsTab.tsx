@@ -1,7 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import { groupBotNestedThreads } from "@t3tools/client-runtime/state/bots";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { BotWithLiveState, EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { BotWithLiveState } from "@t3tools/contracts/bots";
 import { T, useGT, useMessages } from "gt-react";
 import { MessageSquareIcon, PlayIcon } from "lucide-react";
 import { useState } from "react";

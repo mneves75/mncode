@@ -1,14 +1,13 @@
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
-  AGENT_RULE_GROUPS,
   AGENT_RULES_CATALOG,
-  DEFAULT_AGENT_RULES_SETTINGS,
-  DEFAULT_SERVER_SETTINGS,
+  AGENT_RULE_GROUPS,
   type AgentRulesSettings,
-} from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
-import type { ReactNode } from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+  DEFAULT_AGENT_RULES_SETTINGS,
+} from "@t3tools/contracts/agentRules";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import { type ReactNode, act } from "react";
+import { type Root, createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const { mocks } = vi.hoisted(() => ({

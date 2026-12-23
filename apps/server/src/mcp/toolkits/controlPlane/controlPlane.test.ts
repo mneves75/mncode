@@ -1,15 +1,17 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { describe, expect, it } from "@effect/vitest";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   AgentProfileId,
-  EnvironmentId,
-  OrchestrationV2ThreadShell,
-  ProviderInstanceId,
-  ThreadId,
   type McpPolicyConfig,
   type StretchInitiator,
-} from "@t3tools/contracts";
-import { McpSchema, McpServer, Tool, Toolkit } from "effect/ai";
+} from "@t3tools/contracts/controlPlane";
+import { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as McpServer from "effect/ai/McpServer";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";

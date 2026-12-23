@@ -1,26 +1,42 @@
-import { graphemePrefixByCodePoints } from "@t3tools/shared/graphemes";
-
-import {
-  type CommandId,
-  isRuntimeModeAbove,
-  type ProjectId,
-  type ProviderUserInputAnswers,
-  type RuntimeRequestId,
-  ThreadId,
-  type OrchestrationV2ThreadProjection,
-  type RunId,
-  OrchestratorMcpFailure,
-  type OrchestrationV2Command,
-} from "@t3tools/contracts";
-import { INDEFINITE_SNOOZE_UNTIL } from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { modelSelectionCommandType } from "@t3tools/shared/model";
-import { topOfPinnedRunOrderKey } from "@t3tools/shared/pinOrderKey";
-
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
+import * as CheckpointDiffQuery from "../../../checkpointing/CheckpointDiffQuery.ts";
+import * as NativeChildWorkQuery from "../../../orchestration-v2/NativeChildWorkQuery.ts";
+import * as AgentSessionImporter from "../../../project/AgentSessionImporter.ts";
+import * as AgentSessionScanner from "../../../project/AgentSessionScanner.ts";
+import * as ProjectService from "../../../project/ProjectService.ts";
+import * as ThreadWorkspaceService from "../../../project/ThreadWorkspaceService.ts";
+import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
+import * as ReviewService from "../../../review/ReviewService.ts";
+import type * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
+import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
+import * as ThreadSearch from "../../../orchestration-v2/ThreadSearch.ts";
+import * as ScheduledTasks from "../../../scheduledTasks/ScheduledTaskService.ts";
+import * as KnownWorkspaces from "../../../workspace/KnownWorkspaces.ts";
+import * as TaskFolders from "../../../workspace/TaskFolders.ts";
+import { graphemePrefixByCodePoints } from "@t3tools/shared/graphemes";
+import {
+  type CommandId,
+  type ProjectId,
+  type RunId,
+  type RuntimeRequestId,
+  ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import {
+  type ProviderUserInputAnswers,
+  isRuntimeModeAbove,
+} from "@t3tools/contracts/providerPolicy";
+import type {
+  OrchestrationV2Command,
+  OrchestrationV2ThreadProjection,
+} from "@t3tools/contracts/orchestrationV2";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import { INDEFINITE_SNOOZE_UNTIL } from "@t3tools/contracts/settings";
+import { modelSelectionCommandType } from "@t3tools/shared/model";
+import { topOfPinnedRunOrderKey } from "@t3tools/shared/pinOrderKey";
 import { assertNotLinked } from "../../linkOrigin.ts";
 import {
   assertFullAccess,
@@ -39,23 +55,9 @@ import {
   resolveRuntimeMode,
 } from "../../delegatedTaskModes.ts";
 import { firstLineTitle } from "../../firstLineTitle.ts";
-import * as CheckpointDiffQuery from "../../../checkpointing/CheckpointDiffQuery.ts";
 import { threadHasUnfinishedWork } from "../../../orchestration-v2/Orchestrator.ts";
-import * as NativeChildWorkQuery from "../../../orchestration-v2/NativeChildWorkQuery.ts";
-import * as AgentSessionImporter from "../../../project/AgentSessionImporter.ts";
-import * as AgentSessionScanner from "../../../project/AgentSessionScanner.ts";
-import * as ProjectService from "../../../project/ProjectService.ts";
-import * as ThreadWorkspaceService from "../../../project/ThreadWorkspaceService.ts";
-import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
-import * as ReviewService from "../../../review/ReviewService.ts";
-import type * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
-import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
-import * as ThreadSearch from "../../../orchestration-v2/ThreadSearch.ts";
-import * as ScheduledTasks from "../../../scheduledTasks/ScheduledTaskService.ts";
 import { queuedRunsInDeliveryOrder } from "../../../orchestration-v2/QueuedRunOrder.ts";
 import { rejectionText } from "../../../orchestration-v2/runOutput.ts";
-import * as KnownWorkspaces from "../../../workspace/KnownWorkspaces.ts";
-import * as TaskFolders from "../../../workspace/TaskFolders.ts";
 import { ThreadToolkit } from "./tools.ts";
 
 function cutQueuedText(text: string, limit: number) {
@@ -614,9 +616,10 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
     Effect.gen(function* () {
       const { threads, projection, caller } = yield* readThread(input.threadId);
       const common = { commandId: yield* newCommandId(), threadId: projection.thread.id };
-      if (input.action === "settle") {
+      const byOwnAgent = caller?.id === projection.thread.id;
+      if (input.action === "settle" || (input.action === "archive" && byOwnAgent)) {
         return yield* threads
-          .settleThread({ ...common, byOwnAgent: caller?.id === projection.thread.id })
+          .closeThread({ ...common, action: input.action, byOwnAgent })
           .pipe(Effect.mapError(dispatchFailure));
       }
       let command: OrchestrationV2Command;

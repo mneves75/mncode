@@ -1,10 +1,10 @@
 import {
+  type AgentRulesSettings,
   DEFAULT_AGENT_RULES_SETTINGS,
   getResolvedAgentRuleText,
   isAgentRuleEnabled,
-  type AgentFeedbackMode,
-  type AgentRulesSettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/agentRules";
+import type { AgentFeedbackMode } from "@t3tools/contracts/settings";
 
 import type { ProviderAdapterRuntimePolicy } from "./ProviderAdapter.ts";
 

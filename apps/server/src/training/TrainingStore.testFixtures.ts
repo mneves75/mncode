@@ -1,11 +1,10 @@
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  ThreadId,
   TrainingDatasetId,
   TrainingJobId,
   type TrainingDatasetSummary,
   type TrainingJobSnapshot,
-} from "@t3tools/contracts";
-
+} from "@t3tools/contracts/training";
 import { REDACTOR_VERSION } from "./SecretRedactor.ts";
 
 export const sampleDataset = (id = "ds-1"): TrainingDatasetSummary => ({

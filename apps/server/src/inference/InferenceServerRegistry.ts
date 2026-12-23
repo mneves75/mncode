@@ -1,16 +1,18 @@
 import {
-  DEFAULT_PROVIDER_HEALTH_REFRESH_INTERVAL,
   type InferenceApiProtocol,
   type InferenceGatewayQueue,
-  type InferenceServerConfig,
   InferenceServerId,
   type InferenceServerLoad,
   type InferenceServerModel,
   type InferenceServerPromptCache,
   type InferenceServerSnapshot,
-  type ProviderInstanceConfig,
+} from "@t3tools/contracts/inference";
+import type { ProviderInstanceConfig } from "@t3tools/contracts/providerInstance";
+import {
+  DEFAULT_PROVIDER_HEALTH_REFRESH_INTERVAL,
+  type InferenceServerConfig,
   type ServerSettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 import { resolveServerBackgroundActivitySettings } from "@t3tools/shared/backgroundActivitySettings";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as Clock from "effect/Clock";
@@ -28,12 +30,10 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
-import {
-  FetchHttpClient,
-  HttpClient,
-  HttpClientRequest,
-  type HttpClientResponse,
-} from "effect/http";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as InferenceImageVerdicts from "./InferenceImageVerdicts.ts";

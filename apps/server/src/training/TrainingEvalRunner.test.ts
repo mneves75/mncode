@@ -12,7 +12,7 @@ import {
   TrainingJobId,
   type TrainingArtifact,
   type TrainingDatasetSummary,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/training";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

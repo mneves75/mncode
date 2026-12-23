@@ -1,3 +1,4 @@
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
@@ -5,25 +6,22 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
+  type ContinuityEnvironmentInput,
   continuityAlertSeverityLabel,
   continuityDestinationLabel,
   continuityReasonLabel,
   filterContinuityItems,
   findContinuityItemByThread,
   mergeMultiEnvironmentContinuity,
-  type ContinuityEnvironmentInput,
 } from "@t3tools/client-runtime/state/thread-continuity";
-import {
-  AuthAccessWriteScope,
-  EnvironmentId,
-  ProjectId,
-  ThreadId,
-  type ContinuityDestination,
-  type ContinuitySnapshotResult,
-} from "@t3tools/contracts";
+import { AuthAccessWriteScope } from "@t3tools/contracts/auth";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type {
+  ContinuityDestination,
+  ContinuitySnapshotResult,
+} from "@t3tools/contracts/controlPlane";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { AsyncResult } from "effect/reactivity";
-import { mSource, T, useGT, useMessages, Var } from "gt-react";
+import { T, Var, mSource, useGT, useMessages } from "gt-react";
 import {
   ActivityIcon,
   AlertTriangleIcon,
@@ -32,17 +30,16 @@ import {
   SlidersHorizontalIcon,
 } from "lucide-react";
 import { useState } from "react";
-
 import { isElectron } from "~/env";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { controlPlaneEnvironment } from "../../state/controlPlane";
 import { useProjects, useQuietThreadShells } from "../../state/entities";
 import {
+  type EnvironmentPresentation,
   useConnectedEnvironmentIds,
   useEnvironments,
   usePrimaryEnvironmentId,
-  type EnvironmentPresentation,
 } from "../../state/environments";
 import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";

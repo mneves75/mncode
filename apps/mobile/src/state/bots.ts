@@ -1,8 +1,8 @@
+import * as Atom from "effect/reactivity/Atom";
 import { useAtomValue } from "@effect/atom-react";
 import { createBotEnvironmentAtoms } from "@t3tools/client-runtime/state/bots";
-import type { BotListInput, BotSummary, EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
-
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { BotListInput, BotSummary } from "@t3tools/contracts/bots";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { filterSidebarThreadsExcludingBots } from "../features/bots/botsModel";
 import { serverEnvironment } from "./server";

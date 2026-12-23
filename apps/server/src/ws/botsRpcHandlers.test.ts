@@ -1,12 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
-import {
-  BOT_WS_METHODS,
-  BotId,
-  ProjectId,
-  ProviderInstanceId,
-  ScheduledTaskId,
-  type BotRoutineSummary,
-} from "@t3tools/contracts";
+import { BotId, ProjectId, ScheduledTaskId } from "@t3tools/contracts/baseSchemas";
+import type { BotRoutineSummary } from "@t3tools/contracts/bots";
+import { BOT_WS_METHODS } from "@t3tools/contracts/botsRpc";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Effect from "effect/Effect";
 
 import { makeBotsWsHandlers, type BotsWsHandlerDeps } from "./botsRpcHandlers.ts";

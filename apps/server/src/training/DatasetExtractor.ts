@@ -1,20 +1,20 @@
 // oxlint-disable effecttsgo/node-builtin-import -- pure synchronous SHA-256 hashing for split and provenance
 import * as NodeCrypto from "node:crypto";
 
-import {
-  type RedactionAuditSourceKind,
-  type RedactionOptions,
-  ThreadId,
-  type TrainingChatMessage,
-  type TrainingDatasetFilter,
-  type TrainingDatasetId,
-  type TrainingDatasetPreview,
-  type TrainingDatasetSummary,
-  type TrainingDpoRecord,
-  type TrainingObjective,
-  type TrainingSftRecord,
-  type TrainingToolCall,
-} from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type {
+  RedactionAuditSourceKind,
+  RedactionOptions,
+  TrainingChatMessage,
+  TrainingDatasetFilter,
+  TrainingDatasetId,
+  TrainingDatasetPreview,
+  TrainingDatasetSummary,
+  TrainingDpoRecord,
+  TrainingObjective,
+  TrainingSftRecord,
+  TrainingToolCall,
+} from "@t3tools/contracts/training";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

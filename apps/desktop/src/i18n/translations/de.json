@@ -6,11 +6,7 @@
   "2fcf62b16083c240": "Die Frontend-Einstellung konnte nicht gespeichert werden",
   "e65bbe9fcd576a10": "OK",
   "0d4569fb5cff90e0": "Nach einer neueren Version wird gesucht…",
-  "be924a534cb8ecc5": [
-    "Version ",
-    ["version"],
-    " ist verfügbar. Sie enthält möglicherweise eine Korrektur."
-  ],
+  "be924a534cb8ecc5": ["Version ", ["version"], " ist verfügbar. Sie enthält möglicherweise eine Korrektur."],
   "72dea87608e4858d": ["Auf ", ["version"], " aktualisieren"],
   "6c20f0e321c37953": [["version"], " wird heruntergeladen."],
   "c94fd55a1205c79a": [["version"], " wird heruntergeladen (", ["percent"], " %)."],
@@ -18,12 +14,7 @@
   "c53bda742e62e95f": "Releases öffnen",
   "087006d908600c03": "Die verwaltete Richtlinie deiner Organisation hat den Start von mncode verhindert. Sende die folgenden Details an deinen IT-Administrator.",
   "4b99117c06a10209": ["Version ", ["version"], ". Logs: ", ["logDir"]],
-  "1661a94e85a2f9f2": [
-    "Version ",
-    ["version"],
-    ". mncode versucht es im Hintergrund erneut. Logs: ",
-    ["logDir"]
-  ],
+  "1661a94e85a2f9f2": ["Version ", ["version"], ". mncode versucht es im Hintergrund erneut. Logs: ", ["logDir"]],
   "e80dbf940e008233": "mncode konnte nicht starten",
   "2a1bb6d6e945a5e9": "Details kopieren",
   "36376190a4b2e0fa": "Beenden",
@@ -39,26 +30,8 @@
     ["flag"],
     "`. Öffne mncode dann erneut. Du kannst auch ein separates T3CODE_HOME setzen und mit dem laufenden Server koppeln."
   ],
-  "13763ea16ebe1e99": [
-    "Der mncode-Hintergrunddienst verwendet dieses mncode-Home (PID ",
-    ["pid"],
-    ", Port ",
-    ["port"],
-    ", Version ",
-    ["version"],
-    "). Stoppe ihn mit `",
-    ["command"],
-    "` und öffne mncode dann erneut. Du kannst auch ein separates T3CODE_HOME setzen und mit dem laufenden Server koppeln."
-  ],
-  "ed49373f412ebc78": [
-    "Der mncode-Hintergrunddienst verwendet dieses mncode-Home (PID ",
-    ["pid"],
-    ", Port ",
-    ["port"],
-    "). Stoppe ihn mit `",
-    ["command"],
-    "` und öffne mncode dann erneut. Du kannst auch ein separates T3CODE_HOME setzen und mit dem laufenden Server koppeln."
-  ],
+  "13763ea16ebe1e99": ["Der mncode-Hintergrunddienst verwendet dieses mncode-Home (PID ", ["pid"], ", Port ", ["port"], ", Version ", ["version"], "). Stoppe ihn mit `", ["command"], "` und öffne mncode dann erneut. Du kannst auch ein separates T3CODE_HOME setzen und mit dem laufenden Server koppeln."],
+  "ed49373f412ebc78": ["Der mncode-Hintergrunddienst verwendet dieses mncode-Home (PID ", ["pid"], ", Port ", ["port"], "). Stoppe ihn mit `", ["command"], "` und öffne mncode dann erneut. Du kannst auch ein separates T3CODE_HOME setzen und mit dem laufenden Server koppeln."],
   "a0323fc11a1bdebc": [
     "Ein anderer mncode-Server (zum Beispiel `mn serve` oder einer, der über SSH gestartet wurde) verwendet dieses mncode-Home (PID ",
     ["pid"],
@@ -140,17 +113,7 @@
   "b683d071ed087cf0": ["mncode ", ["version"], " wird bereits heruntergeladen."],
   "ff98238d55935e08": "Suche nach Updates fehlgeschlagen",
   "fd5639b545281ae6": "Es konnte nicht nach Updates gesucht werden.",
-  "e370358afa225f8f": [
-    "Dieser ",
-    ["build"],
-    "-Build kann sich über den Kanal ",
-    ["saved"],
-    " nicht selbst aktualisieren. Stelle den Update-Kanal wieder auf ",
-    ["build"],
-    " um oder nutze Review neben Update-Kanal, um den Wechsel zu ",
-    ["saved"],
-    " erneut zu versuchen."
-  ],
+  "e370358afa225f8f": ["Dieser ", ["build"], "-Build kann sich über den Kanal ", ["saved"], " nicht selbst aktualisieren. Stelle den Update-Kanal wieder auf ", ["build"], " um oder nutze Review neben Update-Kanal, um den Wechsel zu ", ["saved"], " erneut zu versuchen."],
   "1f5f812f6dfbddce": "Ein unbekannter Fehler ist aufgetreten. Bitte versuche es später erneut.",
   "21f3082feec7a4a3": "Updates nicht verfügbar",
   "f50c240922fc42a6": "Automatische Updates sind derzeit nicht verfügbar.",

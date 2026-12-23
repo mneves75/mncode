@@ -1,34 +1,3 @@
-import {
-  PREVIEW_AUTOMATION_V1_OPERATIONS,
-  PreviewAutomationClientDisconnectedError,
-  PreviewAutomationControlInterruptedError,
-  PreviewAutomationControlReason,
-  PreviewAutomationExecutionError,
-  SERVER_BROWSER_AUTOMATION_CLIENT_ID,
-  PreviewAutomationInvalidSelectorError,
-  PreviewAutomationMalformedResponseError,
-  PreviewAutomationNoAvailableHostError,
-  PreviewAutomationRemoteUnavailableError,
-  PreviewAutomationRecordingTransferError,
-  PreviewAutomationRecordingDesktopUpdateRequiredError,
-  PreviewAutomationRecordingTooLargeError,
-  PreviewAutomationRecordingDeadlineExpiredError,
-  PreviewAutomationRequestQueueClosedError,
-  PreviewAutomationResultTooLargeError,
-  PreviewAutomationTabNotFoundError,
-  PreviewAutomationTargetNotEditableError,
-  PreviewAutomationTimeoutError,
-  PreviewAutomationTimeoutDetail,
-  PreviewAutomationUnsupportedClientError,
-  PreviewTabId,
-  type PreviewControlState,
-  type PreviewAutomationError,
-  type PreviewAutomationOperation,
-  type PreviewAutomationHost,
-  type PreviewAutomationHostFocus,
-  type PreviewAutomationResponse,
-  type PreviewAutomationStreamEvent,
-} from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import type * as Cause from "effect/Cause";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -41,10 +10,43 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SynchronizedRef from "effect/SynchronizedRef";
-
 import * as McpInvocationContext from "./McpInvocationContext.ts";
+import { PreviewTabId } from "@t3tools/contracts/preview";
+import {
+  PREVIEW_AUTOMATION_V1_OPERATIONS,
+  PreviewAutomationClientDisconnectedError,
+  PreviewAutomationControlInterruptedError,
+  PreviewAutomationControlReason,
+  type PreviewAutomationError,
+  PreviewAutomationExecutionError,
+  type PreviewAutomationHost,
+  type PreviewAutomationHostFocus,
+  PreviewAutomationInvalidSelectorError,
+  PreviewAutomationMalformedResponseError,
+  PreviewAutomationNoAvailableHostError,
+  type PreviewAutomationOperation,
+  PreviewAutomationRecordingDeadlineExpiredError,
+  PreviewAutomationRecordingDesktopUpdateRequiredError,
+  PreviewAutomationRecordingTooLargeError,
+  PreviewAutomationRecordingTransferError,
+  PreviewAutomationRemoteUnavailableError,
+  PreviewAutomationRequestQueueClosedError,
+  type PreviewAutomationResponse,
+  PreviewAutomationResultTooLargeError,
+  type PreviewAutomationStreamEvent,
+  PreviewAutomationTabNotFoundError,
+  PreviewAutomationTargetNotEditableError,
+  PreviewAutomationTimeoutDetail,
+  PreviewAutomationTimeoutError,
+  PreviewAutomationUnsupportedClientError,
+  SERVER_BROWSER_AUTOMATION_CLIENT_ID,
+} from "@t3tools/contracts/previewAutomation";
+import type { PreviewControlState } from "@t3tools/contracts/controlPlane";
 
 const HOST_RESPONSE_GRACE_MS = 1_000;
+
+// Carry an explicit preview_open reveal through navigation only on the in-process host.
+export const explicitReveal = Symbol("explicitReveal");
 
 export interface PreviewAutomationInvokeInput {
   readonly scope: McpInvocationContext.McpThreadInvocationScope;

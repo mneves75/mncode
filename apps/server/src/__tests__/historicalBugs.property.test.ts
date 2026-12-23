@@ -4,7 +4,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import { describe, expect, it } from "@effect/vitest";
-import { isWebhookDedupeTemplate } from "@t3tools/contracts";
+import { isWebhookDedupeTemplate } from "@t3tools/contracts/scheduledTask";
 import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import { arb, forAll } from "@t3tools/shared/testing/propertyCheck";
 

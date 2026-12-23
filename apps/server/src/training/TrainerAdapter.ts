@@ -5,7 +5,7 @@ import type {
   TrainingJobErrorCategory,
   TrainingJobId,
   TrainingMetricTick,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/training";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

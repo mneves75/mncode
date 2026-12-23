@@ -1,53 +1,5 @@
-import {
-  makeOpenCodeGatewaySource,
-  type OpenCodeGatewaySource,
-  unmanagedOpenCodeGatewaySource,
-} from "./gateway.ts";
-import type {
-  Event as OpenCodeEvent,
-  Message as OpenCodeMessage,
-  Part as OpenCodePart,
-  PermissionRequest,
-  PermissionRuleset,
-  QuestionRequest,
-  Session as OpenCodeSession,
-  Todo as OpenCodeTodo,
-  ToolPart,
-} from "@opencode-ai/sdk/v2";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
-import { getModelSelectionStringOptionValue, trimMessageText } from "@t3tools/shared/model";
-import { causeErrorTag } from "@t3tools/shared/observability";
-import {
-  type AgentFeedbackMode,
-  type AgentRulesSettings,
-  defaultInstanceIdForDriver,
-  type ModelSelection,
-  type OrchestrationV2AppThread,
-  type OrchestrationV2ConversationMessage,
-  type OrchestrationV2ExecutionNode,
-  type OrchestrationV2PlanStep,
-  type OrchestrationV2ProviderFailure,
-  type OrchestrationV2ProviderRef,
-  type OrchestrationV2ProviderRetry,
-  type OrchestrationV2ProviderSession,
-  type OrchestrationV2ProviderThread,
-  type OrchestrationV2ProviderTurn,
-  type OrchestrationV2RuntimeRequest,
-  type OrchestrationV2Subagent,
-  type OrchestrationV2TurnItem,
-  type PlanId,
-  ProviderDriverKind,
-  ProviderSetupError,
-  type ProviderInstanceId,
-  type ProviderRequestKind,
-  type ProviderSessionId,
-  mcpServerVariableRecord,
-  type RuntimeRequestId,
-  type ThreadId,
-  settingsSecretLiteral,
-} from "@t3tools/contracts";
-import type { OpenCodeSettings } from "../settings.ts";
 import * as Cause from "effect/Cause";
 import * as Digest from "effect/crypto/Digest";
 import * as DateTime from "effect/DateTime";
@@ -65,12 +17,67 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-
-import { brokenVersionDetail } from "@t3tools/provider-core/server/compatibility";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
-import { mcpToolPresentation } from "@t3tools/provider-core/server/mcpToolPresentation";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
+import * as OpenCodeRuntime from "./OpenCodeRuntime.ts";
+import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
+import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import {
+  type OpenCodeGatewaySource,
+  makeOpenCodeGatewaySource,
+  unmanagedOpenCodeGatewaySource,
+} from "./gateway.ts";
+import type {
+  Event as OpenCodeEvent,
+  Message as OpenCodeMessage,
+  Part as OpenCodePart,
+  PermissionRequest,
+  PermissionRuleset,
+  QuestionRequest,
+  Session as OpenCodeSession,
+  Todo as OpenCodeTodo,
+  ToolPart,
+} from "@opencode-ai/sdk/v2";
+import { getModelSelectionStringOptionValue, trimMessageText } from "@t3tools/shared/model";
+import { causeErrorTag } from "@t3tools/shared/observability";
+import { mcpServerVariableRecord } from "@t3tools/contracts/agentTools";
+import type {
+  PlanId,
+  ProviderSessionId,
+  RuntimeRequestId,
+  ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type {
+  OrchestrationV2AppThread,
+  OrchestrationV2ConversationMessage,
+  OrchestrationV2ExecutionNode,
+  OrchestrationV2PlanStep,
+  OrchestrationV2ProviderFailure,
+  OrchestrationV2ProviderRef,
+  OrchestrationV2ProviderRetry,
+  OrchestrationV2ProviderSession,
+  OrchestrationV2ProviderThread,
+  OrchestrationV2ProviderTurn,
+  OrchestrationV2RuntimeRequest,
+  OrchestrationV2Subagent,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
+import type { AgentFeedbackMode } from "@t3tools/contracts/settings";
+import type { AgentRulesSettings } from "@t3tools/contracts/agentRules";
+import {
+  ProviderDriverKind,
+  type ProviderInstanceId,
+  defaultInstanceIdForDriver,
+} from "@t3tools/contracts/providerInstance";
+import type { ProviderRequestKind } from "@t3tools/contracts/providerPolicy";
+import { ProviderSetupError } from "@t3tools/contracts/providerSetup";
+import { settingsSecretLiteral } from "@t3tools/contracts/settingsSecretValue";
+import type { OpenCodeSettings } from "../settings.ts";
+import { brokenVersionDetail } from "@t3tools/provider-core/server/compatibility";
+import { mcpToolPresentation } from "@t3tools/provider-core/server/mcpToolPresentation";
 import {
   structuralProtocolMethod,
   summarizeNativeProtocolPayload,
@@ -78,20 +85,16 @@ import {
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { t3OrchestrationSystemPrompt } from "@t3tools/provider-core/server/orchestrationInstructions";
 import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
-import * as OpenCodeRuntime from "./OpenCodeRuntime.ts";
 import { readableProviderErrorMessage } from "./providerErrorMessage.ts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import {
   makeProviderFailure,
   makeProviderRetryTurnItem,
 } from "@t3tools/provider-core/server/failure";
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 import { providerMessageTextWithAttachmentPaths } from "@t3tools/provider-core/server/attachmentPrompt";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import {
-  ProviderAdapterDriverCreateError,
   type ProviderAdapterDriver,
+  ProviderAdapterDriverCreateError,
   type ProviderAdapterDriverCreateInput,
 } from "@t3tools/provider-core/server/adapterDriver";
 import {

@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import { BotId, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { BotId, EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import {

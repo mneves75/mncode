@@ -1,16 +1,16 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { InferenceServerSnapshot } from "@t3tools/contracts/inference";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import {
-  isLocalProviderInstance,
   USAGE_MERGE_COMPATIBLE_SINCE,
-  type EnvironmentId,
-  type InferenceServerSnapshot,
-  type ServerProvider,
   type UsageBucket,
   type UsageProviderKind,
   type UsageSource,
   type UsageSourceFingerprint,
   type UsageSummary,
   type UsageTokenTotals,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/usage";
+import { isLocalProviderInstance } from "@t3tools/contracts/providerInstance";
 
 // Harnesses log either "model" or "provider/model", so both forms match.
 function usageModelKeys(model: string): ReadonlyArray<string> {

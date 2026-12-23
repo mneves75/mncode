@@ -4,15 +4,15 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  type EnvironmentId,
-  type TrainingCapabilitiesResult,
-  type TrainingDatasetId,
-  type TrainingDatasetSummary,
-  type TrainingFineTuneType,
-  type TrainingJobSnapshot,
-  type TrainingOptimizer,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type {
+  TrainingCapabilitiesResult,
+  TrainingDatasetId,
+  TrainingDatasetSummary,
+  TrainingFineTuneType,
+  TrainingJobSnapshot,
+  TrainingOptimizer,
+} from "@t3tools/contracts/training";
 import { mSource, T, useGT, useMessages, Var } from "gt-react";
 import { AlertTriangleIcon, ChevronDownIcon } from "lucide-react";
 import { useState } from "react";

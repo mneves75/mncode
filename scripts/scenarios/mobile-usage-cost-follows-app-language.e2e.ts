@@ -1,4 +1,4 @@
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { PRODUCT_MOBILE_APP_IDS } from "@t3tools/shared/productIdentity";
 import { expect } from "e2e";
 import * as DateTime from "effect/DateTime";

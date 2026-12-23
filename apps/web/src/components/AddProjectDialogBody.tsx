@@ -11,12 +11,10 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  type DesktopDiscoveredSshHost,
-  type EnvironmentId,
-  FilesystemBrowseError,
-  resolveEnvironmentMachineKind,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { FilesystemBrowseError } from "@t3tools/contracts/filesystem";
+import type { DesktopDiscoveredSshHost } from "@t3tools/contracts/ipc";
+import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 import { resolvePastedPath } from "@t3tools/shared/path";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";

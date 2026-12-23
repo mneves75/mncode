@@ -4,19 +4,17 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  type EnvironmentId,
-  type ProjectId,
-  type ProviderInstanceId,
-  type RedactionOptions,
-  type RedactionRuleCategory,
-  type ThreadId,
-  type TrainingCapabilitiesResult,
-  type TrainingDatasetFilter,
-  type TrainingDatasetPreview,
-  type TrainingDatasetSummary,
-  type TrainingObjective,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type {
+  RedactionOptions,
+  RedactionRuleCategory,
+  TrainingCapabilitiesResult,
+  TrainingDatasetFilter,
+  TrainingDatasetPreview,
+  TrainingDatasetSummary,
+  TrainingObjective,
+} from "@t3tools/contracts/training";
 import { mSource, T, useGT, useMessages, Var, plural, part } from "gt-react";
 import { AlertTriangleIcon, ArrowLeftIcon, ShieldCheckIcon } from "lucide-react";
 import { useState } from "react";

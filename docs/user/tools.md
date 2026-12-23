@@ -7,9 +7,11 @@ never into settings.json. You can also edit the environment's `<t3-home>/userdat
 (`~/.t3/userdata/settings.json` by default) yourself. T3 Code reads the file as soon as it's saved.
 Agent sessions get the change when they next start.
 
-The mobile app has the same page, and you can add, edit and remove servers there too.
+The mobile app lists each server once for all your environments. Tap one to sign in, change it, or add
+it to more environments. A server's saved secrets stay on the environment that has them, so adding it
+to another one asks for them again.
 
-**Found in your agents** in Settings → Tools lists the servers Claude, Codex, Grok Build, Kiro,
+**Found in your agents** lists the servers Claude, Codex, Grok Build, Kiro,
 Antigravity and fx load from their own config files on that environment. **Add** copies one
 into T3 Code's list, so every agent gets it. `${NAME}` references come along; keys and other values
 written into the agent's config don't, so the form asks for them again. T3 Code never changes those
@@ -68,11 +70,12 @@ agent like any other key:
 }
 ```
 
-With **Settings → Labs → MCP gateway** on, T3 Code signs in to such servers itself, and every agent
-that gets your servers reaches them through T3 Code, which keeps the sign-in out of the agent's
-config. With it off, only Claude and Codex use `oauth`; other agents connect without it.
+T3 Code signs in to such servers itself through its MCP gateway, and every agent that gets your
+servers reaches them through T3 Code, which keeps the sign-in out of the agent's config. If an agent
+was already signed in to a server you added here, sign in once more in T3 Code. To leave sign-in to
+an agent, keep the server in that agent's own config instead.
 
-The gateway can also start command servers on demand in Claude sessions. The first session
+The gateway also starts your T3 Code command servers on demand in Claude sessions. The first session
 starts the server and saves the tool list Claude receives. Later sessions in the same project,
 including other worktrees, see those tools immediately and start the server on first use.
 Changing the server or its environment can require a new list. Servers that return a list
@@ -92,11 +95,9 @@ servers or settings Claude loads. Claude starts user commands with variable refe
 expanded values stay off disk. For other user commands, mncode keeps Claude's startup rules
 in a private settings file until Claude exits.
 
-Project and plugin servers stay with Claude. A subagent that uses the exact same command and
-arguments as a user server can lose access to that command.
-For these servers, or for one that must start right away to watch files or open a port, turn on
-**Start with every Claude session** in Settings → Tools. This applies to every server with the
-same name across all projects in the environment.
+If a server must start right away, such as to watch files or open a port, edit it in Settings → Tools
+and turn on **Start with every Claude session**. This applies to every server with the same name
+across all projects in the environment.
 
 Set `"enabled": false` on a server to switch it off without removing it. The names `mncode` and
 `mncode-direct` (and legacy `t3-code` and `t3-code-direct`) are reserved for mncode's own servers.

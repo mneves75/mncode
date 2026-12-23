@@ -1,15 +1,13 @@
 // The workflow service on Effect's workflow engine. Loaded only when workflows are enabled: the
 // engine's modules are not worth their load time on a server that registers none.
 import * as Cause from "effect/Cause";
-import {
-  ClusterWorkflowEngine,
-  EntityAddress,
-  EntityId,
-  EntityType,
-  MessageStorage,
-  Sharding,
-  SingleRunner,
-} from "effect/cluster";
+import * as ClusterWorkflowEngine from "effect/cluster/ClusterWorkflowEngine";
+import * as EntityAddress from "effect/cluster/EntityAddress";
+import * as EntityId from "effect/cluster/EntityId";
+import * as EntityType from "effect/cluster/EntityType";
+import * as MessageStorage from "effect/cluster/MessageStorage";
+import * as Sharding from "effect/cluster/Sharding";
+import * as SingleRunner from "effect/cluster/SingleRunner";
 import * as Digest from "effect/crypto/Digest";
 import * as Mac from "effect/crypto/Mac";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -31,20 +29,19 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
-import { DurableDeferred, WorkflowEngine } from "effect/workflow";
-import {
-  DEFAULT_WORKFLOW_SKIPPED_RUNS_KEPT,
-  type PullRequestListCursors,
-  type WorkflowCounts,
-  type WorkflowRunProgress,
-} from "@t3tools/contracts";
-
-import { checkOutput, rejectionText } from "../orchestration-v2/runOutput.ts";
+import * as DurableDeferred from "effect/workflow/DurableDeferred";
+import * as WorkflowEngine from "effect/workflow/WorkflowEngine";
 import * as ServerSettings from "../serverSettings.ts";
+import * as WorkflowStore from "./WorkflowStore.ts";
+import type { PullRequestListCursors } from "@t3tools/contracts/pullRequest";
+import { DEFAULT_WORKFLOW_SKIPPED_RUNS_KEPT } from "@t3tools/contracts/settings";
+import { type WorkflowCounts, type WorkflowRunProgress } from "@t3tools/contracts/workflow";
+import { checkOutput, rejectionText } from "../orchestration-v2/runOutput.ts";
 import {
   currentFixedTimeSlot,
   isMissedFixedTimeRun,
   nextScheduledRunAt,
+  rezonedFixedTimeSlot,
 } from "../scheduledTasks/Schedule.ts";
 import { currentScheduleId } from "./triggers.ts";
 import { webhookBodyHash } from "../scheduledTasks/webhookReplay.ts";
@@ -53,52 +50,51 @@ import {
   verifyWebhookSignature,
 } from "../scheduledTasks/webhookVerification.ts";
 import {
-  answerStamped,
   END_STEP,
   type EngineWorkflow,
+  type Woke,
+  type WorkflowDefinition,
+  answerStamped,
   engineTag,
   engineWorkflow,
   layerDefinition,
   text,
   wakeOf,
-  type Woke,
-  type WorkflowDefinition,
 } from "./workflow.ts";
 import { issueReference, noteFor, stepReferences, subjectSet } from "./runReferences.ts";
-import { forStep, KeyValues, layerKeyValues, EngineLink, layerEngineLink } from "./stepServices.ts";
+import { EngineLink, KeyValues, forStep, layerEngineLink, layerKeyValues } from "./stepServices.ts";
 import { WorkflowAgents } from "./WorkflowAgents.ts";
-import { answerProblem, settleTurn, TurnEnd, TurnWatch } from "./workflowAgent.ts";
+import { TurnEnd, TurnWatch, answerProblem, settleTurn } from "./workflowAgent.ts";
 import {
   type Issue,
-  isSettled,
   type PullRequest,
   type PullRequestAddress,
   type PullRequestPage,
   type PullRequestWatch,
-  pullRequestReferenceOf,
-  standingOf,
+  WorkflowForge,
+  isSettled,
   plain,
   plainForge,
+  pullRequestReferenceOf,
+  standingOf,
   unavailable,
-  WorkflowForge,
 } from "./WorkflowForge.ts";
 import {
-  hookId as hookIdOf,
   WorkflowHookBusyError,
   WorkflowHookRefusedError,
   WorkflowInputError,
   WorkflowNotRegisteredError,
   WorkflowRunNotFoundError,
   Workflows,
+  hookId as hookIdOf,
 } from "./Workflows.ts";
-import * as WorkflowStore from "./WorkflowStore.ts";
 import {
+  type BroadcastWorkflowFrame,
+  type SubscriberWorkflowCursor,
   applyBroadcastWorkflowFrame,
   buildBroadcastWorkflowFrame,
-  type BroadcastWorkflowFrame,
   indexWorkflowSnapshot,
   sameWorkflowCounts,
-  type SubscriberWorkflowCursor,
 } from "./WorkflowStateMachine.ts";
 import { routineSpan, withoutRoutineSpans } from "@t3tools/shared/observability";
 
@@ -472,8 +468,18 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
         const id = stateId(definition, trigger);
         const due = yield* store.triggerNext(id);
         let intervalDueAt: DateTime.DateTime | undefined;
+        let nextAfter: DateTime.DateTime = now;
         if (due !== undefined) {
           const dueAt = DateTime.makeUnsafe(due);
+          const rezoned = rezonedFixedTimeSlot(trigger.schedule, dueAt, now);
+          if (rezoned !== null) {
+            // A crash can leave a time saved whose run has started: its new time is that same run.
+            if (!(yield* store.runSeen(definition.name, `trigger:${id}:${due}`))) {
+              yield* store.triggerSet(id, DateTime.formatIso(rezoned));
+              continue;
+            }
+            nextAfter = rezoned;
+          }
           if (DateTime.isLessThan(now, dueAt)) continue;
           const missed = isMissedFixedTimeRun(trigger.schedule, dueAt, now);
           // A missed daily time does not skip a later one the server is back in time for.
@@ -502,7 +508,7 @@ const make = Effect.fn("WorkflowEngine.make")(function* (
           }
           if (!missed) intervalDueAt = dueAt;
         }
-        const next = nextScheduledRunAt(trigger.schedule, now, intervalDueAt);
+        const next = nextScheduledRunAt(trigger.schedule, nextAfter, intervalDueAt);
         if (next === null) continue;
         const nextAt = DateTime.toDateUtc(next);
         if (Number.isNaN(nextAt.getTime())) {

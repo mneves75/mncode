@@ -3,7 +3,7 @@ import * as NodeHttp from "node:http";
 import * as NodeHttps from "node:https";
 import * as NodeNet from "node:net";
 
-import type { ExecutionEnvironmentDescriptor } from "@t3tools/contracts";
+import type { ExecutionEnvironmentDescriptor } from "@t3tools/contracts/environment";
 import type { EdgeUplinkHelloPayload } from "@t3tools/contracts/openconnect";
 import {
   decodeEdgeMuxFrame,

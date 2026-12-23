@@ -1,11 +1,11 @@
 import {
-  chunkSectionsByUtf8Bytes,
+  type AgentRulesSettings,
   DEFAULT_AGENT_RULES_SETTINGS,
+  chunkSectionsByUtf8Bytes,
   getResolvedAgentRuleText,
   sanitizeAcpRuleText,
-  type AgentRulesSettings,
-  type ProviderInteractionMode,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/agentRules";
+import type { ProviderInteractionMode } from "@t3tools/contracts/providerPolicy";
 import type { McpToolExposureMode } from "./mcpSession.ts";
 import { AGENT_FEEDBACK_INSTRUCTIONS } from "./runtimeInstructions.ts";
 

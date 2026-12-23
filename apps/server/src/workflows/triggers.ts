@@ -1,6 +1,9 @@
 // What starts a run by itself. A trigger hands its workflow one value, so a workflow that lists
 // a trigger takes that value as its payload: `Tick` for a schedule, `WebhookRequest` for a hook.
-import { DEFAULT_WEBHOOK_SIGNATURE, ScheduledTaskWebhookSignature } from "@t3tools/contracts";
+import {
+  DEFAULT_WEBHOOK_SIGNATURE,
+  ScheduledTaskWebhookSignature,
+} from "@t3tools/contracts/scheduledTask";
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
 

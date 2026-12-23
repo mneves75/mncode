@@ -1,4 +1,4 @@
-import type { BotSummary } from "@t3tools/contracts";
+import type { BotSummary } from "@t3tools/contracts/bots";
 import { View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";

@@ -1,24 +1,3 @@
-import { graphemePrefix, graphemeSegmenter } from "@t3tools/shared/graphemes";
-
-import {
-  IsoDateTime,
-  MessageId,
-  OrchestrationThreadSearchSource,
-  OrchestrationV2AppThreadJson,
-  OrchestrationV2ThreadOpens,
-  ThreadLinkedPullRequest,
-  ThreadIssueLink,
-  ThreadPullRequestLink,
-  type OrchestrationSearchThreadsInput,
-  type OrchestrationSearchThreadsResult,
-  type OrchestrationV2SearchThreadsInput,
-  type OrchestrationV2SearchThreadsResult,
-  type OrchestrationV2ThreadShellSnapshot,
-  ProjectId,
-  THREAD_SEARCH_EXPANDED_LIMIT,
-  ThreadId,
-  type TurnItemId,
-} from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -28,24 +7,49 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import { graphemeBounds, graphemePrefix } from "@t3tools/shared/graphemes";
+import {
+  IsoDateTime,
+  MessageId,
+  ProjectId,
+  ThreadId,
+  type TurnItemId,
+} from "@t3tools/contracts/baseSchemas";
+import { ThreadIssueLink } from "@t3tools/contracts/issue";
+import {
+  OrchestrationV2AppThreadJson,
+  type OrchestrationV2SearchThreadsInput,
+  type OrchestrationV2SearchThreadsResult,
+  OrchestrationV2ThreadOpens,
+  type OrchestrationV2ThreadShellSnapshot,
+} from "@t3tools/contracts/orchestrationV2";
+import {
+  ThreadLinkedPullRequest,
+  ThreadPullRequestLink,
+} from "@t3tools/contracts/threadPullRequest";
+import {
+  type OrchestrationSearchThreadsInput,
+  type OrchestrationSearchThreadsResult,
+  OrchestrationThreadSearchSource,
+  THREAD_SEARCH_EXPANDED_LIMIT,
+} from "@t3tools/contracts/threadSearch";
 import {
   EXACT_PHRASE_GAP,
   PHRASE_WORD_ACCENTS,
+  type ThreadSearchSubject,
   WORDS_APART_QUALITY,
-  hasWebUrlQueryToken,
-  messageSearchTokens,
   foldSearchQuery,
+  hasWebUrlQueryToken,
+  messageMatcher,
+  messageSearchTokens,
   queryWebUrlTokens,
   rankMessageMatches,
   rankSearchItems,
-  messageMatcher,
   scoreThreadSearch,
-  type ThreadSearchSubject,
 } from "@t3tools/shared/paletteSearch";
 import { threadSearchPullRequests } from "@t3tools/shared/threadPullRequests";
 import {
-  unaccentedMessageSearchText,
-  unaccentedSearchTextSql,
+  type PlainSearchTextWithHttpLinks,
   indexedArchivedMessageCondition,
   indexedMessageCondition,
   indexedSubagentMessageCondition,
@@ -56,7 +60,8 @@ import {
   searchableArchivedThreadCondition,
   searchableSubagentThreadCondition,
   searchableThreadCondition,
-  type PlainSearchTextWithHttpLinks,
+  unaccentedMessageSearchText,
+  unaccentedSearchTextSql,
 } from "./messageSearchIndex.ts";
 import { type CommandHit, makeCommandSearch } from "./commandSearch.ts";
 import { loadOlderSettledThreadsPage } from "./ShellStream.ts";
@@ -381,6 +386,9 @@ function sliceWithoutMarks(text: string, start: number, end: number): string {
         // A fence may run to the end of a block; an unmatched inline mark is literal text.
         hidden.add(index);
       }
+    } else if (context[at - 1] === "/" && context[at + 2] === "/") {
+      // A globstar in a path like src/**/a.ts is literal.
+      continue;
     } else if (opener !== undefined && /\S/.test(context[at - 1] ?? " ")) {
       hidden.add(opener).add(index);
       opener = undefined;
@@ -423,16 +431,14 @@ export function buildSearchSnippet(text: string, matchStart: number): string {
       segmentStart--;
     }
     const segmentEnd = Math.min(text.length, start + SNIPPET_LENGTH * 2);
-    const grapheme = graphemeSegmenter()
-      .segment(text.slice(segmentStart, segmentEnd))
-      .containing(start - segmentStart);
-    if (grapheme && grapheme.index < start - segmentStart) {
-      const graphemeStart = segmentStart + grapheme.index;
-      const afterGrapheme = graphemeStart + grapheme.segment.length;
+    const grapheme = graphemeBounds(text.slice(segmentStart, segmentEnd), start - segmentStart);
+    const beforeGrapheme = segmentStart + grapheme.start;
+    if (beforeGrapheme < start) {
+      const afterGrapheme = segmentStart + grapheme.end;
       if (afterGrapheme <= matchStart) {
         start = afterGrapheme;
-      } else if (matchStart - graphemeStart <= SNIPPET_LEAD) {
-        start = graphemeStart;
+      } else if (matchStart - beforeGrapheme <= SNIPPET_LEAD) {
+        start = beforeGrapheme;
       }
     }
   }
@@ -442,17 +448,15 @@ export function buildSearchSnippet(text: string, matchStart: number): string {
     if (text[rawEnd - 1] === "\r" && text[rawEnd] === "\n") {
       rawEnd++;
     } else if (!hasSimpleGraphemesAround(text, rawEnd)) {
-      const lastRaw = graphemeSegmenter()
-        .segment(text.slice(start, rawEnd + SNIPPET_LENGTH))
-        .containing(rawEnd - start - 1);
-      if (lastRaw) rawEnd = start + lastRaw.index + lastRaw.segment.length;
+      rawEnd =
+        start + graphemeBounds(text.slice(start, rawEnd + SNIPPET_LENGTH), rawEnd - start - 1).end;
     }
   }
   const shown = sliceWithoutMarks(text, start, rawEnd).replace(/\s+/g, " ").trim();
   // Stop between grapheme clusters: half a flag or a joined emoji draws as another character.
   let end = Math.min(shown.length, SNIPPET_LENGTH - 2);
   if (end < shown.length && !hasSimpleGraphemesAround(shown, end)) {
-    end = graphemeSegmenter().segment(shown).containing(end)?.index ?? end;
+    end = graphemeBounds(shown, end).start;
   }
   const cut = end < shown.length || rawEnd < text.length;
   return `${start > 0 ? "…" : ""}${shown.slice(0, end)}${cut ? "…" : ""}`;
@@ -474,7 +478,7 @@ export const olderSettledTitleCandidatesQuery = (
     ) AS fields,
     projects.title AS "projectTitle"
   FROM orchestration_v2_projection_threads AS threads
-  INNER JOIN projection_projects AS projects
+  CROSS JOIN projection_projects AS projects
     ON projects.project_id = threads.project_id
   WHERE (CASE WHEN json_valid(threads.payload_json) THEN json_extract(threads.payload_json, '$.settledOverride') END) = 'settled'
     AND (CASE WHEN json_valid(threads.payload_json) THEN json_extract(threads.payload_json, '$.settledAt') END) < ${before}
@@ -519,7 +523,7 @@ const visibleThreadsQuery = (
 ) => sql`
   SELECT threads.thread_id, threads.project_id
   FROM orchestration_v2_projection_threads AS threads
-  INNER JOIN projection_projects AS projects
+  CROSS JOIN projection_projects AS projects
     ON projects.project_id = threads.project_id
   WHERE ${archived === true ? searchableArchivedThreadCondition(sql, "threads") : searchableThreadCondition(sql, "threads")}
     AND projects.deleted_at IS NULL
@@ -852,11 +856,11 @@ export const messageHitsQuery = (
     indexMatch === null
       ? threads
       : sql`
-          -- With few hits, only their threads are checked: scanning every thread costs a rare
-          -- word its speed. With many, each thread is checked once, as checking each hit would
-          -- cost a common word or a busy thread.
-          ${threads}
-            AND (SELECT count(*) FROM few_hits) > ${HIT_THREAD_PROBE_LIMIT}
+          -- Check the hit count before opening the thread scan. In WHERE, SQLite can
+          -- walk the entire active index just to reject each row on the same count.
+          SELECT visible.*
+          FROM (SELECT 1 WHERE (SELECT count(*) FROM few_hits) > ${HIT_THREAD_PROBE_LIMIT})
+          CROSS JOIN (${threads}) AS visible
           UNION ALL
           ${threads}
             AND threads.thread_id IN (

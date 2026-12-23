@@ -8,13 +8,13 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   StretchBudgetSnapshot,
   type AgentSafetyConfig,
   type PeerDelegationEnvelope,
   type StretchInitiator,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/controlPlane";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import { forkParked } from "../serverActivation.ts";

@@ -1,5 +1,4 @@
-import type { TrainingMetricTick } from "@t3tools/contracts";
-
+import type { TrainingMetricTick } from "@t3tools/contracts/training";
 // Strips CSI and OSC ANSI escape sequences forced by rich.Console(color_system="truecolor").
 const ANSI_ESCAPE_PATTERN =
   /\u001b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\))/g;

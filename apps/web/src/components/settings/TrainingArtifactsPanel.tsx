@@ -4,15 +4,15 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  type EnvironmentId,
-  type TrainingArtifact,
-  type TrainingArtifactId,
-  type TrainingCapabilitiesResult,
-  type TrainingEvalComparison,
-  type TrainingEvalModelSummary,
-  type TrainingEvalSuite,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type {
+  TrainingArtifact,
+  TrainingArtifactId,
+  TrainingCapabilitiesResult,
+  TrainingEvalComparison,
+  TrainingEvalModelSummary,
+  TrainingEvalSuite,
+} from "@t3tools/contracts/training";
 import { Link } from "@tanstack/react-router";
 import { mSource, T, useGT, useMessages, Var } from "gt-react";
 import {

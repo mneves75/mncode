@@ -1,6 +1,8 @@
 import { resolveRotatedNewThreadSelection } from "@t3tools/client-runtime/account-rotation";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, ScopedProjectRef, ServerSettings } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 
 import { DraftId, useComposerDraftStore } from "../composerDraftStore";

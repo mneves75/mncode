@@ -1,4 +1,4 @@
-import { BOT_HANDLE_PATTERN } from "@t3tools/contracts";
+import { BOT_HANDLE_PATTERN } from "@t3tools/contracts/bots";
 import { assert, describe, it } from "@effect/vitest";
 
 import { extractBotMentions, normalizeBotHandle } from "./BotMentionParser.ts";

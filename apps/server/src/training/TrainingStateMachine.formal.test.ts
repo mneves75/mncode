@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import type { TrainingJobStatus } from "@t3tools/contracts";
+import type { TrainingJobStatus } from "@t3tools/contracts/training";
 import {
   assertFormalInvariants,
   assertMutantViolatesInvariant,

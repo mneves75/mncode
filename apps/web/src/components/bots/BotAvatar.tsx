@@ -1,4 +1,4 @@
-import type { BotActivityStatus, BotAvatar as BotAvatarModel } from "@t3tools/contracts";
+import type { BotActivityStatus, BotAvatar as BotAvatarModel } from "@t3tools/contracts/bots";
 import { BotIcon } from "lucide-react";
 
 import { cn } from "../../lib/utils";

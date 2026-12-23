@@ -6,15 +6,15 @@ import * as NodePath from "node:path";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   TRAINING_LOG_MAX_BYTES,
-  ThreadId,
   TrainingJobId,
   type RedactionOptions,
   type TrainingDatasetFilter,
   type TrainingJobConfig,
   type TrainingMetricTick,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/training";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";

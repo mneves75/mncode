@@ -2,14 +2,14 @@ import {
   DEFAULT_WEBHOOK_SIGNATURE,
   MAX_WEBHOOK_DELIVERY_AGE_MINUTES,
   MAX_WEBHOOK_FILTERS,
+  type ScheduledTask,
+  type ScheduledTaskSchedule,
+  type ScheduledTaskUpsertSchedule,
   ScheduledTaskUpsertWebhookFilter,
   type ScheduledTaskWebhookFilter,
   type ScheduledTaskWebhookFilterOp,
   type ScheduledTaskWebhookSignature,
-  type ScheduledTask,
-  type ScheduledTaskSchedule,
-  type ScheduledTaskUpsertSchedule,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/scheduledTask";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { mSource, msg } from "gt-i18n";
