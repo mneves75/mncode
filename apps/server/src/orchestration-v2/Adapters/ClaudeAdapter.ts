@@ -16254,18 +16254,17 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             turnInput.runtimePolicy.workspace,
             governance,
           );
-          const _queryPolicyKeyWithoutWorkspace = claudeEffectiveQueryPolicyKey(
+          const backgroundWorkPolicyKey = claudeEffectiveQueryPolicyKey(
             queryPolicy,
-            { ...mcpOverrides, environmentKey },
+            {
+              ...mcpOverrides,
+              environmentKey: ProviderAdapter.runtimePolicyEnvironmentAccountKey(
+                turnInput.runtimePolicy,
+              ),
+            },
             undefined,
             governance,
           );
-          const backgroundWorkPolicyKey = claudeEffectiveQueryPolicyKey(queryPolicy, {
-            ...mcpOverrides,
-            environmentKey: ProviderAdapter.runtimePolicyEnvironmentAccountKey(
-              turnInput.runtimePolicy,
-            ),
-          });
           const resumeSessionAt = yield* getNativeConversationHeadId(turnInput.providerThread);
           const existing = yield* Ref.get(queryContext);
           // Continuations keep the live process regardless of selection; one the process can
