@@ -568,6 +568,7 @@ const make = Effect.gen(function* () {
   const signer = yield* PayloadSigner.fromSecret(
     yield* secretStore.getOrCreateRandom(SIGNING_SECRET_NAME, 32),
   );
+  const scope = yield* Effect.scope;
   const connectedSessionsRef = yield* Ref.make(new Map<AuthSessionId, number>());
   const changesPubSub = yield* PubSub.unbounded<SessionCredentialChange>();
   // Newest session per DPoP key. A live socket moves to it at expiry, so a
@@ -650,25 +651,18 @@ const make = Effect.gen(function* () {
     );
   });
 
-  const markConnected: SessionStore["Service"]["markConnected"] = (sessionId) =>
-    Ref.modify(connectedSessionsRef, (current) => {
-      const next = new Map(current);
-      const wasDisconnected = !next.has(sessionId);
-      next.set(sessionId, (next.get(sessionId) ?? 0) + 1);
-      return [wasDisconnected, next] as const;
-    }).pipe(
-      Effect.flatMap((wasDisconnected) =>
-        wasDisconnected
-          ? DateTime.now.pipe(
-              Effect.flatMap((lastConnectedAt) =>
-                authSessions.setLastConnectedAt({
-                  sessionId,
-                  lastConnectedAt,
-                }),
-              ),
-            )
-          : Effect.void,
-      ),
+  const recordConnected = (sessionId: AuthSessionId, wasDisconnected: boolean) =>
+    (wasDisconnected
+      ? DateTime.now.pipe(
+          Effect.flatMap((lastConnectedAt) =>
+            authSessions.setLastConnectedAt({
+              sessionId,
+              lastConnectedAt,
+            }),
+          ),
+        )
+      : Effect.void
+    ).pipe(
       Effect.flatMap(() => loadActiveSession(sessionId)),
       Effect.flatMap((session) =>
         Option.isSome(session) ? emitUpsert(session.value) : Effect.void,
@@ -682,6 +676,21 @@ const make = Effect.gen(function* () {
         ),
       ),
       Effect.withSpan("SessionStore.markConnected"),
+    );
+
+  const markConnected: SessionStore["Service"]["markConnected"] = (sessionId) =>
+    Ref.modify(connectedSessionsRef, (current) => {
+      const next = new Map(current);
+      const wasDisconnected = !next.has(sessionId);
+      next.set(sessionId, (next.get(sessionId) ?? 0) + 1);
+      return [wasDisconnected, next] as const;
+    }).pipe(
+      Effect.flatMap((wasDisconnected) =>
+        // The socket upgrade waits for this effect, and a busy database can hold a write
+        // past the client's connect timeout, so the write must not delay the upgrade.
+        recordConnected(sessionId, wasDisconnected).pipe(Effect.forkIn(scope)),
+      ),
+      Effect.asVoid,
     );
 
   const markDisconnected: SessionStore["Service"]["markDisconnected"] = (sessionId) =>
