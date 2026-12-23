@@ -6,7 +6,7 @@ import {
   isUserAuthoredReviewComment,
   resolveReviewCommentSectionTitle,
 } from "@t3tools/shared/reviewCommentFormat";
-import ReadOnlySourcePreview from "./files/ReadOnlySourcePreview";
+import { ReadOnlySourcePreview } from "./files/fileSurfaceChrome";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import type {
