@@ -2,29 +2,8 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeHttpPlatform from "@effect/platform-node/NodeHttpPlatform";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { WebSocket } from "@effect/platform-node/NodeWS";
-import {
-  CommandId,
-  EventId,
-  GUEST_HISTORY_ROUTE,
-  GUEST_ROUTE_PREFIX,
-  GUEST_SHARE_PARAM,
-  GuestShareId,
-  type GuestShareView,
-  GuestStreamEvent,
-  MessageId,
-  OrchestrationV2ThreadHistoryPage,
-  type OrchestrationV2TurnItem,
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ThreadId,
-  TurnItemId,
-  guestSessionCookieName,
-} from "@t3tools/contracts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as RelayClient from "@t3tools/shared/relayClient";
-import { assert, it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -34,14 +13,12 @@ import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { HttpRouter, HttpServer } from "effect/http";
-
+import * as HttpRouter from "effect/http/HttpRouter";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ManagedEndpointRuntime from "../cloud/ManagedEndpointRuntime.ts";
 import * as RelayClientLedger from "../cloud/RelayClientLedger.ts";
 import * as ServerConfig from "../config.ts";
-import { CodexProviderCapabilities } from "../orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import * as CommandOutputHub from "../orchestration-v2/CommandOutputHub.ts";
 import * as EffectOutbox from "../orchestration-v2/EffectOutbox.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
@@ -56,6 +33,31 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as AnalyticsService from "../telemetry/AnalyticsService.ts";
 import * as GuestShareService from "./GuestShareService.ts";
 import * as GuestHttp from "./http.ts";
+import { WebSocket } from "@effect/platform-node/NodeWS";
+import {
+  CommandId,
+  EventId,
+  GuestShareId,
+  MessageId,
+  ProjectId,
+  ThreadId,
+  TurnItemId,
+} from "@t3tools/contracts/baseSchemas";
+import {
+  GUEST_HISTORY_ROUTE,
+  GUEST_ROUTE_PREFIX,
+  GUEST_SHARE_PARAM,
+  guestSessionCookieName,
+} from "@t3tools/contracts/guestShare";
+import { type GuestShareView, GuestStreamEvent } from "@t3tools/contracts/guestStream";
+import {
+  OrchestrationV2ThreadHistoryPage,
+  type OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { assert, it } from "@effect/vitest";
+import * as HttpServer from "effect/http/HttpServer";
+import { CodexProviderCapabilities } from "../orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import { layer as guestHttpLayer } from "./http.ts";
 
 const decodeGuestStreamEvent = Schema.decodeUnknownSync(
@@ -108,6 +110,7 @@ const makeLayerGuest = () => {
           hostname: "env.t3.test",
           origin: null,
           protocol: "http2",
+          connectedOrConfiguredAt: Effect.succeed(0),
         }),
       }),
     ),

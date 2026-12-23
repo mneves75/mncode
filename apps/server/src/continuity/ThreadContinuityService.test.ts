@@ -7,17 +7,14 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
+import { MessageId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   DEFAULT_THREAD_CONTINUITY_CONFIG,
-  MessageId,
-  ProjectId,
-  ProviderInstanceId,
-  RunId,
-  ThreadId,
-  type OrchestrationV2ServerCommand,
-  type RuntimeMode,
   type ThreadContinuityConfig,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/controlPlane";
+import type { OrchestrationV2ServerCommand } from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

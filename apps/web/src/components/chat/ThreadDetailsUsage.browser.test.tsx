@@ -1,13 +1,9 @@
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { RegistryContext } from "@effect/atom-react";
-import {
-  EnvironmentId,
-  InferenceServerId,
-  ThreadId,
-  type InferenceThreadLastRequest,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { InferenceServerId, type InferenceThreadLastRequest } from "@t3tools/contracts/inference";
 import type { ThreadRunSummary } from "@t3tools/client-runtime/state/models";
-import { AtomRegistry } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 

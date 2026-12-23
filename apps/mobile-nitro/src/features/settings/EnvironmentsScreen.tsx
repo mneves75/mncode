@@ -1,3 +1,4 @@
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useAtomValue } from "@effect/atom-react";
 import { hasRelayRoute } from "@t3tools/client-runtime/connection";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -6,18 +7,12 @@ import {
   type MobileServerUpdateEntry,
   runMobileServerUpdateAll,
 } from "@t3tools/client-runtime/state/server";
-import {
-  AuthEnvironmentMaintainScope,
-  type EnvironmentId,
-  sessionGrantsScope,
-} from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import { AuthEnvironmentMaintainScope, sessionGrantsScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { Fragment, useRef, useState } from "react";
-import { useNavigation } from "nitro-ui-navigation";
-import type { StackNavigationProp } from "nitro-ui-navigation";
+import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
 import { Text, View } from "nitro-ui-renderer";
 import { msg } from "gt-i18n";
-
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
 import type { SettingsRoutes } from "../../routes.ts";
 import { cloudAccountAtom, relayEnvironmentDiscovery } from "../../state/cloud.ts";
@@ -211,9 +206,7 @@ export function EnvironmentsScreen() {
               color={theme.secondary}
               layout={{ paddingLeft: 4 }}
             >
-              {m(
-                msg({ context: "section heading for pinned environments" })`Pinned`,
-              ).toLocaleUpperCase()}
+              {m(msg({ context: "section heading for pinned environments" })`Pinned`).toUpperCase()}
             </Text>
             {renderCard("pinned-card", pinned)}
           </View>
@@ -259,7 +252,7 @@ export function EnvironmentsScreen() {
               >
                 {m(
                   msg({ context: "section heading for unpinned environments" })`Other environments`,
-                ).toLocaleUpperCase()}
+                ).toUpperCase()}
               </Text>
               {renderCard("local-card", local)}
             </View>

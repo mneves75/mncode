@@ -2,13 +2,15 @@ import {
   DESKTOP_UPDATE_RESTART_MARKER_FILE,
   DESKTOP_UPDATE_IN_PROGRESS_MARKER_FILE,
   DESKTOP_UPDATE_IN_PROGRESS_TTL_MS,
+} from "@t3tools/contracts/desktopBootstrap";
+import {
   DesktopUpdateChannelSchema,
   type DesktopRuntimeInfo,
   type DesktopUpdateActionResult,
   type DesktopUpdateChannel,
   type DesktopUpdateCheckResult,
   type DesktopUpdateState,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/ipc";
 import { errorTag } from "@t3tools/shared/observability";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -50,7 +52,7 @@ import {
   normalizeDesktopUpdateReleaseNotes,
   releaseNotesOfOfferedVersion,
 } from "./releaseNotes.ts";
-import { desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
+import { CLI_RELEASE_REPOSITORY, desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import {
   createInitialDesktopUpdateState,
@@ -509,7 +511,10 @@ export const make = Effect.gen(function* () {
 
   const officialFeed = Option.exists(
     appUpdateYmlConfig,
-    (feed) => feed.provider === "github" && feed.owner === "pingdotgg" && feed.repo === "t3code",
+    (feed) =>
+      feed.provider === "github" &&
+      ((feed.owner === "pingdotgg" && feed.repo === "t3code") ||
+        `${feed.owner}/${feed.repo}` === CLI_RELEASE_REPOSITORY),
   );
   // AUR also unpacks AppImages. Leave system-owned copies to their package manager.
   const userId = yield* HostProcess.UserId;

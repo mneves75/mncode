@@ -1,14 +1,16 @@
 import {
   BotHandoffId,
-  BotOperationError,
   ThreadId,
-  type BotHandoff,
-  type BotHandoffCancelInput,
-  type BotHandoffCreateInput,
   type BotId,
   type MessageId,
   type RunId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import {
+  BotOperationError,
+  type BotHandoff,
+  type BotHandoffCancelInput,
+  type BotHandoffCreateInput,
+} from "@t3tools/contracts/bots";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as SecureRandom from "effect/crypto/SecureRandom";

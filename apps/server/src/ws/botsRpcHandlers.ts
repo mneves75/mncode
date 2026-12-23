@@ -1,5 +1,4 @@
 import {
-  BOT_WS_METHODS,
   BotOperationError,
   type BotConnectedAppConfigureInput,
   type BotConnectedAppSetupRecipeInput,
@@ -33,7 +32,8 @@ import {
   type BotThreadsLaunchInput,
   type BotThreadsListInput,
   type BotUpdateInput,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/bots";
+import { BOT_WS_METHODS } from "@t3tools/contracts/botsRpc";
 import * as Effect from "effect/Effect";
 
 import type * as BotConnectedAppsService from "../bots/BotConnectedAppsService.ts";

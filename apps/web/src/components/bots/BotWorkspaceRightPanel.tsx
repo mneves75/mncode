@@ -1,5 +1,6 @@
 import { useId } from "react";
-import type { BotWithLiveState, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { BotWithLiveState } from "@t3tools/contracts/bots";
 import { useGT } from "gt-react";
 import {
   ArrowRightLeftIcon,

@@ -1,17 +1,16 @@
+import * as Duration from "effect/Duration";
+import * as Schema from "effect/Schema";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { SecretProviderId } from "@t3tools/contracts/secretReference";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import {
   DEFAULT_SERVER_SETTINGS,
-  InferenceServerId,
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  SecretProviderId,
   SecretProviderKind,
   ServerSettings,
   ServerSettingsPatch,
-  type ServerProvider,
-} from "@t3tools/contracts";
-import * as Duration from "effect/Duration";
-import * as Schema from "effect/Schema";
+} from "@t3tools/contracts/settings";
+import { InferenceServerId } from "@t3tools/contracts/inference";
 import { describe, expect, it } from "vite-plus/test";
 import {
   getBackgroundActivityPresetSettings,
@@ -23,12 +22,12 @@ import {
   applyServerSettingsPatch,
   fallbackTextGenerationModelSelection,
   isImplicitTextGenerationSelection,
+  isModelSelectionProviderEnabled,
   localTextGenerationModelSelection,
   modelFavoriteChanges,
   modelPreferencesMigrationPatch,
   resolveModelFavoriteSlug,
   resolveModelPreferences,
-  isModelSelectionProviderEnabled,
   resolveReviewGuideModelSelection,
   resolveSourceControlWriterModelSelection,
   resolveSpeechPostProcessingModelSelection,

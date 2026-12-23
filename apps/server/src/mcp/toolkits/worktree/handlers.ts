@@ -1,9 +1,7 @@
-import { OrchestratorMcpFailure, type ProjectId, type ThreadId } from "@t3tools/contracts";
-import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
-
-import * as GitWorkflowService from "../../../git/GitWorkflowService.ts";
 import * as Project from "../../../project/ProjectService.ts";
+import * as Option from "effect/Option";
+import * as Effect from "effect/Effect";
+import * as GitWorkflowService from "../../../git/GitWorkflowService.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as VcsProvisioningService from "../../../vcs/VcsProvisioningService.ts";
 import * as VcsStatusBroadcaster from "../../../vcs/VcsStatusBroadcaster.ts";
@@ -20,6 +18,8 @@ import {
   resolveProjectId,
   unavailable,
 } from "../../threadAccess.ts";
+import type { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import { WorktreeToolkit } from "./tools.ts";
 
 const invalidVcs = (message: string) =>

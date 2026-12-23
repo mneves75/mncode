@@ -1,13 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import type { BotId, EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { BotInboxItem } from "@t3tools/contracts/bots";
 import type {
-  BotId,
-  BotInboxItem,
-  EnvironmentId,
   ProviderApprovalDecision,
   ProviderUserInputAnswers,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerPolicy";
 import { T, useGT } from "gt-react";
 import { CheckIcon, ExternalLinkIcon, SendIcon, ShieldAlertIcon, XIcon } from "lucide-react";
 import { useState, type KeyboardEvent } from "react";

@@ -1,4 +1,5 @@
-import type { InferenceServerId, InferenceServerSnapshot, ThreadId } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { InferenceServerId, InferenceServerSnapshot } from "@t3tools/contracts/inference";
 import { mSource, msg } from "gt-i18n";
 
 /** A thread's request held in T3's gateway queue for a busy inference server. */

@@ -1,12 +1,9 @@
 import { assert, it } from "@effect/vitest";
-import {
-  DEFAULT_ACCOUNT_ROTATION_CONFIG,
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ProviderQuotaPools,
-  type ServerProvider,
-} from "@t3tools/contracts";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderQuotaPools } from "@t3tools/contracts/controlPlane";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import { DEFAULT_ACCOUNT_ROTATION_CONFIG } from "@t3tools/contracts/settings";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

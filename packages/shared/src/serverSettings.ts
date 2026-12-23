@@ -1,39 +1,44 @@
-import type { ModelPreferences } from "@t3tools/contracts/settings";
+import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
+import type { McpServerName, McpServerProjectOverride } from "@t3tools/contracts/agentTools";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
-  applyAgentRulesSettingsPatch,
-  codexMcpToolApprovalKey,
   DEFAULT_MODEL_BY_PROVIDER,
-  DEFAULT_SERVER_SETTINGS,
   DEFAULT_TEXT_GENERATION_MODEL,
   DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER,
-  defaultInstanceIdForDriver,
-  globalIdleCompaction,
+} from "@t3tools/contracts/model";
+import {
+  DEFAULT_SERVER_SETTINGS,
   type IdleCompactionMode,
-  isLocalProviderInstance,
-  isProviderAvailable,
-  isProviderCheckoutInvestigationCapable,
+  type ModelPreferences,
+  type ProjectScopedServerSettingKey,
+  ProjectSettingsOverrides,
+  ServerSettings,
+  type ServerSettingsPatch,
+  type TextGenerationFallback,
+  codexMcpToolApprovalKey,
+  globalIdleCompaction,
   resolveProjectProviderInstanceEnabled,
   resolveProviderInstanceEnabled,
   resolveTextGenerationSelectionEnabled,
   textGeneratorForSelection,
-  isProviderTextGenerationCapable,
-  type McpServerName,
-  type McpServerProjectOverride,
-  type ModelSelection,
-  type ProjectId,
-  type ProjectScopedServerSettingKey,
-  ProjectSettingsOverrides,
+  withIdleCompaction,
+} from "@t3tools/contracts/settings";
+import { applyAgentRulesSettingsPatch } from "@t3tools/contracts/agentRules";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import {
   ProviderDriverKind,
   ProviderInstanceId,
+  defaultInstanceIdForDriver,
+  isLocalProviderInstance,
+} from "@t3tools/contracts/providerInstance";
+import {
   type ServerProvider,
-  ServerSettings,
-  type ServerSettingsPatch,
-  type TextGenerationFallback,
-  withIdleCompaction,
-} from "@t3tools/contracts";
-import * as Option from "effect/Option";
-import * as Predicate from "effect/Predicate";
-import * as Schema from "effect/Schema";
+  isProviderAvailable,
+  isProviderCheckoutInvestigationCapable,
+  isProviderTextGenerationCapable,
+} from "@t3tools/contracts/server";
 import { deepMerge } from "./Struct.ts";
 import { fromLenientJson } from "./schemaJson.ts";
 import { createModelSelection, readCustomModelEntries } from "./model.ts";

@@ -4,7 +4,8 @@ import {
   type SelfInvocation,
   selfInvocationArgs,
 } from "@t3tools/shared/nodeRuntime";
-import { ProviderDriverKind, type OrchestrationV2ProviderCapabilities } from "@t3tools/contracts";
+import type { OrchestrationV2ProviderCapabilities } from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import type * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";

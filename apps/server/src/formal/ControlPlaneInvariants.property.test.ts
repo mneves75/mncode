@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import type { McpApprovalStatus, StretchInitiator } from "@t3tools/contracts";
-
+import type { McpApprovalStatus, StretchInitiator } from "@t3tools/contracts/controlPlane";
 import {
   canTransitionMcpApprovalStatus,
   evaluateMcpApprovalDecision,

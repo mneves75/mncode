@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { DEFAULT_WEBHOOK_SIGNATURE } from "@t3tools/contracts";
-
+import { DEFAULT_WEBHOOK_SIGNATURE } from "@t3tools/contracts/scheduledTask";
 import { DEFAULT_SCHEDULE, scheduleDraftForTask, scheduleFromDraft } from "./scheduledTaskForm.ts";
 
 describe("scheduleDraftForTask", () => {

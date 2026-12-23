@@ -1,6 +1,6 @@
 {
   "name": "@t3tools/web",
-  "version": "0.1.17-pr.16076.85",
+  "version": "0.1.17-pr.16076.88",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,7 +10,6 @@
     "build": "vp build",
     "i18n:generate": "gt generate",
     "preview": "vp preview",
-    "test": "vp test run --passWithNoTests --project unit --project browser",
     "i18n:translate": "gt translate"
   },
   "dependencies": {

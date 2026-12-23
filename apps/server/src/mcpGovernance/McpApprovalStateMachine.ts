@@ -1,5 +1,4 @@
-import type { McpApprovalStatus } from "@t3tools/contracts";
-
+import type { McpApprovalStatus } from "@t3tools/contracts/controlPlane";
 export type McpApprovalFailureReason =
   | "expired"
   | "already_decided"

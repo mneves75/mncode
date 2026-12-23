@@ -4,13 +4,13 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import { describe, expect, it } from "@effect/vitest";
+import { InferenceServerId } from "@t3tools/contracts/inference";
 import {
-  InferenceServerId,
   TrainingArtifactId,
   TrainingDatasetId,
   TrainingJobId,
   type TrainingArtifact,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/training";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";

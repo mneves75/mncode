@@ -6,11 +6,7 @@
   "2fcf62b16083c240": "No se pudo guardar la preferencia de interfaz",
   "e65bbe9fcd576a10": "Aceptar",
   "0d4569fb5cff90e0": "Buscando una versión más reciente…",
-  "be924a534cb8ecc5": [
-    "La versión ",
-    ["version"],
-    " está disponible. Puede incluir una corrección."
-  ],
+  "be924a534cb8ecc5": ["La versión ", ["version"], " está disponible. Puede incluir una corrección."],
   "72dea87608e4858d": ["Actualizar a ", ["version"]],
   "6c20f0e321c37953": ["Descargando ", ["version"], "."],
   "c94fd55a1205c79a": ["Descargando ", ["version"], " (", ["percent"], " %)."],
@@ -18,12 +14,7 @@
   "c53bda742e62e95f": "Abrir versiones",
   "087006d908600c03": "La política gestionada de tu organización impidió que mncode se iniciara. Envía los detalles de abajo a tu administrador de TI.",
   "4b99117c06a10209": ["Versión ", ["version"], ". Registros: ", ["logDir"]],
-  "1661a94e85a2f9f2": [
-    "Versión ",
-    ["version"],
-    ". mncode lo vuelve a intentar en segundo plano. Registros: ",
-    ["logDir"]
-  ],
+  "1661a94e85a2f9f2": ["Versión ", ["version"], ". mncode lo vuelve a intentar en segundo plano. Registros: ", ["logDir"]],
   "e80dbf940e008233": "mncode no pudo iniciarse",
   "2a1bb6d6e945a5e9": "Copiar detalles",
   "36376190a4b2e0fa": "Salir",
@@ -39,26 +30,8 @@
     ["flag"],
     "` a cada comando. Después vuelve a abrir mncode. También puedes definir otro T3CODE_HOME y emparejarte con el servidor en ejecución."
   ],
-  "13763ea16ebe1e99": [
-    "El servicio en segundo plano de mncode está usando este directorio de mncode (PID ",
-    ["pid"],
-    ", puerto ",
-    ["port"],
-    ", versión ",
-    ["version"],
-    "). Detenlo con `",
-    ["command"],
-    "` y vuelve a abrir mncode. También puedes definir otro T3CODE_HOME y emparejarte con el servidor en ejecución."
-  ],
-  "ed49373f412ebc78": [
-    "El servicio en segundo plano de mncode está usando este directorio de mncode (PID ",
-    ["pid"],
-    ", puerto ",
-    ["port"],
-    "). Detenlo con `",
-    ["command"],
-    "` y vuelve a abrir mncode. También puedes definir otro T3CODE_HOME y emparejarte con el servidor en ejecución."
-  ],
+  "13763ea16ebe1e99": ["El servicio en segundo plano de mncode está usando este directorio de mncode (PID ", ["pid"], ", puerto ", ["port"], ", versión ", ["version"], "). Detenlo con `", ["command"], "` y vuelve a abrir mncode. También puedes definir otro T3CODE_HOME y emparejarte con el servidor en ejecución."],
+  "ed49373f412ebc78": ["El servicio en segundo plano de mncode está usando este directorio de mncode (PID ", ["pid"], ", puerto ", ["port"], "). Detenlo con `", ["command"], "` y vuelve a abrir mncode. También puedes definir otro T3CODE_HOME y emparejarte con el servidor en ejecución."],
   "a0323fc11a1bdebc": [
     "Otro servidor de mncode (por ejemplo, `mn serve` o uno iniciado por SSH) está usando este directorio de mncode (PID ",
     ["pid"],
@@ -140,17 +113,7 @@
   "b683d071ed087cf0": ["Ya se está descargando mncode ", ["version"], "."],
   "ff98238d55935e08": "Error al buscar actualizaciones",
   "fd5639b545281ae6": "No se pudo buscar actualizaciones.",
-  "e370358afa225f8f": [
-    "Esta compilación ",
-    ["build"],
-    " no puede actualizarse por sí sola desde el canal ",
-    ["saved"],
-    ". Vuelve a poner el canal de actualizaciones en ",
-    ["build"],
-    " o usa Revisar junto a Canal de actualizaciones para reintentar el cambio a ",
-    ["saved"],
-    "."
-  ],
+  "e370358afa225f8f": ["Esta compilación ", ["build"], " no puede actualizarse por sí sola desde el canal ", ["saved"], ". Vuelve a poner el canal de actualizaciones en ", ["build"], " o usa Revisar junto a Canal de actualizaciones para reintentar el cambio a ", ["saved"], "."],
   "1f5f812f6dfbddce": "Se produjo un error desconocido. Vuelve a intentarlo más tarde.",
   "21f3082feec7a4a3": "Actualizaciones no disponibles",
   "f50c240922fc42a6": "Las actualizaciones automáticas no están disponibles ahora mismo.",

@@ -4,14 +4,14 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   TRAINING_LOG_MAX_BYTES,
-  type EnvironmentId,
   type TrainingCapabilitiesResult,
   type TrainingEvalComparison,
   type TrainingGetJobLogsResult,
   type TrainingJobSnapshot,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/training";
 import { Link } from "@tanstack/react-router";
 import { mSource, T, useGT, useMessages, Var } from "gt-react";
 import {

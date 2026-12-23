@@ -1,6 +1,5 @@
 import {
   AgentMemoryEntry,
-  clampedPositiveInt,
   ControlPlaneAgentProfilesResult,
   ControlPlaneAttentionListInput,
   ControlPlaneAttentionListResult,
@@ -14,11 +13,13 @@ import {
   ControlPlaneMemorySearchResult,
   ControlPlaneTreeUsageInput,
   McpApprovalRecord,
-  OrchestratorMcpFailure,
   TreeUsageSummary,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/controlPlane";
+import { clampedPositiveInt, OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Schema from "effect/Schema";
-import { McpSchema, Tool, Toolkit } from "effect/ai";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
 
 import * as AgentProfileService from "../../../agentProfiles/AgentProfileService.ts";
 import * as AttentionProjectionService from "../../../attention/AttentionProjectionService.ts";

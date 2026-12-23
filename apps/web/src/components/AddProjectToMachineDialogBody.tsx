@@ -7,11 +7,9 @@ import {
   projectSubdirectory,
 } from "@t3tools/client-runtime/operations/projects";
 import { pastedSecretReferenceFiles } from "@t3tools/client-runtime/secret-request";
-import {
-  type ProjectIgnoredFile,
-  type ScopedProjectRef,
-  resolveEnvironmentMachineKind,
-} from "@t3tools/contracts";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
+import type { ProjectIgnoredFile } from "@t3tools/contracts/project";
+import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 import {
   type CloneProtocol,
   cloneUrlForProtocol,

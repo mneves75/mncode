@@ -1,20 +1,17 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
+import { BotId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   BOT_DEFAULT_MAX_AUTONOMOUS_RUNS_PER_HOUR,
   BOT_HANDLE_PATTERN,
   BOT_MAX_HANDOFF_DEPTH,
-  BotId,
-  ProjectId,
-  ThreadId,
-  isRuntimeModeAbove,
   type BotActivityStatus,
   type BotHandoffStatus,
   type BotInboxItemKind,
   type BotInboxItemStatus,
-  type RuntimeMode,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/bots";
+import { isRuntimeModeAbove, type RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import { arb, forAll, type Arbitrary } from "@t3tools/shared/testing/propertyCheck";

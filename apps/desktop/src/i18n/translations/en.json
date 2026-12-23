@@ -14,12 +14,7 @@
   "c53bda742e62e95f": "Open releases",
   "087006d908600c03": "Your organization's managed policy stopped mncode from starting. Send the details below to your IT administrator.",
   "4b99117c06a10209": ["Version ", ["version"], ". Logs: ", ["logDir"]],
-  "1661a94e85a2f9f2": [
-    "Version ",
-    ["version"],
-    ". mncode tries again in the background. Logs: ",
-    ["logDir"]
-  ],
+  "1661a94e85a2f9f2": ["Version ", ["version"], ". mncode tries again in the background. Logs: ", ["logDir"]],
   "e80dbf940e008233": "mncode could not start",
   "2a1bb6d6e945a5e9": "Copy details",
   "36376190a4b2e0fa": "Quit",
@@ -35,26 +30,8 @@
     ["flag"],
     "` to each command. Then reopen mncode. You can also set a separate T3CODE_HOME and pair with the running server."
   ],
-  "13763ea16ebe1e99": [
-    "The mncode background service is using this mncode home (PID ",
-    ["pid"],
-    ", port ",
-    ["port"],
-    ", version ",
-    ["version"],
-    "). Stop it with `",
-    ["command"],
-    "` and reopen mncode. You can also set a separate T3CODE_HOME and pair with the running server."
-  ],
-  "ed49373f412ebc78": [
-    "The mncode background service is using this mncode home (PID ",
-    ["pid"],
-    ", port ",
-    ["port"],
-    "). Stop it with `",
-    ["command"],
-    "` and reopen mncode. You can also set a separate T3CODE_HOME and pair with the running server."
-  ],
+  "13763ea16ebe1e99": ["The mncode background service is using this mncode home (PID ", ["pid"], ", port ", ["port"], ", version ", ["version"], "). Stop it with `", ["command"], "` and reopen mncode. You can also set a separate T3CODE_HOME and pair with the running server."],
+  "ed49373f412ebc78": ["The mncode background service is using this mncode home (PID ", ["pid"], ", port ", ["port"], "). Stop it with `", ["command"], "` and reopen mncode. You can also set a separate T3CODE_HOME and pair with the running server."],
   "a0323fc11a1bdebc": [
     "Another mncode server (for example `mn serve`, or one started over SSH) is using this mncode home (PID ",
     ["pid"],
@@ -136,17 +113,7 @@
   "b683d071ed087cf0": ["mncode ", ["version"], " is already downloading."],
   "ff98238d55935e08": "Update check failed",
   "fd5639b545281ae6": "Could not check for updates.",
-  "e370358afa225f8f": [
-    "This ",
-    ["build"],
-    " build can't update from the ",
-    ["saved"],
-    " track on its own. Switch the update track back to ",
-    ["build"],
-    ", or use Review beside Update track to retry the switch to ",
-    ["saved"],
-    "."
-  ],
+  "e370358afa225f8f": ["This ", ["build"], " build can't update from the ", ["saved"], " track on its own. Switch the update track back to ", ["build"], ", or use Review beside Update track to retry the switch to ", ["saved"], "."],
   "1f5f812f6dfbddce": "An unknown error occurred. Please try again later.",
   "21f3082feec7a4a3": "Updates unavailable",
   "f50c240922fc42a6": "Automatic updates are not available right now.",

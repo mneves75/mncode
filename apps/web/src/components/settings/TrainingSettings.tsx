@@ -1,18 +1,18 @@
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   TrainingDatasetFilter,
   TrainingDatasetId,
   TrainingDatasetSummary,
   TrainingObjective,
-} from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
-import { mSource, T, useGT, Var } from "gt-react";
+} from "@t3tools/contracts/training";
+import { T, Var, mSource, useGT } from "gt-react";
 import {
   AlertTriangleIcon,
   CpuIcon,
@@ -25,7 +25,6 @@ import {
   Trash2Icon,
 } from "lucide-react";
 import { useState } from "react";
-
 import type { EnvironmentPresentation } from "../../state/environments";
 import {
   curatedThreadIdsAtom,

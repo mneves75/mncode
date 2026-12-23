@@ -1,4 +1,6 @@
-import type { OrchestrationV2TurnItem, RunId, ThreadPullRequestLink } from "@t3tools/contracts";
+import type { RunId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   isNetworkPath,

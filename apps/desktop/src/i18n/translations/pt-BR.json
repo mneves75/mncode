@@ -14,12 +14,7 @@
   "c53bda742e62e95f": "Abrir versões",
   "087006d908600c03": "A política gerenciada da sua organização impediu o mncode de iniciar. Envie os detalhes abaixo para o administrador de TI.",
   "4b99117c06a10209": ["Versão ", ["version"], ". Logs: ", ["logDir"]],
-  "1661a94e85a2f9f2": [
-    "Versão ",
-    ["version"],
-    ". O mncode tenta novamente em segundo plano. Logs: ",
-    ["logDir"]
-  ],
+  "1661a94e85a2f9f2": ["Versão ", ["version"], ". O mncode tenta novamente em segundo plano. Logs: ", ["logDir"]],
   "e80dbf940e008233": "O mncode não pôde iniciar",
   "2a1bb6d6e945a5e9": "Copiar detalhes",
   "36376190a4b2e0fa": "Sair",
@@ -35,26 +30,8 @@
     ["flag"],
     "` em cada comando. Depois, reabra o mncode. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução."
   ],
-  "13763ea16ebe1e99": [
-    "O serviço em segundo plano do mncode está usando este mncode home (PID ",
-    ["pid"],
-    ", porta ",
-    ["port"],
-    ", versão ",
-    ["version"],
-    "). Pare-o com `",
-    ["command"],
-    "` e reabra o mncode. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução."
-  ],
-  "ed49373f412ebc78": [
-    "O serviço em segundo plano do mncode está usando este mncode home (PID ",
-    ["pid"],
-    ", porta ",
-    ["port"],
-    "). Pare-o com `",
-    ["command"],
-    "` e reabra o mncode. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução."
-  ],
+  "13763ea16ebe1e99": ["O serviço em segundo plano do mncode está usando este mncode home (PID ", ["pid"], ", porta ", ["port"], ", versão ", ["version"], "). Pare-o com `", ["command"], "` e reabra o mncode. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução."],
+  "ed49373f412ebc78": ["O serviço em segundo plano do mncode está usando este mncode home (PID ", ["pid"], ", porta ", ["port"], "). Pare-o com `", ["command"], "` e reabra o mncode. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução."],
   "a0323fc11a1bdebc": [
     "Outro servidor do mncode (por exemplo, `mn serve` ou um iniciado por SSH) está usando este mncode home (PID ",
     ["pid"],
@@ -102,10 +79,7 @@
   "68efd8afc5acda41": "Permitir",
   "b99b41c2bbd45a69": "Bloquear",
   "50f30c68d9047924": [["origin"], " quer saber sua localização"],
-  "d2531b5fc19c58b3": [
-    ["origin"],
-    " quer ver textos e imagens copiados para a área de transferência"
-  ],
+  "d2531b5fc19c58b3": [["origin"], " quer ver textos e imagens copiados para a área de transferência"],
   "d50d431e49ccbb78": "Permita o mncode em Ajustes do Sistema › Privacidade e Segurança e reinicie o mncode.",
   "3dc72d36f773ee32": "Sair",
   "21da1557b49dac2b": "Permanecer",
@@ -139,17 +113,7 @@
   "b683d071ed087cf0": ["O mncode ", ["version"], " já está sendo baixado."],
   "ff98238d55935e08": "Falha ao verificar atualizações",
   "fd5639b545281ae6": "Não foi possível verificar atualizações.",
-  "e370358afa225f8f": [
-    "Esta build ",
-    ["build"],
-    " não consegue se atualizar sozinha pelo canal ",
-    ["saved"],
-    ". Volte o canal de atualização para ",
-    ["build"],
-    " ou use Revisar ao lado de Canal de atualização para tentar de novo a mudança para ",
-    ["saved"],
-    "."
-  ],
+  "e370358afa225f8f": ["Esta build ", ["build"], " não consegue se atualizar sozinha pelo canal ", ["saved"], ". Volte o canal de atualização para ", ["build"], " ou use Revisar ao lado de Canal de atualização para tentar de novo a mudança para ", ["saved"], "."],
   "1f5f812f6dfbddce": "Ocorreu um erro desconhecido. Tente novamente mais tarde.",
   "21f3082feec7a4a3": "Atualizações indisponíveis",
   "f50c240922fc42a6": "As atualizações automáticas não estão disponíveis no momento.",

@@ -2,8 +2,7 @@ import {
   formatComposerBotMention,
   rankComposerBotMentions,
 } from "@t3tools/client-runtime/state/bots";
-import { BOT_MENTION_KIND, type BotSummary } from "@t3tools/contracts";
-
+import { BOT_MENTION_KIND, type BotSummary } from "@t3tools/contracts/bots";
 import type { ComposerCommandItem } from "./ComposerCommandMenu";
 
 export type ComposerBotCommandItem = Extract<ComposerCommandItem, { type: "bot" }>;

@@ -1,3 +1,4 @@
+import type { RunId } from "@t3tools/contracts/baseSchemas";
 import type {
   ContinuityContract,
   ContinuityDestination,
@@ -5,11 +6,10 @@ import type {
   ContinuityPrimaryCause,
   ContinuityReasonCode,
   ContinuityWorkspaceInfo,
-  OrchestrationV2ThreadShell,
-  RunId,
-  RuntimeMode,
   ThreadContinuityConfig,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/controlPlane";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as DateTime from "effect/DateTime";
 
 export const CONTINUITY_POLICY_VERSION = "v1";

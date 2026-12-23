@@ -1,8 +1,7 @@
+import { NonNegativeInt, ThreadId, TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
+import { InferenceServerId } from "@t3tools/contracts/inference";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import {
-  InferenceServerId,
-  NonNegativeInt,
-  OrchestratorMcpFailure,
-  ThreadId,
   TRAINING_LOG_MAX_BYTES,
   TrainingArtifactId,
   TrainingCancelJobInput,
@@ -19,10 +18,10 @@ import {
   TrainingPreviewDatasetInput,
   TrainingRunEvalInput,
   TrainingStartJobInput,
-  TrimmedNonEmptyString,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/training";
 import * as Schema from "effect/Schema";
-import { Tool, Toolkit } from "effect/ai";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
 
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as TrainingService from "../../../training/TrainingService.ts";

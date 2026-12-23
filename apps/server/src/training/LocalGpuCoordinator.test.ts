@@ -1,11 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
-import {
-  InferenceServerId,
-  ThreadId,
-  TrainingArtifactId,
-  TrainingJobId,
-  type InferenceServerSnapshot,
-} from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { InferenceServerId, type InferenceServerSnapshot } from "@t3tools/contracts/inference";
+import { TrainingArtifactId, TrainingJobId } from "@t3tools/contracts/training";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";

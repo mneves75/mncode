@@ -2,12 +2,11 @@ import {
   AGENT_RULES_CATALOG,
   AGENT_RULE_GROUPS,
   DEFAULT_AGENT_RULES_SETTINGS,
-  DEFAULT_SERVER_SETTINGS,
-  EnvironmentId,
   applyAgentRulesSettingsPatch,
   type AgentRulesSettings,
-  type ServerSettingsPatch,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/agentRules";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { DEFAULT_SERVER_SETTINGS, type ServerSettingsPatch } from "@t3tools/contracts/settings";
 import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
 import { useSyncExternalStore } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";

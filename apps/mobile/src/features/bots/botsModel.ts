@@ -1,14 +1,12 @@
 import { filterOutBotOwnedSidebarThreads } from "@t3tools/client-runtime/state/bots";
+import { BotId, EnvironmentId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   BOT_HANDLE_PATTERN,
-  BotId,
-  EnvironmentId,
   type BotActivityStatus,
   type BotRoutineSummary,
   type BotSummary,
-  type RuntimeMode,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/bots";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import { msg, type Msg } from "gt-react-native";
 
 import type { MessageResolver } from "../../i18n/messages";

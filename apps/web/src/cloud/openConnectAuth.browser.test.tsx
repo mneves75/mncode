@@ -1,6 +1,6 @@
 import "~/index.css";
 
-import type { DesktopOpenConnectAuthState } from "@t3tools/contracts";
+import type { DesktopOpenConnectAuthState } from "@t3tools/contracts/ipc";
 import type {
   OpenConnectAuthDiscovery,
   OpenConnectUserProfile,

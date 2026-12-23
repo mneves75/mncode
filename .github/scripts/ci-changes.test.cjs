@@ -9,7 +9,7 @@ test("routes @t3tools/mobile edits to test_mobile and excludes it from test_pack
 
   assert.equal(result.outputs.test_mobile, true);
   assert.equal(result.outputs.test, true);
-  assert.equal(result.outputs.test_packages, "@t3tools/scripts");
+  assert.equal(result.outputs.test_packages, "@t3tools/evals @t3tools/scripts");
   assert.equal(result.outputs.test_web, false);
   assert.equal(result.outputs.test_server, false);
 });

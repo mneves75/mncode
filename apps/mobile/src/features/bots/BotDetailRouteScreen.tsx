@@ -6,12 +6,12 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type {
   BotId,
-  BotInboxItem,
   BotInboxItemId,
   EnvironmentId,
-  ProviderApprovalDecision,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type { BotInboxItem } from "@t3tools/contracts/bots";
+import type { ProviderApprovalDecision } from "@t3tools/contracts/providerPolicy";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";

@@ -26,10 +26,13 @@ import * as Schema from "effect/Schema";
 import * as Result from "effect/Result";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
-import { TestClock } from "effect/testing";
-import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
+import * as TestClock from "effect/testing/TestClock";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientError from "effect/http/HttpClientError";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { captureLauncher, captureLauncherFor, runLauncher } from "./launcherTestHarness.ts";
 import * as SshAuth from "./auth.ts";
@@ -148,7 +151,9 @@ describe("ssh tunnel scripts", () => {
       NodeFS.mkdirSync(runtimeDir, { recursive: true });
       NodeFS.writeFileSync(
         NodePath.join(runtimeDir, "t3"),
-        `#!/bin/sh\nprintf 'installed runtime ${version} %s\\n' "\${1:-}"\n`,
+        version === "0.1.9"
+          ? `#!/bin/sh\nprintf 'ran\\n' >> '${NodePath.join(home, "ran-older")}'\nprintf 'installed runtime ${version} %s\\n' "\${1:-}"\n`
+          : `#!/bin/sh\nprintf 'installed runtime ${version} %s\\n' "\${1:-}"\n`,
         { mode: 0o755 },
       );
       NodeFS.writeFileSync(NodePath.join(runtimeDir, ".install-complete"), `${version}\n`);
@@ -166,6 +171,7 @@ describe("ssh tunnel scripts", () => {
       assert.equal(result.status, 0, result.stderr);
       assert.include(result.stdout, "installed runtime 0.1.10");
       assert.include(result.stderr, "reusing the runtime installed at");
+      assert.isFalse(NodeFS.existsSync(NodePath.join(home, "ran-older")));
     }).pipe(
       Effect.ensuring(Effect.sync(() => NodeFS.rmSync(home, { recursive: true, force: true }))),
     );
@@ -1588,8 +1594,11 @@ const canBind = (port) =>
           Effect.map((pid) => [...launchedPids, pid]),
           Effect.orElseSucceed(() => [...launchedPids]),
           Effect.map((pids) => {
-            for (const pid of pids) {
-              if (isAlive(pid)) process.kill(pid, "SIGKILL");
+            // The managed PID is usually also in launchedPids, and it can exit between checks.
+            for (const pid of new Set(pids)) {
+              try {
+                process.kill(pid, "SIGKILL");
+              } catch {}
             }
           }),
         ),

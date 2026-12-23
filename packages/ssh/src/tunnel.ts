@@ -1,12 +1,12 @@
 import {
   DESKTOP_UPDATE_IN_PROGRESS_MARKER_FILE,
   DESKTOP_UPDATE_IN_PROGRESS_TTL_MS,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/desktopBootstrap";
 import type {
   DesktopSshEnvironmentBootstrap,
   DesktopSshEnvironmentEnsureOptions,
   DesktopSshEnvironmentTarget,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/ipc";
 import { waitForHttpReady as waitForHttpReadyShared } from "@t3tools/shared/httpReadiness";
 import { CLI_INSTALL_SCRIPT_URL, cliReleaseDownloadBaseUrl } from "@t3tools/shared/cliRelease";
 import {
@@ -33,8 +33,9 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import { HttpClient } from "effect/http";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as HttpClient from "effect/http/HttpClient";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as SshAuth from "./auth.ts";
 import {
@@ -710,9 +711,17 @@ t3_installed_runtime() {
     [ -x "$T3_CANDIDATE/t3" ] || continue
     T3_CANDIDATE_VERSION="$(basename "$T3_CANDIDATE")"
     [ "$(cat "$T3_CANDIDATE/.install-complete" 2>/dev/null || true)" = "$T3_CANDIDATE_VERSION" ] || continue
-    "$T3_CANDIDATE/t3" --version >/dev/null 2>&1 || continue
     printf '%s\\n' "$T3_CANDIDATE"
-  done | sort -V | tail -n 1
+  done | sort -rV | {
+    T3_FOUND=0
+    while IFS= read -r T3_CANDIDATE; do
+      [ "$T3_FOUND" = 0 ] || continue
+      if "$T3_CANDIDATE/t3" --version >/dev/null 2>&1; then
+        printf '%s\\n' "$T3_CANDIDATE"
+        T3_FOUND=1
+      fi
+    done
+  }
 }
 if t3_runtime_ready; then exec "$T3_RUNTIME_DIR/t3" "$@"; fi
 mkdir -p "$HOME/.t3/runtime/versions"

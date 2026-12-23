@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
-import type { AgentMemoryEntry, AgentMemoryKind, EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { AgentMemoryEntry, AgentMemoryKind } from "@t3tools/contracts/controlPlane";
 import { T, useGT } from "gt-react";
 import { PlusIcon, RotateCcwIcon } from "lucide-react";
 import { useState } from "react";

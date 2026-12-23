@@ -1,4 +1,4 @@
-import type { ContinuityDestination } from "@t3tools/contracts";
+import type { ContinuityDestination } from "@t3tools/contracts/controlPlane";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { ContinuityPage, type ContinuitySearch } from "../components/continuity/ContinuityPage";

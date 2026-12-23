@@ -1,5 +1,4 @@
-import type { AttentionItem, TreeTokenBreakdown } from "@t3tools/contracts";
-
+import type { AttentionItem, TreeTokenBreakdown } from "@t3tools/contracts/controlPlane";
 export interface ParsedStretchContinuePayload {
   readonly stretchId: string;
   readonly pauseToken: string;

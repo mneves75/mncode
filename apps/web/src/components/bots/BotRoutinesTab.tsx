@@ -6,14 +6,13 @@ import {
   webhookSignatureInput,
 } from "@t3tools/client-runtime/scheduled-task-webhook";
 import type {
-  BotRoutineSummary,
-  BotWithLiveState,
   EnvironmentId,
   ProjectId,
   ScheduledTaskId,
-  ScheduledTaskUpsertSchedule,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type { BotRoutineSummary, BotWithLiveState } from "@t3tools/contracts/bots";
+import type { ScheduledTaskUpsertSchedule } from "@t3tools/contracts/scheduledTask";
 import { T, useGT, useLocale, useMessages } from "gt-react";
 import {
   CheckIcon,

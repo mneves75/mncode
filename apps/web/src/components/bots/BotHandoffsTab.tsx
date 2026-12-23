@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { BotHandoff, BotWithLiveState, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { BotHandoff, BotWithLiveState } from "@t3tools/contracts/bots";
 import { T, useGT } from "gt-react";
 import { ArrowRightLeftIcon, ExternalLinkIcon, SendIcon, XCircleIcon } from "lucide-react";
 import { useState } from "react";

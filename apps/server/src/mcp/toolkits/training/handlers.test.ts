@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  EnvironmentId,
   TrainingArtifactId,
   TrainingDatasetId,
   TrainingEvalRunId,
@@ -11,7 +11,7 @@ import {
   type TrainingEvalComparison,
   type TrainingJobConfig,
   type TrainingJobSnapshot,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/training";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
