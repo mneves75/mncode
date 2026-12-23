@@ -1714,7 +1714,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   );
   if (messageOrder !== shownMessageOrder) setShownMessageOrder(messageOrder);
-  const leadKey = leadFor(messageOrder, threadSearch.query);
+  const leadKey = leadFor(messageOrder, threadSearchQuery);
   const {
     results: threadSearchResults,
     contentMatches: threadContentResults,
@@ -1797,7 +1797,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     rankedArchivedMatches.map((match) => [threadSearchMatchKey(match), match] as const),
   );
   const {
-    titleMatches: archivedTitleResults,
+    results: archivedSearchResults,
     contentMatches: archivedContentResults,
     titlesCut: archivedTitlesCut,
   } = searchThreadList(
@@ -1813,7 +1813,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       titleLimit: threadSearch.isExpanded ? THREAD_SEARCH_EXPANDED_LIMIT : 25,
     },
   );
-  const archivedSearchResults = [...archivedTitleResults, ...archivedContentResults];
   const archivedSearchMatchByKey = new Map(
     archivedContentResults.flatMap((thread) => {
       const key = threadSearchMatchKey({

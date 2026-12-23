@@ -12,6 +12,7 @@ import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
   claimThreadOpen,
   filterSearchableThreads,
+  leadFor,
   nextShownOrder,
   threadSearchMatchThread,
   threadSearchRemainder,
@@ -26,6 +27,7 @@ import { THREAD_JUMP_KEYBINDING_COMMANDS } from "@t3tools/contracts/keybindings"
 import { THREAD_SEARCH_EXPANDED_LIMIT } from "@t3tools/contracts/threadSearch";
 import {
   foldSearchQuery,
+  isMessageWordMatch,
   PALETTE_MESSAGE_LIMIT,
   PALETTE_THREAD_LIMIT,
   pickedQuery,
@@ -698,8 +700,12 @@ function OpenCommandPaletteContent() {
   const messageLimit = search.isExpanded ? THREAD_SEARCH_EXPANDED_LIMIT : PALETTE_MESSAGE_LIMIT;
   const messageOrder = nextShownOrder(shownOrder, search.query, rankedMessageKeys, messageLimit, {
     locked: selection !== null || search.isSettled,
+    canLead: (key) =>
+      isMessageWordMatch(contentMatchByKey.get(key)?.quality) &&
+      (activeThread == null || key !== scopedKey(activeThread.environmentId, activeThread.id)),
   });
   if (messageOrder !== shownOrder) setShownOrder(messageOrder);
+  const leadKey = leadFor(messageOrder, query);
 
   const messageMatchKeys = useMemo(
     () => messageOrder.keys.slice(0, messageOrder.shown),
@@ -774,6 +780,7 @@ function OpenCommandPaletteContent() {
       messageMatchKeys,
       now,
       search.query === query.trim() ? contentMatchByKey : undefined,
+      leadKey,
       archivedItems.slice(0, messageLimit),
       isExpanded ? THREAD_SEARCH_EXPANDED_LIMIT : PALETTE_THREAD_LIMIT,
       isExpanded
@@ -797,6 +804,7 @@ function OpenCommandPaletteContent() {
     archivedItems,
     contentMatchByKey,
     isExpanded,
+    leadKey,
     items,
     m,
     messageLimit,
@@ -934,7 +942,7 @@ function OpenCommandPaletteContent() {
       });
     } else {
       results.forEach((item, index) => {
-        if (item.fromMessages && !results[index - 1]?.fromMessages) {
+        if (item.fromMessages && !item.leads && !results[index - 1]?.fromMessages) {
           rows.push({
             type: "section",
             key: `section:messages:${item.key}`,
