@@ -19,6 +19,7 @@
     "./background": "./src/background.ts",
     "./baseSchemas": "./src/baseSchemas.ts",
     "./bots": "./src/bots.ts",
+    "./botAutomation": "./src/botAutomation.ts",
     "./botsRpc": "./src/botsRpc.ts",
     "./browserImport": "./src/browserImport.ts",
     "./browserProfile": "./src/browserProfile.ts",

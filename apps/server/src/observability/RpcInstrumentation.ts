@@ -378,6 +378,15 @@ const RPC_AGGREGATES = {
   [WS_METHODS.botsConnectedAppsConfigure]: "bots",
   [WS_METHODS.botsSettingsGet]: "bots",
   [WS_METHODS.botsSettingsUpdate]: "bots",
+  [WS_METHODS.botsTodayGet]: "bots",
+  [WS_METHODS.botsTodaySetOverride]: "bots",
+  [WS_METHODS.botsProposalsList]: "bots",
+  [WS_METHODS.botsProposalsCreate]: "bots",
+  [WS_METHODS.botsProposalsResolve]: "bots",
+  [WS_METHODS.botsChannelsList]: "bots",
+  [WS_METHODS.botsChannelsUpsert]: "bots",
+  [WS_METHODS.botsChannelsApprovePairing]: "bots",
+  [WS_METHODS.botsChannelsRevoke]: "bots",
 } as const satisfies Readonly<Record<WsRpcMethod, string>>;
 
 /** Every RPC method name. A method tag outside this set is not a name from the code. */

@@ -1,8 +1,10 @@
+import { msg, type Msg } from "gt-i18n";
 import * as Effect from "effect/Effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import type { BotId, EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { BotNotificationMode, BotQuietHours } from "@t3tools/contracts/botAutomation";
 import type {
   BotListInput,
   BotManagedThreadLink,
@@ -51,6 +53,25 @@ export const EMPTY_BOT_ENVIRONMENT_OVERVIEW: BotEnvironmentOverview = {
   pendingQuestionsCount: 0,
   mainThreadIds: EMPTY_MAIN_THREAD_IDS,
 };
+
+export function formatNotificationModeLabel(mode: BotNotificationMode | undefined): string | Msg {
+  switch (mode ?? "inbox_only") {
+    case "push":
+      return msg("Push");
+    case "silent":
+      return msg("Silent");
+    default:
+      return msg("Inbox only");
+  }
+}
+
+export function formatQuietHoursSummary(
+  quietHours: BotQuietHours | null | undefined,
+): string | Msg {
+  if (!quietHours || !quietHours.enabled) return msg("Off");
+  const pad = (hour: number) => String(hour).padStart(2, "0");
+  return `${pad(quietHours.startHour)}:00–${pad(quietHours.endHour)}:00 ${quietHours.timezone}`;
+}
 
 export function isBotsCapabilityEnabled(
   config: Pick<ServerConfig, "bots"> | null | undefined,
@@ -559,6 +580,15 @@ export function createBotEnvironmentAtoms<R, E>(
   const settingsRevisionAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make(0).pipe(Atom.withLabel(`environment-data:bots:rev:settings:${environmentId}`)),
   );
+  const todayRevisionAtom = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make(0).pipe(Atom.withLabel(`environment-data:bots:rev:today:${environmentId}`)),
+  );
+  const proposalsRevisionAtom = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make(0).pipe(Atom.withLabel(`environment-data:bots:rev:proposals:${environmentId}`)),
+  );
+  const channelsRevisionAtom = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make(0).pipe(Atom.withLabel(`environment-data:bots:rev:channels:${environmentId}`)),
+  );
 
   const revisionAtoms = {
     bots: botsRevisionAtom,
@@ -568,6 +598,8 @@ export function createBotEnvironmentAtoms<R, E>(
     playbooks: playbooksRevisionAtom,
     routines: routinesRevisionAtom,
     handoffs: handoffsRevisionAtom,
+    proposals: proposalsRevisionAtom,
+    channels: channelsRevisionAtom,
   };
 
   const bump = (
@@ -783,6 +815,34 @@ export function createBotEnvironmentAtoms<R, E>(
     refreshTrigger: ({ environmentId }) => settingsRevisionAtom(environmentId),
   });
 
+  const todayRefreshTrigger = Atom.family((environmentId: EnvironmentId) => {
+    const rev = todayRevisionAtom(environmentId);
+    const all = allSummariesAtom(environmentId);
+    return Atom.make((get) => {
+      const summaries = get(all);
+      const sig = summaries.map((bot) => `${bot.id}:${bot.updatedAt}:${bot.unreadCount}`).join(",");
+      return `${get(rev)}#${sig}`;
+    }).pipe(Atom.withLabel(`environment-data:bots:today:refresh:${environmentId}`));
+  });
+
+  const todayGet = createGuardedEnvironmentRpcQueryAtomFamily(runtime, {
+    label: "environment-data:bots:today:get",
+    tag: WS_METHODS.botsTodayGet,
+    refreshTrigger: ({ environmentId }) => todayRefreshTrigger(environmentId),
+  });
+
+  const proposalsList = createGuardedEnvironmentRpcQueryAtomFamily(runtime, {
+    label: "environment-data:bots:proposals:list",
+    tag: WS_METHODS.botsProposalsList,
+    refreshTrigger: perBotTrigger("proposals"),
+  });
+
+  const channelsList = createGuardedEnvironmentRpcQueryAtomFamily(runtime, {
+    label: "environment-data:bots:channels:list",
+    tag: WS_METHODS.botsChannelsList,
+    refreshTrigger: perBotTrigger("channels"),
+  });
+
   const create = createEnvironmentRpcCommand(runtime, {
     label: "environment-data:bots:create",
     tag: WS_METHODS.botsCreate,
@@ -931,6 +991,49 @@ export function createBotEnvironmentAtoms<R, E>(
     onSuccess: ({ environmentId }, registry) => bump(registry, settingsRevisionAtom(environmentId)),
   });
 
+  const todaySetOverride = createEnvironmentRpcCommand(runtime, {
+    label: "environment-data:bots:today:set-override",
+    tag: WS_METHODS.botsTodaySetOverride,
+    onSuccess: ({ environmentId }, registry) => bump(registry, todayRevisionAtom(environmentId)),
+  });
+
+  const proposalsCreate = createEnvironmentRpcCommand(runtime, {
+    label: "environment-data:bots:proposals:create",
+    tag: WS_METHODS.botsProposalsCreate,
+    onSuccess: ({ environmentId }, registry) =>
+      bump(registry, proposalsRevisionAtom(environmentId)),
+  });
+
+  const proposalsResolve = createEnvironmentRpcCommand(runtime, {
+    label: "environment-data:bots:proposals:resolve",
+    tag: WS_METHODS.botsProposalsResolve,
+    onSuccess: ({ environmentId }, registry) =>
+      bumpAll(registry, environmentId, [
+        proposalsRevisionAtom,
+        memoryRevisionAtom,
+        playbooksRevisionAtom,
+        botsRevisionAtom,
+      ]),
+  });
+
+  const channelsUpsert = createEnvironmentRpcCommand(runtime, {
+    label: "environment-data:bots:channels:upsert",
+    tag: WS_METHODS.botsChannelsUpsert,
+    onSuccess: ({ environmentId }, registry) => bump(registry, channelsRevisionAtom(environmentId)),
+  });
+
+  const channelsApprovePairing = createEnvironmentRpcCommand(runtime, {
+    label: "environment-data:bots:channels:approve-pairing",
+    tag: WS_METHODS.botsChannelsApprovePairing,
+    onSuccess: ({ environmentId }, registry) => bump(registry, channelsRevisionAtom(environmentId)),
+  });
+
+  const channelsRevoke = createEnvironmentRpcCommand(runtime, {
+    label: "environment-data:bots:channels:revoke",
+    tag: WS_METHODS.botsChannelsRevoke,
+    onSuccess: ({ environmentId }, registry) => bump(registry, channelsRevisionAtom(environmentId)),
+  });
+
   return {
     live,
     subscribePermissionAtom: subscribePermissions.permissionAtom,
@@ -965,6 +1068,9 @@ export function createBotEnvironmentAtoms<R, E>(
     connectedAppsCatalog,
     connectedAppsSetupRecipe,
     settingsGet,
+    todayGet,
+    proposalsList,
+    channelsList,
     create,
     update,
     archive,
@@ -985,6 +1091,12 @@ export function createBotEnvironmentAtoms<R, E>(
     handoffsCancel,
     connectedAppsConfigure,
     settingsUpdate,
+    todaySetOverride,
+    proposalsCreate,
+    proposalsResolve,
+    channelsUpsert,
+    channelsApprovePairing,
+    channelsRevoke,
     refresh: (registry: AtomRegistry.AtomRegistry, environmentId: EnvironmentId) =>
       bumpAll(registry, environmentId, [
         botsRevisionAtom,
@@ -996,6 +1108,9 @@ export function createBotEnvironmentAtoms<R, E>(
         handoffsRevisionAtom,
         connectedAppsRevisionAtom,
         settingsRevisionAtom,
+        todayRevisionAtom,
+        proposalsRevisionAtom,
+        channelsRevisionAtom,
       ]),
   };
 }
@@ -1003,3 +1118,54 @@ export function createBotEnvironmentAtoms<R, E>(
 export type BotEnvironmentAtoms<R = never, E = never> = ReturnType<
   typeof createBotEnvironmentAtoms<R, E>
 >;
+
+export function parseSmartRouteParticipants(raw: string): ReadonlyArray<string> {
+  return Array.from(
+    new Set(
+      raw
+        .split(",")
+        .map((entry) => entry.trim().replace(/^@+/, "").toLowerCase())
+        .filter((entry) => /^[a-z0-9][a-z0-9-_]{0,31}$/.test(entry)),
+    ),
+  );
+}
+
+export function parseQuietHourRange(
+  startRaw: string,
+  endRaw: string,
+): { readonly startHour: number; readonly endHour: number } | null {
+  const startText = startRaw.trim();
+  const endText = endRaw.trim();
+  if (!/^\d{1,2}$/.test(startText) || !/^\d{1,2}$/.test(endText)) return null;
+  const startHour = Number.parseInt(startText, 10);
+  const endHour = Number.parseInt(endText, 10);
+  if (
+    !Number.isInteger(startHour) ||
+    startHour < 0 ||
+    startHour > 23 ||
+    !Number.isInteger(endHour) ||
+    endHour < 0 ||
+    endHour > 23
+  ) {
+    return null;
+  }
+  return { startHour, endHour };
+}
+
+export function filterBotSummaries(
+  bots: ReadonlyArray<BotSummary>,
+  options: { readonly archived: boolean; readonly query: string },
+): ReadonlyArray<BotSummary> {
+  const q = options.query.trim().toLowerCase().replace(/^@+/, "");
+  return bots.filter((bot) => {
+    const isArchived = bot.archivedAt !== null;
+    if (options.archived !== isArchived) return false;
+    if (q.length === 0) return true;
+    return (
+      bot.name.toLowerCase().includes(q) ||
+      bot.handle.toLowerCase().includes(q) ||
+      (bot.title?.toLowerCase().includes(q) ?? false) ||
+      (bot.description?.toLowerCase().includes(q) ?? false)
+    );
+  });
+}

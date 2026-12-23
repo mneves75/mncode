@@ -2,10 +2,20 @@
 
 All notable changes to **mncode** are documented in this file.
 
-## [0.1.17-pr.16076.89] - 2026-12-23
+## [0.1.17-pr.16076.90] - 2026-12-23
 
 - **Usage-limit auto-resume & snooze-only upgrades:** fixed top-level auto-resume scheduling, persisted synthesized retry windows for refused continuations, and upgraded eligible auto-armed snooze-only threads when auto-resume is enabled (without touching manually cancelled threads).
-- **Turn into project across web, desktop, and mobile:** fixed promotion validation and trailing-slash/nested-folder handling, sped up menu availability, wired **Turn into project** into web/mobile/mobile-nitro command palettes and menus (with 11 web i18n catalogs), hardened scratch path/symlink boundary checks, serialized concurrent project unarchive/adoption ordering, and restored auto-dismiss on completion toasts.
+- **Turn into project across web, desktop, and mobile:** fixed promotion validation and trailing-slash/nested-folder handling, sped up menu availability, wired **Turn into project** into web/mobile/mobile-nitro command palettes and menus (with 11 web i18n catalogs), hardened scratch path/symlink boundary checks (fail-closed `realPath` and trailing-slash `lstat`), omitted nested internal error causes from RPC responses, reconciled scheduled tasks for already-adopted threads on partial-promotion retry, serialized concurrent project unarchive/adoption ordering, and restored auto-dismiss on completion toasts.
+
+## [0.1.17-pr.16076.89] - 2026-12-23
+
+- **OpenBot-style bot automation plane (`Mncode017`):** added fork migration `17` (`bot_automation_deliveries`, `bot_routine_metadata`, `bot_attention_overrides`, `bot_instruction_proposals`, `bot_channel_bindings`) with `ON DELETE CASCADE` bot ownership and bot-scoped channel uniqueness.
+- **Direct CLI & HTTP delivery:** added `mn bot send` / `status` / `list` and `/api/bots/*` endpoints backed by `BotAutomationService` with idempotency hashing over raw message content, target thread, and notification mode, early-terminal reconciliation, startup recovery for orphaned `accepted` deliveries, and non-zero exit on failed or unsettled `--wait`.
+- **Telegram channel pairing:** added secret-verified Telegram webhook ingestion (`orchestration:operate` scope for configuration/approval/revoke), per-bot isolated pairing and thread serialization, secret-clear verification on delete, and atomic status transitions.
+- **Today digest, instruction proposals & memory scoping:** added `BotTodayService` (topic filtering, snoozed items with unsnooze, `runtime-request:` deduplication, `schedule_auto_disabled` support), `BotProposalsService` (strict kind-to-path regexes, secret checks, write-before-CAS resolution), and project-scoped `BotMemoryService.buildBotPromptContext`.
+- **Routine lifecycle & notification policy:** enforced `in_chat` main-thread preservation, strict ISO-8601 `endsAt` validation, deferred enable after metadata persistence, guarded auto-disable via `setEnabled`, quiet-hours push suppression, and MCP `bot_create`/`bot_update`/`bot_manage` field parity.
+- **Multi-surface parity & UI polish:** added Bots support in `apps/mobile-nitro`, shared helpers in `@t3tools/client-runtime/state/bots`, 5-pass mobile/web UI polish (`/break-ui`, `/fix-layout-shift`, `/mobile-native`, `/review-animations`, `/emil-design-eng`), and full 11-locale web/mobile i18n updates. Bumped React Native mobile to `2.6.3` and mobile-nitro to `1.0.1` (iOS build `48`, Android fallback `versionCode 2`).
+- **Bun AOT 1.5.1 daemon probe:** verified full daemon startup with `NODE_PATH` sidecar staging (`buildMs: 25969`, `binaryMB: 631.89`, `bootMs: 784`, `idleRssMB: 263.02`, `Mncode017` applied, `mn bot list --json` exit `0`).
 
 ## [0.1.17-pr.16076.88] - 2026-12-23
 
