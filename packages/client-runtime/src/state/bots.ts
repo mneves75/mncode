@@ -4,13 +4,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import type { BotId, EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type {
-  BotInstructionProposal,
-  BotNotificationMode,
-  BotQuietHours,
-  BotTodayItem,
-  BotTodayTopic,
-} from "@t3tools/contracts/botAutomation";
+import type { BotNotificationMode, BotQuietHours } from "@t3tools/contracts/botAutomation";
 import type {
   BotListInput,
   BotManagedThreadLink,
@@ -77,18 +71,6 @@ export function formatQuietHoursSummary(
   if (!quietHours || !quietHours.enabled) return msg("Off");
   const pad = (hour: number) => String(hour).padStart(2, "0");
   return `${pad(quietHours.startHour)}:00–${pad(quietHours.endHour)}:00 ${quietHours.timezone}`;
-}
-
-export function filterTodayItemsByTopic(
-  items: ReadonlyArray<BotTodayItem>,
-  topic: BotTodayTopic | "all",
-): ReadonlyArray<BotTodayItem> {
-  if (topic === "all") return items;
-  return items.filter((item) => item.topic === topic);
-}
-
-export function isProposalPending(proposal: Pick<BotInstructionProposal, "status">): boolean {
-  return proposal.status === "pending";
 }
 
 export function isBotsCapabilityEnabled(

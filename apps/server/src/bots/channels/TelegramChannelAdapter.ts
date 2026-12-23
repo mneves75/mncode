@@ -27,7 +27,6 @@ import {
 } from "../BotAutomationPolicy.ts";
 import * as BotAutomationService from "../BotAutomationService.ts";
 import * as BotAutomationStore from "../BotAutomationStore.ts";
-import { redactBotSummaryText } from "../BotMemoryService.ts";
 import * as BotStore from "../BotStore.ts";
 
 export interface InboundChannelMessage {
@@ -80,7 +79,7 @@ function parseTelegramUpdate(payload: unknown): InboundChannelMessage | null {
   };
 }
 
-export const telegramChannelAdapter: ChannelAdapter = {
+const telegramChannelAdapter: ChannelAdapter = {
   kind: "telegram",
   parseInbound: parseTelegramUpdate,
 };
@@ -500,9 +499,5 @@ const make = Effect.gen(function* () {
     handleWebhook,
   });
 });
-
-export function redactChannelOutboundText(text: string): string {
-  return redactBotSummaryText(text);
-}
 
 export const layer = Layer.effect(TelegramChannelService, make);

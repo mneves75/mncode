@@ -54,7 +54,7 @@ function localHourInTimezone(date: Date, timeZone: string): number {
   }
 }
 
-export function isWithinQuietHours(quietHours: BotQuietHours, now: Date): boolean {
+function isWithinQuietHours(quietHours: BotQuietHours, now: Date): boolean {
   if (!quietHours.enabled || quietHours.startHour === quietHours.endHour) return false;
   const hour = localHourInTimezone(now, quietHours.timezone);
   if (quietHours.startHour < quietHours.endHour) {
