@@ -1,6 +1,7 @@
 import {
   filterSearchableThreads,
   groupProjectIdsByEnvironment,
+  leadFor,
   nextShownOrder,
   threadSearchMatchKey,
   threadSearchRemainder,
@@ -114,6 +115,7 @@ export function useThreadListSearchMatches(input: {
       }),
   });
   if (order !== shownOrder) setShownOrder(order);
+  const leadKey = leadFor(order, input.query);
   const archivedMatchesByKey = useMemo(() => {
     if (search.archivedMatches.length === 0) return NO_MATCHES;
     return new Map(
@@ -126,17 +128,16 @@ export function useThreadListSearchMatches(input: {
   );
   const searchMatches = useMemo(() => {
     if (order.keys.length === 0 && archivedMatchesByKey.size === 0) return NO_MATCHES;
-    const matchByKey = new Map(search.matches.map((match) => [threadSearchMatchKey(match), match]));
-    const merged = new Map<string, EnvironmentThreadSearchMatch>();
+    const merged = new Map<string, EnvironmentThreadSearchMatch & { readonly leads: boolean }>();
     for (const key of order.keys) {
       const match = matchByKey.get(key);
-      if (match) merged.set(key, match);
+      if (match) merged.set(key, { ...match, leads: key === leadKey });
     }
     for (const [key, match] of archivedMatchesByKey) {
-      if (!merged.has(key)) merged.set(key, match);
+      if (!merged.has(key)) merged.set(key, { ...match, leads: false });
     }
     return merged;
-  }, [archivedMatchesByKey, order, search.matches]);
+  }, [archivedMatchesByKey, leadKey, matchByKey, order]);
   return {
     search,
     searchMatches,

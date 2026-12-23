@@ -4,6 +4,7 @@ import { uuidv4 } from "../../lib/uuid";
 import { useNavigation } from "@react-navigation/native";
 import {
   filterSearchableThreads,
+  leadFor,
   nextShownOrder,
   threadSearchMatchThread,
   threadSearchRemainder,
@@ -15,6 +16,7 @@ import { THREAD_JUMP_KEYBINDING_COMMANDS } from "@t3tools/contracts/keybindings"
 import { THREAD_SEARCH_EXPANDED_LIMIT } from "@t3tools/contracts/threadSearch";
 import {
   foldSearchQuery,
+  isMessageWordMatch,
   PALETTE_MESSAGE_LIMIT,
   PALETTE_THREAD_LIMIT,
   projectSearchPathTerm,
@@ -663,8 +665,13 @@ export function CommandPalette(props: {
   const messageLimit = search.isExpanded ? THREAD_SEARCH_EXPANDED_LIMIT : PALETTE_MESSAGE_LIMIT;
   const messageOrder = nextShownOrder(shownOrder, search.query, rankedMessageKeys, messageLimit, {
     locked: selection !== null || search.isSettled,
+    canLead: (key) =>
+      isMessageWordMatch(contentMatchByKey.get(key)?.quality) &&
+      (activeThread == null ||
+        key !== scopedThreadKey(activeThread.environmentId, activeThread.id)),
   });
   if (messageOrder !== shownOrder) setShownOrder(messageOrder);
+  const leadKey = leadFor(messageOrder, query);
   const messageMatchKeys = useMemo(
     () => messageOrder.keys.slice(0, messageOrder.shown),
     [messageOrder.keys, messageOrder.shown],
@@ -739,6 +746,7 @@ export function CommandPalette(props: {
       messageMatchKeys,
       now,
       search.query === query.trim() ? contentMatchByKey : undefined,
+      leadKey,
       archivedItems.slice(0, messageLimit),
       isExpanded ? THREAD_SEARCH_EXPANDED_LIMIT : PALETTE_THREAD_LIMIT,
       isExpanded
@@ -766,6 +774,7 @@ export function CommandPalette(props: {
     contentMatchByKey,
     gt,
     isExpanded,
+    leadKey,
     items,
     messageLimit,
     messageMatchKeys,
@@ -986,7 +995,7 @@ export function CommandPalette(props: {
                 }
                 renderItem={({ item, index }) => (
                   <>
-                    {item.fromMessages && !results[index - 1]?.fromMessages ? (
+                    {item.fromMessages && !item.leads && !results[index - 1]?.fromMessages ? (
                       <Text
                         className="px-5 pt-2 text-xs text-foreground-muted"
                         style={{ minHeight: 26 }}

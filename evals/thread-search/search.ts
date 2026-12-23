@@ -347,10 +347,17 @@ export const searchRows = Effect.fn("threadSearch.searchRows")(function* (entry:
     "web palette": titles(web.flatMap((group) => group.items)),
     "thread list": titles(list.results),
     "mobile palette": titles(
-      filterCommandPaletteItems(mobileItems, query, messageKeys, nowMs, matchByThread),
+      filterCommandPaletteItems(
+        mobileItems,
+        query,
+        messageKeys,
+        nowMs,
+        matchByThread,
+        palette.lead,
+      ),
     ),
     "nitro palette": titles(
-      filterNitroPaletteItems(mobileItems, query, messageKeys, nowMs, matchByThread),
+      filterNitroPaletteItems(mobileItems, query, messageKeys, nowMs, matchByThread, palette.lead),
     ),
   } satisfies SurfaceRows;
 }, Effect.provide(layer));
