@@ -2,6 +2,11 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.17-pr.16076.89] - 2026-12-23
+
+- **Usage-limit auto-resume & snooze-only upgrades:** fixed top-level auto-resume scheduling, persisted synthesized retry windows for refused continuations, and upgraded eligible auto-armed snooze-only threads when auto-resume is enabled (without touching manually cancelled threads).
+- **Turn into project across web, desktop, and mobile:** fixed promotion validation and trailing-slash/nested-folder handling, sped up menu availability, wired **Turn into project** into web/mobile/mobile-nitro command palettes and menus (with 11 web i18n catalogs), hardened scratch path/symlink boundary checks, serialized concurrent project unarchive/adoption ordering, and restored auto-dismiss on completion toasts.
+
 ## [0.1.17-pr.16076.88] - 2026-12-23
 
 - **macOS packaging compile-cache fix:** disambiguated `apps/server/dist/server-*.mjs` by `layerApplication` in `scripts/lib/server-compile-cache.ts` after upstream's `@t3tools/contracts/server` chunk split emitted a second `server-*.mjs` chunk alongside the server entry. This is the published release carrying all `0.1.17-pr.16076.86` and `0.1.17-pr.16076.87` fixes plus upstream sync.
