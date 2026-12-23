@@ -41,7 +41,9 @@ const makeSweep = Effect.gen(function* () {
       if (
         event.type === "turn-item.updated" &&
         event.payload.type === "run_interrupt_request" &&
-        event.payload.status === "completed"
+        event.payload.status === "completed" &&
+        // Marking a Stop unresponsive rewrites its item, which is not another Stop.
+        event.payload.unresponsiveAt === undefined
       ) {
         return continuity
           .handleStopEvent(

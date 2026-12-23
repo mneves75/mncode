@@ -1812,7 +1812,9 @@ describe("ThreadContinuityService", () => {
       `;
       // As if the server had failed to write the run on the lease.
       yield* sql`
-        UPDATE thread_continuity_workspace_leases SET admitted_run_id = NULL WHERE thread_id = 't1'
+        UPDATE thread_continuity_workspace_leases
+        SET admitted_run_id = NULL, expires_at = '1969-12-31T00:00:00.000Z'
+        WHERE thread_id = 't1'
       `;
       expect(yield* continuity.admitOnce({ ...firstRun, expectedRunId: secondRun })).toMatchObject({
         accepted: false,
@@ -1882,14 +1884,15 @@ describe("ThreadContinuityService", () => {
       for (const threadId of [t1, older]) {
         yield* seedThreadWithCompletedRun(threadId);
         yield* continuity.upsertContract(contractFor(threadId));
-        // t2 was stopped before its contract was saved, which the contract already answers.
-        const stoppedAt = threadId === t1 ? "2026-12-19T12:00:02.000Z" : "1969-12-31T00:00:00.000Z";
+        // t2 was stopped before its contract was saved. Marking that Stop unresponsive is not a new one.
+        const updatedAt = "2026-12-19T12:00:02.000Z";
+        const startedAt = threadId === t1 ? updatedAt : "1969-12-31T00:00:00.000Z";
         yield* sql`
           INSERT INTO orchestration_v2_projection_turn_items (
             turn_item_id, thread_id, run_id, ordinal, type, status, updated_at, payload_json
           ) VALUES (
             ${`stop-${threadId}`}, ${threadId}, NULL, 9, 'run_interrupt_request', 'completed',
-            ${stoppedAt}, '{}'
+            ${updatedAt}, ${JSON.stringify({ startedAt })}
           )
         `;
       }
@@ -1914,23 +1917,39 @@ describe("ThreadContinuityService", () => {
           ordinal: 2,
           status: "running",
           userMessageId: MessageId.make(`continuity:t1:${contract.contractId}:r1:a1:run-t1-1:abcd`),
+          continuityContinuationOfRunId: RunId.make("run-t1-1"),
         });
         yield* sink.write({ events: [runEvent("event:t1:lost", "run.created", lost, EPOCH)] });
+        // A run that only looks like a resume is not one.
+        const lookAlike = makeRun(t1, RunId.make("run-t1-user"), EPOCH, {
+          providerInstanceId: ProviderInstanceId.make("codex"),
+          ordinal: 3,
+          userMessageId: MessageId.make(`${lost.userMessageId}-user`),
+        });
+        yield* sink.write({
+          events: [runEvent("event:t1:user", "run.created", lookAlike, EPOCH)],
+        });
         yield* sql`
-        INSERT INTO thread_continuity_workspace_leases (
-          canonical_root, thread_id, contract_id, generation, admitted_run_id, acquired_at, expires_at, released_at
-        ) VALUES (
-          '/work/t1', 't1', ${contract.contractId}, 1, NULL,
-          '2026-12-19T11:59:59.000Z', '1969-12-31T00:00:00.000Z', NULL
-        )
-      `;
+          INSERT INTO thread_continuity_workspace_leases (
+            canonical_root, thread_id, contract_id, generation, admitted_run_id, acquired_at, expires_at, released_at
+          ) VALUES
+            ('/work/t1', 't1', ${contract.contractId}, 1, NULL, '2026-12-19T11:59:59.000Z', '1969-12-31T00:00:00.000Z', NULL),
+            ('/work/t9', 't9', 'contract-t9', 1, NULL, '2026-12-19T11:59:59.000Z', '2027-12-19T12:00:00.000Z', NULL)
+        `;
+        // Another thread's unreadable run must not stop this one from being found.
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_runs (
+            run_id, thread_id, ordinal, provider, status, requested_at, payload_json
+          ) VALUES ('run-t9', 't9', 1, 'codex', 'running', '2026-12-19T12:00:00.000Z', '{')
+        `;
         if (first === "pause") yield* continuity.revokeContract({ threadId: t1, status: "paused" });
         if (first === "stop") yield* continuity.handleStopEvent(t1, lost.id);
         if (first !== "pause") yield* continuity.enforceActiveTimeouts();
         expect(harness.interrupted).toEqual([{ threadId: t1, runId: lost.id }]);
         expect(
           yield* sql`
-          SELECT admitted_run_id FROM thread_continuity_workspace_leases WHERE released_at IS NULL
+          SELECT admitted_run_id FROM thread_continuity_workspace_leases
+          WHERE thread_id = 't1' AND released_at IS NULL
         `,
         ).toEqual([{ admitted_run_id: lost.id }]);
       }).pipe(Effect.provide(harness.layer));

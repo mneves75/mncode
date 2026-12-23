@@ -679,11 +679,16 @@ export function restartContinuationBlockReason(
     >;
     readonly turnItems: ReadonlyArray<OrchestrationV2TurnItem>;
   },
-  source: Pick<OrchestrationV2Run, "id" | "activeAttemptId" | "completedAt">,
+  source: Pick<
+    OrchestrationV2Run,
+    "id" | "activeAttemptId" | "completedAt" | "continuityContinuationOfRunId"
+  >,
   now: DateTime.Utc,
   settled: boolean,
 ) {
   const { thread } = projection;
+  // Its contract and checkout lease end with the run, so nothing would limit a continuation.
+  if (source.continuityContinuationOfRunId !== undefined) return "continuity-resume";
   if (thread.archivedAt !== null) return "archived";
   if (thread.deletedAt !== null) return "deleted";
   if (thread.settledOverride === "settled") return "settled";

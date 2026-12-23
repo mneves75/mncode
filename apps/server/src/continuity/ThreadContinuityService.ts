@@ -1587,7 +1587,10 @@ const make = Effect.gen(function* () {
           WHERE item.thread_id = thread_continuity_contracts.thread_id
             AND item.type = 'run_interrupt_request'
             AND item.status = 'completed'
-            AND item.updated_at > thread_continuity_contracts.updated_at
+            AND CASE WHEN json_valid(item.payload_json)
+              THEN json_extract(item.payload_json, '$.startedAt')
+              ELSE item.updated_at
+            END > thread_continuity_contracts.updated_at
         )
     `.pipe(Effect.mapError(mapSqlError("applyMissedStops")));
     missedStopsApplied = true;
@@ -1614,10 +1617,13 @@ const make = Effect.gen(function* () {
           FROM orchestration_v2_projection_runs AS run
           WHERE run.thread_id = lease.thread_id
             AND run.requested_at >= lease.acquired_at
-            AND instr(
-              json_extract(run.payload_json, '$.userMessageId'),
-              'continuity:' || lease.thread_id || ':' || lease.contract_id || ':r'
-            ) = 1
+            AND CASE WHEN json_valid(run.payload_json) THEN
+              json_extract(run.payload_json, '$.continuityContinuationOfRunId') IS NOT NULL
+              AND instr(
+                json_extract(run.payload_json, '$.userMessageId'),
+                'continuity:' || lease.thread_id || ':' || lease.contract_id || ':r'
+              ) = 1
+            END
           ORDER BY run.ordinal DESC
           LIMIT 1
         )
