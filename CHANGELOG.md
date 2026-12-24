@@ -2,6 +2,11 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [Unreleased]
+
+- **Bots keep their role in every conversation:** the main conversation, and any thread that lost its provider session, now starts with the bot's role and memory. Before, only routines and launched threads had them.
+- **A bot hears back from the bot it asked:** when a bot hands work to another bot, the result returns to its conversation and it continues from there, within its hourly limit. In a longer chain, each bot waits until everything it asked for has ended. Handoffs you start on screen, mentions and cancelled handoffs wake nobody.
+
 ## [0.1.17-pr.16076.102] - 2026-12-24
 
 - **Security — messages from Telegram no longer count as you:** a message from a paired Telegram chat, or from `mn bot send`, could make a bot write memory, playbooks and routines as if you had asked for it in mncode. Only a message you send in mncode, or a launch from the Bots screen, can do that now. Scheduled runs were already refused. Other agents and automatic follow-ups are refused too, also when reading a bot's records from an ordinary thread. If an agent says it needs you, ask from an ordinary thread or use the Bots screen.
