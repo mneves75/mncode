@@ -7,29 +7,21 @@ const QOS_CLASS_USER_INITIATED = 0x19;
 
 const requireForKoffi = createDiskRequire(import.meta.url);
 
-const resolveKoffi = (): string | undefined => {
-  try {
-    return requireForKoffi.resolve("koffi");
-  } catch {
-    return undefined;
-  }
-};
+/**
+ * Path of the `koffi` module that raised the server's main thread, for its database workers to use.
+ * Undefined on other platforms and in CLI commands, which keep the ordinary priority.
+ */
+export const raised: { koffiPath?: string } = {};
 
-/** Path of the `koffi` module that raises threads on macOS; undefined elsewhere or if missing. */
-export const threadPriorityModule = Effect.map(HostProcess.Platform, (platform) =>
-  platform === "darwin" ? resolveKoffi() : undefined,
-);
-
-const raiseThread = (modulePath: string): boolean => {
+const raiseThread = () => {
   try {
-    const koffi = requireForKoffi(modulePath) as typeof import("koffi");
+    const koffiPath = requireForKoffi.resolve("koffi");
+    const koffi = requireForKoffi(koffiPath) as typeof import("koffi");
     const setQosClass = koffi
       .load("/usr/lib/libSystem.B.dylib")
       .func("int pthread_set_qos_class_self_np(uint32_t, int)");
-    return setQosClass(QOS_CLASS_USER_INITIATED, 0) === 0;
-  } catch {
-    return false;
-  }
+    if (setQosClass(QOS_CLASS_USER_INITIATED, 0) === 0) raised.koffiPath = koffiPath;
+  } catch {}
 };
 
 /**
@@ -39,8 +31,8 @@ const raiseThread = (modulePath: string): boolean => {
  */
 export const raiseMainThread = Effect.gen(function* () {
   if ((yield* HostProcess.Platform) !== "darwin") return;
-  const modulePath = yield* threadPriorityModule;
-  if (modulePath !== undefined && raiseThread(modulePath)) return;
+  raiseThread();
+  if (raised.koffiPath !== undefined) return;
   yield* Effect.logWarning(
     "Could not raise the server's thread priority; a busy Mac can make mncode slow to respond",
   );

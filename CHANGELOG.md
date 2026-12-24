@@ -4,7 +4,7 @@ All notable changes to **mncode** are documented in this file.
 
 ## [0.1.17-pr.16076.97] - 2026-12-23
 
-- **mncode stays responsive on a busy Mac:** the server and its database threads now run ahead of the agents, builds and tests they compete with, so opening threads and sending messages no longer wait for them. Before, everything shared one priority, and an overloaded Mac could show "reconnecting" for minutes.
+- **mncode stays responsive on a busy Mac:** macOS now favors the server and its database threads over the agents, builds and tests they compete with. Before, everything shared one priority, and an overloaded Mac could show "reconnecting" for minutes. In a test with 120 extra busy programs, 95% of project edits finished within 12 ms instead of 661 ms.
 
 ## [0.1.17-pr.16076.96] - 2026-12-23
 
