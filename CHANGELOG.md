@@ -2,9 +2,14 @@
 
 All notable changes to **mncode** are documented in this file.
 
-## [0.1.17-pr.16076.92] - 2026-12-23
+## [0.1.17-pr.16076.93] - 2026-12-23
 
 - **Reconnecting on a busy machine:** the server now accepts a client's WebSocket before it saves the session's last-connected time. That write waited behind every other database write, so a reconnect could pass the 15-second connect timeout and show "did not answer". Authorized Clients also shows a new connection without waiting for the write.
+
+## [0.1.17-pr.16076.92] - 2026-12-23
+
+- **Worktree handoff & CI green fixes:** fixed `ProviderTurnStartService` to match `mn_worktree_handoff` instead of legacy `t3_worktree_handoff` (and updated `SelectionRestart.story.ts`), registered `mn bot` / `list` / `send` / `status` in `FeedbackReport` CLI command subjects, updated `cli/thread.test.ts` to assert `mn_thread_send`, and updated `DesktopPreReadyPlatform.test.ts` to expect `app.mncode.Desktop`.
+- **Includes `.91` (and `.89`/`.90`):** first published release with the `compactWire` completion-marker hotfix, Claude governance background-work check, `Mncode017` bot automation plane, auto-resume, and Turn into project.
 
 ## [0.1.17-pr.16076.91] - 2026-12-23
 
