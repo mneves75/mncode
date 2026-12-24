@@ -22,8 +22,6 @@ const isTerminalRunStatus = (status: string): boolean =>
 
 // A full pass covers a write path that forgets to report its thread.
 const FULL_PASS_MS = 10 * 60 * 1_000;
-// Past this many, one full pass costs less than checking each thread.
-const MAX_CHANGED_THREADS = 25;
 
 /** Archiving or deleting a thread also changes the threads that share its folder. */
 const affectsOtherThreads = (event: OrchestrationV2DomainEvent): boolean =>
@@ -130,12 +128,7 @@ const makeSweep = Effect.gen(function* () {
     );
     const dryRun = currentSettings === null || currentSettings.threadContinuity.mode !== "pilot";
     // Pilot mode always takes the full pass: a finished run frees a place for any other thread.
-    const threads =
-      dryRun &&
-      nowMs - fullPassAtMs < FULL_PASS_MS &&
-      (changed?.size ?? Infinity) <= MAX_CHANGED_THREADS
-        ? changed
-        : null;
+    const threads = dryRun && nowMs - fullPassAtMs < FULL_PASS_MS ? changed : null;
     // Taken before the reads, so a thread that changes during them is checked again.
     changed = new Set();
     const evaluated = yield* (

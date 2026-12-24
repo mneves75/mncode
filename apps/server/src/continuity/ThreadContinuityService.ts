@@ -72,6 +72,8 @@ const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1_000;
 const REPEAT_TOOL_LOOP_THRESHOLD = 4;
 const MAX_AUDIT_LIMIT = 200;
 const DEFAULT_AUDIT_LIMIT = 50;
+// Past this many, one full pass costs less than checking each thread.
+const MAX_THREADS_CHECKED_ALONE = 25;
 const EMPTY_RATE_TABLE: RateTable = new Map();
 // Conservative upper-bound USD/token ceiling used when no user price override matches the model.
 const CEILING_INPUT_USD_PER_TOKEN = 15 / 1_000_000;
@@ -2275,37 +2277,6 @@ const make = Effect.gen(function* () {
     return (yield* upsertEpisodeAndRecordDecision({ item, mode, outcome, nowIso })).created;
   });
 
-  const recordChangedThreads: ThreadContinuityService["Service"]["recordChangedThreads"] =
-    Effect.fn("ThreadContinuityService.recordChangedThreads")(function* (threadIds) {
-      if (threadIds.length === 0) return;
-      const placements = yield* loadPlacements;
-      const placementById = new Map(placements.map((thread) => [thread.id, thread]));
-      const listedByFamily = Map.groupBy(
-        placements.filter((thread) => thread.rootListed),
-        (thread) => thread.familyRootId,
-      );
-      // A thread's change also moves the thread that delegated to it, and its family: they share
-      // subagents and budgets. A Set visits ids added while it is walked, and each only once.
-      const affected = new Set(threadIds);
-      for (const id of affected) {
-        const thread = placementById.get(id);
-        if (thread === undefined) continue;
-        if (thread.delegatedFromId !== null) affected.add(thread.delegatedFromId);
-        for (const member of listedByFamily.get(thread.familyRootId) ?? []) affected.add(member.id);
-      }
-      for (const threadId of affected) {
-        if (placementById.get(threadId)?.rootListed !== true) continue;
-        yield* admissionSemaphore.withPermits(1)(
-          Effect.gen(function* () {
-            const snapshot = yield* buildLiveSnapshot({ onlyThreadId: threadId, placements });
-            for (const item of snapshot.items) {
-              yield* recordObserved(item, snapshot.config.mode, snapshot.reconciledAt);
-            }
-          }),
-        );
-      }
-    });
-
   const evaluateAll: ThreadContinuityService["Service"]["evaluateAll"] = Effect.fn(
     "ThreadContinuityService.evaluateAll",
   )(function* (input) {
@@ -2353,6 +2324,42 @@ const make = Effect.gen(function* () {
       }),
     );
   });
+
+  const recordChangedThreads: ThreadContinuityService["Service"]["recordChangedThreads"] =
+    Effect.fn("ThreadContinuityService.recordChangedThreads")(function* (threadIds) {
+      if (threadIds.length === 0) return;
+      const placements = yield* loadPlacements;
+      const placementById = new Map(placements.map((thread) => [thread.id, thread]));
+      const listedByFamily = Map.groupBy(
+        placements.filter((thread) => thread.rootListed),
+        (thread) => thread.familyRootId,
+      );
+      // A thread's change also moves the thread that delegated to it, and its family: they share
+      // subagents and budgets. A Set visits ids added while it is walked, and each only once.
+      const affected = new Set(threadIds);
+      for (const id of affected) {
+        const thread = placementById.get(id);
+        if (thread === undefined) continue;
+        if (thread.delegatedFromId !== null) affected.add(thread.delegatedFromId);
+        for (const member of listedByFamily.get(thread.familyRootId) ?? []) affected.add(member.id);
+        listedByFamily.delete(thread.familyRootId);
+      }
+      const listed = [...affected].filter((id) => placementById.get(id)?.rootListed === true);
+      if (listed.length > MAX_THREADS_CHECKED_ALONE) {
+        yield* evaluateAll({ dryRun: true });
+        return;
+      }
+      for (const threadId of listed) {
+        yield* admissionSemaphore.withPermits(1)(
+          Effect.gen(function* () {
+            const snapshot = yield* buildLiveSnapshot({ onlyThreadId: threadId, placements });
+            for (const item of snapshot.items) {
+              yield* recordObserved(item, snapshot.config.mode, snapshot.reconciledAt);
+            }
+          }),
+        );
+      }
+    });
 
   const upsertContract: ThreadContinuityService["Service"]["upsertContract"] = Effect.fn(
     "ThreadContinuityService.upsertContract",
