@@ -5,7 +5,7 @@ All notable changes to **mncode** are documented in this file.
 ## [0.1.17-pr.16076.99] - 2026-12-23
 
 - **mncode updates itself from its own releases:** every signed Mac app now carries mncode's update feed, including apps installed straight from a local build, which never received one. The app finds new versions at `mneves75/mncode` and offers them in the sidebar.
-- **mncode's own update notice on phones:** both mobile apps read the newest version from the mncode site instead of T3 Code's store listing, and **Update available** opens mncode's install steps. The rating request is off, because mncode has no store listing. **Settings → About** can star mncode on GitHub instead.
+- **mncode's own update notice on phones:** both mobile apps read the newest version from the mncode site instead of T3 Code's store listing, and **Update available** opens mncode's install steps. The rating request is off, because mncode has no store listing. **Settings → About** can star mncode on GitHub instead. React Native mobile is `2.6.5` and `mobile-nitro` is `1.0.3` (iOS build `50`, Android fallback `versionCode 4`).
 - **Help and star links** in the web app, the provider setup and OpenConnect errors now open mncode's repository, not T3 Code's.
 - **Updating or quitting no longer interrupts threads as if they had crashed:** the desktop app gives its server 45 seconds to save running threads, up from 5. A busy server with a large database could be killed first, and after three of those a thread stopped resuming by itself.
 - **Bots:** open handoff lists refresh for both bots when a handoff changes, or when one of the bots is deleted.

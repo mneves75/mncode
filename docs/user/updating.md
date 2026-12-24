@@ -52,7 +52,7 @@ Turn on **Automatically update provider CLIs** in **Settings → Providers → A
 
 - Update connected environments and providers from **Settings → Environments** on mobile. A provider's own page in **Settings → Providers** can also install a recommended version and copy the update command.
 - mncode's mobile app is not in the App Store or Google Play. Install a new version from the computer you build it on.
-- When a newer version is out, the thread list shows **Update available**, which opens the [install steps](https://mneves75.github.io/mncode/#instalacao). Dismissing it hides that version; **Settings → About** keeps the link.
+- When a newer version is out, the thread list shows **Update available**, which opens the [install steps](https://mneves75.github.io/mncode/#acesso-remoto). Dismissing it hides that version; **Settings → About** keeps the link.
 
 ## Troubleshooting
 

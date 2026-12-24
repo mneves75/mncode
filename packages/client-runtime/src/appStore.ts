@@ -9,7 +9,7 @@ export type StorePlatform = "ios" | "android";
 const MNCODE_SITE = "https://mneves75.github.io/mncode/";
 
 /** mncode's phone app has no store listing, so its install steps stand in for a store page. */
-export const STORE_PAGE_URL = `${MNCODE_SITE}#instalacao`;
+export const STORE_PAGE_URL = `${MNCODE_SITE}#acesso-remoto`;
 
 /** Rating sheets need a listing: a build signed for development shows one that cannot be sent. */
 export const HAS_STORE_LISTING: boolean = false;
