@@ -630,7 +630,7 @@ export const layer: Layer.Layer<
                 (candidate.providerTurnId === null ||
                   candidate.providerTurnId === providerTurnId) &&
                 candidate.toolNonExecutionKind !== "declined" &&
-                resolveT3McpToolId(candidate.toolName) === "t3_worktree_handoff" &&
+                resolveT3McpToolId(candidate.toolName) === "mn_worktree_handoff" &&
                 (!Predicate.hasProperty(candidate.input, "branch") ||
                   candidate.input.branch === thread.branch),
             );
