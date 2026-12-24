@@ -712,7 +712,7 @@ export function resolveT3McpToolDefinition(
     fields &&
     (fields.modelSelection ?? asSummaryInput(fields.args)?.modelSelection) === undefined
   ) {
-    return T3_MCP_TOOLS.t3_thread_configuration!;
+    return T3_MCP_TOOLS.mn_thread_configuration!;
   }
   const action = fields?.action;
   const actionTool = typeof action === "string" ? ACTION_TOOLS[name]?.(action) : undefined;

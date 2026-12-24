@@ -9,6 +9,11 @@ All notable changes to **mncode** are documented in this file.
 - **Continuity:** when mncode restarts during a resume, that resume ends, its contract is paused and the thread waits for you, even after a crash. The restart used to continue it outside its contract, where its limits no longer applied.
 - **Account switching:** when the server refuses a switch for good, mncode asks again only after a setting or an account changes, instead of every few seconds.
 
+## [0.1.17-pr.16076.94] - 2026-12-23
+
+- **Reconnecting on a busy machine:** the server now accepts a client's WebSocket before it saves the session's last-connected time. That write waited behind every other database write, so a reconnect could pass the 15-second connect timeout and show "did not answer". Authorized Clients also shows a new connection without waiting for the write.
+- **Tool calls that act on other threads:** the timeline shows their link and thread card again, and changing a thread's settings without naming a model no longer breaks its summary. Three lookups still used the old `t3_` tool names.
+
 ## [0.1.17-pr.16076.93] - 2026-12-23
 
 - **Telegram pairing security & RBAC hardening:** made the 8-character hexadecimal pairing code required in `BotChannelsApprovePairingInput` and across web, `apps/mobile`, and `apps/mobile-nitro` (with 11-locale i18n and shared validation in `@t3tools/client-runtime/state/bots`), delivered pairing codes out-of-band via the Telegram Bot API `botToken` (private chats only, `ok: true` checked, redirects rejected, HTTP tracing suppressed so `botToken` never enters traces), added atomic pending-cap reservation and hash-bound approval/revocation/cleanup, added 5-attempt lockout auto-revocation (attempts cleared only after DB commit), marked failed-delivery webhook bodies to block post-approval replay, sanitized webhook failure logs, and elevated `botsChannelsUpsert`, `botsChannelsApprovePairing`, and `botsChannelsRevoke` to `AuthSettingsWriteScope`.

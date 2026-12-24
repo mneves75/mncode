@@ -186,7 +186,7 @@ export const probeCloudMetadata = (host = CLOUD_METADATA_ADDRESS, port = 80) =>
 
 /** @public */
 export const make = Effect.fnUntraced(function* (
-  _metadataProbe: Effect.Effect<boolean> = probeCloudMetadata(),
+  metadataProbe: Effect.Effect<boolean> = probeCloudMetadata(),
 ) {
   const config = yield* ServerConfig.ServerConfig;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -208,7 +208,7 @@ export const make = Effect.fnUntraced(function* (
     config.privateNetworkOnly || config.loopbackByDefault
       ? yield* Effect.cached(
           isVirtualMachine.pipe(
-            Effect.flatMap((virtual) => (virtual ? Effect.succeed(true) : probeCloudMetadata())),
+            Effect.flatMap((virtual) => (virtual ? Effect.succeed(true) : metadataProbe)),
           ),
         )
       : Effect.succeed(false);
