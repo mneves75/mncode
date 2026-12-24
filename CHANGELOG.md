@@ -6,6 +6,7 @@ All notable changes to **mncode** are documented in this file.
 
 - **Security — messages from Telegram no longer count as you:** a message from a paired Telegram chat, or from `mn bot send`, could make a bot write memory, playbooks and routines as if you had asked for it in mncode. Only a message you send in mncode, or a launch from the Bots screen, can do that now. Scheduled runs were already refused. Other agents and automatic follow-ups are refused too, also when reading a bot's records from an ordinary thread. If an agent says it needs you, ask from an ordinary thread or use the Bots screen.
 - **Security — tool rules for unattended runs** now cover those messages as well, so a rule that asks before a merge also asks when the request came from Telegram.
+- **Account rotation goes back sooner:** when an account's quota renews earlier than its provider had announced, automatic rotation can use that account again. Before, it stayed excluded until the announced time, and for the rest of that conversation's chain of switches. A usage reading taken too soon after the limit was hit is not trusted.
 
 ## [0.1.17-pr.16076.101] - 2026-12-24
 
