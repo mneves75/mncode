@@ -207,9 +207,11 @@ const incrementalVacuum = /^\s*PRAGMA\s+incremental_vacuum\s*\(\s*[1-9]\d{0,3}\s
 const raiseThreadSource = `
 if (workerData.threadPriorityModule) {
   try {
-    require(workerData.threadPriorityModule)
-      .load("/usr/lib/libSystem.B.dylib")
-      .func("int pthread_set_qos_class_self_np(uint32_t, int)")(0x19, 0);
+    const system = require(workerData.threadPriorityModule).load("/usr/lib/libSystem.B.dylib");
+    const self = system.func("void *pthread_self()")();
+    const param = Buffer.alloc(8);
+    param.writeInt32LE(37);
+    system.func("int pthread_setschedparam(void *, int, void *)")(self, 1, param);
   } catch {}
 }
 `;

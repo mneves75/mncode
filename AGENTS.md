@@ -114,6 +114,10 @@ Most code changes do not need an internal documentation change. Agents can read 
 - `docs/user/` helps users accomplish tasks in the shipped product's voice, without implementation details or contributor tooling. Focus on what a feature does, how to start, and anything unintuitive—not descriptions of buttons, layouts, or UI tweaks.
 - `docs/operations/` holds maintainer setup, release, and debugging runbooks. Keep end-user server instructions in `docs/user/`.
 
+## Releases
+
+Every mncode release also updates the public site, <https://mneves75.github.io/mncode/>, and its Novidades / What's new, in both languages. The release is not done until the live site shows it. See [mncode site](docs/operations/03_release.md#mncode-site).
+
 ## Plans and work artifacts
 
 - Do not commit implementation plans, research notes, or agent scratch files (keep temporary material outside the worktree).

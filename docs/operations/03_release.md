@@ -18,6 +18,14 @@ Unified release workflow: `.github/workflows/release.yml`. Beta is a product lab
 - **Managed policy fixtures:** `apps/server/src/policy/fixtures/v*.json` are frozen policy snapshots from shipped releases—never edit or delete their keys on schema changes. On each stable release, copy `apps/server/src/policy/fixtures/current.json` to `vX.Y.Z.json` and freeze any new Windows Group Policy names in `apps/server/src/policy/policyTemplates.test.ts`.
 - **Hosted web & marketing:** Vercel Git auto-deployments stay disabled (`apps/{web,marketing}/vercel.ts`). Releases build with `--skip-domain` and alias `app.t3.codes` / `latest.app.t3.codes` (stable) or `nightly.app.t3.codes` + marketing (nightly) only after publication.
 
+## mncode site
+
+[mneves75.github.io/mncode](https://mneves75.github.io/mncode/) is the public page of this fork. Every mncode release updates it, once the tag is on GitHub, because the page tells people which tag to check out. Edit `index.html` (Portuguese) and `en/index.html` (English) on the `gh-pages` branch, and push there:
+
+- Add the release to **Novidades** and **What's new**, saying what changed for the user.
+- Move every mention of the newest version. Leave the version of the newest download alone until its GitHub release exists.
+- Open both languages on the live site and check the new version there.
+
 ## Update feed
 
 The desktop updater takes the higher version from GitHub's `releases.atom` and the `update-feed` release's `nightly.json`. It can also scan the GitHub API if Atom has no nightly. **Never delete the `update-feed` release.**

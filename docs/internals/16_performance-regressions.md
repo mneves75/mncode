@@ -82,9 +82,11 @@ Anthropic API and the real `claude` CLI:
 
 On macOS the server's main thread and its database workers must stay above the programs they
 compete with ([`macThreadPriority.ts`](../../apps/server/src/process/macThreadPriority.ts)). Every
-statement needs a turn of both, so raising only one leaves writes waiting. A worker
-that fails to rise says nothing, so check a packaged build from outside: `ps -M -p <server pid>` shows those threads at
-priority 37 and ordinary programs at 31.
+statement needs a turn of both, so raising only one leaves writes waiting. macOS can accept a
+request and ignore it, depending on what started the server: a QoS class works from a terminal and
+does nothing under the desktop app, and nothing works under a `launchd` job without
+`ProcessType` `Interactive`. So check the server the installed app or service started, not one from
+your shell: `ps -M -p <server pid>` shows those threads at priority 37 and ordinary programs at 31.
 
 ## Client switch metrics
 
