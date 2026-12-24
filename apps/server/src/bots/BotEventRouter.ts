@@ -8,7 +8,6 @@ import {
 } from "@t3tools/contracts/baseSchemas";
 import {
   BotOperationError,
-  type BotHandoff,
   type BotInboxDismissInput,
   type BotInboxItem,
   type BotInboxRespondInput,
@@ -317,23 +316,28 @@ const make = Effect.gen(function* () {
   );
 
   /**
-   * Sends the result of a finished handoff to the bot that started the chain. Runs before the
-   * handoff settles, so a crash in between repeats the same command instead of losing the wake.
+   * Gives a handoff's result to the bot that asked for it, once the thread it went to has nothing
+   * left to do. Until then the handoff keeps the debt, so a stopped run that goes on later still
+   * answers.
    */
-  const wakeRequester = Effect.fn("BotEventRouter.wakeRequester")(function* (input: {
-    readonly handoff: BotHandoff;
+  const returnHandoffResult = Effect.fn("BotEventRouter.returnHandoffResult")(function* (input: {
     readonly targetThreadId: ThreadId;
+    readonly runId: RunId;
+    readonly outcome: "completed" | "failed";
     readonly finishedBy: string;
-    readonly outcome: string;
     readonly reply: string;
   }) {
     if (Option.isNone(orchestratorOpt)) return;
-    const rootId = input.handoff.rootHandoffId ?? input.handoff.id;
-    // This handoff still counts as open. Another open one means the work moved on to its bot.
-    if ((yield* store.countOpenHandoffsForRoot(rootId)) > 1) return;
-    const root = rootId === input.handoff.id ? input.handoff : yield* store.getHandoff(rootId);
-    if (root === null || root.wakesSource !== true) return;
-    const requester = yield* store.getBot(root.fromBotId);
+    const handoff = yield* store.findHandoffByTargetThread(input.targetThreadId);
+    if (handoff === null || handoff.wakesSource !== true || handoff.status === "cancelled") return;
+    const target = yield* orchestratorOpt.value.getThreadShell(input.targetThreadId);
+    if (target?.latestRunId !== input.runId || (target.runningSubagentCount ?? 0) > 0) return;
+    const open = yield* store.listAllActiveHandoffs();
+    const passedOn = open.some(
+      (next) => next.sourceThreadId === input.targetThreadId && next.wakesSource === true,
+    );
+    if (passedOn) return;
+    const requester = yield* store.getBot(handoff.fromBotId);
     if (
       requester === null ||
       requester.archivedAt !== null ||
@@ -341,17 +345,17 @@ const make = Effect.gen(function* () {
     ) {
       return;
     }
-    const source = yield* orchestratorOpt.value.getThreadShell(root.sourceThreadId);
+    const source = yield* orchestratorOpt.value.getThreadShell(handoff.sourceThreadId);
     if (source === null || source.archivedAt !== null) return;
     yield* botService.enforceAutonomousRunBudget(requester.id, "handoff");
     yield* orchestratorOpt.value.dispatch({
       type: "message.dispatch",
-      commandId: CommandId.make(`bot_handoff_wake_${root.id}`),
-      messageId: MessageId.make(`msg_handoff_wake_${root.id}`),
-      threadId: root.sourceThreadId,
+      commandId: CommandId.make(`bot_handoff_wake_${handoff.id}`),
+      messageId: MessageId.make(`msg_handoff_wake_${handoff.id}`),
+      threadId: handoff.sourceThreadId,
       senderThreadId: input.targetThreadId,
       text: [
-        `The work you handed off ended with @${input.finishedBy}. Run status: ${input.outcome}.`,
+        `The work you handed off to @${input.finishedBy} ended. Run status: ${input.outcome}.`,
         input.reply === ""
           ? "It left no final message."
           : formatUntrustedHandoffResult(input.reply),
@@ -363,6 +367,8 @@ const make = Effect.gen(function* () {
       explicitQueue: true,
       dispatchMode: { type: "queue_after_active" },
     });
+    const { wakesSource: _answered, ...rest } = handoff;
+    yield* store.updateHandoff(rest);
   });
 
   const routeUserMessageMentions = Effect.fn("BotEventRouter.routeUserMessageMentions")(function* (
@@ -764,21 +770,6 @@ const make = Effect.gen(function* () {
           ? activeTargetHandoff
           : undefined;
       if (matchingHandoff !== undefined) {
-        yield* wakeRequester({
-          handoff: matchingHandoff,
-          targetThreadId: event.threadId,
-          finishedBy: bot.handle,
-          outcome: run.status,
-          reply: stripQuietBotMarker(rawLatestReply),
-        }).pipe(
-          // The inbox still reports the result, so a wake that fails must not hold the router back.
-          Effect.catch((cause) =>
-            Effect.logWarning("Did not wake the bot that handed work off", {
-              handoffId: matchingHandoff.id,
-              cause,
-            }),
-          ),
-        );
         const settled = yield* (
           run.status === "completed"
             ? handoffs.complete({
@@ -820,6 +811,24 @@ const make = Effect.gen(function* () {
             }
           }
         }
+      }
+
+      if (link.kind === "handoff" && (run.status === "completed" || run.status === "failed")) {
+        yield* returnHandoffResult({
+          targetThreadId: event.threadId,
+          runId: run.id,
+          outcome: run.status,
+          finishedBy: bot.handle,
+          reply: stripQuietBotMarker(rawLatestReply),
+        }).pipe(
+          // The inbox still reports the result, so a wake that fails must not hold the router back.
+          Effect.catch((cause) =>
+            Effect.logWarning("Did not return a handoff's result to the bot that asked for it", {
+              threadId: event.threadId,
+              cause,
+            }),
+          ),
+        );
       }
 
       // Suppress noisy inbox item when archived, silent, or part of an unsettled multi-hop handoff chain.

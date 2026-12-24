@@ -1754,13 +1754,10 @@ const make = Effect.gen(function* () {
         const text = yield* memory.buildBotPromptContext(bot, { projectId: input.projectId });
         return text === "" ? null : { text, revision: bot.identityHash };
       }).pipe(
-        Effect.tapError((cause) =>
-          Effect.logWarning("Failed to load a bot's role for its conversation", {
-            threadId: input.threadId,
-            cause,
-          }),
+        Effect.mapError(
+          (cause) =>
+            new ThreadTurnContext.StandingContextError({ threadId: input.threadId, cause }),
         ),
-        Effect.orElseSucceed(() => null),
         Effect.withSpan("BotService.standingContext"),
       ),
     );

@@ -146,6 +146,9 @@ export class BotStore extends Context.Service<
     readonly findActiveHandoffByTargetThread: (
       targetThreadId: ThreadId,
     ) => Effect.Effect<BotHandoff | null, BotStoreError>;
+    readonly findHandoffByTargetThread: (
+      targetThreadId: ThreadId,
+    ) => Effect.Effect<BotHandoff | null, BotStoreError>;
     readonly countOpenHandoffsForRoot: (
       rootHandoffId: BotHandoffId,
     ) => Effect.Effect<number, BotStoreError>;
@@ -815,6 +818,22 @@ const make = Effect.gen(function* () {
       );
     });
 
+  const findHandoffByTargetThread: BotStore["Service"]["findHandoffByTargetThread"] = Effect.fn(
+    "BotStore.findHandoffByTargetThread",
+  )(function* (targetThreadId) {
+    const rows = yield* sql<{ readonly payload_json: string }>`
+      SELECT payload_json FROM bot_handoffs
+      WHERE target_thread_id = ${targetThreadId}
+      ORDER BY created_at DESC
+      LIMIT 1
+    `.pipe(Effect.mapError(storeError("findHandoffByTargetThread")));
+    const row = rows[0];
+    if (row === undefined) return null;
+    return yield* decodeBotHandoff(row.payload_json).pipe(
+      Effect.mapError(storeError("findHandoffByTargetThread.decode")),
+    );
+  });
+
   const countOpenHandoffsForRoot: BotStore["Service"]["countOpenHandoffsForRoot"] = Effect.fn(
     "BotStore.countOpenHandoffsForRoot",
   )(function* (rootHandoffId) {
@@ -966,6 +985,7 @@ const make = Effect.gen(function* () {
     listHandoffs,
     listAllActiveHandoffs,
     findActiveHandoffByTargetThread,
+    findHandoffByTargetThread,
     countOpenHandoffsForRoot,
     recordFactoryCreation,
     findRouterCursor,

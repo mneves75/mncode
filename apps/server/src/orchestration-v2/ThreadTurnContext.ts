@@ -1,14 +1,15 @@
-import type {
-  ProjectId,
-  ProviderThreadId,
-  RunId,
+import {
+  type ProjectId,
+  type ProviderThreadId,
+  type RunId,
   ThreadId,
-  TurnItemId,
+  type TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 
 /** Text a thread's agent must always hold, such as the role of the bot the thread belongs to. */
@@ -18,10 +19,20 @@ export interface StandingContext {
   readonly revision: string;
 }
 
+/** The turn does not start without it: an agent must never act outside its role unnoticed. */
+export class StandingContextError extends Schema.TaggedError<StandingContextError>()(
+  "StandingContextError",
+  { threadId: ThreadId, cause: Schema.Defect() },
+) {
+  override get message(): string {
+    return `Could not load the standing context of thread ${this.threadId}.`;
+  }
+}
+
 export type StandingContextSource = (input: {
   readonly threadId: ThreadId;
   readonly projectId: ProjectId;
-}) => Effect.Effect<StandingContext | null>;
+}) => Effect.Effect<StandingContext | null, StandingContextError>;
 
 /**
  * Domains built on top of orchestration register here what a thread's turns carry, because
@@ -93,12 +104,13 @@ export const makeToldContexts = () => {
       ) {
         return false;
       }
-      if (last.nativeThreadId === undefined) {
-        // Some agents name their session only once its first turn runs.
-        told.set(providerThreadId, { ...last, nativeThreadId: now.nativeThreadId });
-        return true;
-      }
-      return last.nativeThreadId === now.nativeThreadId;
+      // Some agents name their session only once its first turn runs.
+      const nativeThreadId = last.nativeThreadId ?? now.nativeThreadId;
+      if (nativeThreadId !== now.nativeThreadId) return false;
+      // Moves it to the end, so a conversation still in use is the last to be forgotten.
+      told.delete(providerThreadId);
+      told.set(providerThreadId, { ...last, nativeThreadId });
+      return true;
     },
     record: (providerThreadId: ProviderThreadId, context: ToldContext): void => {
       told.delete(providerThreadId);
