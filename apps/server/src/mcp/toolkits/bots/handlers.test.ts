@@ -101,11 +101,18 @@ const makeServerLayer = (
   return BotEventRouter.layer.pipe(Layer.provideMerge(mid));
 };
 
+interface RunTrigger {
+  readonly createdBy: "user" | "agent" | "system";
+  readonly creationSource: "web" | "server" | "mcp" | "provider";
+  readonly ordinal?: number;
+}
+
 const callBotTool = (
   name: string,
   input: unknown,
   scope: Partial<McpInvocationContext.McpInvocationScope>,
   threadRuntimeMode: RuntimeMode = "full-access",
+  trigger: RunTrigger | null = { createdBy: "user", creationSource: "web" },
 ) =>
   Effect.gen(function* () {
     const toolkit = yield* BotsToolkit;
@@ -126,8 +133,21 @@ const callBotTool = (
                     runtimeMode: threadRuntimeMode,
                   }),
                 ),
-              getThreadRecords: () => Effect.succeed({ runs: [] } as never),
-              getMessagesById: () => Effect.succeed(new Map()),
+              getThreadRecords: () =>
+                Effect.succeed({
+                  runs:
+                    trigger === null
+                      ? []
+                      : [
+                          {
+                            id: "run-1",
+                            ordinal: trigger.ordinal ?? 2,
+                            status: "running",
+                            userMessageId: "message-1",
+                          },
+                        ],
+                } as never),
+              getMessagesById: () => Effect.succeed(new Map([["message-1", trigger]]) as never),
             }),
             Layer.succeed(McpInvocationContext.McpInvocationContext, {
               environmentId: EnvironmentId.make("environment:bots-test"),
@@ -292,6 +312,41 @@ describe("Bots MCP toolkit adversarial security guards (B-01, B-02, B-03)", () =
               },
             )) as { code?: string };
             assert.equal(writeMemFromInChatScheduled.code, "invalid_request");
+
+            // BOT-ORIGIN-01: only a run the user started may change a bot, in a bot's thread or any other.
+            const writeMemory = (threadId: ThreadId, trigger: RunTrigger | null) =>
+              callBotTool(
+                "bot_memory_write",
+                { botId: workerA.id, relativePath: "MEMORY.md", content: "note" },
+                threadCallerScope(threadId),
+                "full-access",
+                trigger,
+              ).pipe(Effect.map((result) => (result as { code?: string }).code));
+            const plainThread = ThreadId.make("t-plain");
+            const channel = { createdBy: "system", creationSource: "server" } as const;
+            const followUp = { createdBy: "agent", creationSource: "server" } as const;
+            const otherAgent = { createdBy: "agent", creationSource: "mcp" } as const;
+            for (const threadId of [workerAMainThread, plainThread]) {
+              for (const trigger of [
+                channel,
+                { ...channel, ordinal: 1 },
+                followUp,
+                otherAgent,
+                { ...otherAgent, ordinal: 1 },
+                null,
+              ]) {
+                assert.equal(yield* writeMemory(threadId, trigger), "invalid_request");
+              }
+              assert.isUndefined(
+                yield* writeMemory(threadId, { createdBy: "user", creationSource: "web" }),
+              );
+            }
+            // Launched from the Bots screen; the same mark in an unlinked thread is a peer's prompt.
+            assert.isUndefined(yield* writeMemory(workerAMainThread, { ...followUp, ordinal: 1 }));
+            assert.equal(
+              yield* writeMemory(plainThread, { ...followUp, ordinal: 1 }),
+              "invalid_request",
+            );
 
             // B-01: Non-factory bot (canCreateBots !== true) MUST NOT create bots, update other bots, write another bot's memory/playbooks, overwrite IDENTITY.md, spawn another bot's thread, or run bot_hatch_setup.
             const nonFactoryCreate = (yield* callBotTool(
