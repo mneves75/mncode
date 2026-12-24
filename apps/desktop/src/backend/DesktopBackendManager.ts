@@ -56,7 +56,7 @@ const DEFAULT_BACKEND_READINESS_INTERVAL = Duration.millis(100);
 const DEFAULT_BACKEND_READINESS_REQUEST_TIMEOUT = Duration.seconds(1);
 // A server killed before it records its running threads resumes them as crashes, and stops
 // resuming one after three. On a busy Mac with a large database that took 20 seconds.
-const DEFAULT_BACKEND_TERMINATE_GRACE = Duration.seconds(45);
+const DEFAULT_BACKEND_TERMINATE_GRACE = Duration.seconds(30);
 // Allow SIGKILL and the spawner exit wait after the SIGTERM grace so quit cannot
 // orphan a backend whose shutdown hangs.
 export const BACKEND_QUIT_STOP_TIMEOUT = Duration.sum(

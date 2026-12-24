@@ -16,6 +16,7 @@ import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import { stopChildProcessesBeforeExit, stopZygotesBeforeExit } from "./DesktopExitChildren.ts";
 import { makeComponentLogger } from "./DesktopObservability.ts";
 import * as DesktopShutdown from "./DesktopShutdown.ts";
+import { BACKEND_QUIT_STOP_TIMEOUT } from "../backend/DesktopBackendManager.ts";
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as ElectronProtocol from "../electron/ElectronProtocol.ts";
 import * as ElectronTheme from "../electron/ElectronTheme.ts";
@@ -112,10 +113,12 @@ interface QuitState {
   waitingSinceNanos: bigint;
 }
 
-// Longer than a backend's stop budget (SIGTERM, 5s grace, SIGKILL, 1s wait),
-// so a double Cmd-Q at the start of a normal quit cannot cut the backend stop
-// short and orphan it.
-const SHUTDOWN_STALL_THRESHOLD = Duration.seconds(10);
+// Longer than a backend's stop budget, so a double Cmd-Q during a normal quit
+// cannot cut the backend stop short and orphan it.
+export const SHUTDOWN_STALL_THRESHOLD = Duration.sum(
+  BACKEND_QUIT_STOP_TIMEOUT,
+  Duration.seconds(3),
+);
 
 const startWaitingForShutdown = Effect.fn("desktop.lifecycle.startWaitingForShutdown")(function* (
   quit: QuitState,

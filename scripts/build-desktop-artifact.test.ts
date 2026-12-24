@@ -371,6 +371,27 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     ),
   );
 
+  it.effect("gives only signed mncode releases the mncode update feed", () =>
+    Effect.gen(function* () {
+      const publish = (version: string, signed: boolean) =>
+        createBuildConfig("mac", "dmg", version, signed, false, undefined, undefined).pipe(
+          Effect.map((config) => config.publish),
+        );
+
+      assert.deepStrictEqual(yield* publish("0.1.17-pr.16076.99", true), [
+        { provider: "github", owner: "mneves75", repo: "mncode", releaseType: "release" },
+      ]);
+      assert.isNull(yield* publish("0.1.17-pr.16076.99", false));
+      assert.isNull(yield* publish("0.1.17-pr.12.99", true));
+    }).pipe(
+      Effect.provide(
+        ConfigProvider.layer(
+          ConfigProvider.fromEnv({ env: { GITHUB_REPOSITORY: "someone/mirror" } }),
+        ),
+      ),
+    ),
+  );
+
   it.effect(
     "emits publish config for fork -pr builds when T3CODE_DESKTOP_UPDATE_REPOSITORY is set",
     () =>

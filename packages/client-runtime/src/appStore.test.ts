@@ -6,7 +6,8 @@ const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.parse("2026-12-20T00:00:00Z");
 
 describe("mobileAppUpdate", () => {
-  const file = { version: "2.10.0", minimumOsVersion: "18.0", appIds: ["app.example"] };
+  const release = { version: "2.10.0", minimumOsVersion: "18.0" };
+  const file = { "app.example": release, "app.other": { ...release, version: "1.0.0" } };
   const device = { appId: "app.example", appVersion: "2.9.1", osVersion: "18.0" };
 
   it.each([
@@ -15,7 +16,19 @@ describe("mobileAppUpdate", () => {
     ["a version ahead of the site", file, { ...device, appVersion: "3.0.0" }, null],
     ["a system too old for the release", file, { ...device, osVersion: "17.6.1" }, null],
     ["a build with another id", file, { ...device, appId: "app.example.dev" }, null],
-    ["a file it cannot read", { version: 3 }, device, null],
+    [
+      "another client's version",
+      file,
+      { ...device, appId: "app.other", appVersion: "1.0.0" },
+      null,
+    ],
+    ["a prerelease", { "app.example": { ...release, version: "3.0.0-beta.1" } }, device, null],
+    [
+      "a broken system version",
+      { "app.example": { ...release, minimumOsVersion: "x" } },
+      device,
+      null,
+    ],
   ])("on %s", (_case, response, on, expected) => {
     expect(mobileAppUpdate(response, on)).toBe(expected);
   });

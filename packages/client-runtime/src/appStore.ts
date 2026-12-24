@@ -17,13 +17,18 @@ export const HAS_STORE_LISTING: boolean = false;
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
-const decodeRelease = Schema.decodeUnknownOption(
-  Schema.Struct({
-    version: Schema.String,
-    /** An iOS version, or an Android API level. */
-    minimumOsVersion: Schema.String,
-    appIds: Schema.Array(Schema.String),
-  }),
+const DottedVersion = Schema.String.check(Schema.isPattern(/^\d+(\.\d+)*$/));
+
+/** Keyed by app id: the clients have their own versions, and an unlisted build is offered nothing. */
+const decodeReleases = Schema.decodeUnknownOption(
+  Schema.Record(
+    Schema.String,
+    Schema.Struct({
+      version: DottedVersion,
+      /** An iOS version, or an Android API level. */
+      minimumOsVersion: DottedVersion,
+    }),
+  ),
 );
 
 /** Compares dotted versions by number; a missing part counts as zero. */
@@ -45,11 +50,9 @@ interface UpdatableDevice {
 
 /** The version worth offering from the site's release file, or null. */
 export function mobileAppUpdate(file: unknown, device: UpdatableDevice): string | null {
-  const release = Option.getOrNull(decodeRelease(file));
+  const release = Option.getOrNull(decodeReleases(file))?.[device.appId];
   if (
-    release === null ||
-    // Development and preview builds have ids of their own and are never offered an update.
-    !release.appIds.includes(device.appId) ||
+    release === undefined ||
     !isNewerVersion(release.version, device.appVersion) ||
     isNewerVersion(release.minimumOsVersion, device.osVersion)
   ) {

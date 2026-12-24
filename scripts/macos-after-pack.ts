@@ -5,6 +5,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
+import { fromYaml } from "@t3tools/shared/schemaYaml";
+
 interface AfterPackContext {
   readonly appOutDir: string;
   readonly targets: ReadonlyArray<{ readonly name: string }>;
@@ -68,8 +70,9 @@ const pinUnpackedAssetTimes = Effect.fn("pinUnpackedAssetTimes")(function* (
   }
 });
 
+// DesktopUpdates reads this file as `key: value` lines, so JSON would turn updates off.
 const encodeUpdateFeed = Schema.encodeEffect(
-  Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
+  fromYaml(Schema.Record(Schema.String, Schema.Unknown)),
 );
 
 /** electron-builder writes the update feed only for DMG and ZIP targets, so a plain app never updated. */
@@ -81,7 +84,6 @@ const writeUpdateFeed = Effect.fn("writeUpdateFeed")(function* (context: AfterPa
   }
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  // JSON is valid YAML, which is how the updater reads this file.
   yield* fs.writeFileString(
     path.join(
       context.appOutDir,

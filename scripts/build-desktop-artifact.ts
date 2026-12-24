@@ -2868,8 +2868,18 @@ export function resolveDesktopRuntimeDependencies(
   );
 }
 
+class InvalidUpdateRepositoryError extends Schema.TaggedError<InvalidUpdateRepositoryError>()(
+  "InvalidUpdateRepositoryError",
+  { repository: Schema.String },
+) {
+  override get message() {
+    return `The update repository must be "owner/name", got "${this.repository}".`;
+  }
+}
+
 export const resolveGitHubPublishConfig = Effect.fn("resolveGitHubPublishConfig")(function* (
   updateChannel: "latest" | "nightly",
+  isMncodeRelease = false,
 ) {
   const env = yield* Config.all({
     updateRepository: Config.String("T3CODE_DESKTOP_UPDATE_REPOSITORY").pipe(Config.option),
@@ -2877,13 +2887,17 @@ export const resolveGitHubPublishConfig = Effect.fn("resolveGitHubPublishConfig"
   });
   const rawRepo = (
     Option.getOrUndefined(env.updateRepository)?.trim() ||
-    Option.getOrUndefined(env.githubRepository)?.trim() ||
-    CLI_RELEASE_REPOSITORY
+    (isMncodeRelease
+      ? CLI_RELEASE_REPOSITORY
+      : Option.getOrUndefined(env.githubRepository)?.trim()) ||
+    ""
   ).trim();
   if (!rawRepo) return undefined;
 
   const [owner, repo, ...rest] = rawRepo.split("/");
-  if (!owner || !repo || rest.length > 0) return undefined;
+  if (!owner || !repo || rest.length > 0) {
+    return yield* new InvalidUpdateRepositoryError({ repository: rawRepo });
+  }
 
   return {
     provider: "github",
@@ -2900,6 +2914,11 @@ export function resolveDesktopUpdateChannel(version: string): "latest" | "nightl
 
 export function isDesktopPreviewVersion(version: string): boolean {
   return /-pr\./.test(version) || /-preview\.\d{8}\.\d+$/.test(version);
+}
+
+/** mncode releases are `-pr.16076.N`; a pull request's preview carries its own number instead. */
+export function isMncodeReleaseVersion(version: string): boolean {
+  return /-pr\.16076\.\d+$/.test(version);
 }
 
 export function resolveDesktopWebAssetBrand(version: string): WebAssetBrand {
@@ -3022,10 +3041,10 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
   const explicitUpdateRepo = Option.getOrUndefined(
     yield* Config.String("T3CODE_DESKTOP_UPDATE_REPOSITORY").pipe(Config.option),
   )?.trim();
-  // mncode's own releases are signed `-pr.` versions; macOS refuses to update an unsigned app.
-  const isSignedRelease = signed && !/-preview\./.test(version);
-  if (!isDesktopPreviewVersion(version) || isSignedRelease || Boolean(explicitUpdateRepo)) {
-    const publishConfig = yield* resolveGitHubPublishConfig(updateChannel);
+  // macOS refuses to update an unsigned app, so an unsigned build gets no feed.
+  const isMncodeRelease = signed && isMncodeReleaseVersion(version);
+  if (!isDesktopPreviewVersion(version) || isMncodeRelease || Boolean(explicitUpdateRepo)) {
+    const publishConfig = yield* resolveGitHubPublishConfig(updateChannel, isMncodeRelease);
     if (publishConfig) {
       buildConfig.publish = [publishConfig];
     } else if (mockUpdates) {

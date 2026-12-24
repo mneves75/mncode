@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -17,6 +18,7 @@ import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import * as DesktopLifecycle from "./DesktopLifecycle.ts";
 import * as DesktopShutdown from "./DesktopShutdown.ts";
 import * as DesktopState from "./DesktopState.ts";
+import { BACKEND_QUIT_STOP_TIMEOUT } from "../backend/DesktopBackendManager.ts";
 import * as DesktopWindow from "../window/DesktopWindow.ts";
 
 function layerElectronApp(
@@ -317,7 +319,7 @@ describe("DesktopLifecycle", () => {
           } as Electron.Event;
           appListeners.get("before-quit")?.(event);
           appListeners.get("before-quit")?.(event);
-          yield* TestClock.adjust("9999 millis");
+          yield* TestClock.adjust(BACKEND_QUIT_STOP_TIMEOUT);
           appListeners.get("before-quit")?.(event);
           assert.deepEqual(
             exitCodes,
@@ -325,7 +327,9 @@ describe("DesktopLifecycle", () => {
             "a repeat before the threshold must not cut shutdown short",
           );
 
-          yield* TestClock.adjust("1 millis");
+          yield* TestClock.adjust(
+            Duration.subtract(DesktopLifecycle.SHUTDOWN_STALL_THRESHOLD, BACKEND_QUIT_STOP_TIMEOUT),
+          );
           appListeners.get("before-quit")?.(event);
 
           assert.deepEqual(exitCodes, [0]);

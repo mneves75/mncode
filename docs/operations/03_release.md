@@ -24,7 +24,7 @@ Unified release workflow: `.github/workflows/release.yml`. Beta is a product lab
 
 - Add the release to **Novidades** and **What's new**, saying what changed for the user.
 - Move every mention of the newest version. Leave the version of the newest download alone until its GitHub release exists.
-- When there is a new mobile app, set its version in `mobile/ios.json` or `mobile/android.json`. Installed apps read that file to show **Update available**, so change it only once the new app can be installed.
+- When there is a new mobile app, set its version in `mobile/ios.json` or `mobile/android.json`, under the app's own id. Installed apps read that file to show **Update available**, so change it only once the new app can be installed. An id that is not listed gets no notice.
 - Open both languages on the live site and check the new version there.
 
 ## Update feed
