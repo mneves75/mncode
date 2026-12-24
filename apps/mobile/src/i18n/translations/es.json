@@ -2059,8 +2059,8 @@
   "537b13fd9a0e132a": "Reanuda automáticamente los hilos cuando se restablecen sus límites de uso. Puedes cancelar la reanudación automática en cada hilo.",
   "f969738f6417c716": "Posponer hasta que se restablezcan los límites",
   "a2311e0445c5d648": "Pospone los hilos hasta que se restablezcan sus límites de uso. Activa la reanudación automática para que el agente continúe tras el restablecimiento.",
-  "c949f9b43337a859": "Rotate accounts on usage limits",
-  "4a7d17ee67c634a9": "Switch to another account in the same group (or your fallback chain) when quota runs out.",
+  "c949f9b43337a859": "Rotar cuentas al alcanzar los límites de uso",
+  "4a7d17ee67c634a9": "Cambia a otra cuenta del mismo grupo (o a tu cadena de respaldo) cuando se agota la cuota.",
   "07dc86e4e3ce8130": "Thread continuity",
   "b611cb54b18dbe12": "Pause automatic continuity",
   "da5c84a711045474": "Pilot mode is selected. Pause halts new automatic admissions while preserving worktrees.",
@@ -2096,8 +2096,6 @@
   "30744965b7824336": "Desactivado",
   "69cbe094246488a4": "No handoffs yet",
   "e4a5dfcb0fb65d7d": "Telegram channel",
-  "b3c6e3c047b0da1c": "Webhook configured. Approve or revoke peers below.",
-  "0a8961b4560d0cc5": "Configure Telegram credentials on web or desktop settings.",
   "0820e9c33ba8b967": "No paired peers",
   "b18e3e588eda37c4": "Approved",
   "9cf4d5aa7762b02f": "Revoked",
@@ -8306,5 +8304,9 @@
   "1ab119761e56e578": "Define las apariencias clara y oscura",
   "24acaf6376f08666": ["Tema ", ["theme"]],
   "fc81bc22e1922b68": ["Apariencia ", ["mode"]],
-  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran."
+  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran.",
+  "88d7b446ef9cbc59": "Webhook y token del bot configurados. Introduce el código enviado a Telegram para aprobar un par pendiente.",
+  "482439ae404b638e": "Configura el token del bot y el secreto del webhook de Telegram en los ajustes web o de escritorio.",
+  "312f03bcbe340ef9": "Se requieren el token del bot y el secreto del webhook para enviar códigos de vinculación a Telegram.",
+  "1a5d05f49d761e4d": "Código de vinculación de Telegram"
 }

@@ -151,7 +151,7 @@ export const layer = HttpApiBuilder.group(
                   ? Effect.void
                   : Effect.logWarning("Telegram webhook handling failed", {
                       botId: args.params.botId,
-                      cause,
+                      code: cause.code,
                     }),
               ),
               Effect.mapError((err) => {

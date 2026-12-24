@@ -8,7 +8,23 @@ All notable changes to **mncode** are documented in this file.
 - **Continuity:** pausing in settings stops a resume that is about to be sent and returns its attempt. A Stop still pauses the contract if the server ended before handling it. Revoked contracts can no longer be reopened by pausing them, and a run that ignores a forced stop gets another one each minute.
 - **Continuity:** when mncode restarts during a resume, that resume ends, its contract is paused and the thread waits for you, even after a crash. The restart used to continue it outside its contract, where its limits no longer applied.
 - **Account switching:** when the server refuses a switch for good, mncode asks again only after a setting or an account changes, instead of every few seconds.
-- **Search:** thread lists on both mobile apps show threads that match only by their messages again, and a thread that mentions a project is no longer listed below every thread of that project, on web and mobile. Both were lost in the `0.1.17-pr.16076.86` upstream sync.
+
+## [0.1.17-pr.16076.93] - 2026-12-23
+
+- **Telegram pairing security & RBAC hardening:** made the 8-character hexadecimal pairing code required in `BotChannelsApprovePairingInput` and across web, `apps/mobile`, and `apps/mobile-nitro` (with 11-locale i18n and shared validation in `@t3tools/client-runtime/state/bots`), delivered pairing codes out-of-band via the Telegram Bot API `botToken` (private chats only, `ok: true` checked, redirects rejected, HTTP tracing suppressed so `botToken` never enters traces), added atomic pending-cap reservation and hash-bound approval/revocation/cleanup, added 5-attempt lockout auto-revocation (attempts cleared only after DB commit), marked failed-delivery webhook bodies to block post-approval replay, sanitized webhook failure logs, and elevated `botsChannelsUpsert`, `botsChannelsApprovePairing`, and `botsChannelsRevoke` to `AuthSettingsWriteScope`.
+- **Mobile versions:** bumped React Native mobile to `2.6.4` and `mobile-nitro` to `1.0.2` (iOS build `49`, Android fallback `versionCode 3`).
+
+## [0.1.17-pr.16076.92] - 2026-12-23
+
+- **Worktree handoff & CI green fixes:** fixed `ProviderTurnStartService` to match `mn_worktree_handoff` instead of legacy `t3_worktree_handoff` (and updated `SelectionRestart.story.ts`), registered `mn bot` / `list` / `send` / `status` in `FeedbackReport` CLI command subjects, updated `cli/thread.test.ts` to assert `mn_thread_send`, and updated `DesktopPreReadyPlatform.test.ts` to expect `app.mncode.Desktop`.
+- **Includes `.91` (and `.89`/`.90`):** first published release with the `compactWire` completion-marker hotfix, Claude governance background-work check, `Mncode017` bot automation plane, auto-resume, and Turn into project.
+
+## [0.1.17-pr.16076.91] - 2026-12-23
+
+- **Hotfix — threads stuck on "Loading messages...":** restored the completion marker (`{"kind":"synchronized"}`) for `compactWire: true` clients in `apps/server/src/ws.ts` and fixed the duplicated/missing `eventLogId` branch in `packages/client-runtime/src/state/environmentThreads.ts` (regressions from upstream merge `5e9eae1ad19`).
+- **Claude governance & background work:** restored `governance` (`agentSafety`, `sandboxProfile`) comparison in `apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts` so changed limits apply instead of reusing stale background-work sessions.
+- **Search, tests & CI:** restored message-search results across web, mobile, and Nitro, fixed sidebar search row re-renders, updated three upstream tests from `t3_` to `mn_` tool names, dropped four package-level `test` scripts that broke the task graph, and removed the duplicate Rust Cargo cache step in `.github/workflows/ci.yml`.
+- **Includes `.89` and `.90`:** supersedes broken `.88` (marked pre-release) and unpublished `.89`/`.90` tags.
 
 ## [0.1.17-pr.16076.90] - 2026-12-23
 

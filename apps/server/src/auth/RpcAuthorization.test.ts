@@ -117,6 +117,17 @@ describe("RPC authorization scopes", () => {
       expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationOperateScope);
     }
   });
+
+  it("keeps Telegram channel configuration, pairing approval, and revocation behind settings write scope", () => {
+    expect(requiredScopeForRpcMethod(WS_METHODS.botsChannelsList)).toBe(AuthOrchestrationReadScope);
+    for (const method of [
+      WS_METHODS.botsChannelsUpsert,
+      WS_METHODS.botsChannelsApprovePairing,
+      WS_METHODS.botsChannelsRevoke,
+    ]) {
+      expect(requiredScopeForRpcMethod(method)).toBe(AuthSettingsWriteScope);
+    }
+  });
 });
 
 it("requires operate permission for host retry while preserving read-only listing", () => {

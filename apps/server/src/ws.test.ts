@@ -706,6 +706,19 @@ it.effect("coalesces streaming replay before synchronization and the live tail",
         [completed!.sequence + 1, "Next"],
       ],
     );
+    // Current clients send only the shorthand, and wait for the marker before showing the thread.
+    const shorthand = yield* subscribeOrchestrationV2Thread({
+      threadId,
+      afterSequence: completed!.sequence + 1,
+      compactWire: true,
+    }).pipe(
+      Effect.flatMap(Stream.runCollect),
+      provideServiceOverride(ThreadManagement.ThreadManagementService, {
+        ensureLegacyTranscript: () => Effect.void,
+        streamStoredEventsFrom: () => Stream.empty,
+      }),
+    );
+    assert.deepEqual(shorthand, [{ kind: "synchronized", eventLogId: store.eventLogId }]);
   }).pipe(Effect.scoped, Effect.provide(ReplayTestLayer)),
 );
 

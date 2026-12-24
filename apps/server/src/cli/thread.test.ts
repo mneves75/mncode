@@ -449,7 +449,7 @@ it.effect("send answers the question a thread waits on instead of queuing behind
     requestIds = [];
     yield* send("Start over", "--fresh");
     assert.deepStrictEqual(calls.at(-1), {
-      tool: "t3_thread_send",
+      tool: "mn_thread_send",
       args: { threadId, message: "Start over", mode: "queue", freshContext: true },
     });
   }).pipe(

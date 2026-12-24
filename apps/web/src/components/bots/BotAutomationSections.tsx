@@ -1,6 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   formatNotificationModeLabel,
+  isValidTelegramPairingCode,
+  normalizeTelegramPairingCode,
   parseQuietHourRange,
   parseSmartRouteParticipants,
 } from "@t3tools/client-runtime/state/bots";
@@ -376,6 +378,7 @@ export function BotTelegramChannelSection({
 
   const [botToken, setBotToken] = useState("");
   const [webhookSecret, setWebhookSecret] = useState("");
+  const [pairingCodes, setPairingCodes] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [busyBindingId, setBusyBindingId] = useState<string | null>(null);
 
@@ -383,16 +386,27 @@ export function BotTelegramChannelSection({
   const configured = channelsQuery.data?.configured ?? false;
 
   const handleApproveBinding = async (bindingId: string) => {
-    if (!canConfigure || busyBindingId !== null) return;
+    const code = normalizeTelegramPairingCode(pairingCodes[bindingId] ?? "");
+    if (!canConfigure || busyBindingId !== null || !isValidTelegramPairingCode(code)) return;
     setBusyBindingId(bindingId);
     const result = await approvePairing({
       environmentId,
-      input: { bindingId },
+      input: { bindingId, pairingCode: code },
     });
     setBusyBindingId(null);
     if (result._tag === "Failure") {
-      toastManager.add({ type: "error", title: gt`Failed to approve Telegram pairing` });
+      const failure = squashAtomCommandFailure(result);
+      toastManager.add({
+        type: "error",
+        title: failure instanceof Error ? failure.message : gt`Failed to approve Telegram pairing`,
+      });
+      return;
     }
+    setPairingCodes((prev) => {
+      const next = { ...prev };
+      delete next[bindingId];
+      return next;
+    });
   };
 
   const handleRevokeBinding = async (bindingId: string) => {
@@ -472,6 +486,9 @@ export function BotTelegramChannelSection({
           <SendIcon />
           <T>Save Telegram credentials</T>
         </Button>
+        <p className="text-muted-foreground">
+          <T>Both bot token and webhook secret are required to send pairing codes to Telegram.</T>
+        </p>
       </div>
 
       {bindings.length > 0 ? (
@@ -480,10 +497,17 @@ export function BotTelegramChannelSection({
           <div className="space-y-1.5">
             {bindings.map((binding) => {
               const displayLabel = binding.displayName ?? binding.externalPeerId;
+              const codeValue = pairingCodes[binding.id] ?? "";
+              const isPending = binding.pairingStatus === "pending";
+              const isBusy = busyBindingId === binding.id;
               return (
                 <div
                   key={binding.id}
-                  className="flex items-start justify-between gap-2 rounded-md border px-2.5 py-2"
+                  className={
+                    isPending
+                      ? "flex flex-col gap-2 rounded-md border px-2.5 py-2"
+                      : "flex items-start justify-between gap-2 rounded-md border px-2.5 py-2"
+                  }
                 >
                   <div className="min-w-0 flex-1">
                     <div dir="auto" className="truncate font-medium text-foreground">
@@ -501,22 +525,58 @@ export function BotTelegramChannelSection({
                       {binding.pairingCodeHint ? ` · **${binding.pairingCodeHint}` : ""}
                     </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    {binding.pairingStatus === "pending" ? (
-                      <Button
-                        size="xs"
-                        disabled={!canConfigure || busyBindingId === binding.id}
-                        onClick={() => void handleApproveBinding(binding.id)}
-                      >
-                        <ShieldCheckIcon />
-                        <T>Approve</T>
-                      </Button>
+                  <div
+                    className={
+                      isPending
+                        ? "flex flex-wrap items-center gap-1.5"
+                        : "flex shrink-0 items-center gap-1"
+                    }
+                  >
+                    {isPending ? (
+                      <>
+                        <div className="min-w-32 flex-1">
+                          <Input
+                            size="sm"
+                            font="mono"
+                            autoComplete="off"
+                            autoCapitalize="characters"
+                            autoCorrect="off"
+                            spellCheck={false}
+                            maxLength={8}
+                            aria-label={gt`Telegram pairing code`}
+                            placeholder={gt`Pairing code`}
+                            disabled={!canConfigure || isBusy}
+                            value={codeValue}
+                            onChange={(event) =>
+                              setPairingCodes((prev) => ({
+                                ...prev,
+                                [binding.id]: event.target.value,
+                              }))
+                            }
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter" && isValidTelegramPairingCode(codeValue)) {
+                                void handleApproveBinding(binding.id);
+                              }
+                            }}
+                          />
+                        </div>
+                        <Button
+                          size="xs"
+                          disabled={
+                            !canConfigure || isBusy || !isValidTelegramPairingCode(codeValue)
+                          }
+                          onClick={() => void handleApproveBinding(binding.id)}
+                        >
+                          <ShieldCheckIcon />
+                          <T>Approve</T>
+                        </Button>
+                      </>
                     ) : null}
                     {binding.pairingStatus !== "revoked" ? (
                       <Button
                         size="xs"
                         variant="outline"
-                        disabled={!canConfigure || busyBindingId === binding.id}
+                        disabled={!canConfigure || isBusy}
                         onClick={() => void handleRevokeBinding(binding.id)}
                       >
                         <T>Revoke</T>

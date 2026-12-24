@@ -111,6 +111,7 @@ import {
 } from "../../provider/ClaudeModelCatalog.ts";
 import { ClaudeSettingsLaunchArgError } from "../../provider/Drivers/ClaudeSkills.ts";
 import { resolveProviderCatalog } from "../../provider/ModelManifest.ts";
+import * as ServerSettings from "../../serverSettings.ts";
 import { withInlineContext } from "../ContextHandoffDelivery.ts";
 import { WorkflowAgentTranscriptReadObserver } from "../workflowAgentTranscript.ts";
 import {
@@ -4923,8 +4924,22 @@ describe("ClaudeAdapter skills, steering & model/selection updates", () => {
           ClaudeAdapter.ClaudeBackgroundWorkBlocksQueryReplacementError,
         );
       }
+
+      // Nor may a process keep the agent limits it started with after they change.
+      const settings = yield* ServerSettings.ServerSettingsService;
+      const { agentSafety } = yield* settings.getSettings;
+      yield* settings.updateSettings({
+        agentSafety: { ...agentSafety, maxDepth: agentSafety.maxDepth + 1 },
+      });
+      const relimited = yield* h
+        .startTurn("Request 4", withToken("renewed-token", "github.com/work"))
+        .pipe(Effect.flip);
+      assert.instanceOf(
+        relimited.cause,
+        ClaudeAdapter.ClaudeBackgroundWorkBlocksQueryReplacementError,
+      );
       assert.lengthOf(h.claude.offers(), 2);
-    }).pipe(Effect.provide(layerAdapterTest)),
+    }).pipe(Effect.provide(Layer.merge(layerAdapterTest, ServerSettings.layerTest()))),
   );
 
   // regression: #34549 #45785 model changes sent with a steer or during a turn before a wake
