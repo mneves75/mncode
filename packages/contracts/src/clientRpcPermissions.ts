@@ -246,6 +246,12 @@ export function clientRpcRequiredScopes(
   ) {
     return [AuthSettingsWriteScope, AuthProvidersManageScope];
   }
+  if (
+    method === WS_METHODS.botsChannelsUpsert ||
+    method === WS_METHODS.botsChannelsApprovePairing
+  ) {
+    return [AuthSettingsWriteScope, AuthOrchestrationOperateScope];
+  }
   if (method === WS_METHODS.guestShareCreate) {
     return [AuthAccessWriteScope, AuthOrchestrationReadScope];
   }

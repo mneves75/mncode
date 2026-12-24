@@ -13,6 +13,7 @@ import {
   mcpClientScopes,
 } from "@t3tools/contracts/auth";
 import {
+  BotId,
   EnvironmentId,
   ProjectId,
   ThreadId,
@@ -21,6 +22,7 @@ import {
   MessageId,
   RunId,
 } from "@t3tools/contracts/baseSchemas";
+import { clientRpcRequiredScopes } from "@t3tools/contracts/clientRpcPermissions";
 import { IssueTrackerKind } from "@t3tools/contracts/issue";
 import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
@@ -118,14 +120,14 @@ describe("RPC authorization scopes", () => {
     }
   });
 
-  it("keeps Telegram channel configuration, pairing approval, and revocation behind settings write scope", () => {
+  it("requires both settings write and orchestration operate for Telegram channel setup and pairing", () => {
     expect(requiredScopeForRpcMethod(WS_METHODS.botsChannelsList)).toBe(AuthOrchestrationReadScope);
-    for (const method of [
-      WS_METHODS.botsChannelsUpsert,
-      WS_METHODS.botsChannelsApprovePairing,
-      WS_METHODS.botsChannelsRevoke,
-    ]) {
-      expect(requiredScopeForRpcMethod(method)).toBe(AuthSettingsWriteScope);
+    expect(requiredScopeForRpcMethod(WS_METHODS.botsChannelsRevoke)).toBe(AuthSettingsWriteScope);
+    for (const method of [WS_METHODS.botsChannelsUpsert, WS_METHODS.botsChannelsApprovePairing]) {
+      expect(clientRpcRequiredScopes(method, undefined)).toEqual([
+        AuthSettingsWriteScope,
+        AuthOrchestrationOperateScope,
+      ]);
     }
   });
 });
@@ -183,6 +185,159 @@ describe("RPC scope middleware", () => {
       });
       expect(handled).toEqual([]);
     }),
+  );
+
+  const botChannelMethods = [
+    WS_METHODS.botsChannelsUpsert,
+    WS_METHODS.botsChannelsApprovePairing,
+    WS_METHODS.botsChannelsRevoke,
+  ] as const;
+  const botChannelGroup = WsRpcGroup.omit(
+    ...[...WsRpcGroup.requests.keys()].filter(
+      (tag): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, (typeof botChannelMethods)[number]> =>
+        !(botChannelMethods as ReadonlyArray<string>).includes(tag),
+    ),
+  );
+  const sampleBinding = {
+    id: "binding-1",
+    botId: BotId.make("bot-1"),
+    channelKind: "telegram" as const,
+    externalPeerId: "peer-1",
+    externalChatId: "chat-1",
+    displayName: null,
+    threadId: null,
+    pairingStatus: "revoked" as const,
+    pairingCodeHint: null,
+    createdAt: "2026-12-23T00:00:00.000Z",
+    updatedAt: "2026-12-23T00:00:00.000Z",
+  };
+
+  it.effect.each([
+    {
+      label: "settings:write without orchestration:operate",
+      scopes: [AuthSettingsWriteScope],
+      missing: AuthOrchestrationOperateScope,
+      revokeAllowed: true,
+    },
+    {
+      label: "orchestration:operate without settings:write",
+      scopes: [AuthOrchestrationOperateScope],
+      missing: AuthSettingsWriteScope,
+      revokeAllowed: false,
+    },
+  ])(
+    "rejects Telegram channel setup and pairing approval with $label",
+    ({ scopes, missing, revokeAllowed }) =>
+      Effect.gen(function* () {
+        const handled: Array<string> = [];
+        const client = yield* RpcTest.makeClient(botChannelGroup).pipe(
+          Effect.provide(
+            Layer.mergeAll(
+              botChannelGroup.toLayerHandler(WS_METHODS.botsChannelsUpsert, () =>
+                Effect.sync(() => {
+                  handled.push("upsert");
+                  return { configured: true };
+                }),
+              ),
+              botChannelGroup.toLayerHandler(WS_METHODS.botsChannelsApprovePairing, () =>
+                Effect.sync(() => {
+                  handled.push("approve");
+                  return { binding: { ...sampleBinding, pairingStatus: "approved" as const } };
+                }),
+              ),
+              botChannelGroup.toLayerHandler(WS_METHODS.botsChannelsRevoke, () =>
+                Effect.sync(() => {
+                  handled.push("revoke");
+                  return { binding: sampleBinding };
+                }),
+              ),
+              RpcAuthorization.layer(scopes),
+            ),
+          ),
+        );
+
+        expect(
+          yield* client[WS_METHODS.botsChannelsUpsert]({
+            botId: BotId.make("bot-1"),
+            channelKind: "telegram",
+          }).pipe(Effect.flip),
+        ).toMatchObject({
+          _tag: "EnvironmentAuthorizationError",
+          requiredPermission: missing,
+        });
+        expect(
+          yield* client[WS_METHODS.botsChannelsApprovePairing]({
+            bindingId: "binding-1",
+            pairingCode: "ABCD1234",
+          }).pipe(Effect.flip),
+        ).toMatchObject({
+          _tag: "EnvironmentAuthorizationError",
+          requiredPermission: missing,
+        });
+        if (revokeAllowed) {
+          expect(
+            yield* client[WS_METHODS.botsChannelsRevoke]({ bindingId: "binding-1" }),
+          ).toMatchObject({ binding: { id: "binding-1", pairingStatus: "revoked" } });
+          expect(handled).toEqual(["revoke"]);
+        } else {
+          expect(
+            yield* client[WS_METHODS.botsChannelsRevoke]({ bindingId: "binding-1" }).pipe(
+              Effect.flip,
+            ),
+          ).toMatchObject({
+            _tag: "EnvironmentAuthorizationError",
+            requiredPermission: AuthSettingsWriteScope,
+          });
+          expect(handled).toEqual([]);
+        }
+      }),
+  );
+
+  it.effect(
+    "allows Telegram channel setup and pairing approval with both settings:write and orchestration:operate",
+    () =>
+      Effect.gen(function* () {
+        const handled: Array<string> = [];
+        const client = yield* RpcTest.makeClient(botChannelGroup).pipe(
+          Effect.provide(
+            Layer.mergeAll(
+              botChannelGroup.toLayerHandler(WS_METHODS.botsChannelsUpsert, () =>
+                Effect.sync(() => {
+                  handled.push("upsert");
+                  return { configured: true };
+                }),
+              ),
+              botChannelGroup.toLayerHandler(WS_METHODS.botsChannelsApprovePairing, () =>
+                Effect.sync(() => {
+                  handled.push("approve");
+                  return { binding: { ...sampleBinding, pairingStatus: "approved" as const } };
+                }),
+              ),
+              botChannelGroup.toLayerHandler(WS_METHODS.botsChannelsRevoke, () =>
+                Effect.sync(() => {
+                  handled.push("revoke");
+                  return { binding: sampleBinding };
+                }),
+              ),
+              RpcAuthorization.layer([AuthSettingsWriteScope, AuthOrchestrationOperateScope]),
+            ),
+          ),
+        );
+
+        expect(
+          yield* client[WS_METHODS.botsChannelsUpsert]({
+            botId: BotId.make("bot-1"),
+            channelKind: "telegram",
+          }),
+        ).toEqual({ configured: true });
+        expect(
+          yield* client[WS_METHODS.botsChannelsApprovePairing]({
+            bindingId: "binding-1",
+            pairingCode: "ABCD1234",
+          }),
+        ).toMatchObject({ binding: { id: "binding-1", pairingStatus: "approved" } });
+        expect(handled).toEqual(["upsert", "approve"]);
+      }),
   );
 });
 
