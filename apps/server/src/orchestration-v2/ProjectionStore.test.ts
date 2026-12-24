@@ -15326,4 +15326,207 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         assert.deepStrictEqual(yield* countFts, [0, 0]);
       }),
   );
+
+  it.effect("reconciles active todo_list plans when their owning run settles", () =>
+    Effect.gen(function* () {
+      const store = yield* ProjectionStore.ProjectionStoreV2;
+      const sql = yield* SqlClient.SqlClient;
+      const now = yield* DateTime.now;
+      const threadId = yield* addRolledBackRecoveryCandidate("reconcile-todo-lists");
+      const initialProjection = yield* store.getThreadProjection(threadId);
+      const baseRun = initialProjection.runs[0]!;
+      let projected = initialProjection;
+      const applyBoth = (event: Parameters<typeof ProjectionStore.applyToProjection>[1]) =>
+        Effect.gen(function* () {
+          yield* store.apply(event);
+          projected = ProjectionStore.applyToProjection(projected, event);
+        });
+      const runDone = {
+        ...baseRun,
+        id: RunId.make("run:reconcile-todo:done"),
+        ordinal: 2,
+        userMessageId: MessageId.make("message:reconcile-todo:done"),
+        rootNodeId: NodeId.make("node:reconcile-todo:done-root"),
+        status: "running" as const,
+        completedAt: null,
+      };
+      const runRolledBack = {
+        ...baseRun,
+        id: RunId.make("run:reconcile-todo:rolled-back"),
+        ordinal: 3,
+        userMessageId: MessageId.make("message:reconcile-todo:rolled-back"),
+        rootNodeId: NodeId.make("node:reconcile-todo:rolled-back-root"),
+        status: "running" as const,
+        completedAt: null,
+      };
+      const runInterrupted = {
+        ...baseRun,
+        id: RunId.make("run:reconcile-todo:interrupted"),
+        ordinal: 4,
+        userMessageId: MessageId.make("message:reconcile-todo:interrupted"),
+        rootNodeId: NodeId.make("node:reconcile-todo:interrupted-root"),
+        status: "running" as const,
+        completedAt: null,
+      };
+      const runCancelled = {
+        ...baseRun,
+        id: RunId.make("run:reconcile-todo:cancelled"),
+        ordinal: 5,
+        userMessageId: MessageId.make("message:reconcile-todo:cancelled"),
+        rootNodeId: NodeId.make("node:reconcile-todo:cancelled-root"),
+        status: "running" as const,
+        completedAt: null,
+      };
+      for (const run of [runDone, runRolledBack, runInterrupted, runCancelled]) {
+        yield* applyBoth({
+          id: EventId.make(`event:${run.id}:create`),
+          type: "run.created",
+          threadId,
+          runId: run.id,
+          nodeId: run.rootNodeId,
+          driver,
+          providerInstanceId,
+          occurredAt: now,
+          payload: run,
+        });
+      }
+      const plans = [
+        {
+          id: PlanId.make("plan:reconcile-todo:done"),
+          runId: runDone.id,
+          nodeId: NodeId.make("node:reconcile-todo:done-plan"),
+        },
+        {
+          id: PlanId.make("plan:reconcile-todo:rolled-back"),
+          runId: runRolledBack.id,
+          nodeId: NodeId.make("node:reconcile-todo:rolled-back-plan"),
+        },
+        {
+          id: PlanId.make("plan:reconcile-todo:interrupted"),
+          runId: runInterrupted.id,
+          nodeId: NodeId.make("node:reconcile-todo:interrupted-plan"),
+        },
+        {
+          id: PlanId.make("plan:reconcile-todo:cancelled"),
+          runId: runCancelled.id,
+          nodeId: NodeId.make("node:reconcile-todo:cancelled-plan"),
+        },
+        {
+          id: PlanId.make("plan:reconcile-todo:reassigned"),
+          runId: runDone.id,
+          reportedByRunId: runRolledBack.id,
+          nodeId: NodeId.make("node:reconcile-todo:reassigned-plan"),
+        },
+      ];
+      for (const p of plans) {
+        yield* applyBoth({
+          id: EventId.make(`event:${p.id}:update`),
+          type: "plan.updated",
+          threadId,
+          runId: p.runId,
+          nodeId: p.nodeId,
+          driver,
+          occurredAt: now,
+          payload: {
+            id: p.id,
+            threadId,
+            runId: p.runId,
+            nodeId: p.nodeId,
+            kind: "todo_list",
+            status: "active",
+            steps: [],
+            ...(p.reportedByRunId === undefined ? {} : { reportedByRunId: p.reportedByRunId }),
+          },
+        });
+      }
+      const readStatus = (planId: string) =>
+        sql<{ readonly status: string; readonly jsonStatus: string }>`
+            SELECT status, json_extract(payload_json, '$.status') AS jsonStatus
+            FROM orchestration_v2_projection_plans
+            WHERE plan_id = ${planId}
+          `.pipe(Effect.map((rows) => rows[0]));
+      const assertBothStatus = (planId: string, expected: string) =>
+        Effect.gen(function* () {
+          assert.deepStrictEqual(yield* readStatus(planId), {
+            status: expected,
+            jsonStatus: expected,
+          });
+          assert.strictEqual(projected.plans.find((plan) => plan.id === planId)?.status, expected);
+        });
+
+      yield* applyBoth({
+        id: EventId.make("event:reconcile-todo:done-settle"),
+        type: "run.updated",
+        threadId,
+        runId: runDone.id,
+        nodeId: runDone.rootNodeId,
+        driver,
+        providerInstanceId,
+        occurredAt: now,
+        payload: { ...runDone, status: "completed", completedAt: now },
+      });
+      yield* assertBothStatus("plan:reconcile-todo:done", "completed");
+      yield* assertBothStatus("plan:reconcile-todo:reassigned", "active");
+
+      // A late out-of-order active plan update must not reopen a todo_list owned by a completed run.
+      yield* applyBoth({
+        id: EventId.make("event:reconcile-todo:done-late"),
+        type: "plan.updated",
+        threadId,
+        runId: runDone.id,
+        nodeId: NodeId.make("node:reconcile-todo:done-plan"),
+        driver,
+        occurredAt: now,
+        payload: {
+          id: PlanId.make("plan:reconcile-todo:done"),
+          threadId,
+          runId: runDone.id,
+          nodeId: NodeId.make("node:reconcile-todo:done-plan"),
+          kind: "todo_list",
+          status: "active",
+          steps: [],
+        },
+      });
+      yield* assertBothStatus("plan:reconcile-todo:done", "completed");
+
+      yield* applyBoth({
+        id: EventId.make("event:reconcile-todo:interrupted-settle"),
+        type: "run.updated",
+        threadId,
+        runId: runInterrupted.id,
+        nodeId: runInterrupted.rootNodeId,
+        driver,
+        providerInstanceId,
+        occurredAt: now,
+        payload: { ...runInterrupted, status: "interrupted", completedAt: now },
+      });
+      yield* applyBoth({
+        id: EventId.make("event:reconcile-todo:cancelled-settle"),
+        type: "run.updated",
+        threadId,
+        runId: runCancelled.id,
+        nodeId: runCancelled.rootNodeId,
+        driver,
+        providerInstanceId,
+        occurredAt: now,
+        payload: { ...runCancelled, status: "cancelled", completedAt: now },
+      });
+      yield* assertBothStatus("plan:reconcile-todo:interrupted", "active");
+      yield* assertBothStatus("plan:reconcile-todo:cancelled", "active");
+
+      yield* applyBoth({
+        id: EventId.make("event:reconcile-todo:rolled-back-settle"),
+        type: "run.updated",
+        threadId,
+        runId: runRolledBack.id,
+        nodeId: runRolledBack.rootNodeId,
+        driver,
+        providerInstanceId,
+        occurredAt: now,
+        payload: { ...runRolledBack, status: "rolled_back", completedAt: now },
+      });
+      yield* assertBothStatus("plan:reconcile-todo:rolled-back", "superseded");
+      yield* assertBothStatus("plan:reconcile-todo:reassigned", "superseded");
+    }),
+  );
 });
