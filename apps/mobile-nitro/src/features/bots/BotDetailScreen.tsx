@@ -2,12 +2,14 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   formatNotificationModeLabel,
   formatQuietHoursSummary,
+  isValidTelegramPairingCode,
+  normalizeTelegramPairingCode,
 } from "@t3tools/client-runtime/state/bots";
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { msg } from "gt-i18n";
 import { useState } from "react";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
-import { Text, View } from "nitro-ui-renderer";
+import { Text, TextInput, View } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
 import type { DetailRoutes } from "../../routes.ts";
@@ -34,6 +36,7 @@ export function BotDetailScreen() {
 
   const [section, setSection] = useState<DetailSection>("inbox");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [pairingCodes, setPairingCodes] = useState<Record<string, string>>({});
   const [actionError, setActionError] = useState<string | null>(null);
 
   const botQuery = useBotQuery(botEnvironment.get({ environmentId, input: { botId } }));
@@ -420,90 +423,140 @@ export function BotDetailScreen() {
           title={m(msg("Telegram channel"))}
           footer={
             channelsQuery.data?.configured
-              ? m(msg("Webhook configured. Approve or revoke peers below."))
-              : m(msg("Configure Telegram credentials on web or desktop settings."))
+              ? m(
+                  msg(
+                    "Webhook and bot token configured. Enter the code sent to Telegram to approve a pending peer.",
+                  ),
+                )
+              : m(
+                  msg(
+                    "Configure Telegram bot token and webhook secret on web or desktop settings.",
+                  ),
+                )
           }
         >
           {bindings.length === 0 ? (
             <GroupedRow title={m(msg("No paired peers"))} />
           ) : (
-            bindings.map((binding) => (
-              <View
-                key={binding.id}
-                layout={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 8,
-                  paddingLeft: 14,
-                  paddingRight: 14,
-                  paddingTop: 10,
-                  paddingBottom: 10,
-                }}
-              >
-                <View layout={{ flex: 1 }}>
-                  <Text
-                    fontSize={14}
-                    fontWeight="medium"
-                    color={theme.foreground}
-                    numberOfLines={1}
-                  >
-                    {binding.displayName ?? binding.externalPeerId}
-                  </Text>
-                  <Text fontSize={12} color={theme.muted} numberOfLines={2}>
-                    {`${binding.externalPeerId} · ${binding.externalChatId} · `}
-                    {binding.pairingStatus === "approved"
-                      ? m(msg("Approved"))
-                      : binding.pairingStatus === "revoked"
-                        ? m(msg("Revoked"))
-                        : m(msg("Pending"))}
-                    {binding.pairingCodeHint ? ` · **${binding.pairingCodeHint}` : ""}
-                  </Text>
-                </View>
-                <View layout={{ flexDirection: "row", gap: 6 }}>
-                  {binding.pairingStatus === "pending" ? (
-                    <Button
-                      compact
-                      tone="primary"
-                      label={m(msg("Approve"))}
-                      disabled={!canConfigureChannels || busyId === binding.id}
-                      onPress={async () => {
-                        setBusyId(binding.id);
-                        setActionError(null);
-                        const result = await runBotCommand(botEnvironment.channelsApprovePairing, {
-                          environmentId,
-                          input: { bindingId: binding.id },
-                        });
-                        setBusyId(null);
-                        if (result._tag === "Failure") {
-                          setActionError(m(msg("Could not approve Telegram pairing.")));
-                        }
+            bindings.map((binding) => {
+              const codeValue = pairingCodes[binding.id] ?? "";
+              const isPending = binding.pairingStatus === "pending";
+              const isBusy = busyId === binding.id;
+              return (
+                <View
+                  key={binding.id}
+                  layout={{
+                    flexDirection: "column",
+                    gap: 8,
+                    paddingLeft: 14,
+                    paddingRight: 14,
+                    paddingTop: 10,
+                    paddingBottom: 10,
+                  }}
+                >
+                  <View layout={{ flex: 1 }}>
+                    <Text
+                      fontSize={14}
+                      fontWeight="medium"
+                      color={theme.foreground}
+                      numberOfLines={1}
+                    >
+                      {binding.displayName ?? binding.externalPeerId}
+                    </Text>
+                    <Text fontSize={12} color={theme.muted} numberOfLines={2}>
+                      {`${binding.externalPeerId} · ${binding.externalChatId} · `}
+                      {binding.pairingStatus === "approved"
+                        ? m(msg("Approved"))
+                        : binding.pairingStatus === "revoked"
+                          ? m(msg("Revoked"))
+                          : m(msg("Pending"))}
+                      {binding.pairingCodeHint ? ` · **${binding.pairingCodeHint}` : ""}
+                    </Text>
+                  </View>
+                  {isPending ? (
+                    <TextInput
+                      key={`${binding.id}:${section}`}
+                      placeholder={m(msg("Pairing code"))}
+                      defaultValue={codeValue}
+                      onTextChanged={(change) =>
+                        setPairingCodes((prev) => ({ ...prev, [binding.id]: change.text }))
+                      }
+                      onBeforeTextChange={(edit) =>
+                        canConfigureChannels && !isBusy && edit.proposedText.length <= 8
+                          ? edit.proposedText
+                          : edit.text
+                      }
+                      layout={{
+                        height: 44,
+                        paddingLeft: 12,
+                        paddingRight: 12,
+                        borderWidth: 1,
+                      }}
+                      style={{
+                        background: theme.inputBackground,
+                        cornerRadius: 10,
+                        borderColor: theme.inputBorder,
                       }}
                     />
                   ) : null}
-                  {binding.pairingStatus !== "revoked" ? (
-                    <Button
-                      compact
-                      tone="secondary"
-                      label={m(msg("Revoke"))}
-                      disabled={!canConfigureChannels || busyId === binding.id}
-                      onPress={async () => {
-                        setBusyId(binding.id);
-                        setActionError(null);
-                        const result = await runBotCommand(botEnvironment.channelsRevoke, {
-                          environmentId,
-                          input: { bindingId: binding.id },
-                        });
-                        setBusyId(null);
-                        if (result._tag === "Failure") {
-                          setActionError(m(msg("Could not revoke Telegram pairing.")));
+                  <View layout={{ flexDirection: "row", gap: 6 }}>
+                    {isPending ? (
+                      <Button
+                        compact
+                        tone="primary"
+                        label={m(msg("Approve"))}
+                        disabled={
+                          !canConfigureChannels || isBusy || !isValidTelegramPairingCode(codeValue)
                         }
-                      }}
-                    />
-                  ) : null}
+                        onPress={async () => {
+                          const code = normalizeTelegramPairingCode(codeValue);
+                          if (!isValidTelegramPairingCode(code)) return;
+                          setBusyId(binding.id);
+                          setActionError(null);
+                          const result = await runBotCommand(
+                            botEnvironment.channelsApprovePairing,
+                            {
+                              environmentId,
+                              input: { bindingId: binding.id, pairingCode: code },
+                            },
+                          );
+                          setBusyId(null);
+                          if (result._tag === "Failure") {
+                            setActionError(m(msg("Could not approve Telegram pairing.")));
+                            return;
+                          }
+                          setPairingCodes((prev) => {
+                            const next = { ...prev };
+                            delete next[binding.id];
+                            return next;
+                          });
+                        }}
+                      />
+                    ) : null}
+                    {binding.pairingStatus !== "revoked" ? (
+                      <Button
+                        compact
+                        tone="secondary"
+                        label={m(msg("Revoke"))}
+                        disabled={!canConfigureChannels || isBusy}
+                        onPress={async () => {
+                          setBusyId(binding.id);
+                          setActionError(null);
+                          const result = await runBotCommand(botEnvironment.channelsRevoke, {
+                            environmentId,
+                            input: { bindingId: binding.id },
+                          });
+                          setBusyId(null);
+                          if (result._tag === "Failure") {
+                            setActionError(m(msg("Could not revoke Telegram pairing.")));
+                          }
+                        }}
+                      />
+                    ) : null}
+                  </View>
                 </View>
-              </View>
-            ))
+              );
+            })
           )}
         </GroupedSection>
       ) : null}

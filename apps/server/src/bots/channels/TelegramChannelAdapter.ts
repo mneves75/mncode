@@ -8,9 +8,14 @@ import { BotOperationError } from "@t3tools/contracts/bots";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as SqlClient from "effect/sql/SqlClient";
 
@@ -53,9 +58,73 @@ const secretKeyFor = telegramSecretKeyFor;
 
 const SYNTHETIC_TELEGRAM_SENDER_IDS = new Set(["1087968824", "136817688", "777000"]);
 const MAX_PENDING_BINDINGS_PER_BOT = 50;
+const MAX_PAIRING_ATTEMPTS = 5;
+const PAIRING_CODE_LENGTH = 8;
 const MAX_TELEGRAM_MESSAGES_PER_BINDING_PER_HOUR = 20;
 const MAX_TELEGRAM_MESSAGES_PER_BOT_PER_HOUR = 60;
 const HOUR_MS = 60 * 60 * 1000;
+const TELEGRAM_SEND_TIMEOUT_MS = 10_000;
+
+export class TelegramOutboundTransport extends Context.Service<
+  TelegramOutboundTransport,
+  {
+    readonly sendMessage: (input: {
+      readonly botToken: string;
+      readonly chatId: string;
+      readonly text: string;
+    }) => Effect.Effect<void, BotOperationError>;
+  }
+>()("t3/bots/channels/TelegramChannelAdapter/TelegramOutboundTransport") {}
+
+const PAIRING_CODE_PATTERN = /^[0-9A-F]{8}$/;
+const TelegramSendMessageResponse = Schema.Struct({
+  ok: Schema.Boolean,
+});
+const decodeTelegramSendMessageResponse = Schema.decodeUnknownEffect(TelegramSendMessageResponse);
+
+const defaultOutboundTransport: TelegramOutboundTransport["Service"] = {
+  sendMessage: Effect.fn("TelegramOutboundTransport.sendMessage")(
+    function* (input) {
+      const client = yield* HttpClient.HttpClient;
+      const request = yield* HttpClientRequest.post(
+        `https://api.telegram.org/bot${encodeURIComponent(input.botToken)}/sendMessage`,
+      ).pipe(
+        HttpClientRequest.bodyJson({
+          chat_id: input.chatId,
+          text: input.text,
+        }),
+      );
+      const response = yield* client
+        .execute(request)
+        .pipe(Effect.timeout(Duration.millis(TELEGRAM_SEND_TIMEOUT_MS)));
+      if (response.status < 200 || response.status >= 300) {
+        return yield* new BotOperationError({
+          code: "io_error",
+          message: "Failed to deliver Telegram pairing code.",
+        });
+      }
+      const payload = yield* response.json;
+      const decoded = yield* decodeTelegramSendMessageResponse(payload);
+      if (!decoded.ok) {
+        return yield* new BotOperationError({
+          code: "io_error",
+          message: "Failed to deliver Telegram pairing code.",
+        });
+      }
+    },
+    Effect.provide(FetchHttpClient.layer),
+    Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
+    Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
+    Effect.mapError(
+      () =>
+        // oxlint-disable-next-line t3code/require-error-cause -- Telegram request URL embeds botToken; omit raw cause to prevent secret leakage.
+        new BotOperationError({
+          code: "io_error",
+          message: "Failed to deliver Telegram pairing code.",
+        }),
+    ),
+  ),
+};
 
 function consumeSlidingWindow(
   buckets: Map<string, Array<number>>,
@@ -94,6 +163,7 @@ function parseTelegramUpdate(payload: unknown): InboundChannelMessage | null {
   const from = message.from as Record<string, unknown> | undefined;
   const chat = message.chat as Record<string, unknown> | undefined;
   if (from?.id === undefined || chat?.id === undefined || from.is_bot === true) return null;
+  if (chat.type !== "private") return null;
   const externalPeerId = String(from.id);
   if (SYNTHETIC_TELEGRAM_SENDER_IDS.has(externalPeerId)) return null;
   const displayName =
@@ -139,7 +209,7 @@ export class TelegramChannelService extends Context.Service<
     }) => Effect.Effect<{ readonly configured: boolean }, BotOperationError>;
     readonly approvePairing: (input: {
       readonly bindingId: string;
-      readonly pairingCode?: string | undefined;
+      readonly pairingCode: string;
     }) => Effect.Effect<BotChannelBinding, BotOperationError>;
     readonly revokeBinding: (
       bindingId: string,
@@ -160,7 +230,10 @@ const make = Effect.gen(function* () {
   const secretStoreOpt = yield* Effect.serviceOption(ServerSecretStore.ServerSecretStore);
   const sql = yield* SqlClient.SqlClient;
   const random = yield* SecureRandom.SecureRandom;
+  const outboundOpt = yield* Effect.serviceOption(TelegramOutboundTransport);
+  const outbound = Option.isSome(outboundOpt) ? outboundOpt.value : defaultOutboundTransport;
   const bindingLocks = new Map<string, Semaphore.Semaphore>();
+  const pairingAttempts = new Map<string, number>();
   const bindingWindow = new Map<string, Array<number>>();
   const botWindow = new Map<string, Array<number>>();
   const getBindingLock = (bindingId: string): Semaphore.Semaphore => {
@@ -185,17 +258,22 @@ const make = Effect.gen(function* () {
   const listBindings: TelegramChannelService["Service"]["listBindings"] = Effect.fn(
     "TelegramChannelService.listBindings",
   )(function* (botId) {
-    const [bindings, webhookSecret] = yield* Effect.all([
+    const [bindings, webhookSecret, botToken] = yield* Effect.all([
       automationStore
         .listChannelBindings(botId)
         .pipe(
           Effect.mapError((e) => new BotOperationError({ code: "io_error", message: e.message })),
         ),
       getSecret(secretKeyFor(botId, "webhookSecret")),
+      getSecret(secretKeyFor(botId, "botToken")),
     ]);
     return {
       bindings: bindings.map(stripHash),
-      configured: typeof webhookSecret === "string" && webhookSecret.length > 0,
+      configured:
+        typeof webhookSecret === "string" &&
+        webhookSecret.length > 0 &&
+        typeof botToken === "string" &&
+        botToken.length > 0,
     };
   });
 
@@ -274,8 +352,17 @@ const make = Effect.gen(function* () {
           ),
         );
     }
-    const current = yield* getSecret(secretKey);
-    return { configured: typeof current === "string" && current.length > 0 };
+    const [currentSecret, currentToken] = yield* Effect.all([
+      getSecret(secretKey),
+      getSecret(tokenKey),
+    ]);
+    return {
+      configured:
+        typeof currentSecret === "string" &&
+        currentSecret.length > 0 &&
+        typeof currentToken === "string" &&
+        currentToken.length > 0,
+    };
   });
 
   const approvePairing: TelegramChannelService["Service"]["approvePairing"] = Effect.fn(
@@ -292,14 +379,47 @@ const make = Effect.gen(function* () {
         message: "Channel binding not found.",
       });
     }
-    if (
-      input.pairingCode !== undefined &&
-      binding.pairingCodeHash !== null &&
-      !verifySharedSecretConstantTime(
-        sha256Hex(input.pairingCode.trim().toUpperCase()),
-        binding.pairingCodeHash,
-      )
-    ) {
+    if (binding.pairingStatus !== "pending" || binding.pairingCodeHash === null) {
+      return yield* new BotOperationError({
+        code: "conflict",
+        message: "Channel pairing is no longer pending.",
+      });
+    }
+    const normalizedCode =
+      typeof input.pairingCode === "string" ? input.pairingCode.trim().toUpperCase() : "";
+    if (!PAIRING_CODE_PATTERN.test(normalizedCode)) {
+      return yield* new BotOperationError({
+        code: "invalid_request",
+        message: "Pairing code must be 8 hexadecimal characters.",
+      });
+    }
+    const expectedHash = binding.pairingCodeHash;
+    const codeMatches = verifySharedSecretConstantTime(sha256Hex(normalizedCode), expectedHash);
+    if (!codeMatches) {
+      const attempts = (pairingAttempts.get(binding.id) ?? 0) + 1;
+      if (attempts >= MAX_PAIRING_ATTEMPTS) {
+        const nowIso = DateTime.formatIso(yield* DateTime.now);
+        const revoked = yield* automationStore
+          .updateChannelBindingStatus({
+            id: binding.id,
+            status: "revoked",
+            expectedStatus: "pending",
+            expectedPairingCodeHash: expectedHash,
+            nowIso,
+          })
+          .pipe(
+            Effect.mapError((e) => new BotOperationError({ code: "io_error", message: e.message })),
+          );
+        if (revoked) {
+          pairingAttempts.delete(binding.id);
+          yield* botStore.notifyChanged();
+        }
+        return yield* new BotOperationError({
+          code: "policy_denied",
+          message: "Too many invalid pairing attempts; this chat has been revoked.",
+        });
+      }
+      pairingAttempts.set(binding.id, attempts);
       return yield* new BotOperationError({
         code: "policy_denied",
         message: "Pairing code does not match.",
@@ -311,6 +431,7 @@ const make = Effect.gen(function* () {
         id: binding.id,
         status: "approved",
         expectedStatus: "pending",
+        expectedPairingCodeHash: expectedHash,
         nowIso,
       })
       .pipe(
@@ -322,6 +443,7 @@ const make = Effect.gen(function* () {
         message: "Channel pairing is no longer pending.",
       });
     }
+    pairingAttempts.delete(binding.id);
     yield* botStore.notifyChanged();
     return stripHash({
       ...binding,
@@ -351,6 +473,7 @@ const make = Effect.gen(function* () {
       .pipe(
         Effect.mapError((e) => new BotOperationError({ code: "io_error", message: e.message })),
       );
+    pairingAttempts.delete(bindingId);
     yield* botStore.notifyChanged();
     return stripHash({
       ...binding,
@@ -443,38 +566,82 @@ const make = Effect.gen(function* () {
           ...(binding.pairingCodeHint === null ? {} : { pairingCodeHint: binding.pairingCodeHint }),
         };
       }
-      const existingBindings = yield* automationStore
-        .listChannelBindings(botId)
-        .pipe(
-          Effect.mapError((e) => new BotOperationError({ code: "io_error", message: e.message })),
+      const botToken = yield* getSecret(secretKeyFor(botId, "botToken"));
+      if (typeof botToken !== "string" || botToken.trim().length === 0) {
+        yield* Effect.logWarning(
+          "Telegram bot token missing; ignoring unpaired chat without creating binding",
+          { botId },
         );
-      if (
-        existingBindings.filter((entry) => entry.pairingStatus === "pending").length >=
-        MAX_PENDING_BINDINGS_PER_BOT
-      ) {
+        yield* acceptWebhookBody(scope, bodyHash, `pairing_unconfigured:${nowMs}`).pipe(
+          Effect.provideService(SqlClient.SqlClient, sql),
+          Effect.ignore,
+        );
         return { ok: true, status: "ignored" };
       }
-      const codeRaw = (yield* random.uuidV4()).replaceAll("-", "").slice(0, 6).toUpperCase();
+      const codeRaw = (yield* random.uuidV4())
+        .replaceAll("-", "")
+        .slice(0, PAIRING_CODE_LENGTH)
+        .toUpperCase();
+      const pairingCodeHash = sha256Hex(codeRaw);
       const hint = codeRaw.slice(-BOT_CHANNEL_PAIRING_CODE_HINT_LEN);
+      const bindingId = `cb_${yield* random.uuidV4()}`;
       const nowIso = DateTime.formatIso(yield* DateTime.now);
-      yield* automationStore
-        .upsertChannelBinding({
-          id: `cb_${yield* random.uuidV4()}`,
-          botId,
-          channelKind: "telegram",
-          externalPeerId: inbound.externalPeerId,
-          externalChatId: inbound.externalChatId,
-          displayName: inbound.displayName,
-          threadId: null,
-          pairingStatus: "pending",
-          pairingCodeHash: sha256Hex(codeRaw),
-          pairingCodeHint: hint,
-          createdAt: nowIso as IsoDateTime,
-          updatedAt: nowIso as IsoDateTime,
+      const reserved = yield* automationStore
+        .reservePendingChannelBinding({
+          binding: {
+            id: bindingId,
+            botId,
+            channelKind: "telegram",
+            externalPeerId: inbound.externalPeerId,
+            externalChatId: inbound.externalChatId,
+            displayName: inbound.displayName,
+            threadId: null,
+            pairingStatus: "pending",
+            pairingCodeHash,
+            pairingCodeHint: hint,
+            createdAt: nowIso as IsoDateTime,
+            updatedAt: nowIso as IsoDateTime,
+          },
+          maxPending: MAX_PENDING_BINDINGS_PER_BOT,
         })
         .pipe(
           Effect.mapError((e) => new BotOperationError({ code: "io_error", message: e.message })),
         );
+      if (!reserved) {
+        yield* acceptWebhookBody(scope, bodyHash, `pairing_rejected:${nowMs}`).pipe(
+          Effect.provideService(SqlClient.SqlClient, sql),
+          Effect.ignore,
+        );
+        return { ok: true, status: "ignored" };
+      }
+      const delivered = yield* outbound
+        .sendMessage({
+          botToken,
+          chatId: inbound.externalChatId,
+          text: `mncode pairing code: ${codeRaw}\nEnter this code in mncode to approve this chat.`,
+        })
+        .pipe(
+          Effect.as(true),
+          Effect.catch((err) =>
+            Effect.logWarning("Failed to send Telegram pairing code; releasing reservation", {
+              botId,
+              code: err.code,
+            }).pipe(Effect.as(false)),
+          ),
+        );
+      if (!delivered) {
+        yield* automationStore
+          .deleteChannelBindingIfPendingWithHash({
+            id: bindingId,
+            expectedPairingCodeHash: pairingCodeHash,
+          })
+          .pipe(Effect.ignore);
+        yield* acceptWebhookBody(scope, bodyHash, `pairing_failed:${nowMs}`).pipe(
+          Effect.provideService(SqlClient.SqlClient, sql),
+          Effect.ignore,
+        );
+        return { ok: true, status: "ignored" };
+      }
       yield* botStore.notifyChanged();
       yield* acceptWebhookBody(scope, bodyHash, `pairing:${nowMs}`).pipe(
         Effect.provideService(SqlClient.SqlClient, sql),

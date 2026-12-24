@@ -2096,8 +2096,6 @@
   "30744965b7824336": "Desactivado",
   "69cbe094246488a4": "No handoffs yet",
   "e4a5dfcb0fb65d7d": "Telegram channel",
-  "b3c6e3c047b0da1c": "Webhook configured. Approve or revoke peers below.",
-  "0a8961b4560d0cc5": "Configure Telegram credentials on web or desktop settings.",
   "0820e9c33ba8b967": "No paired peers",
   "b18e3e588eda37c4": "Approved",
   "9cf4d5aa7762b02f": "Revoked",
@@ -8306,5 +8304,9 @@
   "1ab119761e56e578": "Define las apariencias clara y oscura",
   "24acaf6376f08666": ["Tema ", ["theme"]],
   "fc81bc22e1922b68": ["Apariencia ", ["mode"]],
-  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran."
+  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran.",
+  "88d7b446ef9cbc59": "Webhook y token del bot configurados. Introduce el código enviado a Telegram para aprobar un par pendiente.",
+  "482439ae404b638e": "Configura el token del bot y el secreto del webhook de Telegram en los ajustes web o de escritorio.",
+  "312f03bcbe340ef9": "Se requieren el token del bot y el secreto del webhook para enviar códigos de vinculación a Telegram.",
+  "1a5d05f49d761e4d": "Código de vinculación de Telegram"
 }

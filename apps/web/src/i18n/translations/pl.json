@@ -14936,5 +14936,7 @@
   "8a7fde7c3ead39fc": "Przewodnik przeglądu gotowy",
   "6d7f7e9d1c304fbf": "Przewodnik przeglądu nie powiódł się",
   "3c0251c48f1b09b1": "Otwórz przewodnik",
-  "f105ebba00bd4f07": "Nie udało się rozpocząć przewodnika przeglądu"
+  "f105ebba00bd4f07": "Nie udało się rozpocząć przewodnika przeglądu",
+  "0e657503f433e089": "Aby wysyłać kody parowania do Telegrama, wymagane są token bota oraz sekret webhooka.",
+  "1a5d05f49d761e4d": "Kod parowania Telegrama"
 }

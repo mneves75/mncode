@@ -248,6 +248,9 @@ export class BotAutomationStore extends Context.Service<
     readonly listChannelBindings: (
       botId: BotId,
     ) => Effect.Effect<ReadonlyArray<StoredChannelBinding>, BotAutomationStoreError>;
+    readonly countPendingChannelBindings: (
+      botId: BotId,
+    ) => Effect.Effect<number, BotAutomationStoreError>;
     readonly findChannelBinding: (input: {
       readonly botId: BotId;
       readonly channelKind: BotChannelKind;
@@ -260,6 +263,14 @@ export class BotAutomationStore extends Context.Service<
     readonly upsertChannelBinding: (
       binding: StoredChannelBinding,
     ) => Effect.Effect<void, BotAutomationStoreError>;
+    readonly reservePendingChannelBinding: (input: {
+      readonly binding: StoredChannelBinding;
+      readonly maxPending: number;
+    }) => Effect.Effect<boolean, BotAutomationStoreError>;
+    readonly deleteChannelBindingIfPendingWithHash: (input: {
+      readonly id: string;
+      readonly expectedPairingCodeHash: string;
+    }) => Effect.Effect<boolean, BotAutomationStoreError>;
     readonly setChannelBindingThreadIfApproved: (input: {
       readonly id: string;
       readonly threadId: ThreadId;
@@ -269,6 +280,7 @@ export class BotAutomationStore extends Context.Service<
       readonly id: string;
       readonly status: BotChannelPairingStatus;
       readonly expectedStatus?: BotChannelPairingStatus | undefined;
+      readonly expectedPairingCodeHash?: string | undefined;
       readonly nowIso: string;
     }) => Effect.Effect<boolean, BotAutomationStoreError>;
   }
@@ -545,6 +557,16 @@ const make = Effect.gen(function* () {
     return rows.map(toBinding);
   });
 
+  const countPendingChannelBindings: BotAutomationStore["Service"]["countPendingChannelBindings"] =
+    Effect.fn("BotAutomationStore.countPendingChannelBindings")(function* (botId) {
+      const rows = yield* sql<{ readonly count: number }>`
+        SELECT COUNT(*) AS count
+        FROM bot_channel_bindings
+        WHERE bot_id = ${botId} AND pairing_status = 'pending'
+      `.pipe(Effect.mapError(mapError("countPendingChannelBindings")));
+      return Number(rows[0]?.count ?? 0);
+    });
+
   const findChannelBinding: BotAutomationStore["Service"]["findChannelBinding"] = Effect.fn(
     "BotAutomationStore.findChannelBinding",
   )(function* (input) {
@@ -592,6 +614,47 @@ const make = Effect.gen(function* () {
     `.pipe(Effect.mapError(mapError("upsertChannelBinding")));
   });
 
+  const reservePendingChannelBinding: BotAutomationStore["Service"]["reservePendingChannelBinding"] =
+    Effect.fn("BotAutomationStore.reservePendingChannelBinding")(function* ({
+      binding,
+      maxPending,
+    }) {
+      const inserted = yield* sql<{ readonly id: string }>`
+        INSERT INTO bot_channel_bindings (
+          id, bot_id, channel_kind, external_peer_id, external_chat_id,
+          display_name, thread_id, pairing_status, pairing_code_hash, pairing_code_hint,
+          created_at, updated_at
+        )
+        SELECT
+          ${binding.id}, ${binding.botId}, ${binding.channelKind}, ${binding.externalPeerId},
+          ${binding.externalChatId}, ${binding.displayName}, ${binding.threadId},
+          'pending', ${binding.pairingCodeHash}, ${binding.pairingCodeHint},
+          ${binding.createdAt}, ${binding.updatedAt}
+        WHERE (
+          SELECT COUNT(*) FROM bot_channel_bindings
+          WHERE bot_id = ${binding.botId} AND pairing_status = 'pending'
+        ) < ${maxPending}
+        ON CONFLICT(bot_id, channel_kind, external_peer_id, external_chat_id) DO NOTHING
+        RETURNING id
+      `.pipe(Effect.mapError(mapError("reservePendingChannelBinding")));
+      return inserted.length > 0;
+    });
+
+  const deleteChannelBindingIfPendingWithHash: BotAutomationStore["Service"]["deleteChannelBindingIfPendingWithHash"] =
+    Effect.fn("BotAutomationStore.deleteChannelBindingIfPendingWithHash")(function* ({
+      id,
+      expectedPairingCodeHash,
+    }) {
+      const deleted = yield* sql<{ readonly id: string }>`
+        DELETE FROM bot_channel_bindings
+        WHERE id = ${id}
+          AND pairing_status = 'pending'
+          AND pairing_code_hash = ${expectedPairingCodeHash}
+        RETURNING id
+      `.pipe(Effect.mapError(mapError("deleteChannelBindingIfPendingWithHash")));
+      return deleted.length > 0;
+    });
+
   const setChannelBindingThreadIfApproved: BotAutomationStore["Service"]["setChannelBindingThreadIfApproved"] =
     Effect.fn("BotAutomationStore.setChannelBindingThreadIfApproved")(function* (input) {
       const updated = yield* sql<{ readonly id: string }>`
@@ -607,23 +670,34 @@ const make = Effect.gen(function* () {
   const updateChannelBindingStatus: BotAutomationStore["Service"]["updateChannelBindingStatus"] =
     Effect.fn("BotAutomationStore.updateChannelBindingStatus")(function* (input) {
       const updated = yield* (
-        input.expectedStatus === undefined
+        input.expectedStatus !== undefined && input.expectedPairingCodeHash !== undefined
           ? sql<{ readonly id: string }>`
               UPDATE bot_channel_bindings
               SET pairing_status = ${input.status},
                   pairing_code_hash = NULL,
                   updated_at = ${input.nowIso}
               WHERE id = ${input.id}
+                AND pairing_status = ${input.expectedStatus}
+                AND pairing_code_hash = ${input.expectedPairingCodeHash}
               RETURNING id
             `
-          : sql<{ readonly id: string }>`
-              UPDATE bot_channel_bindings
-              SET pairing_status = ${input.status},
-                  pairing_code_hash = NULL,
-                  updated_at = ${input.nowIso}
-              WHERE id = ${input.id} AND pairing_status = ${input.expectedStatus}
-              RETURNING id
-            `
+          : input.expectedStatus !== undefined
+            ? sql<{ readonly id: string }>`
+                UPDATE bot_channel_bindings
+                SET pairing_status = ${input.status},
+                    pairing_code_hash = NULL,
+                    updated_at = ${input.nowIso}
+                WHERE id = ${input.id} AND pairing_status = ${input.expectedStatus}
+                RETURNING id
+              `
+            : sql<{ readonly id: string }>`
+                UPDATE bot_channel_bindings
+                SET pairing_status = ${input.status},
+                    pairing_code_hash = NULL,
+                    updated_at = ${input.nowIso}
+                WHERE id = ${input.id}
+                RETURNING id
+              `
       ).pipe(Effect.mapError(mapError("updateChannelBindingStatus")));
       return updated.length > 0;
     });
@@ -645,9 +719,12 @@ const make = Effect.gen(function* () {
     createProposal,
     updateProposalStatus,
     listChannelBindings,
+    countPendingChannelBindings,
     findChannelBinding,
     getChannelBinding,
     upsertChannelBinding,
+    reservePendingChannelBinding,
+    deleteChannelBindingIfPendingWithHash,
     setChannelBindingThreadIfApproved,
     updateChannelBindingStatus,
   });

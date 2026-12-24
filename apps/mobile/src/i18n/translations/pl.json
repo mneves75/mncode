@@ -2132,8 +2132,6 @@
   "30744965b7824336": "Wyłączone",
   "69cbe094246488a4": "No handoffs yet",
   "e4a5dfcb0fb65d7d": "Telegram channel",
-  "b3c6e3c047b0da1c": "Webhook configured. Approve or revoke peers below.",
-  "0a8961b4560d0cc5": "Configure Telegram credentials on web or desktop settings.",
   "0820e9c33ba8b967": "No paired peers",
   "b18e3e588eda37c4": "Approved",
   "9cf4d5aa7762b02f": "Revoked",
@@ -8933,5 +8931,9 @@
   "1ab119761e56e578": "Ustawia zarówno jasny, jak i ciemny wygląd",
   "24acaf6376f08666": ["Motyw ", ["theme"]],
   "fc81bc22e1922b68": ["Wygląd ", ["mode"]],
-  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne."
+  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne.",
+  "88d7b446ef9cbc59": "Webhook i token bota są skonfigurowane. Wpisz kod wysłany na Telegram, aby zatwierdzić oczekującego partnera.",
+  "482439ae404b638e": "Skonfiguruj token bota i sekret webhooka Telegrama w ustawieniach aplikacji webowej lub desktopowej.",
+  "312f03bcbe340ef9": "Aby wysyłać kody parowania do Telegrama, wymagane są token bota oraz sekret webhooka.",
+  "1a5d05f49d761e4d": "Kod parowania Telegrama"
 }

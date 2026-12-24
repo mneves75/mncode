@@ -1,6 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   formatNotificationModeLabel,
+  isValidTelegramPairingCode,
+  normalizeTelegramPairingCode,
   parseQuietHourRange,
   parseSmartRouteParticipants,
 } from "@t3tools/client-runtime/state/bots";
@@ -285,6 +287,7 @@ export function BotAutonomyMobileSection(props: {
   const [freezePrefix, setFreezePrefix] = useState(props.bot.freezePromptPrefix ?? false);
   const [tgToken, setTgToken] = useState("");
   const [tgSecret, setTgSecret] = useState("");
+  const [pairingCodes, setPairingCodes] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [busyBindingId, setBusyBindingId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -349,12 +352,14 @@ export function BotAutonomyMobileSection(props: {
   };
 
   const handleApproveBinding = async (bindingId: string) => {
-    if (!canConfigureChannels || busyBindingId !== null) return;
+    const code = normalizeTelegramPairingCode(pairingCodes[bindingId] ?? "");
+    if (!canConfigureChannels || busyBindingId !== null || !isValidTelegramPairingCode(code))
+      return;
     setBusyBindingId(bindingId);
     setTgError(null);
     const result = await approvePairing({
       environmentId: props.environmentId,
-      input: { bindingId },
+      input: { bindingId, pairingCode: code },
     });
     setBusyBindingId(null);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
@@ -362,6 +367,14 @@ export function BotAutonomyMobileSection(props: {
       setTgError(
         failure instanceof Error ? failure.message : gt`Failed to approve Telegram pairing.`,
       );
+      return;
+    }
+    if (result._tag === "Success") {
+      setPairingCodes((prev) => {
+        const next = { ...prev };
+        delete next[bindingId];
+        return next;
+      });
     }
   };
 
@@ -504,51 +517,79 @@ export function BotAutonomyMobileSection(props: {
             disabled={!canConfigureChannels || saving}
             onPress={() => void handleSaveTelegram()}
           />
-          {bindings.map((binding) => (
-            <View
-              key={binding.id}
-              className="flex-row items-start justify-between gap-2 rounded-xl border border-border bg-screen p-2.5"
-            >
-              <View className="min-w-0 flex-1">
-                <Text className="text-sm font-t3-medium text-foreground" numberOfLines={1}>
-                  {binding.displayName ?? binding.externalPeerId}
-                </Text>
-                <Text
-                  textRole="caption"
-                  className="text-foreground-muted tabular-nums"
-                  numberOfLines={2}
-                >
-                  {`${binding.externalPeerId} · ${binding.externalChatId} · `}
-                  {binding.pairingStatus === "approved"
-                    ? gt`Approved`
-                    : binding.pairingStatus === "revoked"
-                      ? gt`Revoked`
-                      : gt`Pending`}
-                  {binding.pairingCodeHint ? ` · **${binding.pairingCodeHint}` : ""}
-                </Text>
-              </View>
-              <View className="shrink-0 flex-row gap-1.5">
-                {binding.pairingStatus === "pending" ? (
-                  <Button
-                    label={gt`Approve`}
-                    tone="primary"
-                    size="compact"
-                    disabled={!canConfigureChannels || busyBindingId === binding.id}
-                    onPress={() => void handleApproveBinding(binding.id)}
+          <Text textRole="caption" className="text-foreground-muted">
+            {gt`Both bot token and webhook secret are required to send pairing codes to Telegram.`}
+          </Text>
+          {bindings.map((binding) => {
+            const codeValue = pairingCodes[binding.id] ?? "";
+            const isPending = binding.pairingStatus === "pending";
+            const isBusy = busyBindingId === binding.id;
+            return (
+              <View
+                key={binding.id}
+                className="gap-2.5 rounded-xl border border-border bg-screen p-3"
+              >
+                <View className="min-w-0">
+                  <Text className="text-sm font-t3-medium text-foreground" numberOfLines={1}>
+                    {binding.displayName ?? binding.externalPeerId}
+                  </Text>
+                  <Text
+                    textRole="caption"
+                    className="text-foreground-muted tabular-nums"
+                    numberOfLines={2}
+                  >
+                    {`${binding.externalPeerId} · ${binding.externalChatId} · `}
+                    {binding.pairingStatus === "approved"
+                      ? gt`Approved`
+                      : binding.pairingStatus === "revoked"
+                        ? gt`Revoked`
+                        : gt`Pending`}
+                    {binding.pairingCodeHint ? ` · **${binding.pairingCodeHint}` : ""}
+                  </Text>
+                </View>
+                {isPending ? (
+                  <TextInput
+                    value={codeValue}
+                    onChangeText={(text) =>
+                      setPairingCodes((prev) => ({ ...prev, [binding.id]: text }))
+                    }
+                    autoCapitalize="characters"
+                    autoCorrect={false}
+                    spellCheck={false}
+                    maxLength={8}
+                    returnKeyType="done"
+                    editable={canConfigureChannels && !isBusy}
+                    accessibilityLabel={gt`Telegram pairing code`}
+                    placeholder={gt`Pairing code`}
+                    onSubmitEditing={() => void handleApproveBinding(binding.id)}
+                    className="min-h-[44px] rounded-xl border border-border bg-screen px-3 py-2 text-base text-foreground tabular-nums"
                   />
                 ) : null}
-                {binding.pairingStatus !== "revoked" ? (
-                  <Button
-                    label={gt`Revoke`}
-                    tone="secondary"
-                    size="compact"
-                    disabled={!canConfigureChannels || busyBindingId === binding.id}
-                    onPress={() => void handleRevokeBinding(binding.id)}
-                  />
-                ) : null}
+                <View className="flex-row flex-wrap gap-2">
+                  {isPending ? (
+                    <Button
+                      label={gt`Approve`}
+                      tone="primary"
+                      size="compact"
+                      disabled={
+                        !canConfigureChannels || isBusy || !isValidTelegramPairingCode(codeValue)
+                      }
+                      onPress={() => void handleApproveBinding(binding.id)}
+                    />
+                  ) : null}
+                  {binding.pairingStatus !== "revoked" ? (
+                    <Button
+                      label={gt`Revoke`}
+                      tone="secondary"
+                      size="compact"
+                      disabled={!canConfigureChannels || isBusy}
+                      onPress={() => void handleRevokeBinding(binding.id)}
+                    />
+                  ) : null}
+                </View>
               </View>
-            </View>
-          ))}
+            );
+          })}
         </View>
       </ListSection>
     </>

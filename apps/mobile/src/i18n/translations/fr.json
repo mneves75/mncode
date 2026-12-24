@@ -2096,8 +2096,6 @@
   "30744965b7824336": "Désactivé",
   "69cbe094246488a4": "No handoffs yet",
   "e4a5dfcb0fb65d7d": "Telegram channel",
-  "b3c6e3c047b0da1c": "Webhook configured. Approve or revoke peers below.",
-  "0a8961b4560d0cc5": "Configure Telegram credentials on web or desktop settings.",
   "0820e9c33ba8b967": "No paired peers",
   "b18e3e588eda37c4": "Approved",
   "9cf4d5aa7762b02f": "Revoked",
@@ -8326,5 +8324,9 @@
   "1ab119761e56e578": "Définit les apparences claire et sombre",
   "24acaf6376f08666": ["Thème ", ["theme"]],
   "fc81bc22e1922b68": ["Apparence ", ["mode"]],
-  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours."
+  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours.",
+  "88d7b446ef9cbc59": "Webhook et jeton du bot configurés. Saisissez le code envoyé sur Telegram pour approuver un pair en attente.",
+  "482439ae404b638e": "Configurez le jeton du bot et le secret du webhook Telegram dans les réglages web ou bureau.",
+  "312f03bcbe340ef9": "Le jeton du bot et le secret du webhook sont tous deux requis pour envoyer des codes d’association à Telegram.",
+  "1a5d05f49d761e4d": "Code d’association Telegram"
 }

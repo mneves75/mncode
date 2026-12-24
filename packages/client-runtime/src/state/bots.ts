@@ -1025,7 +1025,8 @@ export function createBotEnvironmentAtoms<R, E>(
   const channelsApprovePairing = createEnvironmentRpcCommand(runtime, {
     label: "environment-data:bots:channels:approve-pairing",
     tag: WS_METHODS.botsChannelsApprovePairing,
-    onSuccess: ({ environmentId }, registry) => bump(registry, channelsRevisionAtom(environmentId)),
+    // Refresh even on failure so a lockout-triggered revocation reaches mounted views immediately.
+    onSettled: ({ environmentId }, registry) => bump(registry, channelsRevisionAtom(environmentId)),
   });
 
   const channelsRevoke = createEnvironmentRpcCommand(runtime, {
@@ -1118,6 +1119,16 @@ export function createBotEnvironmentAtoms<R, E>(
 export type BotEnvironmentAtoms<R = never, E = never> = ReturnType<
   typeof createBotEnvironmentAtoms<R, E>
 >;
+
+export const TELEGRAM_PAIRING_CODE_PATTERN = /^[0-9A-F]{8}$/;
+
+export function normalizeTelegramPairingCode(raw: string): string {
+  return raw.trim().toUpperCase();
+}
+
+export function isValidTelegramPairingCode(raw: string): boolean {
+  return TELEGRAM_PAIRING_CODE_PATTERN.test(normalizeTelegramPairingCode(raw));
+}
 
 export function parseSmartRouteParticipants(raw: string): ReadonlyArray<string> {
   return Array.from(

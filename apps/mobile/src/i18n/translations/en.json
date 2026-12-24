@@ -2096,8 +2096,6 @@
   "30744965b7824336": "Off",
   "69cbe094246488a4": "No handoffs yet",
   "e4a5dfcb0fb65d7d": "Telegram channel",
-  "b3c6e3c047b0da1c": "Webhook configured. Approve or revoke peers below.",
-  "0a8961b4560d0cc5": "Configure Telegram credentials on web or desktop settings.",
   "0820e9c33ba8b967": "No paired peers",
   "b18e3e588eda37c4": "Approved",
   "9cf4d5aa7762b02f": "Revoked",
@@ -7832,5 +7830,9 @@
   "1ab119761e56e578": "Sets both light and dark appearances",
   "24acaf6376f08666": [["theme"], " theme"],
   "fc81bc22e1922b68": [["mode"], " appearance"],
-  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show."
+  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
+  "88d7b446ef9cbc59": "Webhook and bot token configured. Enter the code sent to Telegram to approve a pending peer.",
+  "482439ae404b638e": "Configure Telegram bot token and webhook secret on web or desktop settings.",
+  "312f03bcbe340ef9": "Both bot token and webhook secret are required to send pairing codes to Telegram.",
+  "1a5d05f49d761e4d": "Telegram pairing code"
 }

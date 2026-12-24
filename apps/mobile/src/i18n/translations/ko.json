@@ -2092,8 +2092,6 @@
   "30744965b7824336": "끔",
   "69cbe094246488a4": "No handoffs yet",
   "e4a5dfcb0fb65d7d": "Telegram channel",
-  "b3c6e3c047b0da1c": "Webhook configured. Approve or revoke peers below.",
-  "0a8961b4560d0cc5": "Configure Telegram credentials on web or desktop settings.",
   "0820e9c33ba8b967": "No paired peers",
   "b18e3e588eda37c4": "Approved",
   "9cf4d5aa7762b02f": "Revoked",
@@ -7601,5 +7599,9 @@
   "1ab119761e56e578": "밝은 모양과 어두운 모양 모두에 적용",
   "24acaf6376f08666": [["theme"], " 테마"],
   "fc81bc22e1922b68": [["mode"], " 모양"],
-  "8d545d54c0a9e950": "에이전트가 실행하는 명령, 편집, 검색을 숨깁니다. 성공한 항목 숨기기는 실패를 남겨 둡니다. Zen은 최종 답변만 표시합니다. 승인, 질문, 오류는 항상 표시됩니다."
+  "8d545d54c0a9e950": "에이전트가 실행하는 명령, 편집, 검색을 숨깁니다. 성공한 항목 숨기기는 실패를 남겨 둡니다. Zen은 최종 답변만 표시합니다. 승인, 질문, 오류는 항상 표시됩니다.",
+  "88d7b446ef9cbc59": "웹훅과 봇 토큰이 설정되었습니다. 대기 중인 피어를 승인하려면 Telegram으로 전송된 코드를 입력하세요.",
+  "482439ae404b638e": "웹 또는 데스크톱 설정에서 Telegram 봇 토큰과 웹훅 시크릿을 구성하세요.",
+  "312f03bcbe340ef9": "Telegram으로 페어링 코드를 보내려면 봇 토큰과 웹훅 시크릿이 모두 필요합니다.",
+  "1a5d05f49d761e4d": "Telegram 페어링 코드"
 }
