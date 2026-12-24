@@ -2,7 +2,7 @@
 
 All notable changes to **mncode** are documented in this file.
 
-## [Unreleased]
+## [0.1.17-pr.16076.95] - 2026-12-23
 
 - **Continuity:** a resume whose run was not recorded, because the server stopped or a write failed, is found again, so pausing, revoking or stopping the thread also stops that run. A finished resume is always checked before the next one starts.
 - **Continuity:** pausing in settings stops a resume that is about to be sent and returns its attempt. A Stop still pauses the contract if the server ended before handling it. Revoked contracts can no longer be reopened by pausing them, and a run that ignores a forced stop gets another one each minute.
