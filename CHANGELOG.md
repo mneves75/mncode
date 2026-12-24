@@ -2,6 +2,12 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.17-pr.16076.102] - 2026-12-24
+
+- **Security — messages from Telegram no longer count as you:** a message from a paired Telegram chat, or from `mn bot send`, could make a bot write memory, playbooks and routines as if you had asked for it in mncode. Only a message you send in mncode, or a launch from the Bots screen, can do that now. Scheduled runs were already refused. Other agents and automatic follow-ups are refused too, also when reading a bot's records from an ordinary thread. If an agent says it needs you, send a message in that thread.
+- **Security — tool rules for unattended runs** now cover those messages as well, so a rule that asks before a merge also asks when the request came from Telegram.
+- **To-do lists close with their run:** a list left open when its run finished is marked completed, and one from a rolled-back run is retired. A late update no longer reopens it. Lists from interrupted runs stay visible.
+
 ## [0.1.17-pr.16076.101] - 2026-12-24
 
 Source-only tag: the apps are unchanged since `.100`, which stays the version to download.

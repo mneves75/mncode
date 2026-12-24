@@ -1,7 +1,7 @@
 <h1 align="center">mncode</h1>
 
 <p align="center">
-  <strong>mncode</strong> (<code>v0.1.17-pr.16076.101</code>) is an unofficial fork of the MIT-licensed
+  <strong>mncode</strong> (<code>v0.1.17-pr.16076.102</code>) is an unofficial fork of the MIT-licensed
   <a href="https://github.com/pingdotgg/t3code">T3 Code</a> source code that adds the
   <strong>Agent Control Plane</strong>, <strong>Bots</strong>, <strong>OpenConnect</strong>
   (100% Cloudflare-native open-source relay &amp; Passkey/OAuth auth with zero Clerk),
@@ -50,6 +50,7 @@ Persistent, workspace-aware agents integrated into mncode's server, web, desktop
 - **Multi-project:** assign multiple projects to a single bot so it can coordinate work and launch threads across repositories.
 - **Nested threads:** threads created by a bot nest cleanly underneath the bot's main thread and project context.
 - **`@mentions` &amp; loop-safe handoffs:** mention `@bot` in any thread to hand off work between bots with bounded delegation depth, cycle prevention, and coalesced completion notifications.
+- **Only you change bots:** creating or editing bots, routines, playbooks and memory needs a message you send in mncode, or a launch from the Bots screen. Messages from Telegram or `mn bot send`, scheduled runs, other agents and automatic follow-ups cannot do it.
 - **Bot Mode:** toggle the sidebar into a dedicated Bot Mode layout alongside standard Projects Mode across web, desktop, and mobile.
 - **Connected apps:** configure per-bot GitHub, Linear, and Streamable HTTP MCP catalog entries with write-only secret storage and URL validation (runtime MCP injection into provider sessions is planned).
 
