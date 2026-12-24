@@ -40,6 +40,7 @@ import type {
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import type { TurnTokenUsage } from "@t3tools/contracts/providerRuntime";
 import type { ServerSettings as ServerSettingsContract } from "@t3tools/contracts/settings";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -147,6 +148,10 @@ export class ThreadContinuityService extends Context.Service<
     readonly evaluateAll: (
       input?: ControlPlaneContinuityEvaluateInput,
     ) => Effect.Effect<ControlPlaneContinuityEvaluateResult, ThreadContinuityError>;
+    /** Records decisions for these threads and the threads that own them. Never admits a run. */
+    readonly recordChangedThreads: (
+      threadIds: ReadonlyArray<ThreadId>,
+    ) => Effect.Effect<void, ThreadContinuityError>;
     readonly upsertContract: (
       input: ControlPlaneContinuityContractUpsertInput,
     ) => Effect.Effect<ContinuityContract, ThreadContinuityError>;
@@ -390,6 +395,27 @@ function isRootListedThread(shell: OrchestrationV2ThreadShell): boolean {
     shell.lineage.relationshipToParent !== "subagent" &&
     shell.delegatedFrom === undefined
   );
+}
+
+/** Where an active thread works and who owns it: all that checking another thread needs of it. */
+interface ThreadPlacement {
+  readonly id: ThreadId;
+  readonly projectId: ProjectId;
+  readonly worktreePath: string | null;
+  readonly rootListed: boolean;
+  readonly familyRootId: ThreadId | null;
+  readonly ownerIds: ReadonlyArray<ThreadId>;
+}
+
+function placementOf(shell: OrchestrationV2ThreadShell): ThreadPlacement {
+  return {
+    id: shell.id,
+    projectId: shell.projectId,
+    worktreePath: shell.worktreePath,
+    rootListed: isRootListedThread(shell),
+    familyRootId: shell.lineage.rootThreadId ?? shell.lineage.parentThreadId,
+    ownerIds: [],
+  };
 }
 
 function mapSqlError(operation: string) {
@@ -808,6 +834,8 @@ const make = Effect.gen(function* () {
           : yield* sql<{ readonly thread_id: string }>`
               SELECT DISTINCT thread_id
               FROM orchestration_v2_projection_turn_items
+                -- The planner otherwise scans every item's index entry for this list.
+                INDEXED BY orchestration_v2_projection_turn_items_active_run_idx
               WHERE type = 'secret_request'
                 AND status IN ('pending', 'running', 'waiting')
             `.pipe(Effect.mapError(mapSqlError("loadPendingSecrets")));
@@ -1036,12 +1064,57 @@ const make = Effect.gen(function* () {
       }));
   });
 
+  const loadPlacements = sql<{
+    readonly thread_id: ThreadId;
+    readonly project_id: ProjectId;
+    readonly worktree_path: string | null;
+    readonly relationship: string | null;
+    readonly root_thread_id: ThreadId | null;
+    readonly parent_thread_id: ThreadId | null;
+    readonly delegated_from: string | null;
+    readonly delegated_from_thread_id: ThreadId | null;
+  }>`
+    SELECT
+      thread_id,
+      project_id,
+      json_extract(payload_json, '$.worktreePath') AS worktree_path,
+      json_extract(payload_json, '$.lineage.relationshipToParent') AS relationship,
+      json_extract(payload_json, '$.lineage.rootThreadId') AS root_thread_id,
+      json_extract(payload_json, '$.lineage.parentThreadId') AS parent_thread_id,
+      json_extract(payload_json, '$.delegatedFrom') AS delegated_from,
+      json_extract(payload_json, '$.delegatedFrom.threadId') AS delegated_from_thread_id
+    FROM orchestration_v2_projection_threads
+    WHERE deleted_at IS NULL AND archived_at IS NULL
+    ORDER BY updated_at ASC, thread_id ASC
+  `.pipe(
+    NodeSqliteClient.readOnly,
+    Effect.map((rows) =>
+      rows.map((row): ThreadPlacement => ({
+        id: row.thread_id,
+        projectId: row.project_id,
+        worktreePath: row.worktree_path,
+        rootListed: row.relationship !== "subagent" && row.delegated_from === null,
+        familyRootId: row.root_thread_id ?? row.parent_thread_id,
+        ownerIds: [row.root_thread_id, row.parent_thread_id, row.delegated_from_thread_id].filter(
+          (id) => id !== null,
+        ),
+      })),
+    ),
+    Effect.mapError(mapSqlError("loadPlacements")),
+  );
+
   const buildLiveSnapshot = Effect.fn("ThreadContinuityService.buildLiveSnapshot")(
     function* (options?: {
       readonly includeClosed?: boolean;
       readonly onlyThreadId?: ThreadId;
       readonly forceInspectWorkspace?: boolean;
+      readonly placements?: ReadonlyArray<ThreadPlacement>;
     }) {
+      const onlyThreadId = options?.onlyThreadId;
+      const admitting = options?.forceInspectWorkspace === true;
+      // Admission reads through the writer. Other reads must not hold it: every message save waits.
+      const read = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        admitting ? effect : NodeSqliteClient.readOnly(effect);
       const now = yield* DateTime.now;
       const nowMs = DateTime.toEpochMillis(now);
       const nowIso = DateTime.formatIso(now);
@@ -1073,41 +1146,51 @@ const make = Effect.gen(function* () {
         projectById.set(project.id, project);
       }
 
-      const activeSnapshot = yield* projections.getShellSnapshot({ location: "active" }).pipe(
-        Effect.mapError(
-          (cause) =>
-            new ThreadContinuityError({
-              code: "internal_error",
-              operation: "buildLiveSnapshot.shells",
-              messageText: "Failed to read orchestration thread snapshot.",
-              cause,
-            }),
-        ),
+      // A shell costs many reads, so checking one thread builds only its own.
+      const oneShell = onlyThreadId !== undefined && !admitting;
+      const { threads: shells } = yield* projections
+        .getShellSnapshot({
+          location: "active",
+          ...(oneShell ? { threadIds: [onlyThreadId] } : {}),
+        })
+        .pipe(
+          Effect.mapError(
+            (cause) =>
+              new ThreadContinuityError({
+                code: "internal_error",
+                operation: "buildLiveSnapshot.shells",
+                messageText: "Failed to read orchestration thread snapshot.",
+                cause,
+              }),
+          ),
+        );
+      const contractsByThread = yield* read(loadContractsByThread(onlyThreadId));
+      const lastDecisionByThread = yield* read(loadLastDecisionsByThread(onlyThreadId));
+      const uncertainThreads = yield* read(loadUncertainThreads(onlyThreadId));
+      const activeLeases = yield* read(workspaceIsolation.listActiveLeases()).pipe(
+        Effect.mapError(mapSqlError("buildLiveSnapshot.leases")),
       );
-      const onlyThreadId = options?.onlyThreadId;
-      const contractsByThread = yield* loadContractsByThread(onlyThreadId);
-      const lastDecisionByThread = yield* loadLastDecisionsByThread(onlyThreadId);
-      const uncertainThreads = yield* loadUncertainThreads(onlyThreadId);
-      const activeLeases = yield* workspaceIsolation
-        .listActiveLeases()
-        .pipe(Effect.mapError(mapSqlError("buildLiveSnapshot.leases")));
       const activePilotCount = activeLeases.size;
 
-      const allThreads = activeSnapshot.threads;
+      const ownPlacements = shells.map(placementOf);
+      const allThreads = oneShell
+        ? [
+            ...(options?.placements ?? (yield* loadPlacements)).filter(
+              ({ id }) => id !== onlyThreadId,
+            ),
+            ...ownPlacements,
+          ]
+        : ownPlacements;
       const childCountByRoot = new Map<ThreadId, number>();
-      for (const shell of allThreads) {
-        if (
-          shell.lineage.relationshipToParent === "subagent" ||
-          shell.delegatedFrom !== undefined
-        ) {
-          const root = shell.lineage.rootThreadId ?? shell.lineage.parentThreadId;
-          if (root !== null) {
-            childCountByRoot.set(root, (childCountByRoot.get(root) ?? 0) + 1);
-          }
-        }
+      for (const thread of allThreads) {
+        if (thread.rootListed || thread.familyRootId === null) continue;
+        childCountByRoot.set(
+          thread.familyRootId,
+          (childCountByRoot.get(thread.familyRootId) ?? 0) + 1,
+        );
       }
 
-      const rootThreads = allThreads.filter((shell) => {
+      const rootThreads = shells.filter((shell) => {
         if (!isRootListedThread(shell)) return false;
         if (onlyThreadId !== undefined && shell.id !== onlyThreadId) return false;
         return true;
@@ -1116,7 +1199,7 @@ const make = Effect.gen(function* () {
         onlyThreadId !== undefined ? rootThreads[0]?.lineage.rootThreadId : undefined;
 
       const candidateThreadIds: Array<ThreadId> = [];
-      const assistantCheckThreadIds: Array<ThreadId> = [];
+      const assistantCheckShells: Array<OrchestrationV2ThreadShell> = [];
       for (const shell of rootThreads) {
         const contract = contractsByThread.get(shell.id) ?? null;
         if (
@@ -1132,33 +1215,35 @@ const make = Effect.gen(function* () {
           shell.activeRunId === null &&
           shell.pendingRuntimeRequest === null
         ) {
-          assistantCheckThreadIds.push(shell.id);
+          assistantCheckShells.push(shell);
         }
       }
 
-      const signals = yield* loadSignalIndexes({
-        ...(onlyThreadId === undefined ? {} : { onlyThreadId }),
-        ...(onlyRootThreadId === undefined ? {} : { onlyRootThreadId }),
-        toolLoopThreadIds: candidateThreadIds,
-      });
-      const latestAssistantByThread = yield* loadLatestAssistantMessages(
-        assistantCheckThreadIds.map((threadId) => {
-          const shell = rootThreads.find((entry) => entry.id === threadId);
-          const latestRunRow = signals.latestRunByThread.get(threadId);
-          const latestRunId =
-            shell?.latestRunId ?? (latestRunRow?.run_id as RunId | undefined) ?? null;
-          return { threadId, latestRunId };
+      const signals = yield* read(
+        loadSignalIndexes({
+          ...(onlyThreadId === undefined ? {} : { onlyThreadId }),
+          ...(onlyRootThreadId === undefined ? {} : { onlyRootThreadId }),
+          toolLoopThreadIds: candidateThreadIds,
         }),
+      );
+      const latestAssistantByThread = yield* read(
+        loadLatestAssistantMessages(
+          assistantCheckShells.map((shell) => {
+            const latestRunRow = signals.latestRunByThread.get(shell.id);
+            const latestRunId =
+              shell.latestRunId ?? (latestRunRow?.run_id as RunId | undefined) ?? null;
+            return { threadId: shell.id, latestRunId };
+          }),
+        ),
       );
 
       const effectiveCwdByThread = new Map<ThreadId, string | null>();
       const normalizedCwdGroups = new Map<string, Array<ThreadId>>();
-      for (const shell of allThreads) {
-        if (shell.archivedAt !== null || shell.deletedAt !== null) continue;
-        const project = projectById.get(shell.projectId);
-        const effectiveCwd = shell.worktreePath ?? project?.workspaceRoot ?? null;
-        effectiveCwdByThread.set(shell.id, effectiveCwd);
-        if (!isRootListedThread(shell)) continue;
+      for (const thread of allThreads) {
+        const project = projectById.get(thread.projectId);
+        const effectiveCwd = thread.worktreePath ?? project?.workspaceRoot ?? null;
+        effectiveCwdByThread.set(thread.id, effectiveCwd);
+        if (!thread.rootListed) continue;
         const cwdKey = normalizeCwdKey(effectiveCwd);
         if (cwdKey !== null) {
           let group = normalizedCwdGroups.get(cwdKey);
@@ -1166,7 +1251,7 @@ const make = Effect.gen(function* () {
             group = [];
             normalizedCwdGroups.set(cwdKey, group);
           }
-          group.push(shell.id);
+          group.push(thread.id);
         }
       }
 
@@ -1181,14 +1266,13 @@ const make = Effect.gen(function* () {
       }
 
       if (peerRoots.size > 0) {
-        for (const shell of allThreads) {
-          if (shell.archivedAt !== null || shell.deletedAt !== null) continue;
-          if (peerRoots.has(shell.id)) continue;
-          if (!isRootListedThread(shell)) continue;
-          const cwd = effectiveCwdByThread.get(shell.id) ?? null;
+        for (const thread of allThreads) {
+          if (peerRoots.has(thread.id)) continue;
+          if (!thread.rootListed) continue;
+          const cwd = effectiveCwdByThread.get(thread.id) ?? null;
           if (cwd === null) continue;
           const root = yield* workspaceIsolation.resolveCanonicalRoot(cwd);
-          if (root !== null) peerRoots.set(shell.id, root);
+          if (root !== null) peerRoots.set(thread.id, root);
         }
       }
 
@@ -1370,7 +1454,7 @@ const make = Effect.gen(function* () {
       const metrics =
         onlyThreadId !== undefined
           ? { causeMetrics: [], openEpisodes: 0, indeterminateEpisodes: 0 }
-          : yield* computeCauseMetrics(nowMs);
+          : yield* read(computeCauseMetrics(nowMs));
 
       return {
         policyVersion: CONTINUITY_POLICY_VERSION,
@@ -2178,6 +2262,42 @@ const make = Effect.gen(function* () {
     });
   });
 
+  /** Returns whether the decision is new. */
+  const recordObserved = Effect.fnUntraced(function* (
+    item: ContinuityThreadItem,
+    mode: ThreadContinuityConfig["mode"],
+    nowIso: string,
+  ) {
+    if (item.destination === "running") return false;
+    if (item.contract === null && item.primaryReason === "missing_contract") return false;
+    const outcome = shadowOutcomeForDestination(item.destination, item.primaryReason);
+    return (yield* upsertEpisodeAndRecordDecision({ item, mode, outcome, nowIso })).created;
+  });
+
+  const recordChangedThreads: ThreadContinuityService["Service"]["recordChangedThreads"] =
+    Effect.fn("ThreadContinuityService.recordChangedThreads")(function* (threadIds) {
+      if (threadIds.length === 0) return;
+      const placements = yield* loadPlacements;
+      const placementById = new Map(placements.map((thread) => [thread.id, thread]));
+      // A subagent's or delegate's change also moves the threads waiting on it. A Set visits ids
+      // added while it is walked, and each only once.
+      const affected = new Set(threadIds);
+      for (const id of affected) {
+        for (const owner of placementById.get(id)?.ownerIds ?? []) affected.add(owner);
+      }
+      for (const threadId of affected) {
+        if (placementById.get(threadId)?.rootListed !== true) continue;
+        yield* admissionSemaphore.withPermits(1)(
+          Effect.gen(function* () {
+            const snapshot = yield* buildLiveSnapshot({ onlyThreadId: threadId, placements });
+            for (const item of snapshot.items) {
+              yield* recordObserved(item, snapshot.config.mode, snapshot.reconciledAt);
+            }
+          }),
+        );
+      }
+    });
+
   const evaluateAll: ThreadContinuityService["Service"]["evaluateAll"] = Effect.fn(
     "ThreadContinuityService.evaluateAll",
   )(function* (input) {
@@ -2210,16 +2330,7 @@ const make = Effect.gen(function* () {
             }
           }
 
-          if (item.destination === "running") continue;
-          if (item.contract === null && item.primaryReason === "missing_contract") continue;
-          const outcome = shadowOutcomeForDestination(item.destination, item.primaryReason);
-          const recorded = yield* upsertEpisodeAndRecordDecision({
-            item,
-            mode: snapshot.config.mode,
-            outcome,
-            nowIso,
-          });
-          if (recorded.created) recordedDecisions += 1;
+          if (yield* recordObserved(item, snapshot.config.mode, nowIso)) recordedDecisions += 1;
         }
 
         return {
@@ -3102,6 +3213,7 @@ const make = Effect.gen(function* () {
   return ThreadContinuityService.of({
     getSnapshot,
     evaluateAll,
+    recordChangedThreads,
     upsertContract,
     revokeContract,
     admitOnce,

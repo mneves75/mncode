@@ -20,10 +20,19 @@ const isTerminalRunStatus = (status: string): boolean =>
   status === "cancelled" ||
   status === "rolled_back";
 
-const affectsContinuity = (event: OrchestrationV2DomainEvent): boolean =>
+// A full pass covers a write path that forgets to report its thread.
+const FULL_PASS_MS = 10 * 60 * 1_000;
+// Past this many, one full pass costs less than checking each thread.
+const MAX_CHANGED_THREADS = 25;
+
+/** Archiving or deleting a thread also changes the threads that share its folder. */
+const affectsOtherThreads = (event: OrchestrationV2DomainEvent): boolean =>
   event.type === "thread.archived" ||
   event.type === "thread.unarchived" ||
-  event.type === "thread.deleted" ||
+  event.type === "thread.deleted";
+
+const affectsContinuity = (event: OrchestrationV2DomainEvent): boolean =>
+  affectsOtherThreads(event) ||
   (event.type === "run.updated" && isTerminalRunStatus(event.payload.status)) ||
   event.type === "runtime-request.updated" ||
   (event.type === "turn-item.updated" &&
@@ -35,6 +44,15 @@ const makeSweep = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const settings = yield* ServerSettings.ServerSettingsService;
   const due = DueHint.make();
+  // Null means every thread.
+  let changed: Set<ThreadId> | null = null;
+  let fullPassAtMs = 0;
+  const invalidate = (threadId: ThreadId | null) =>
+    Effect.suspend(() => {
+      if (threadId === null) changed = null;
+      else changed?.add(threadId);
+      return due.invalidate;
+    });
 
   yield* forkParked(
     Stream.runForEach(orchestrator.streamDomainEvents, (event) => {
@@ -52,7 +70,7 @@ const makeSweep = Effect.gen(function* () {
             { terminal: false },
           )
           .pipe(
-            Effect.andThen(due.invalidate),
+            Effect.andThen(invalidate(event.threadId as ThreadId)),
             Effect.catchCause((cause) =>
               Effect.logWarning("continuity.stop-event-failed", { cause }),
             ),
@@ -65,7 +83,7 @@ const makeSweep = Effect.gen(function* () {
         return continuity
           .handleStopEvent(event.threadId as ThreadId, event.payload.id, { terminal: true })
           .pipe(
-            Effect.andThen(due.invalidate),
+            Effect.andThen(invalidate(event.threadId as ThreadId)),
             Effect.catchCause((cause) =>
               Effect.logWarning("continuity.stop-event-failed", { cause }),
             ),
@@ -80,17 +98,18 @@ const makeSweep = Effect.gen(function* () {
         return continuity
           .handleRunTerminal(event.threadId as ThreadId, event.payload.id, event.payload.status)
           .pipe(
-            Effect.andThen(due.invalidate),
+            Effect.andThen(invalidate(event.threadId as ThreadId)),
             Effect.catchCause((cause) =>
               Effect.logWarning("continuity.terminal-event-failed", { cause }),
             ),
           );
       }
-      return affectsContinuity(event) ? due.invalidate : Effect.void;
+      if (!affectsContinuity(event)) return Effect.void;
+      return invalidate(affectsOtherThreads(event) ? null : (event.threadId as ThreadId));
     }),
   );
 
-  yield* forkParked(Stream.runForEach(settings.streamChanges, () => due.invalidate));
+  yield* forkParked(Stream.runForEach(settings.streamChanges, () => invalidate(null)));
 
   return Effect.fn("ThreadContinuityReactor.sweep", { attributes: routineSpan })(function* () {
     const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
@@ -110,14 +129,30 @@ const makeSweep = Effect.gen(function* () {
       ),
     );
     const dryRun = currentSettings === null || currentSettings.threadContinuity.mode !== "pilot";
-    const evaluated = yield* continuity
-      .evaluateAll({ dryRun })
-      .pipe(
-        Effect.catchCause((cause) =>
-          Effect.logWarning("continuity.evaluate-sweep-failed", { cause }).pipe(Effect.as(null)),
-        ),
-      );
-    if (evaluated === null || evaluated.admittedCount > 0) return;
+    // Pilot mode always takes the full pass: a finished run frees a place for any other thread.
+    const threads =
+      dryRun &&
+      nowMs - fullPassAtMs < FULL_PASS_MS &&
+      (changed?.size ?? Infinity) <= MAX_CHANGED_THREADS
+        ? changed
+        : null;
+    // Taken before the reads, so a thread that changes during them is checked again.
+    changed = new Set();
+    const evaluated = yield* (
+      threads === null
+        ? continuity.evaluateAll({ dryRun })
+        : continuity.recordChangedThreads([...threads]).pipe(Effect.as({ admittedCount: 0 }))
+    ).pipe(
+      Effect.catchCause((cause) =>
+        Effect.logWarning("continuity.evaluate-sweep-failed", { cause }).pipe(Effect.as(null)),
+      ),
+    );
+    if (evaluated === null) {
+      changed = null;
+      return;
+    }
+    if (threads === null) fullPassAtMs = nowMs;
+    if (evaluated.admittedCount > 0) return;
     // Wait until a domain or settings event invalidates the hint (backstop refreshes every 10 min).
     yield* due.record(readVersion, Number.POSITIVE_INFINITY, nowMs);
   });

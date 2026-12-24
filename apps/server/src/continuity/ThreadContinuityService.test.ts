@@ -208,7 +208,7 @@ function seedThreadWithCompletedRun(
   options?: {
     readonly runtimeMode?: RuntimeMode;
     readonly omitAssistantMessage?: boolean;
-    readonly worktreePath?: string;
+    readonly worktreePath?: string | null;
   },
 ) {
   const threadId = ThreadId.make(id);
@@ -221,7 +221,9 @@ function seedThreadWithCompletedRun(
       providerInstanceId: ProviderInstanceId.make("codex"),
       modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" },
       runtimeMode: options?.runtimeMode ?? "approval-required",
-      worktreePath: (options?.worktreePath ?? `/work/${id}`) as never,
+      worktreePath: (options?.worktreePath === undefined
+        ? `/work/${id}`
+        : options.worktreePath) as never,
       branch: "feat/search" as never,
     });
     const run = makeRun(threadId, runId, EPOCH, {
@@ -1782,6 +1784,63 @@ describe("ThreadContinuityService", () => {
     allowedAction: "verify_only" as const,
   });
   const firstRun = { threadId: t1, expectedRunId: RunId.make("run-t1-1"), dryRun: false };
+
+  it.effect(
+    "checks one thread as the full pass does, and its owner when a subagent changes",
+    () => {
+      const harness = makeHarness({ name: "continuity-one-thread" });
+      return Effect.gen(function* () {
+        yield* seedThreadWithCompletedRun("alone");
+        yield* seedThreadWithCompletedRun("shared-1", { worktreePath: "/work/shared" });
+        yield* seedThreadWithCompletedRun("shared-2", { worktreePath: "/work/shared" });
+        // No worktree of its own: it works in the project's folder, like "main-2".
+        yield* seedThreadWithCompletedRun("main-1", { worktreePath: null });
+        yield* seedThreadWithCompletedRun("main-2", { worktreePath: "/work/main/" });
+        const parentThreadId = ThreadId.make("alone");
+        const childId = ThreadId.make("child");
+        const child = makeThread(childId, EPOCH, {
+          projectId: PROJECT_ID,
+          worktreePath: "/work/shared" as never,
+          lineage: {
+            parentThreadId,
+            relationshipToParent: "subagent",
+            rootThreadId: parentThreadId,
+          },
+        });
+        const sink = yield* EventSink.EventSinkV2;
+        yield* sink.write({ events: [threadCreatedEvent("event:child:thread", child, EPOCH)] });
+        const continuity = yield* ThreadContinuityService.ThreadContinuityService;
+        for (const id of ["alone", "shared-1"]) {
+          yield* continuity.upsertContract({
+            threadId: ThreadId.make(id),
+            objective: "Fix search folding",
+            exitCriteria: "Search tests pass",
+            nextStep: "Run search tests",
+            allowedAction: "verify_only",
+          });
+        }
+
+        const { items } = yield* continuity.getSnapshot();
+        const byId = new Map<string, (typeof items)[number]>(
+          items.map((item) => [item.threadId, item]),
+        );
+        expect(byId.size).toBe(5);
+        expect(byId.get("alone")?.childCount).toBe(1);
+        expect(byId.get("main-1")?.workspace?.sharedWithThreadIds).toEqual(["main-2"]);
+        expect(byId.get("shared-1")?.workspace?.sharedWithThreadIds).toEqual(["shared-2"]);
+        for (const item of items) {
+          expect((yield* continuity.getSnapshot({ threadId: item.threadId })).items).toEqual([
+            item,
+          ]);
+        }
+
+        yield* continuity.recordChangedThreads([childId]);
+        const { decisions } = yield* continuity.listAudit();
+        expect(decisions.map(({ threadId }) => threadId)).toEqual(["alone"]);
+        expect(harness.dispatched).toHaveLength(0);
+      }).pipe(Effect.provide(harness.layer));
+    },
+  );
 
   it.effect("keeps the lease of a finished resume until its result is recorded", () => {
     const harness = pilot("continuity-lease-kept");
