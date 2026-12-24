@@ -2442,7 +2442,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
   /** The query `searchMatch` was found for, which lags `searchQuery` while a search runs. */
   searchMatchQuery?: string;
   onHighlight: (resultIndex: number) => void;
-  onSelect: (thread: SidebarThreadSummary) => void;
+  onSelect: (thread: SidebarThreadSummary, isArchived?: boolean) => void;
   onContextMenu: (
     threadRef: ScopedThreadRef,
     position: { x: number; y: number },
@@ -2570,7 +2570,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
               dragListeners?.onPointerDown?.(event);
               event.preventDefault();
             }}
-            onClick={() => props.onSelect(props.thread)}
+            onClick={() => props.onSelect(props.thread, props.isArchived)}
             onContextMenu={(event) => {
               event.preventDefault();
               props.onContextMenu(

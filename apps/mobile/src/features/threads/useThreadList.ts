@@ -18,6 +18,7 @@ import {
   threadListLayoutTime,
   threadListMinute,
   type ThreadListItem,
+  type ThreadListMessageMatches,
   type ThreadListProjectFolders,
 } from "@t3tools/client-runtime/state/thread-list";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -167,7 +168,7 @@ export function useThreadList(input: {
   readonly projectRefs: LayoutInput["projectRefs"];
   readonly searchQuery: string;
   /** Threads that match the search by content, keyed like `threadSearchMatchKey`. */
-  readonly searchMatches: ReadonlyMap<string, unknown>;
+  readonly searchMatches: ThreadListMessageMatches;
   readonly archivedThreads?: ReadonlyArray<EnvironmentThreadShell>;
   readonly archivedMatchedThreadKeys?: ReadonlySet<string>;
   readonly projectTitleByKey?: LayoutInput["projectTitleByKey"];
@@ -293,7 +294,7 @@ export function useThreadList(input: {
         environmentId: input.environmentId,
         projectRefs: input.projectRefs,
         searchQuery: input.searchQuery,
-        matchedThreadKeys: new Set(input.searchMatches.keys()),
+        messageMatches: input.searchMatches,
         ...(input.archivedThreads === undefined ? {} : { archivedThreads: input.archivedThreads }),
         ...(input.archivedMatchedThreadKeys === undefined
           ? {}

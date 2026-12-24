@@ -1,4 +1,5 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import { insertLead } from "@t3tools/client-runtime/state/thread-search";
 import {
   foldSearchQuery,
   isMessagePhraseMatch,
@@ -33,6 +34,10 @@ export interface CommandPaletteItem {
 export interface CommandPaletteResult extends CommandPaletteItem {
   /** Listed because its messages match; the row shows the message snippet. */
   readonly fromMessages?: boolean;
+  /** The message match listed among the threads, so it takes no "In messages" heading. */
+  readonly leads?: boolean;
+  /** Matched only by its project or environment name; the leading message match goes above it. */
+  readonly contextOnly?: boolean;
   /** Archived thread result, shown after active matches. */
   readonly archived?: boolean;
   /** Title ranges the query matched, for highlighting. */
@@ -50,6 +55,8 @@ export function filterCommandPaletteItems(
   messageMatchKeys: ReadonlyArray<string>,
   now = Date.now(),
   currentMessageMatches?: ReadonlyMap<string, { readonly quality?: number | undefined }>,
+  /** The key of the message match that leads; see `leadFor`. */
+  leadKey: string | null = null,
   archivedItems?: ReadonlyArray<CommandPaletteResult>,
   threadLimit = PALETTE_THREAD_LIMIT,
   /** Closes the results when matching threads were left out, here or already (`threadsCut`). */
@@ -141,7 +148,17 @@ export function filterCommandPaletteItems(
     ...fromMessages.map((item) => item.key),
   ]);
   const visibleArchived = archived.filter((item) => !shown.has(item.key));
-  return [...wholeNames, ...phrases, ...ranked, ...fromMessages, ...visibleArchived, ...last];
+  const lead = ranked.some((item) => item.contextOnly)
+    ? fromMessages.find((item) => item.key === leadKey)
+    : undefined;
+  const threads =
+    lead === undefined
+      ? [...ranked, ...fromMessages]
+      : [
+          ...insertLead(ranked, { ...lead, leads: true }, (item) => item.contextOnly === true),
+          ...fromMessages.filter((item) => item !== lead),
+        ];
+  return [...wholeNames, ...phrases, ...threads, ...visibleArchived, ...last];
 }
 
 export function nextPaletteIndex(index: number, direction: -1 | 1, count: number): number {

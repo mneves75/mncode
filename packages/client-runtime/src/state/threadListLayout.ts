@@ -1265,7 +1265,6 @@ export function buildThreadListItems(input: {
   }> | null;
   readonly delegatedUnderParent?: ReadonlySet<string>;
   readonly searchQuery: string;
-  readonly matchedThreadKeys?: ReadonlySet<string>;
   readonly archivedThreads?: ReadonlyArray<EnvironmentThreadShell>;
   readonly archivedMatchedThreadKeys?: ReadonlySet<string>;
   readonly messageMatches?: ThreadListMessageMatches;
@@ -1342,7 +1341,7 @@ export function buildThreadListItems(input: {
               environmentLabelById.get(thread.environmentId) ?? null,
           }),
     };
-    const { titleMatches, contentMatches } = searchThreadList(
+    const { results: activeResults, contentMatches } = searchThreadList(
       filterSearchableThreads(partition.searchableThreads),
       input.searchQuery,
       input.messageMatches,
@@ -1357,7 +1356,6 @@ export function buildThreadListItems(input: {
     const slim = new Set([...partition.snoozedThreads, ...partition.settledThreads]);
     const snoozedThreads = new Set(partition.snoozedThreads);
     const pinnedThreads = new Set(partition.pinnedThreads);
-    const activeResults = [...titleMatches, ...contentMatches];
     const activeKeys = new Set(
       activeResults.map((thread) =>
         threadSearchMatchKey({ environmentId: thread.environmentId, threadId: thread.id }),
@@ -1380,7 +1378,7 @@ export function buildThreadListItems(input: {
     const archivedSearch =
       archivedCandidates.length === 0
         ? {
-            titleMatches: [] as EnvironmentThreadShell[],
+            results: [] as EnvironmentThreadShell[],
             contentMatches: [] as EnvironmentThreadShell[],
           }
         : searchThreadList(
@@ -1395,7 +1393,7 @@ export function buildThreadListItems(input: {
         threadSearchMatchKey({ environmentId: thread.environmentId, threadId: thread.id }),
       );
     }
-    const archivedResults = [...archivedSearch.titleMatches, ...archivedSearch.contentMatches];
+    const archivedResults = archivedSearch.results;
     const results = [...activeResults, ...archivedResults];
     const archivedSet = new Set(archivedResults);
     return {

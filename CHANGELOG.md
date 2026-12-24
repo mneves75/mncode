@@ -2,6 +2,13 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.17-pr.16076.91] - 2026-12-23
+
+- **Hotfix — threads stuck on "Loading messages...":** restored the completion marker (`{"kind":"synchronized"}`) for `compactWire: true` clients in `apps/server/src/ws.ts` and fixed the duplicated/missing `eventLogId` branch in `packages/client-runtime/src/state/environmentThreads.ts` (regressions from upstream merge `5e9eae1ad19`).
+- **Claude governance & background work:** restored `governance` (`agentSafety`, `sandboxProfile`) comparison in `apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts` so changed limits apply instead of reusing stale background-work sessions.
+- **Search, tests & CI:** restored message-search results across web, mobile, and Nitro, fixed sidebar search row re-renders, updated three upstream tests from `t3_` to `mn_` tool names, dropped four package-level `test` scripts that broke the task graph, and removed the duplicate Rust Cargo cache step in `.github/workflows/ci.yml`.
+- **Includes `.89` and `.90`:** supersedes broken `.88` (marked pre-release) and unpublished `.89`/`.90` tags.
+
 ## [0.1.17-pr.16076.90] - 2026-12-23
 
 - **Usage-limit auto-resume & snooze-only upgrades:** fixed top-level auto-resume scheduling, persisted synthesized retry windows for refused continuations, and upgraded eligible auto-armed snooze-only threads when auto-resume is enabled (without touching manually cancelled threads).

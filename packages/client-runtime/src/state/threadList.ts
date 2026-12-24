@@ -477,14 +477,13 @@ export function searchThreadList<
   searchOptions?: ThreadListSearchOptions<T>,
 ): {
   readonly results: ReadonlyArray<T>;
-  readonly titleMatches: T[];
   readonly contentMatches: T[];
   /** `titleLimit` left title matches out. */
   readonly titlesCut: boolean;
 } {
   const normalizedQuery = foldSearchQuery(query);
   if (normalizedQuery.length === 0) {
-    return { results: [], titleMatches: [], contentMatches: [], titlesCut: false };
+    return { results: [], contentMatches: [], titlesCut: false };
   }
   const rankedTitles = rankSearchItems(threads, (thread, options) =>
     scoreThreadSearch(
@@ -520,19 +519,18 @@ export function searchThreadList<
     if (leads) lead = thread;
     return thread && !listed.has(thread) ? [thread] : [];
   });
-  const titles = titleMatches.map(({ item }) => item);
-  const rows = [...titles, ...contentMatches];
+  const rows = [...titleMatches.map(({ item }) => item), ...contentMatches];
   const titlesCut = titleMatches.length < rankedTitles.length;
   if (lead === undefined) {
-    return { results: rows, titleMatches: titles, contentMatches, titlesCut };
+    return { results: rows, contentMatches, titlesCut };
   }
   const byName = new Set(
     titleMatches.flatMap(({ item, match }) => (match.contextOnly ? [item] : [])),
   );
   const results = insertLead(rows, lead, (thread) => byName.has(thread));
   return results !== rows && listed.has(lead)
-    ? { results, titleMatches: titles, contentMatches: [lead, ...contentMatches], titlesCut }
-    : { results, titleMatches: titles, contentMatches, titlesCut };
+    ? { results, contentMatches: [lead, ...contentMatches], titlesCut }
+    : { results, contentMatches, titlesCut };
 }
 
 /**

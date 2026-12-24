@@ -1644,7 +1644,7 @@ export const subscribeOrchestrationV2Thread = Effect.fn("ws.orchestrationV2.subs
   ) {
     const threadManagement = yield* ThreadManagementService.ThreadManagementService;
     const v2 = input.compactWire === true;
-    const _requestCompletionMarker = input.requestCompletionMarker ?? v2;
+    const requestCompletionMarker = input.requestCompletionMarker ?? v2;
     const acceptBoundedSnapshot = input.acceptBoundedSnapshot ?? v2;
     const acceptDeferredWork = input.acceptDeferredWork ?? v2;
     const acceptDeferredTurns = input.acceptDeferredTurns ?? v2;
@@ -1737,7 +1737,7 @@ export const subscribeOrchestrationV2Thread = Effect.fn("ws.orchestrationV2.subs
       liveAfterSequence: number,
     ) =>
       rpcInitialItems(
-        input.requestCompletionMarker === true
+        requestCompletionMarker
           ? [
               ...items,
               {
