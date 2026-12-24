@@ -16,6 +16,7 @@ import { msg } from "gt-i18n";
 
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import { m } from "../i18n/messages.ts";
+import { BACKEND_QUIT_STOP_TIMEOUT } from "./DesktopBackendManager.ts";
 
 // The fields of the server's `server-runtime.json` that identify the owner of a mncode home.
 const HomeOwnerRuntimeState = Schema.Struct({
@@ -69,9 +70,11 @@ const isHomeOwnershipLocked = Effect.fn("DesktopHomeOwner.isHomeOwnershipLocked"
 // Quits and updates wait for the backend before the app exits, so this only covers a cut-short quit.
 // Startup shows no window meanwhile, and another server's owner is told only after it.
 const HOME_OWNERSHIP_RELEASE_GRACE = Duration.seconds(10);
+// A server told to stop may still be saving its threads.
+const STOPPING_OWNER_GRACE = Duration.sum(BACKEND_QUIT_STOP_TIMEOUT, Duration.seconds(3));
 const HOME_OWNERSHIP_RELEASE_POLL_INTERVAL = Duration.millis(250);
 
-/** Whether the ownership lock is free, or frees within the grace a shutting-down server needs. */
+/** Whether the ownership lock is free, or frees within the time a stopping server needs. */
 export const awaitHomeOwnershipRelease = Effect.fn("DesktopHomeOwner.awaitHomeOwnershipRelease")(
   function* () {
     while (yield* isHomeOwnershipLocked()) {
@@ -80,7 +83,7 @@ export const awaitHomeOwnershipRelease = Effect.fn("DesktopHomeOwner.awaitHomeOw
     return true;
   },
   Effect.timeoutOrElse({
-    duration: HOME_OWNERSHIP_RELEASE_GRACE,
+    duration: STOPPING_OWNER_GRACE,
     orElse: () => Effect.succeed(false),
   }),
 );

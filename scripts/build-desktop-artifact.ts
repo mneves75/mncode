@@ -2895,7 +2895,7 @@ export const resolveGitHubPublishConfig = Effect.fn("resolveGitHubPublishConfig"
   if (!rawRepo) return undefined;
 
   const [owner, repo, ...rest] = rawRepo.split("/");
-  if (!owner || !repo || rest.length > 0) {
+  if (!owner || !repo || rest.length > 0 || !/^[\w.-]+\/[\w.-]+$/.test(rawRepo)) {
     return yield* new InvalidUpdateRepositoryError({ repository: rawRepo });
   }
 
@@ -3041,8 +3041,11 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
   const explicitUpdateRepo = Option.getOrUndefined(
     yield* Config.String("T3CODE_DESKTOP_UPDATE_REPOSITORY").pipe(Config.option),
   )?.trim();
+  const isPullRequestPreview = yield* Config.Boolean("T3CODE_DESKTOP_UNTRUSTED_BUNDLE").pipe(
+    Config.withDefault(false),
+  );
   // macOS refuses to update an unsigned app, so an unsigned build gets no feed.
-  const isMncodeRelease = signed && isMncodeReleaseVersion(version);
+  const isMncodeRelease = signed && !isPullRequestPreview && isMncodeReleaseVersion(version);
   if (!isDesktopPreviewVersion(version) || isMncodeRelease || Boolean(explicitUpdateRepo)) {
     const publishConfig = yield* resolveGitHubPublishConfig(updateChannel, isMncodeRelease);
     if (publishConfig) {

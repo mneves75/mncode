@@ -60,7 +60,7 @@ describe("DesktopHomeOwner.awaitHomeOwnershipRelease", () => {
         const lock = new NodeSqlite.DatabaseSync(`${userdata}/server-owner.sqlite`);
         lock.exec("BEGIN EXCLUSIVE;");
         const released = yield* Effect.forkChild(DesktopHomeOwner.awaitHomeOwnershipRelease());
-        yield* TestClock.adjust("5 seconds");
+        yield* TestClock.adjust("20 seconds");
         lock.close();
         yield* TestClock.adjust("1 second");
         assert.isTrue(yield* Fiber.join(released));

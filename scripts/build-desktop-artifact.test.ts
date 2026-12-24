@@ -39,6 +39,7 @@ import {
   resolveMergedStageDependencies,
   StagePackageMutationOutsideStageError,
   stageWslRuntimeArchive,
+  resolveGitHubPublishConfig,
   validateLinuxPackagedPayload,
   validateMacPackagedPayload,
   validateWindowsPackagedPayload,
@@ -383,6 +384,20 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       ]);
       assert.isNull(yield* publish("0.1.17-pr.16076.99", false));
       assert.isNull(yield* publish("0.1.17-pr.12.99", true));
+
+      const envLayer = (env: Record<string, string>) =>
+        ConfigProvider.layer(ConfigProvider.fromEnv({ env }));
+      assert.isNull(
+        yield* publish("0.1.17-pr.16076.99", true).pipe(
+          Effect.provide(envLayer({ T3CODE_DESKTOP_UNTRUSTED_BUNDLE: "true" })),
+        ),
+      );
+      const malformed = yield* Effect.flip(
+        resolveGitHubPublishConfig("latest", true).pipe(
+          Effect.provide(envLayer({ T3CODE_DESKTOP_UPDATE_REPOSITORY: "mneves75/mn code" })),
+        ),
+      );
+      assert.strictEqual(malformed._tag, "InvalidUpdateRepositoryError");
     }).pipe(
       Effect.provide(
         ConfigProvider.layer(

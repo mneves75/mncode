@@ -22,6 +22,7 @@ describe("mobileAppUpdate", () => {
       { ...device, appId: "app.other", appVersion: "1.0.0" },
       null,
     ],
+    ["another client's broken entry", { ...file, "app.other": { version: 3 } }, device, "2.10.0"],
     ["a prerelease", { "app.example": { ...release, version: "3.0.0-beta.1" } }, device, null],
     [
       "a broken system version",

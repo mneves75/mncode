@@ -20,15 +20,13 @@ const DAY_MS = 24 * HOUR_MS;
 const DottedVersion = Schema.String.check(Schema.isPattern(/^\d+(\.\d+)*$/));
 
 /** Keyed by app id: the clients have their own versions, and an unlisted build is offered nothing. */
-const decodeReleases = Schema.decodeUnknownOption(
-  Schema.Record(
-    Schema.String,
-    Schema.Struct({
-      version: DottedVersion,
-      /** An iOS version, or an Android API level. */
-      minimumOsVersion: DottedVersion,
-    }),
-  ),
+const decodeFile = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Unknown));
+const decodeRelease = Schema.decodeUnknownOption(
+  Schema.Struct({
+    version: DottedVersion,
+    /** An iOS version, or an Android API level. */
+    minimumOsVersion: DottedVersion,
+  }),
 );
 
 /** Compares dotted versions by number; a missing part counts as zero. */
@@ -50,9 +48,12 @@ interface UpdatableDevice {
 
 /** The version worth offering from the site's release file, or null. */
 export function mobileAppUpdate(file: unknown, device: UpdatableDevice): string | null {
-  const release = Option.getOrNull(decodeReleases(file))?.[device.appId];
+  // Decoded alone, so one client's broken entry does not hide the other's update.
+  const release = Option.getOrNull(
+    decodeRelease(Option.getOrNull(decodeFile(file))?.[device.appId]),
+  );
   if (
-    release === undefined ||
+    release === null ||
     !isNewerVersion(release.version, device.appVersion) ||
     isNewerVersion(release.minimumOsVersion, device.osVersion)
   ) {
