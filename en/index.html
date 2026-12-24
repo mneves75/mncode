@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0D0A09">
   <title>mncode — Developer Guide · Conhecendo IA</title>
-  <meta name="description" content="Install mncode, connect Claude Code, Antigravity, and OpenCode, coordinate agents with the Control Plane, and read user release notes. Guide by Marcus Neves, Conhecendo IA.">
+  <meta name="description" content="Install mncode, connect Claude Code, Antigravity, and OpenCode, coordinate agents with the Control Plane, and read user release notes. Guide by mneves75 · Conhecendo IA.">
   <link rel="canonical" href="https://mneves75.github.io/mncode/en/">
   <link rel="alternate" hreflang="pt-BR" href="https://mneves75.github.io/mncode/">
   <link rel="alternate" hreflang="en-US" href="https://mneves75.github.io/mncode/en/">
@@ -22,12 +22,12 @@
   <meta property="og:image:type" content="image/jpeg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="mncode — Your coding agents in one place, by Marcus Neves · Conhecendo IA">
+  <meta property="og:image:alt" content="mncode — Your coding agents in one place · Conhecendo IA">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="mncode — Developer Guide · Conhecendo IA">
   <meta name="twitter:description" content="From installation to multi-model delegation, with Bots, self-hosted E2EE remote access, local inference, and user release notes.">
   <meta name="twitter:image" content="https://mneves75.github.io/mncode/assets/og-image-en.jpg">
-  <meta name="twitter:image:alt" content="mncode — Your coding agents in one place, by Marcus Neves · Conhecendo IA">
+  <meta name="twitter:image:alt" content="mncode — Your coding agents in one place · Conhecendo IA">
   <link rel="icon" href="../assets/favicon.ico">
   <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32x32.png">
   <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
@@ -77,7 +77,7 @@
       <button id="menu" class="square" aria-controls="indice" aria-expanded="false" aria-label="Open menu" hidden><svg class="i"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button>
       <a class="brand" href="#overview"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a>
       <a class="publisher" href="https://conhecendoia.com.br">Conhecendo <b>IA</b></a>
-      <a class="version" href="#release-notes">v0.1.17-pr.16076.90</a>
+      <a class="version" href="#release-notes">v0.1.17-pr.16076.93</a>
       <a class="repo" href="https://github.com/mneves75/mncode" aria-label="mncode on GitHub"><svg class="i"><use href="#github"/></svg><span>GitHub</span><svg class="i"><use href="#external"/></svg></a>
       <a class="lang-switch" href="../?lang=pt" hreflang="pt-BR" lang="pt-BR" data-target-lang="pt-BR" aria-label="Ler em Português (BR)" title="Ler em Português (BR)"><span class="full">PT-BR</span><span class="short">PT</span></a>
       <button id="tema" class="square" aria-label="Use light theme" hidden>
@@ -134,11 +134,11 @@
             <a class="button primary" href="#install">Install mncode<svg class="i"><use href="#down"/></svg></a>
             <a class="button" href="https://github.com/mneves75/mncode"><svg class="i"><use href="#github"/></svg>View on GitHub</a>
           </div>
-          <div class="byline">By Marcus Neves <span>·</span> <a href="https://conhecendoia.com.br">Conhecendo IA</a></div>
+          <div class="byline">By <a href="https://github.com/mneves75">mneves75</a> <span>·</span> <a href="https://conhecendoia.com.br">Conhecendo IA</a></div>
         </div>
         <div class="notice">
           <svg class="i"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9h.01"/></svg>
-          <p><strong>Independent, unofficial fork.</strong> mncode v0.1.17-pr.16076.90 (MIT) is derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
+          <p><strong>Independent, unofficial fork.</strong> mncode v0.1.17-pr.16076.93 (MIT) is derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
         </div>
         <h2>Why use mncode?</h2>
         <p>A thread brings together an agent's conversation and work. With Git worktrees, two agents can edit the same project in separate directories. Here is how to split one fix across three subscriptions.</p>
@@ -167,7 +167,7 @@
         <dl>
           <dt>Prebuilt: <code>v0.1.17-pr.16076.88</code></dt>
           <dd>The quickest start, for macOS on Apple Silicon and Linux x64. It is the newest version with files on GitHub Releases.</dd>
-          <dt>From source: <code>v0.1.17-pr.16076.90</code></dt>
+          <dt>From source: <code>v0.1.17-pr.16076.93</code></dt>
           <dd>Everything on this page. It is tagged on <code>main</code>, but had no prebuilt files as of 2026-12-23.</dd>
         </dl>
         <p class="callout"><strong>What the prebuilt .88 does not have.</strong> The <code>mn bot</code> commands, the Today digest, Delivery &amp; Routing, the Telegram channel, instruction proposals, routine delivery modes and end dates, Bots in <code>mobile-nitro</code>, and the .90 fixes. Sections that need a source build say so.</p>
@@ -211,7 +211,7 @@ mn --version</code></pre>
             <h4>Get .90 and install dependencies</h4>
             <pre><code>git clone https://github.com/mneves75/mncode.git
 cd mncode
-git checkout v0.1.17-pr.16076.90
+git checkout v0.1.17-pr.16076.93
 pnpm install</code></pre>
             <p>To follow new work instead of this exact version, use <code>git checkout main</code>.</p>
             <h4>Start the server and web app</h4>
@@ -616,7 +616,7 @@ mn bot status DELIVERY_ID</code></pre>
         <p>Add <code>--wait</code> to wait up to 30 seconds for the result. The command exits with an error if the run fails or is still going. Other options are <code>--file</code> to read the message from a file, <code>--new-thread</code>, and <code>--mode push|inbox_only|silent</code>. Receipts hide secrets that mncode detects.</p>
 
         <h3>Receive messages from Telegram</h3>
-        <p class="callout"><strong>One-way in .90.</strong> Messages from Telegram reach the bot, but its answers appear in mncode. The server does not send messages back to Telegram.</p>
+        <p class="callout"><strong>Private chats only and required pairing code (.93).</strong> Bot replies still appear in mncode, while the server sends an 8-character hexadecimal pairing code via <code>botToken</code> to your private Telegram chat. Configuring, approving, or revoking requires the <code>settings:write</code> scope.</p>
         <ol class="steps">
           <li><h4>Get a bot token from Telegram</h4>
             <p>In Telegram, talk to <code>@BotFather</code>, send <code>/newbot</code>, and keep the token private.</p>
@@ -639,7 +639,7 @@ mn bot status DELIVERY_ID</code></pre>
   --data-urlencode "secret_token=$TELEGRAM_WEBHOOK_SECRET"</code></pre>
           </li>
           <li><h4>Approve your chat</h4>
-            <p>Send any message to the bot in Telegram. It appears in mncode as <strong>Pending</strong> and is not run. Check that the name is yours, click <strong>Approve</strong>, and send the message again. To cut access, click <strong>Revoke</strong>.</p>
+            <p>Send any message in a private chat with the bot on Telegram. It replies with an 8-character hexadecimal code and appears in mncode as <strong>Pending</strong> without running anything. Verify the sender name and code suffix (<code>**XX</code>), type the full code into <strong>Pairing code</strong>, click <strong>Approve</strong>, and send your message again. After 5 wrong codes, the chat is automatically revoked. To cut access, click <strong>Revoke</strong>.</p>
           </li>
         </ol>
         <p>The route is <code>POST /api/bots/channels/telegram/webhook/:botId</code>, and the secret arrives in the <code>X-Telegram-Bot-Api-Secret-Token</code> header. A wrong secret or an unknown bot gets a 401. Only text messages count. Messages from other bots, anonymous admins, or channels (<code>sender_chat</code>) are dropped. Each approved chat has its own thread, limited to 20 messages an hour, with 60 an hour for the whole bot.</p>
@@ -786,14 +786,45 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
 
       <section id="release-notes">
         <h2>Release notes</h2>
-        <p>User-facing highlights from recent mncode releases. The latest version on the <code>main</code> branch is <code>v0.1.17-pr.16076.90</code>, which had no prebuilt files as of 2026-12-23. The newest prebuilt binaries on GitHub Releases are from <code>v0.1.17-pr.16076.88</code> (macOS arm64 DMG/ZIP/CLI and Linux x64 CLI).</p>
+        <p>User-facing highlights from recent mncode releases. The latest version on the <code>main</code> branch is <code>v0.1.17-pr.16076.93</code>, fixing thread opening (<code>compactWire</code>) and hardening Telegram pairing. Skip tags <code>.88</code> and <code>.90</code>.</p>
         <div class="release-list">
           <div class="release-card is-latest">
+            <div class="release-head">
+              <h3>v0.1.17-pr.16076.93</h3>
+              <div class="release-meta">
+                <span>2026-12-23</span>
+                <span class="release-tag is-primary">Latest · main</span>
+              </div>
+            </div>
+            <p class="release-summary">Hardened Telegram pairing with a required 8-character code and <code>settings:write</code> scope, plus all .91 and .92 fixes.</p>
+            <ul>
+              <li><strong>Out-of-band Telegram pairing code:</strong> the bot sends an 8-character hexadecimal code to private chats only via <code>botToken</code>; web, <code>apps/mobile</code>, and <code>apps/mobile-nitro</code> require that code before approving (translated across 11 locales).</li>
+              <li><strong>Security &amp; bounds:</strong> <code>settings:write</code> scope for configuring, approving, and revoking; automatic revocation after 5 wrong codes; atomic 50-pending cap reservation; HTTP trace suppression so <code>botToken</code> never enters traces; and rejection of redirects and non-<code>ok: true</code> responses.</li>
+              <li><strong>Mobile versions:</strong> React Native <code>2.6.4</code> and <code>mobile-nitro</code> <code>1.0.2</code> (iOS build <code>49</code>, Android <code>versionCode 3</code>).</li>
+            </ul>
+          </div>
+
+          <div class="release-card">
+            <div class="release-head">
+              <h3>v0.1.17-pr.16076.91 – .92</h3>
+              <div class="release-meta">
+                <span>2026-12-23</span>
+                <span class="release-tag">main</span>
+              </div>
+            </div>
+            <p class="release-summary">Critical thread-opening fix (<code>compactWire</code>), restored message search, and CI fixes.</p>
+            <ul>
+              <li><strong>Thread opening (.91):</strong> restores the <code>{"kind":"synchronized"}</code> marker in <code>ws.ts</code> and fixes the <code>eventLogId</code> branch for <code>compactWire: true</code> clients that hung on “Loading messages…”.</li>
+              <li><strong>Claude, search &amp; handoffs (.91–.92):</strong> restores <code>governance</code> comparison for background work, message-search results, and the <code>mn_worktree_handoff</code> tool identifier.</li>
+            </ul>
+          </div>
+
+          <div class="release-card">
             <div class="release-head">
               <h3>v0.1.17-pr.16076.90</h3>
               <div class="release-meta">
                 <span>2026-12-23</span>
-                <span class="release-tag is-primary">Latest · main</span>
+                <span class="release-tag">Superseded</span>
               </div>
             </div>
             <p class="release-summary">Auto-resume after usage limits works again, and Turn into project is safer and available in more places.</p>
@@ -1034,7 +1065,7 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
 
       <section id="comparison">
         <h2>How mncode compares</h2>
-        <p><strong>mncode v0.1.17-pr.16076.90 (MIT) is an independent, unofficial fork</strong> of the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
+        <p><strong>mncode v0.1.17-pr.16076.93 (MIT) is an independent, unofficial fork</strong> of the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
         <table>
           <caption>Shared foundation and fork additions in this release</caption>
           <thead><tr><th scope="col">Capability</th><th scope="col">T3 Code</th><th scope="col">mncode</th></tr></thead>
@@ -1066,8 +1097,8 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
         </div>
       </div>
       <footer>
-        <div class="signature"><a class="brand" href="#overview"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a><span>Marcus Neves · <a href="https://conhecendoia.com.br">Conhecendo IA</a></span></div>
-        <p>mncode v0.1.17-pr.16076.90 · MIT-licensed source code. Independent, unofficial fork derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. Not affiliated with, endorsed by, or maintained by T3 Tools, Inc. Official upstream site at <a href="https://t3.codes">t3.codes</a>.</p>
+        <div class="signature"><a class="brand" href="#overview"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a><span><a href="https://github.com/mneves75">mneves75</a> · <a href="https://conhecendoia.com.br">Conhecendo IA</a></span></div>
+        <p>mncode v0.1.17-pr.16076.93 · MIT-licensed source code. Independent, unofficial fork derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. Not affiliated with, endorsed by, or maintained by T3 Tools, Inc. Official upstream site at <a href="https://t3.codes">t3.codes</a>.</p>
       </footer>
     </main>
   </div>
