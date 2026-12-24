@@ -52,13 +52,6 @@ const layerSessionStore = (
     Layer.provide(layerServerConfig(overrides)),
   );
 
-const layerSessionStoreWithSql = SessionStore.layer.pipe(
-  Layer.provideMerge(SqlitePersistence.layerMemory),
-  Layer.provide(ServerSecretStore.layer),
-  Layer.provide(layerServerEnvironment(EnvironmentId.make("test-environment"))),
-  Layer.provide(layerServerConfig()),
-);
-
 const relaySessionInput = {
   subject: "managed-relay-bootstrap",
   method: "dpop-access-token",
@@ -124,44 +117,54 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("SessionStore.lay
       }).pipe(Effect.scoped, Effect.provide(Layer.merge(layerSessionStore(), TestClock.layer()))),
   );
 
-  it.effect("accepts a connection while the database writer is busy", () =>
+  it.effect("connects and lists a client while the database writer is busy", () =>
     Effect.gen(function* () {
-      const sessions = yield* SessionStore.SessionStore;
-      const sql = yield* SqlClient.SqlClient;
-      const client = yield* sessions.issue(relaySessionInput);
-      const changes = yield* sessions.streamChanges.pipe(
-        Stream.filter((change) => change.type === "clientUpserted"),
-        Stream.runHead,
-        Effect.forkScoped({ startImmediately: true }),
-      );
-      const writerHeld = yield* Deferred.make<void>();
-      const releaseWriter = yield* Deferred.make<void>();
-      const writer = yield* sql
-        .withTransaction(
-          Deferred.succeed(writerHeld, undefined).pipe(
-            Effect.andThen(Deferred.await(releaseWriter)),
+      const fileSystem = yield* FileSystem.FileSystem;
+      const baseDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-session-writer-" });
+      const layerPersistence = SqlitePersistence.layerFromPath(`${baseDir}/state.sqlite`);
+
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionStore.SessionStore;
+        const sql = yield* SqlClient.SqlClient;
+        const client = yield* sessions.issue(relaySessionInput);
+        const published = yield* sessions.streamChanges.pipe(
+          Stream.filter((change) => change.type === "clientUpserted"),
+          Stream.runHead,
+          Effect.forkScoped({ startImmediately: true }),
+        );
+        const writerHeld = yield* Deferred.make<void>();
+        const releaseWriter = yield* Deferred.make<void>();
+        yield* sql
+          .withTransaction(
+            Deferred.succeed(writerHeld, undefined).pipe(
+              Effect.andThen(Deferred.await(releaseWriter)),
+            ),
+          )
+          .pipe(Effect.forkScoped({ startImmediately: true }));
+        yield* Deferred.await(writerHeld);
+
+        yield* sessions.markConnected(client.sessionId);
+        const change = Option.getOrThrow(yield* Fiber.join(published));
+        yield* Deferred.succeed(releaseWriter, undefined);
+
+        expect(change).toMatchObject({
+          type: "clientUpserted",
+          clientSession: { sessionId: client.sessionId, connected: true },
+        });
+        if (change.type !== "clientUpserted") return;
+        expect(change.clientSession.lastConnectedAt).not.toBeNull();
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          SessionStore.layer.pipe(
+            Layer.provideMerge(layerPersistence),
+            Layer.provide(ServerSecretStore.layer),
+            Layer.provide(layerServerEnvironment(EnvironmentId.make("test-environment"))),
+            Layer.provide(layerServerConfig()),
           ),
-        )
-        .pipe(Effect.forkScoped({ startImmediately: true }));
-      yield* Deferred.await(writerHeld);
-
-      const connecting = yield* sessions
-        .markConnected(client.sessionId)
-        .pipe(Effect.forkScoped({ startImmediately: true }));
-      const acceptedWhileBusy = connecting.pollUnsafe() !== undefined;
-      yield* Deferred.succeed(releaseWriter, undefined);
-      yield* Fiber.join(writer);
-      yield* Fiber.join(connecting);
-
-      expect(acceptedWhileBusy).toBe(true);
-      const published = Option.getOrThrow(yield* Fiber.join(changes));
-      expect(published).toMatchObject({
-        type: "clientUpserted",
-        clientSession: { sessionId: client.sessionId, connected: true },
-      });
-      const [stored] = yield* sessions.listActive();
-      expect(stored?.lastConnectedAt).not.toBeNull();
-    }).pipe(Effect.scoped, Effect.provide(layerSessionStoreWithSql)),
+        ),
+      );
+    }).pipe(Effect.scoped),
   );
 
   it.effect("expires a connected session at its credential deadline", () =>

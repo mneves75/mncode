@@ -651,32 +651,32 @@ const make = Effect.gen(function* () {
     );
   });
 
-  const recordConnected = (sessionId: AuthSessionId, wasDisconnected: boolean) =>
-    (wasDisconnected
-      ? DateTime.now.pipe(
-          Effect.flatMap((lastConnectedAt) =>
-            authSessions.setLastConnectedAt({
+  const recordConnected = Effect.fn("SessionStore.markConnected")(
+    function* (sessionId: AuthSessionId, wasDisconnected: boolean) {
+      const connectedAt = yield* DateTime.now;
+      const session = yield* loadActiveSession(sessionId);
+      // A session revoked or dropped during the load has already published its removal.
+      if (Option.isSome(session) && session.value.connected) {
+        yield* emitUpsert(
+          wasDisconnected ? { ...session.value, lastConnectedAt: connectedAt } : session.value,
+        );
+      }
+      if (wasDisconnected) {
+        yield* authSessions.setLastConnectedAt({ sessionId, lastConnectedAt: connectedAt });
+      }
+    },
+    (effect, sessionId) =>
+      effect.pipe(
+        Effect.catchCause((cause) =>
+          Effect.logError("Failed to publish connected-session auth update.").pipe(
+            Effect.annotateLogs({
               sessionId,
-              lastConnectedAt,
+              cause,
             }),
           ),
-        )
-      : Effect.void
-    ).pipe(
-      Effect.flatMap(() => loadActiveSession(sessionId)),
-      Effect.flatMap((session) =>
-        Option.isSome(session) ? emitUpsert(session.value) : Effect.void,
-      ),
-      Effect.catchCause((cause) =>
-        Effect.logError("Failed to publish connected-session auth update.").pipe(
-          Effect.annotateLogs({
-            sessionId,
-            cause,
-          }),
         ),
       ),
-      Effect.withSpan("SessionStore.markConnected"),
-    );
+  );
 
   const markConnected: SessionStore["Service"]["markConnected"] = (sessionId) =>
     Ref.modify(connectedSessionsRef, (current) => {

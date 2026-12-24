@@ -120,7 +120,7 @@ export function SidebarThreadSearchResults({
   searchQuery: string;
   searchMatchQuery: string;
   onHighlight: RowProps["onHighlight"];
-  onSelect: (thread: EnvironmentThreadShell, isArchived?: boolean) => void;
+  onSelect: RowProps["onSelect"];
   onContextMenu: RowProps["onContextMenu"];
   onArchivedContextMenu?: RowProps["onContextMenu"];
   onFileDropThreads: RowProps["onFileDropThreads"];
@@ -167,7 +167,7 @@ export function SidebarThreadSearchResults({
         searchQuery={hasPullRequest ? props.searchQuery : ""}
         searchMatchQuery={searchMatch ? props.searchMatchQuery : ""}
         onHighlight={props.onHighlight}
-        onSelect={(target) => props.onSelect(target, isArchived)}
+        onSelect={props.onSelect}
         onContextMenu={
           isArchived ? (props.onArchivedContextMenu ?? props.onContextMenu) : props.onContextMenu
         }

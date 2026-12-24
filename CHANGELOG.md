@@ -2,9 +2,16 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.17-pr.16076.92] - 2026-12-23
+
+- **Reconnecting on a busy machine:** the server now accepts a client's WebSocket before it saves the session's last-connected time. That write waited behind every other database write, so a reconnect could pass the 15-second connect timeout and show "did not answer". Authorized Clients also shows a new connection without waiting for the write.
+
 ## [0.1.17-pr.16076.91] - 2026-12-23
 
-- **Reconnecting on a busy machine:** the server now accepts a client's WebSocket before it saves the session's last-connected time. That write waited behind every other database write, so a reconnect could pass the 15-second connect timeout and show "did not answer".
+- **Hotfix — threads stuck on "Loading messages...":** restored the completion marker (`{"kind":"synchronized"}`) for `compactWire: true` clients in `apps/server/src/ws.ts` and fixed the duplicated/missing `eventLogId` branch in `packages/client-runtime/src/state/environmentThreads.ts` (regressions from upstream merge `5e9eae1ad19`).
+- **Claude governance & background work:** restored `governance` (`agentSafety`, `sandboxProfile`) comparison in `apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts` so changed limits apply instead of reusing stale background-work sessions.
+- **Search, tests & CI:** restored message-search results across web, mobile, and Nitro, fixed sidebar search row re-renders, updated three upstream tests from `t3_` to `mn_` tool names, dropped four package-level `test` scripts that broke the task graph, and removed the duplicate Rust Cargo cache step in `.github/workflows/ci.yml`.
+- **Includes `.89` and `.90`:** supersedes broken `.88` (marked pre-release) and unpublished `.89`/`.90` tags.
 
 ## [0.1.17-pr.16076.90] - 2026-12-23
 
