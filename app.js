@@ -1,4 +1,3 @@
-const isEn = document.documentElement.lang.toLowerCase().startsWith("en");
 const copy = isEn
   ? {
       darkTheme: "Use dark theme",
@@ -21,48 +20,6 @@ const copy = isEn
       foundMany: (n) => n + " seções encontradas",
     };
 
-const SECTION_HASH_MAP = isEn
-  ? {
-      "#overview": "#visao-geral",
-      "#whats-new": "#novidades",
-      "#install": "#instalacao",
-      "#first-steps": "#primeiros-passos",
-      "#providers": "#provedores",
-      "#account-rotation": "#rotacao-de-contas",
-      "#delegation": "#delegacao",
-      "#workspace": "#organizacao",
-      "#everyday-tools": "#ferramentas",
-      "#control-plane": "#controle",
-      "#bots": "#bots",
-      "#integrations": "#integracoes",
-      "#remote-access": "#acesso-remoto",
-      "#openconnect": "#openconnect",
-      "#inference": "#inferencia",
-      "#updates": "#atualizacoes",
-      "#release-notes": "#notas-de-versao",
-      "#comparison": "#comparativo",
-    }
-  : {
-      "#visao-geral": "#overview",
-      "#novidades": "#whats-new",
-      "#instalacao": "#install",
-      "#primeiros-passos": "#first-steps",
-      "#provedores": "#providers",
-      "#rotacao-de-contas": "#account-rotation",
-      "#delegacao": "#delegation",
-      "#organizacao": "#workspace",
-      "#ferramentas": "#everyday-tools",
-      "#controle": "#control-plane",
-      "#bots": "#bots",
-      "#integracoes": "#integrations",
-      "#acesso-remoto": "#remote-access",
-      "#openconnect": "#openconnect",
-      "#inferencia": "#inference",
-      "#atualizacoes": "#updates",
-      "#notas-de-versao": "#release-notes",
-      "#comparativo": "#comparison",
-    };
-
 const body = document.body;
 const theme = document.querySelector("#tema");
 const langSwitch = document.querySelector(".lang-switch");
@@ -75,25 +32,20 @@ const links = [...sidebar.querySelectorAll("nav a")];
 const mobile = matchMedia("(max-width: 900px)");
 const sections = links.map((link) => document.querySelector(link.hash));
 
-function setTheme(light) {
-  document.documentElement.dataset.theme = light ? "light" : "dark";
-  document.querySelector('meta[name="theme-color"]').content = light ? "#FFFFFF" : "#0D0A09";
+function showTheme() {
+  applyTheme();
+  const light = document.documentElement.dataset.theme === "light";
   theme.setAttribute("aria-label", light ? copy.darkTheme : copy.lightTheme);
 }
 
-try {
-  setTheme(localStorage.getItem("mncode-docs-theme") === "light");
-} catch {
-  setTheme(false);
-}
+showTheme();
+systemLight.addEventListener("change", showTheme);
 theme.hidden = false;
 theme.addEventListener("click", () => {
-  setTheme(document.documentElement.dataset.theme !== "light");
-  try {
-    localStorage.setItem("mncode-docs-theme", document.documentElement.dataset.theme);
-  } catch {
-    // A browser can block storage while still allowing theme changes.
-  }
+  const light = document.documentElement.dataset.theme !== "light";
+  // Choosing the system's own theme goes back to following the system.
+  savePreference("mncode-docs-theme", light === systemLight.matches ? null : light ? "light" : "dark");
+  showTheme();
 });
 
 function setDrawer(open) {
