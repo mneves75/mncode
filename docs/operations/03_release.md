@@ -36,6 +36,17 @@ Unified release workflow: `.github/workflows/release.yml`. Beta is a product lab
 - Notarize the DMG and the Mac CLI archive before publishing. Installed apps are offered whatever release is marked Latest.
 - `scripts/smoke-desktop-app.ts` exits with 130 on a Mac where mncode is open, because both use one instance lock. Run it on another Mac.
 
+## mncode on an iPhone or iPad
+
+`xcrun devicectl device install app` needs the device unlocked, and fails with CoreDeviceError 12040 and 10003 when it is not. `ideviceinstaller` installs the same signed `.app` on a locked device that is already paired with the Mac:
+
+```bash
+ideviceinstaller -n -u <udid> install <path>/mncode.app
+ideviceinstaller -n -u <udid> list -b dev.mvneves.mncode --xml
+```
+
+Without `-n` it looks only at USB and reports that no device was found. `Mux error` is often temporary: run the command again. Read `CFBundleVersion` in the second command's output to confirm the build. An app that is not installed prints only the column header without `--xml`, and still exits 0.
+
 ## Update feed
 
 The desktop updater takes the higher version from GitHub's `releases.atom` and the `update-feed` release's `nightly.json`. It can also scan the GitHub API if Atom has no nightly. **Never delete the `update-feed` release.**

@@ -2,6 +2,14 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.17-pr.16076.101] - 2026-12-24
+
+Source-only tag: the apps are unchanged since `.100`, which stays the version to download.
+
+- **Installing the phone app on a locked iPhone or iPad:** the release runbook has the commands. `devicectl` refuses a locked device; `ideviceinstaller` over the paired connection does not.
+- **Release steps:** wait for CI before tagging, and rebuild the program before packing the Mac CLI archive.
+- **Rust crates:** an optional `fast-release` Cargo profile for quicker local builds. Releases still use `release`.
+
 ## [0.1.17-pr.16076.100] - 2026-12-24
 
 - **Messages save without waiting for the continuity check:** mncode's background check for threads that can resume ran on the only connection that writes to the database, and read every active thread whenever one changed. On a 12 GB database with 4,286 active threads, 17.5 of the 22.3 seconds that saves spent waiting were behind it. It now reads beside the writer and checks only the threads a change affects.
