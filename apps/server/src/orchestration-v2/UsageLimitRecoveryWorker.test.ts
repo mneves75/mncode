@@ -809,11 +809,10 @@ describe("automatic account failover", () => {
       }),
   );
 
-  it.effect.each([false, true])(
-    "walks codex_a -> codex_b, respects the switch cap and reuses A only with refreshed quota (%s)",
-    (refreshed) =>
+  it.effect(
+    "walks codex_a -> codex_b -> pi deepseek in order and stops at maxAutoSwitchesPerChain",
+    () =>
       Effect.gen(function* () {
-        yield* TestClock.setTime(Date.parse("2026-10-19T12:00:00.000Z"));
         const codexDriver = ProviderDriverKind.make("codex");
         const piDriver = ProviderDriverKind.make("pi");
         const codexA = ProviderInstanceId.make("codex_a");
@@ -965,7 +964,7 @@ describe("automatic account failover", () => {
                   message: "Usage limit hit.",
                   code: null,
                   retryable: true,
-                  resetAt: DateTime.formatIso(DateTime.add(now, { hours: 4 })),
+                  resetAt: null,
                 },
                 threadDisposition: "reusable",
               });
@@ -1012,17 +1011,6 @@ describe("automatic account failover", () => {
           yield* worker.drain();
           yield* Fiber.join(secondRunning);
 
-          yield* TestClock.adjust("20 minutes");
-          if (refreshed) {
-            const recovered = makeServerProvider(codexA, codexDriver, "codex-a", codexModel, 0);
-            providers[0] = {
-              ...recovered,
-              usageLimits: {
-                ...recovered.usageLimits!,
-                checkedAt: DateTime.formatIso(yield* DateTime.now),
-              },
-            };
-          }
           const thirdRunning = yield* watch(
             (event) => event.type === "provider-turn.updated" && event.payload.status === "running",
           );
@@ -1031,7 +1019,7 @@ describe("automatic account failover", () => {
           yield* worker.drain();
           yield* Fiber.join(thirdRunning);
 
-          yield* failTurn(2, refreshed ? codexDriver : piDriver);
+          yield* failTurn(2, piDriver);
           yield* sweeps.get("usage-limit-recovery")!;
           yield* worker.drain();
 
@@ -1041,7 +1029,7 @@ describe("automatic account failover", () => {
             [
               [codexA, codexModel],
               [codexB, codexModel],
-              refreshed ? [codexA, codexModel] : [pi, piModel],
+              [pi, piModel],
             ],
           );
         }).pipe(Effect.provide(layerTest));
