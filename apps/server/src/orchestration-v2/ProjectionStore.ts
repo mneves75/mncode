@@ -1618,14 +1618,6 @@ export function emptyProjection<
   };
 }
 
-function settledTodoListStatusForRunStatus(
-  status: OrchestrationV2Run["status"],
-): "completed" | "superseded" | null {
-  if (status === "completed") return "completed";
-  if (status === "rolled_back") return "superseded";
-  return null;
-}
-
 export function applyToProjection(
   projection: OrchestrationV2ThreadProjection,
   event: OrchestrationV2DomainEvent,
@@ -1693,27 +1685,7 @@ export function applyToProjection(
         thread: applyOrchestrationV2ThreadVisit(projection.thread, event.payload),
       };
     case "run.created":
-    case "run.updated": {
-      const settledPlanStatus =
-        event.type === "run.updated"
-          ? settledTodoListStatusForRunStatus(event.payload.status)
-          : null;
-      let plans = base.plans;
-      if (settledPlanStatus !== null) {
-        let changed = false;
-        const nextPlans = base.plans.map((plan) => {
-          if (
-            plan.kind === "todo_list" &&
-            plan.status === "active" &&
-            (plan.reportedByRunId ?? plan.runId) === event.payload.id
-          ) {
-            changed = true;
-            return { ...plan, status: settledPlanStatus };
-          }
-          return plan;
-        });
-        if (changed) plans = nextPlans;
-      }
+    case "run.updated":
       return withLocalVisibleTurnItems({
         ...base,
         runs: upsertById(
@@ -1723,9 +1695,7 @@ export function applyToProjection(
             event.payload,
           ),
         ),
-        plans,
       });
-    }
     case "run.background-work-cancelled":
       return {
         ...base,
@@ -1824,23 +1794,11 @@ export function applyToProjection(
         ...base,
         turnItems: upsertById(base.turnItems, event.payload),
       });
-    case "plan.updated": {
-      let payload = event.payload;
-      if (payload.kind === "todo_list" && payload.status === "active") {
-        const reporterRunId = payload.reportedByRunId ?? payload.runId;
-        const reporterRun =
-          reporterRunId === null ? undefined : base.runs.find((run) => run.id === reporterRunId);
-        const settledPlanStatus =
-          reporterRun === undefined ? null : settledTodoListStatusForRunStatus(reporterRun.status);
-        if (settledPlanStatus !== null) {
-          payload = { ...payload, status: settledPlanStatus };
-        }
-      }
+    case "plan.updated":
       return {
         ...base,
-        plans: upsertById(base.plans, payload),
+        plans: upsertById(base.plans, event.payload),
       };
-    }
     case "checkpoint-scope.created":
       return {
         ...base,
@@ -3730,22 +3688,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                   ),
                 )}
             `);
-              const settledPlanStatus =
-                event.type === "run.updated"
-                  ? settledTodoListStatusForRunStatus(event.payload.status)
-                  : null;
-              if (settledPlanStatus !== null) {
-                writes.push(sql`
-                  UPDATE orchestration_v2_projection_plans
-                  SET
-                    status = ${settledPlanStatus},
-                    payload_json = json_set(payload_json, '$.status', ${settledPlanStatus})
-                  WHERE thread_id = ${event.threadId}
-                    AND kind = 'todo_list'
-                    AND status = 'active'
-                    AND COALESCE(json_extract(payload_json, '$.reportedByRunId'), run_id) = ${event.payload.id}
-                `);
-              }
               break;
             }
             case "run.background-work-cancelled": {
@@ -4301,48 +4243,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 status = excluded.status,
                 payload_json = excluded.payload_json
             `);
-              if (event.payload.kind === "todo_list" && event.payload.status === "active") {
-                writes.push(sql`
-                  UPDATE orchestration_v2_projection_plans
-                  SET
-                    status = (
-                      SELECT CASE run.status WHEN 'completed' THEN 'completed' ELSE 'superseded' END
-                      FROM orchestration_v2_projection_runs AS run
-                      WHERE run.thread_id = orchestration_v2_projection_plans.thread_id
-                        AND run.run_id = COALESCE(
-                          json_extract(orchestration_v2_projection_plans.payload_json, '$.reportedByRunId'),
-                          orchestration_v2_projection_plans.run_id
-                        )
-                    ),
-                    payload_json = json_set(
-                      payload_json,
-                      '$.status',
-                      (
-                        SELECT CASE run.status WHEN 'completed' THEN 'completed' ELSE 'superseded' END
-                        FROM orchestration_v2_projection_runs AS run
-                        WHERE run.thread_id = orchestration_v2_projection_plans.thread_id
-                          AND run.run_id = COALESCE(
-                            json_extract(orchestration_v2_projection_plans.payload_json, '$.reportedByRunId'),
-                            orchestration_v2_projection_plans.run_id
-                          )
-                      )
-                    )
-                  WHERE plan_id = ${event.payload.id}
-                    AND thread_id = ${event.threadId}
-                    AND kind = 'todo_list'
-                    AND status = 'active'
-                    AND EXISTS (
-                      SELECT 1
-                      FROM orchestration_v2_projection_runs AS run
-                      WHERE run.thread_id = orchestration_v2_projection_plans.thread_id
-                        AND run.run_id = COALESCE(
-                          json_extract(orchestration_v2_projection_plans.payload_json, '$.reportedByRunId'),
-                          orchestration_v2_projection_plans.run_id
-                        )
-                        AND run.status IN ('completed', 'rolled_back')
-                    )
-                `);
-              }
               break;
             }
             case "turn-item.updated": {

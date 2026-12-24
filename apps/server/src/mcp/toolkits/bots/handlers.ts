@@ -282,7 +282,7 @@ const assertUserStarted = (origin: BotMutationOrigin, action: string) =>
     ? Effect.fail(
         new OrchestratorMcpFailure({
           code: "invalid_request",
-          message: `Only a run the user started can ${action}. Ask the user to send a message here.`,
+          message: `Only a run the user started can ${action}. Ask the user to do it from an ordinary thread or the Bots screen.`,
         }),
       )
     : Effect.void;
