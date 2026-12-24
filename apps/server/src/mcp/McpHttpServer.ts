@@ -1659,7 +1659,7 @@ const withMcpGovernance = Effect.fn("McpHttpServer.withMcpGovernance")(function*
           );
           const scopeValue = Option.getOrUndefined(scopeOption);
           const thread = scopeValue?.thread;
-          let isScheduledTurn = false;
+          let isUnattendedTurn = false;
           let threadRuntimeMode: RuntimeMode | undefined;
           // Generated before provenance so a refusal can be audited.
           const attemptId = Option.isSome(randomOption)
@@ -1710,11 +1710,14 @@ const withMcpGovernance = Effect.fn("McpHttpServer.withMcpGovernance")(function*
               const messages = yield* threads
                 .getMessagesById(thread.threadId, [activeRun.userMessageId])
                 .pipe(Effect.orElseSucceed(() => new Map()));
-              isScheduledTurn =
-                messages.get(activeRun.userMessageId)?.scheduledTaskId !== undefined;
+              const trigger = messages.get(activeRun.userMessageId);
+              // Bot channels post as "system"; workflow steps do too but carry their own initiator.
+              isUnattendedTurn =
+                trigger?.scheduledTaskId !== undefined ||
+                (trigger?.createdBy === "system" && (thread.initiator ?? "user") === "user");
             }
           }
-          const initiator = isScheduledTurn
+          const initiator = isUnattendedTurn
             ? ("scheduled" as const)
             : (thread?.initiator ??
               (scopeValue?.client !== undefined

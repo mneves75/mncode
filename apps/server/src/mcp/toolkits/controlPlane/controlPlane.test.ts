@@ -69,7 +69,10 @@ const verifiedThreadShell: OrchestrationV2ThreadShell = {
   providerInstanceId: ProviderInstanceId.make("claudeAgent"),
 };
 
-const makeLayer = (mcpPolicy: McpPolicyConfig, options?: { readonly verifiedThread?: boolean }) => {
+const makeLayer = (
+  mcpPolicy: McpPolicyConfig,
+  options?: { readonly verifiedThread?: boolean; readonly runStartedBy?: "user" | "system" },
+) => {
   const shell = options?.verifiedThread === false ? null : verifiedThreadShell;
   const base = Layer.mergeAll(
     Sqlite.layerMemory,
@@ -78,8 +81,14 @@ const makeLayer = (mcpPolicy: McpPolicyConfig, options?: { readonly verifiedThre
     Layer.mock(ThreadManagementService.ThreadManagementService)({
       // The governance wrapper fails closed without a live shell, so the default models a verified thread.
       getThreadShell: () => Effect.succeed(shell),
-      getThreadRecords: () => Effect.succeed({ runs: [] } as never),
-      getMessagesById: () => Effect.succeed(new Map()),
+      getThreadRecords: () =>
+        Effect.succeed({
+          runs: [{ ordinal: 1, status: "running", userMessageId: "message-1" }],
+        } as never),
+      getMessagesById: () =>
+        Effect.succeed(
+          new Map([["message-1", { createdBy: options?.runStartedBy ?? "user" }]]) as never,
+        ),
     }),
   );
   const controlPlane = ControlPlaneLayer.layer.pipe(Layer.provideMerge(base));
@@ -112,6 +121,41 @@ describe("ControlPlaneToolkit + withMcpGovernance", () => {
         }),
       ),
     ),
+  );
+
+  it.effect.each(["user", "system"] as const)(
+    "applies rules for unattended runs when the run was started by %s",
+    (runStartedBy) =>
+      Effect.gen(function* () {
+        const server = yield* McpServer.McpServer;
+        const result = yield* server
+          .callTool({ name: "mn_agent_profiles", arguments: {} })
+          .pipe(
+            Effect.provideService(
+              McpInvocationContext.McpInvocationContext,
+              makeScope({ initiator: "user" }),
+            ),
+            Effect.provideService(McpSchema.McpServerClient, mcpClient),
+          );
+        expect(result.isError === true).toBe(runStartedBy === "system");
+      }).pipe(
+        Effect.provide(
+          makeLayer(
+            {
+              mode: "enforce",
+              rules: [
+                {
+                  id: "r-unattended",
+                  effect: "deny",
+                  toolPattern: "mn_agent_profiles",
+                  initiators: ["scheduled"],
+                },
+              ],
+            },
+            { runStartedBy },
+          ),
+        ),
+      ),
   );
 
   it.effect("blocks denied tools and queues persisted approval on ask in enforce mode", () =>
