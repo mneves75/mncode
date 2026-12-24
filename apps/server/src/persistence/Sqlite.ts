@@ -22,6 +22,7 @@ import { hasPendingMncodeMigrations, runMncodeMigrations } from "./MncodeMigrati
 import { missingDatabaseError } from "./databaseMigrationHead.ts";
 import { initializeV2Database } from "./initializeV2Database.ts";
 import * as ServerConfig from "../config.ts";
+import { threadPriorityModule } from "../process/macThreadPriority.ts";
 import * as ServerOwnership from "../serverOwnership.ts";
 
 const WAL_SIZE_LIMIT_BYTES = 128 * 1024 * 1024;
@@ -207,6 +208,7 @@ const makeLayerFromPath = <E, R>(
               readerWorker: true,
               // A slow disk then delays writes instead of freezing every client.
               writerWorker: true,
+              threadPriorityModule: yield* threadPriorityModule,
             }
           : {}),
         spanAttributes: {

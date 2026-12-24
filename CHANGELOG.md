@@ -2,6 +2,10 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.17-pr.16076.97] - 2026-12-23
+
+- **mncode stays responsive on a busy Mac:** the server and its database threads now run ahead of the agents, builds and tests they compete with, so opening threads and sending messages no longer wait for them. Before, everything shared one priority, and an overloaded Mac could show "reconnecting" for minutes.
+
 ## [0.1.17-pr.16076.95] - 2026-12-23
 
 - **Security — Telegram channel compound RPC scope:** `botsChannelsUpsert` and `botsChannelsApprovePairing` now require both `settings:write` and `orchestration:operate` so a restricted `settings:write` session cannot authorize a webhook/chat that triggers bot runs without operate permission (`botsChannelsRevoke` stays `settings:write`).

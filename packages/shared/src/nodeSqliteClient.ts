@@ -37,6 +37,8 @@ export interface SqliteClientConfig {
   readonly readerWorker?: boolean | undefined;
   /** Runs the writer and WAL checkpoints off the event loop. Ignored for in-memory databases. */
   readonly writerWorker?: boolean | undefined;
+  /** Path of `koffi`, which database workers use to raise their thread on macOS. */
+  readonly threadPriorityModule?: string | undefined;
 }
 
 // SqlClient masks transaction acquisition, so readOnly carries the caller's interruption policy.
@@ -200,10 +202,23 @@ const NOT_WAL = "ERR_SQLITE_NOT_WAL";
 // Only drain small batches: zero and overflowing counts can vacuum the entire free list.
 const incrementalVacuum = /^\s*PRAGMA\s+incremental_vacuum\s*\(\s*[1-9]\d{0,3}\s*\)/i;
 
+// Every statement waits for a worker, so on macOS the workers rise with the server's main thread:
+// see macThreadPriority.ts in apps/server. Without it they still work, at ordinary priority.
+const raiseThreadSource = `
+if (workerData.threadPriorityModule) {
+  try {
+    require(workerData.threadPriorityModule)
+      .load("/usr/lib/libSystem.B.dylib")
+      .func("int pthread_set_qos_class_self_np(uint32_t, int)")(0x19, 0);
+  } catch {}
+}
+`;
+
 // Inline worker source also runs in bundles and single-executable builds without module files.
 const workerSource = `
 const { parentPort, workerData } = require("node:worker_threads");
 const { DatabaseSync } = require("node:sqlite");
+${raiseThreadSource}
 const describe = (error) => ({
   message: String(error && error.message ? error.message : error),
   code: error && error.code,
@@ -464,6 +479,7 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
   readonly filename: string;
   readonly role: "reader" | "writer";
   readonly readOnly: boolean;
+  readonly threadPriorityModule?: string | undefined;
   readonly onReply?: () => void;
 }) {
   const label = options.role === "reader" ? "Database reader" : "Database writer";
@@ -490,6 +506,7 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
         requireWal: options.role === "reader",
         allowExtension: false,
         prepareCacheSize: 200,
+        threadPriorityModule: options.threadPriorityModule,
       },
     });
     let announce: (startup: WorkerStartup) => void = () => {};
@@ -768,8 +785,17 @@ const startFailure = (error: SqlError.SqlError) => {
 
 // A reader that cannot start turns off the whole pool, so routing never picks a dead slot, until
 // one background retry starts it again.
-const makeReader = Effect.fnUntraced(function* (filename: string, pool: { unavailable: boolean }) {
-  const acquire = yield* makeWorkerConnection({ filename, role: "reader", readOnly: true });
+const makeReader = Effect.fnUntraced(function* (
+  filename: string,
+  pool: { unavailable: boolean },
+  threadPriorityModule: string | undefined,
+) {
+  const acquire = yield* makeWorkerConnection({
+    filename,
+    role: "reader",
+    readOnly: true,
+    threadPriorityModule,
+  });
   const scope = yield* Effect.scope;
   const context = yield* Effect.context<never>();
 
@@ -836,6 +862,7 @@ const WRITER_BACKSTOP_FRAMES = 20_000;
 const checkpointWorkerSource = `
 const { parentPort, workerData } = require("node:worker_threads");
 const { DatabaseSync } = require("node:sqlite");
+${raiseThreadSource}
 let db;
 let frames;
 let passive;
@@ -891,7 +918,10 @@ const sqliteVersion = () => {
 };
 
 // Returns the writer's per-statement notification, or undefined when the writer checkpoints alone.
-const startCheckpointWorker = Effect.fnUntraced(function* (filename: string) {
+const startCheckpointWorker = Effect.fnUntraced(function* (
+  filename: string,
+  threadPriorityModule: string | undefined,
+) {
   const warn = (reason: string) =>
     Effect.logWarning("SQLite checkpoint worker unavailable; the writer checkpoints its own WAL", {
       reason,
@@ -911,6 +941,7 @@ const startCheckpointWorker = Effect.fnUntraced(function* (filename: string) {
           filename,
           frames: CHECKPOINT_FRAMES,
           maxAgeMs: CHECKPOINT_MAX_AGE_MS,
+          threadPriorityModule,
         },
       }),
   );
@@ -1108,6 +1139,7 @@ const make = Effect.fn("makeWithDatabase")(function* (
         filename: options.filename,
         role: "writer",
         readOnly: options.readonly ?? false,
+        threadPriorityModule: options.threadPriorityModule,
         onReply: () => checkpointAfterWrite?.(),
       })
     : Effect.succeed(yield* makeConnection);
@@ -1115,7 +1147,10 @@ const make = Effect.fn("makeWithDatabase")(function* (
   const opened = yield* writerConnection;
   // Started after the writer, so it stops first and the writer's close can checkpoint.
   if (writerWorker && options.readonly !== true) {
-    checkpointAfterWrite = yield* startCheckpointWorker(options.filename);
+    checkpointAfterWrite = yield* startCheckpointWorker(
+      options.filename,
+      options.threadPriorityModule,
+    );
     if (checkpointAfterWrite !== undefined) {
       yield* opened.executeUnprepared(
         `PRAGMA wal_autocheckpoint = ${WRITER_BACKSTOP_FRAMES}`,
@@ -1129,7 +1164,10 @@ const make = Effect.fn("makeWithDatabase")(function* (
     options.readerWorker && isFileDatabase
       ? yield* Effect.forEach(Array.from({ length: READER_POOL_SIZE }), () =>
           Effect.map(
-            Effect.all([makeReader(options.filename, readerPool), Semaphore.make(1)]),
+            Effect.all([
+              makeReader(options.filename, readerPool, options.threadPriorityModule),
+              Semaphore.make(1),
+            ]),
             ([acquire, lock]) => ({
               acquire,
               lock,

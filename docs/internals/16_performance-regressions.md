@@ -80,6 +80,12 @@ Anthropic API and the real `claude` CLI:
 - Test macOS, Windows, and Linux with `--no-agent-scope`: Linux systemd agent scopes mask
   per-process polling paths that other platforms run.
 
+On macOS the server's main thread and its database workers must stay above the programs they
+compete with ([`macThreadPriority.ts`](../../apps/server/src/process/macThreadPriority.ts)). Every
+statement needs a turn of both, so raising only one leaves writes waiting. A failure to raise is
+quiet, so check a packaged build from outside: `ps -M -p <server pid>` shows those threads at
+priority 37 and ordinary programs at 31.
+
 ## Client switch metrics
 
 `report:client` builds the web app for production, seeds a server with replayed threads (no paid
