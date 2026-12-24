@@ -2,6 +2,11 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.17-pr.16076.93] - 2026-12-23
+
+- **Telegram pairing security & RBAC hardening:** made the 8-character hexadecimal pairing code required in `BotChannelsApprovePairingInput` and across web, `apps/mobile`, and `apps/mobile-nitro` (with 11-locale i18n and shared validation in `@t3tools/client-runtime/state/bots`), delivered pairing codes out-of-band via the Telegram Bot API `botToken` (private chats only, `ok: true` checked, redirects rejected, HTTP tracing suppressed so `botToken` never enters traces), added atomic pending-cap reservation and hash-bound approval/revocation/cleanup, added 5-attempt lockout auto-revocation (attempts cleared only after DB commit), marked failed-delivery webhook bodies to block post-approval replay, sanitized webhook failure logs, and elevated `botsChannelsUpsert`, `botsChannelsApprovePairing`, and `botsChannelsRevoke` to `AuthSettingsWriteScope`.
+- **Mobile versions:** bumped React Native mobile to `2.6.4` and `mobile-nitro` to `1.0.2` (iOS build `49`, Android fallback `versionCode 3`).
+
 ## [0.1.17-pr.16076.92] - 2026-12-23
 
 - **Worktree handoff & CI green fixes:** fixed `ProviderTurnStartService` to match `mn_worktree_handoff` instead of legacy `t3_worktree_handoff` (and updated `SelectionRestart.story.ts`), registered `mn bot` / `list` / `send` / `status` in `FeedbackReport` CLI command subjects, updated `cli/thread.test.ts` to assert `mn_thread_send`, and updated `DesktopPreReadyPlatform.test.ts` to expect `app.mncode.Desktop`.

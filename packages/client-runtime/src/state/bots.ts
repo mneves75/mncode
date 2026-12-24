@@ -1120,7 +1120,7 @@ export type BotEnvironmentAtoms<R = never, E = never> = ReturnType<
   typeof createBotEnvironmentAtoms<R, E>
 >;
 
-export const TELEGRAM_PAIRING_CODE_PATTERN = /^[0-9A-F]{8}$/;
+const TELEGRAM_PAIRING_CODE_PATTERN = /^[0-9A-F]{8}$/;
 
 export function normalizeTelegramPairingCode(raw: string): string {
   return raw.trim().toUpperCase();
