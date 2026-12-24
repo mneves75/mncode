@@ -576,13 +576,16 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
       const parentHandoffId = activeParent?.id ?? input.parentHandoffId;
       const handoffs = yield* BotHandoffService.BotHandoffService;
       const handoff = yield* handoffs
-        .create({
-          fromBotId: threadLink.botId,
-          toBotIdOrHandle: input.toBotIdOrHandle,
-          sourceThreadId,
-          prompt: input.prompt,
-          ...(parentHandoffId === undefined ? {} : { parentHandoffId }),
-        })
+        .create(
+          {
+            fromBotId: threadLink.botId,
+            toBotIdOrHandle: input.toBotIdOrHandle,
+            sourceThreadId,
+            prompt: input.prompt,
+            ...(parentHandoffId === undefined ? {} : { parentHandoffId }),
+          },
+          { requestedByBot: true },
+        )
         .pipe(Effect.mapError(mapBotError));
       return { handoff };
     }),

@@ -56,6 +56,7 @@ import * as ServerConfig from "../config.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as ThreadTurnContext from "../orchestration-v2/ThreadTurnContext.ts";
 import * as ScheduledTaskDispatchHooks from "../scheduledTasks/ScheduledTaskDispatchHooks.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import { telegramSecretKeysForBot } from "./BotAutomationPolicy.ts";
@@ -162,6 +163,11 @@ export class BotService extends Context.Service<
     readonly updateSettings: (
       input: BotSettingsUpdateInput,
     ) => Effect.Effect<BotGlobalSettings, BotOperationError>;
+    /** Spends one of the bot's hourly autonomous runs, or fails when none is left. */
+    readonly enforceAutonomousRunBudget: (
+      botId: BotId,
+      source: "routine" | "handoff",
+    ) => Effect.Effect<void, BotOperationError>;
     readonly withWriteLock: <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
     readonly isDeleting: (botId: BotId) => boolean;
   }
@@ -227,6 +233,7 @@ const make = Effect.gen(function* () {
   const dispatchHooksOpt = yield* Effect.serviceOption(
     ScheduledTaskDispatchHooks.ScheduledTaskDispatchHooks,
   );
+  const threadTurnContextOpt = yield* Effect.serviceOption(ThreadTurnContext.ThreadTurnContext);
   const providerRegistryOpt = yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry);
   const automationStoreOpt = yield* Effect.serviceOption(BotAutomationStore.BotAutomationStore);
   const secretStoreOpt = yield* Effect.serviceOption(ServerSecretStore.ServerSecretStore);
@@ -1735,6 +1742,30 @@ const make = Effect.gen(function* () {
     });
   }
 
+  if (Option.isSome(threadTurnContextOpt)) {
+    // A launch and a routine put the role in the message they send. This covers every other way to
+    // reach a bot: its main conversation, a reply in an old thread, a compacted session.
+    yield* threadTurnContextOpt.value.register((input) =>
+      Effect.gen(function* () {
+        const link = yield* store.getThreadLink(input.threadId);
+        if (link === null || deletingBotIds.has(link.botId)) return null;
+        const bot = yield* store.getBot(link.botId);
+        if (bot === null || bot.archivedAt !== null) return null;
+        const text = yield* memory.buildBotPromptContext(bot, { projectId: input.projectId });
+        return text === "" ? null : { text, revision: bot.identityHash };
+      }).pipe(
+        Effect.tapError((cause) =>
+          Effect.logWarning("Failed to load a bot's role for its conversation", {
+            threadId: input.threadId,
+            cause,
+          }),
+        ),
+        Effect.orElseSucceed(() => null),
+        Effect.withSpan("BotService.standingContext"),
+      ),
+    );
+  }
+
   const withWriteLock: BotService["Service"]["withWriteLock"] = Effect.fn(
     "BotService.withWriteLock",
   )(function* (effect) {
@@ -1760,6 +1791,7 @@ const make = Effect.gen(function* () {
     runRoutineTest,
     getSettings,
     updateSettings,
+    enforceAutonomousRunBudget,
     withWriteLock,
     isDeleting: (botId) => deletingBotIds.has(botId),
   });

@@ -239,6 +239,8 @@ export const BotHandoff = Schema.Struct({
   summary: Schema.NullOr(Schema.String),
   targetMessageId: Schema.NullOr(MessageId),
   targetRunId: Schema.NullOr(RunId),
+  /** A bot asked for it itself, so the result goes back to `sourceThreadId`. */
+  wakesSource: Schema.optional(Schema.Literal(true)),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
   completedAt: Schema.NullOr(IsoDateTime),

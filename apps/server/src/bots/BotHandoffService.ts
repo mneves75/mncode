@@ -40,7 +40,11 @@ export class BotHandoffService extends Context.Service<
       readonly botId?: BotId | undefined;
       readonly limit?: number | undefined;
     }) => Effect.Effect<ReadonlyArray<BotHandoff>, BotOperationError>;
-    readonly create: (input: BotHandoffCreateInput) => Effect.Effect<BotHandoff, BotOperationError>;
+    readonly create: (
+      input: BotHandoffCreateInput,
+      /** A bot that asked waits for the result. After a user's mention, no bot does. */
+      options?: { readonly requestedByBot?: boolean },
+    ) => Effect.Effect<BotHandoff, BotOperationError>;
     readonly start: (input: {
       readonly handoffId: BotHandoffId;
       readonly targetThreadId: ThreadId;
@@ -78,7 +82,7 @@ const make = Effect.gen(function* () {
   );
 
   const create: BotHandoffService["Service"]["create"] = Effect.fn("BotHandoffService.create")(
-    function* (input) {
+    function* (input, options) {
       return yield* botService.withWriteLock(
         lock.withPermits(1)(
           Effect.gen(function* () {
@@ -216,6 +220,7 @@ const make = Effect.gen(function* () {
               summary: null,
               targetMessageId: null,
               targetRunId: null,
+              ...(options?.requestedByBot === true ? { wakesSource: true as const } : {}),
               createdAt: nowIso,
               updatedAt: nowIso,
               completedAt: null,

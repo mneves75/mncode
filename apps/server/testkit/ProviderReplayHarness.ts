@@ -52,6 +52,10 @@ import * as ProviderTurnStartServiceTestkit from "./ProviderTurnStartFixtures.ts
 import * as RuntimeLayer from "../src/orchestration-v2/runtimeLayer.ts";
 import * as RuntimePolicy from "../src/orchestration-v2/RuntimePolicy.ts";
 import * as ThreadCommandExecutor from "../src/orchestration-v2/ThreadCommandExecutor.ts";
+import {
+  type StandingContextSource,
+  ThreadTurnContext,
+} from "../src/orchestration-v2/ThreadTurnContext.ts";
 import * as CommandOutputRecorder from "./CommandOutputRecorder.ts";
 import {
   runOrchestratorV2Scenario,
@@ -222,6 +226,8 @@ export interface ProviderReplayLayerOptions {
    * orchestrator offers. It is a reference, so the layer's type cannot name it.
    */
   readonly continuationRequests?: Layer.Layer<never>;
+  /** Text a thread's agent must always hold, as a bot's role does. */
+  readonly standingContext?: StandingContextSource;
 }
 
 export function runOrchestratorV2ProviderReplayScenario<
@@ -433,6 +439,17 @@ export function layerWithRegistry<Error>(
       ),
     ),
     Layer.provide(ProviderTurnStartServiceTestkit.layer),
+    Layer.provide(
+      options.standingContext === undefined
+        ? Layer.empty
+        : Layer.succeed(
+            ThreadTurnContext,
+            ThreadTurnContext.of({
+              register: () => Effect.void,
+              resolve: options.standingContext,
+            }),
+          ),
+    ),
     Layer.provide(
       Layer.mergeAll(
         options.providerInstances === undefined
