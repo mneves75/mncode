@@ -7,7 +7,11 @@ import * as Schema from "effect/Schema";
 
 interface AfterPackContext {
   readonly appOutDir: string;
-  readonly packager: { readonly appInfo: { readonly productFilename: string } };
+  readonly targets: ReadonlyArray<{ readonly name: string }>;
+  readonly packager: {
+    readonly appInfo: { readonly productFilename: string; readonly updaterCacheDirName: string };
+    readonly config: { readonly publish?: unknown };
+  };
 }
 
 const prepareServerCompileCache: (context: AfterPackContext) => Promise<void> =
@@ -64,7 +68,35 @@ const pinUnpackedAssetTimes = Effect.fn("pinUnpackedAssetTimes")(function* (
   }
 });
 
+const encodeUpdateFeed = Schema.encodeEffect(
+  Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
+);
+
+/** electron-builder writes the update feed only for DMG and ZIP targets, so a plain app never updated. */
+const writeUpdateFeed = Effect.fn("writeUpdateFeed")(function* (context: AfterPackContext) {
+  const { appInfo, config } = context.packager;
+  const feed: unknown = Array.isArray(config.publish) ? config.publish[0] : undefined;
+  if (feed === undefined || context.targets.some(({ name }) => name === "dmg" || name === "zip")) {
+    return;
+  }
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  // JSON is valid YAML, which is how the updater reads this file.
+  yield* fs.writeFileString(
+    path.join(
+      context.appOutDir,
+      `${appInfo.productFilename}.app`,
+      "Contents/Resources/app-update.yml",
+    ),
+    yield* encodeUpdateFeed({
+      ...(feed as Record<string, unknown>),
+      updaterCacheDirName: appInfo.updaterCacheDirName,
+    }),
+  );
+});
+
 const afterPackEffect = Effect.fn("macosAfterPack")(function* (context: AfterPackContext) {
+  yield* writeUpdateFeed(context);
   yield* pinUnpackedAssetTimes(context);
   yield* Effect.tryPromise({
     try: () => prepareServerCompileCache(context),

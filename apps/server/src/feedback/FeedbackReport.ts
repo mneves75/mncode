@@ -173,6 +173,8 @@ const CLI_COMMAND_SUFFIXES: ReadonlyArray<string> = [
   "thread send",
   "thread show",
   "thread configure",
+  "thread settle",
+  "thread unsettle",
   "usage",
   "usage limits",
   "usage tokens",
