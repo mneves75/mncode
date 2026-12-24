@@ -2,6 +2,11 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.17-pr.16076.95] - 2026-12-23
+
+- **Security — Telegram channel compound RPC scope:** `botsChannelsUpsert` and `botsChannelsApprovePairing` now require both `settings:write` and `orchestration:operate` so a restricted `settings:write` session cannot authorize a webhook/chat that triggers bot runs without operate permission (`botsChannelsRevoke` stays `settings:write`).
+- **Includes `.92`, `.93`, and `.94`:** fixes `mn_worktree_handoff`, `FeedbackReport` bot subjects, `mn_thread_configuration` summary lookup, reconnect session writes while the database writer is busy, Telegram pairing codes, and PR #37 account-rotation translations.
+
 ## [0.1.17-pr.16076.94] - 2026-12-23
 
 - **Reconnecting on a busy machine:** the server now accepts a client's WebSocket before it saves the session's last-connected time. That write waited behind every other database write, so a reconnect could pass the 15-second connect timeout and show "did not answer". Authorized Clients also shows a new connection without waiting for the write.
