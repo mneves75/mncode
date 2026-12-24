@@ -116,9 +116,10 @@ const make = Effect.gen(function* () {
             let depth = 1;
             let rootHandoffId: BotHandoffId | null = null;
             let resolvedParentId = input.parentHandoffId;
+            let parentHandoff: BotHandoff | null = null;
             if (resolvedParentId === undefined) {
               const activeParent = yield* store
-                .findActiveHandoffByTargetThread(input.sourceThreadId)
+                .findUnansweredHandoffByTargetThread(input.sourceThreadId)
                 .pipe(Effect.mapError(mapStoreError));
               if (activeParent !== null) {
                 resolvedParentId = activeParent.id;
@@ -134,6 +135,7 @@ const make = Effect.gen(function* () {
                   message: "Parent handoff does not exist.",
                 });
               }
+              parentHandoff = parent;
               depth = parent.depth + 1;
               rootHandoffId = parent.rootHandoffId ?? parent.id;
             }
@@ -146,7 +148,11 @@ const make = Effect.gen(function* () {
               fromBotId: fromBot.id,
               toBotId: toBot.id,
               depth,
-              existingHandoffs: activeHandoffs,
+              // The parent has already ended when its bot was woken, but the chain goes on through it.
+              existingHandoffs:
+                parentHandoff === null
+                  ? activeHandoffs
+                  : [...activeHandoffs, { ...parentHandoff, status: "working" }],
             });
             if (Result.isFailure(graphCheck)) {
               const reason = graphCheck.failure;

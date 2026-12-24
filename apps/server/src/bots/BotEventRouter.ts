@@ -328,8 +328,8 @@ const make = Effect.gen(function* () {
     readonly reply: string;
   }) {
     if (Option.isNone(orchestratorOpt)) return;
-    const handoff = yield* store.findHandoffByTargetThread(input.targetThreadId);
-    if (handoff === null || handoff.wakesSource !== true || handoff.status === "cancelled") return;
+    const handoff = yield* store.findUnansweredHandoffByTargetThread(input.targetThreadId);
+    if (handoff?.wakesSource !== true) return;
     const target = yield* orchestratorOpt.value.getThreadShell(input.targetThreadId);
     if (target?.latestRunId !== input.runId || (target.runningSubagentCount ?? 0) > 0) return;
     const open = yield* store.listAllActiveHandoffs();

@@ -494,6 +494,9 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
           assert.equal(last()?.createdBy, "agent");
           assert.include(last()?.text, "Refused: total is 90.");
           assert.lengthOf(last()?.text.match(/<\/handoff_result>/g) ?? [], 1);
+          // The woken turn still belongs to the chain, so the loop guard holds there too.
+          const back = yield* Effect.flip(handOff(builder.id, "lead", build.thread, byBot));
+          assert.equal(back.code, "conflict");
           yield* finish(build.thread, "Fixed: total is 100.");
           assert.lengthOf(dispatched, 2);
           assert.equal(last()?.threadId, leadThread);

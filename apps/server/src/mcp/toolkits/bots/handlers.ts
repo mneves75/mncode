@@ -571,7 +571,7 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
         });
       }
       const activeParent = yield* store
-        .findActiveHandoffByTargetThread(sourceThreadId)
+        .findUnansweredHandoffByTargetThread(sourceThreadId)
         .pipe(Effect.mapError(mapStoreError));
       const parentHandoffId = activeParent?.id ?? input.parentHandoffId;
       const handoffs = yield* BotHandoffService.BotHandoffService;
