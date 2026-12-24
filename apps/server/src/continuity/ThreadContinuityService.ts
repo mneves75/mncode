@@ -148,7 +148,7 @@ export class ThreadContinuityService extends Context.Service<
     readonly evaluateAll: (
       input?: ControlPlaneContinuityEvaluateInput,
     ) => Effect.Effect<ControlPlaneContinuityEvaluateResult, ThreadContinuityError>;
-    /** Records decisions for these threads and the threads that own them. Never admits a run. */
+    /** Records decisions for these threads and those their change moves. Never admits a run. */
     readonly recordChangedThreads: (
       threadIds: ReadonlyArray<ThreadId>,
     ) => Effect.Effect<void, ThreadContinuityError>;
@@ -404,7 +404,7 @@ interface ThreadPlacement {
   readonly worktreePath: string | null;
   readonly rootListed: boolean;
   readonly familyRootId: ThreadId | null;
-  readonly ownerIds: ReadonlyArray<ThreadId>;
+  readonly delegatedFromId: ThreadId | null;
 }
 
 function placementOf(shell: OrchestrationV2ThreadShell): ThreadPlacement {
@@ -414,7 +414,7 @@ function placementOf(shell: OrchestrationV2ThreadShell): ThreadPlacement {
     worktreePath: shell.worktreePath,
     rootListed: isRootListedThread(shell),
     familyRootId: shell.lineage.rootThreadId ?? shell.lineage.parentThreadId,
-    ownerIds: [],
+    delegatedFromId: shell.delegatedFrom?.threadId ?? null,
   };
 }
 
@@ -613,7 +613,7 @@ const make = Effect.gen(function* () {
           SELECT *
           FROM thread_continuity_decisions
           WHERE thread_id = ${onlyThreadId}
-          ORDER BY updated_at DESC, rowid DESC
+          ORDER BY rowid DESC
           LIMIT 1
         `
       : sql<DecisionRow>`
@@ -1095,9 +1095,7 @@ const make = Effect.gen(function* () {
         worktreePath: row.worktree_path,
         rootListed: row.relationship !== "subagent" && row.delegated_from === null,
         familyRootId: row.root_thread_id ?? row.parent_thread_id,
-        ownerIds: [row.root_thread_id, row.parent_thread_id, row.delegated_from_thread_id].filter(
-          (id) => id !== null,
-        ),
+        delegatedFromId: row.delegated_from_thread_id,
       })),
     ),
     Effect.mapError(mapSqlError("loadPlacements")),
@@ -1256,22 +1254,23 @@ const make = Effect.gen(function* () {
       }
 
       // Only spawn Git processes for threads with an active contract or explicit admission/upsert inspection.
-      const peerRoots = new Map<ThreadId, string>();
+      const inspectedRoots = new Map<ThreadId, string>();
       const inspectedThreadSet = new Set(candidateThreadIds);
       for (const shell of rootThreads) {
         if (!inspectedThreadSet.has(shell.id)) continue;
         const effectiveCwd = effectiveCwdByThread.get(shell.id) ?? null;
         const root = yield* workspaceIsolation.resolveCanonicalRoot(effectiveCwd);
-        if (root !== null) peerRoots.set(shell.id, root);
+        if (root !== null) inspectedRoots.set(shell.id, root);
       }
 
-      if (peerRoots.size > 0) {
+      const peerRoots = new Map<ThreadId, string>();
+      if (inspectedRoots.size > 0) {
         for (const thread of allThreads) {
-          if (peerRoots.has(thread.id)) continue;
           if (!thread.rootListed) continue;
           const cwd = effectiveCwdByThread.get(thread.id) ?? null;
           if (cwd === null) continue;
-          const root = yield* workspaceIsolation.resolveCanonicalRoot(cwd);
+          const root =
+            inspectedRoots.get(thread.id) ?? (yield* workspaceIsolation.resolveCanonicalRoot(cwd));
           if (root !== null) peerRoots.set(thread.id, root);
         }
       }
@@ -1359,11 +1358,13 @@ const make = Effect.gen(function* () {
             : dbAssistant.readable && (!requiresAssistantMessage || dbAssistant.hasMessage);
         const spend =
           contract !== null && contract.status === "active"
-            ? yield* computeContractSpendUsd(
-                shell.id,
-                shell.lineage.rootThreadId,
-                contract,
-                currentSettings,
+            ? yield* read(
+                computeContractSpendUsd(
+                  shell.id,
+                  shell.lineage.rootThreadId,
+                  contract,
+                  currentSettings,
+                ),
               )
             : { costUsd: null, readable: true as const };
         const stateComplete =
@@ -2279,11 +2280,18 @@ const make = Effect.gen(function* () {
       if (threadIds.length === 0) return;
       const placements = yield* loadPlacements;
       const placementById = new Map(placements.map((thread) => [thread.id, thread]));
-      // A subagent's or delegate's change also moves the threads waiting on it. A Set visits ids
-      // added while it is walked, and each only once.
+      const listedByFamily = Map.groupBy(
+        placements.filter((thread) => thread.rootListed),
+        (thread) => thread.familyRootId,
+      );
+      // A thread's change also moves the thread that delegated to it, and its family: they share
+      // subagents and budgets. A Set visits ids added while it is walked, and each only once.
       const affected = new Set(threadIds);
       for (const id of affected) {
-        for (const owner of placementById.get(id)?.ownerIds ?? []) affected.add(owner);
+        const thread = placementById.get(id);
+        if (thread === undefined) continue;
+        if (thread.delegatedFromId !== null) affected.add(thread.delegatedFromId);
+        for (const member of listedByFamily.get(thread.familyRootId) ?? []) affected.add(member.id);
       }
       for (const threadId of affected) {
         if (placementById.get(threadId)?.rootListed !== true) continue;

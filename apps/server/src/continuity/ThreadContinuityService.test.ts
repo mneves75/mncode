@@ -12,7 +12,10 @@ import {
   DEFAULT_THREAD_CONTINUITY_CONFIG,
   type ThreadContinuityConfig,
 } from "@t3tools/contracts/controlPlane";
-import type { OrchestrationV2ServerCommand } from "@t3tools/contracts/orchestrationV2";
+import type {
+  OrchestrationV2ServerCommand,
+  OrchestrationV2AppThread,
+} from "@t3tools/contracts/orchestrationV2";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as DateTime from "effect/DateTime";
@@ -209,6 +212,7 @@ function seedThreadWithCompletedRun(
     readonly runtimeMode?: RuntimeMode;
     readonly omitAssistantMessage?: boolean;
     readonly worktreePath?: string | null;
+    readonly lineage?: OrchestrationV2AppThread["lineage"];
   },
 ) {
   const threadId = ThreadId.make(id);
@@ -225,6 +229,7 @@ function seedThreadWithCompletedRun(
         ? `/work/${id}`
         : options.worktreePath) as never,
       branch: "feat/search" as never,
+      ...(options?.lineage === undefined ? {} : { lineage: options.lineage }),
     });
     const run = makeRun(threadId, runId, EPOCH, {
       providerInstanceId: ProviderInstanceId.make("codex"),
@@ -1786,7 +1791,7 @@ describe("ThreadContinuityService", () => {
   const firstRun = { threadId: t1, expectedRunId: RunId.make("run-t1-1"), dryRun: false };
 
   it.effect(
-    "checks one thread as the full pass does, and its owner when a subagent changes",
+    "checks one thread as the full pass does, and its family when a subagent changes",
     () => {
       const harness = makeHarness({ name: "continuity-one-thread" });
       return Effect.gen(function* () {
@@ -1796,7 +1801,11 @@ describe("ThreadContinuityService", () => {
         // No worktree of its own: it works in the project's folder, like "main-2".
         yield* seedThreadWithCompletedRun("main-1", { worktreePath: null });
         yield* seedThreadWithCompletedRun("main-2", { worktreePath: "/work/main/" });
+        yield* seedThreadWithCompletedRun("shared-3", { worktreePath: "/work/shared" });
         const parentThreadId = ThreadId.make("alone");
+        yield* seedThreadWithCompletedRun("fork", {
+          lineage: { parentThreadId, relationshipToParent: "fork", rootThreadId: parentThreadId },
+        });
         const childId = ThreadId.make("child");
         const child = makeThread(childId, EPOCH, {
           projectId: PROJECT_ID,
@@ -1810,7 +1819,7 @@ describe("ThreadContinuityService", () => {
         const sink = yield* EventSink.EventSinkV2;
         yield* sink.write({ events: [threadCreatedEvent("event:child:thread", child, EPOCH)] });
         const continuity = yield* ThreadContinuityService.ThreadContinuityService;
-        for (const id of ["alone", "shared-1"]) {
+        for (const id of ["alone", "fork", "shared-1", "shared-3"]) {
           yield* continuity.upsertContract({
             threadId: ThreadId.make(id),
             objective: "Fix search folding",
@@ -1824,10 +1833,13 @@ describe("ThreadContinuityService", () => {
         const byId = new Map<string, (typeof items)[number]>(
           items.map((item) => [item.threadId, item]),
         );
-        expect(byId.size).toBe(5);
+        expect(byId.size).toBe(7);
         expect(byId.get("alone")?.childCount).toBe(1);
         expect(byId.get("main-1")?.workspace?.sharedWithThreadIds).toEqual(["main-2"]);
-        expect(byId.get("shared-1")?.workspace?.sharedWithThreadIds).toEqual(["shared-2"]);
+        expect(byId.get("shared-1")?.workspace?.sharedWithThreadIds).toEqual([
+          "shared-2",
+          "shared-3",
+        ]);
         for (const item of items) {
           expect((yield* continuity.getSnapshot({ threadId: item.threadId })).items).toEqual([
             item,
@@ -1836,7 +1848,7 @@ describe("ThreadContinuityService", () => {
 
         yield* continuity.recordChangedThreads([childId]);
         const { decisions } = yield* continuity.listAudit();
-        expect(decisions.map(({ threadId }) => threadId)).toEqual(["alone"]);
+        expect(decisions.map(({ threadId }) => threadId).sort()).toEqual(["alone", "fork"]);
         expect(harness.dispatched).toHaveLength(0);
       }).pipe(Effect.provide(harness.layer));
     },

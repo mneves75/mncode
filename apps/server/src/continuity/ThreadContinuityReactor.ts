@@ -153,8 +153,8 @@ const makeSweep = Effect.gen(function* () {
     }
     if (threads === null) fullPassAtMs = nowMs;
     if (evaluated.admittedCount > 0) return;
-    // Wait until a domain or settings event invalidates the hint (backstop refreshes every 10 min).
-    yield* due.record(readVersion, Number.POSITIVE_INFINITY, nowMs);
+    // Wait for a domain or settings event, or for the next full pass.
+    yield* due.record(readVersion, fullPassAtMs + FULL_PASS_MS, nowMs);
   });
 });
 
