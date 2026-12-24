@@ -39,6 +39,7 @@ import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
+import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as UsageLimitRecoveryWorker from "./UsageLimitRecoveryWorker.ts";
 import {
   makeRun,
@@ -484,6 +485,126 @@ describe("automatic account failover", () => {
         ],
       },
     }) as unknown as ServerProvider;
+
+  it.effect("asks for a switch once when the server accepts it but changes nothing", () =>
+    Effect.gen(function* () {
+      const startMs = Date.parse("2026-10-19T12:00:00.000Z");
+      yield* TestClock.setTime(startMs);
+      const at = DateTime.makeUnsafe(startMs);
+      const driver = ProviderDriverKind.make("codex");
+      const failedOn = ProviderInstanceId.make("codex_a");
+      const other = ProviderInstanceId.make("codex_b");
+      const model = "gpt-test";
+      const threadId = ThreadId.make("thread:failover-noop");
+      const runId = RunId.make("run:failover-noop");
+      const settings = {
+        autoResumeLimitedThreads: false,
+        snoozeLimitedThreads: false,
+        providerInstances: {
+          [failedOn]: { driver, enabled: true },
+          [other]: { driver, enabled: true },
+        },
+        accountRotation: {
+          ...DEFAULT_ACCOUNT_ROTATION_CONFIG,
+          enabled: true,
+          instanceIds: [failedOn, other],
+          autoSwitchOnUsageLimit: true,
+        },
+      };
+      const base = ProviderReplayHarness.layerWithRegistry(
+        { name: "failover-noop" },
+        ProviderAdapterRegistry.layerFromAdapters([]),
+        { databaseLayer: SqlitePersistence.layerMemory, runEffectWorker: false, settings },
+      );
+      const sweeps = new Map<string, Effect.Effect<void>>();
+      let requests = 0;
+      const deps = Layer.mergeAll(
+        base,
+        ServerSettings.layerTest(settings),
+        ProviderRegistryMock.layer([
+          makeServerProvider(failedOn, driver, "a", model, 100),
+          makeServerProvider(other, driver, "b", model, 15),
+        ]),
+        Layer.succeed(Scheduler.Scheduler, {
+          register: <E, R>(name: string, work: Effect.Effect<void, E, R>) =>
+            Effect.gen(function* () {
+              const context = yield* Effect.context<R>();
+              sweeps.set(name, work.pipe(Effect.provideContext(context), Effect.orDie));
+            }),
+        }),
+        Layer.effect(
+          ProjectionStore.ProjectionStoreV2,
+          Effect.map(ProjectionStore.ProjectionStoreV2, (store) =>
+            ProjectionStore.ProjectionStoreV2.of({
+              ...store,
+              getLimitRecoveryCandidates: () =>
+                Effect.succeed([
+                  {
+                    ...failedThread(0, 0),
+                    id: threadId,
+                    providerInstanceId: failedOn,
+                    latestRunId: runId,
+                    latestRunModel: model,
+                    latestRunCompletedAt: at,
+                    projectId: ProjectId.make("project:failover-noop"),
+                    modelSelection: { instanceId: failedOn, model },
+                    updatedAt: at,
+                    lineage: {
+                      parentThreadId: null,
+                      relationshipToParent: null,
+                      rootThreadId: threadId,
+                    },
+                  },
+                ]),
+            }),
+          ),
+        ).pipe(Layer.provide(base)),
+        // The server answers a switch it refuses for good, such as after a Stop, with success.
+        Layer.effect(
+          ThreadManagementService.ThreadManagementService,
+          Effect.map(ThreadManagementService.ThreadManagementService, (real) =>
+            ThreadManagementService.ThreadManagementService.of({
+              ...real,
+              dispatch: () =>
+                Effect.sync(() => {
+                  requests += 1;
+                  return { sequence: requests, storedEvents: [] };
+                }),
+            }),
+          ),
+        ).pipe(Layer.provide(base)),
+      );
+      yield* Effect.gen(function* () {
+        const sink = yield* EventSink.EventSinkV2;
+        const modelSelection = { instanceId: failedOn, model };
+        yield* sink.write({
+          events: [
+            threadCreatedEvent(
+              "event:failover-noop:thread",
+              makeThread(threadId, at, { providerInstanceId: failedOn, modelSelection }),
+              at,
+            ),
+            runEvent(
+              "event:failover-noop:run",
+              "run.created",
+              makeRun(threadId, runId, at, {
+                providerInstanceId: failedOn,
+                modelSelection,
+                status: "failed",
+                completedAt: at,
+              }),
+              at,
+            ),
+          ],
+        });
+        for (let tick = 0; tick < 3; tick += 1) {
+          yield* sweeps.get("usage-limit-recovery")!;
+          yield* TestClock.adjust("5 seconds");
+        }
+        assert.equal(requests, 1);
+      }).pipe(Effect.provide(UsageLimitRecoveryWorker.layer.pipe(Layer.provideMerge(deps))));
+    }),
+  );
 
   it.effect(
     "switches a root thread after a mid-turn tool execution even with resetAt=null and autoResume=false",

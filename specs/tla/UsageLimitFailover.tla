@@ -18,10 +18,10 @@
  * Abstractions: one failed run per thread at a time; `maxAutoSwitchesPerChain` is MaxSwitch;
  * subagent settlement, same-instance auto-resume arming and cost-pool delegation are not modelled
  * (Stop disarms auto-resume in Orchestrator 15955-15990 / 20926-20938, outside this model).
- * The worker reads providers, cooldown set and preferences ONCE per sweep (cool only changes while no sweep is in flight). The provider usage snapshot is assumed to lag (never shows the fresh failure): the cooldown set is then the only guard, which is the case the code comment (Worker 213-215) is about..
+ * The worker reads providers, cooldown set and preferences ONCE per sweep (cool only changes while no sweep is in flight). The provider usage snapshot is assumed to lag (never shows the fresh failure): the cooldown set is then the only guard, which is the case the code comment (Worker 213-215) is about.
  *
- * Invariants in UsageLimitFailover.cfg hold. "Known gaps" are VIOLATED by the code and are not in
- * the .cfg; traces live in .scratch/night/tla/.
+ * Invariants in UsageLimitFailover.cfg hold. The predicate under "Known gap" is VIOLATED by the
+ * code, accepted, and not in the .cfg.
  *)
 EXTENDS Naturals, FiniteSets
 
@@ -126,16 +126,18 @@ UserStop(t) ==
 ToggleSnooze(t) ==
   /\ snooze' = [snooze EXCEPT ![t] = ~@]
   /\ supp' = [supp EXCEPT ![t] = IF snooze[t] THEN FALSE ELSE @]
+  /\ noops' = [noops EXCEPT ![t] = IF snooze[t] THEN 0 ELSE @]
   /\ dueIdle' = FALSE
-  /\ UNCHANGED <<tInst, tSt, rid, sw, att, inWin, stopped, conts, noops, provVars, phase, pend, cand, picked, acted, restarts, flagVars>>
+  /\ UNCHANGED <<tInst, tSt, rid, sw, att, inWin, stopped, conts, provVars, phase, pend, cand, picked, acted, restarts, flagVars>>
 
 CoolExpire(i) ==
   /\ phase = "idle"
   /\ cool[i]
   /\ cool' = [cool EXCEPT ![i] = FALSE]
   /\ supp' = [t \in Threads |-> FALSE]
+  /\ noops' = [t \in Threads |-> 0]
   /\ dueIdle' = FALSE
-  /\ UNCHANGED <<threadVars, phase, pend, cand, picked, acted, restarts, flagVars>>
+  /\ UNCHANGED <<tInst, tSt, rid, sw, att, inWin, stopped, snooze, conts, phase, pend, cand, picked, acted, restarts, flagVars>>
 
 \* The 10 min LIMIT_FAILOVER_WINDOW_MS ends.
 WindowExpire(t) ==
@@ -146,8 +148,9 @@ WindowExpire(t) ==
 
 SettingsChange ==
   /\ supp' = [t \in Threads |-> FALSE]
+  /\ noops' = [t \in Threads |-> 0]
   /\ dueIdle' = FALSE
-  /\ UNCHANGED <<threadVars, provVars, phase, pend, cand, picked, acted, restarts, flagVars>>
+  /\ UNCHANGED <<tInst, tSt, rid, sw, att, inWin, stopped, snooze, conts, provVars, phase, pend, cand, picked, acted, restarts, flagVars>>
 
 \* Process restart: cooldowns, suppression, sweep state are in memory; runs and chains persist.
 Restart ==
@@ -156,12 +159,13 @@ Restart ==
   /\ restarts' = restarts + 1
   /\ cool' = [i \in Insts |-> FALSE]
   /\ supp' = [t \in Threads |-> FALSE]
+  /\ noops' = [t \in Threads |-> 0]
   /\ phase' = "idle"
   /\ pend' = {}
   /\ picked' = [t \in Threads |-> NoPick]
   /\ acted' = FALSE
   /\ dueIdle' = FALSE
-  /\ UNCHANGED <<threadVars, cand, flagVars>>
+  /\ UNCHANGED <<tInst, tSt, rid, sw, att, inWin, stopped, snooze, conts, cand, flagVars>>
 
 \* ---------------------------------------------------------------------------------------------
 \* The worker sweep
@@ -218,7 +222,7 @@ Decide(t) ==
   /\ UNCHANGED <<threadVars, provVars, phase, cand, acted, dueIdle, restarts, flagVars>>
 
 \* threads.dispatch of limitFailoverCommand: the server re-reads live state (Orchestrator 8698-8763).
-\*   permanentBlocker -> metadata no-op, returns SUCCESS (worker counts it as "dispatched")
+\*   permanentBlocker -> metadata no-op, returns SUCCESS; worker sets suppression, as after any dispatch
 \*   transientBlocker -> throws; worker sets suppression
 \*   otherwise        -> a continuation run on the chosen instance
 Dispatch(t) ==
@@ -232,7 +236,8 @@ Dispatch(t) ==
      \/ /\ permanent
         /\ noops' = [noops EXCEPT ![t] = IF @ < 2 THEN @ + 1 ELSE @]
         /\ acted' = TRUE
-        /\ UNCHANGED <<tInst, tSt, rid, sw, att, inWin, stopped, conts, supp, flagVars>>
+        /\ supp' = [supp EXCEPT ![t] = TRUE]
+        /\ UNCHANGED <<tInst, tSt, rid, sw, att, inWin, stopped, conts, flagVars>>
      \/ /\ ~permanent /\ transient
         /\ supp' = [supp EXCEPT ![t] = TRUE]
         /\ UNCHANGED <<tInst, tSt, rid, sw, att, inWin, stopped, conts, noops, acted, flagVars>>
@@ -250,7 +255,8 @@ Dispatch(t) ==
         /\ badStop' = (badStop \/ stopped[t])
         /\ badBatchTarget' = (badBatchTarget \/ \E u \in Threads : u # t /\ cand[u] # 0 /\ cand[u] = rid[u] /\ tSt[u] = "failed" /\ tInst[u] = i)
         /\ badFreshTarget' = (badFreshTarget \/ \E u \in Threads : u # t /\ cand[u] # rid[u] /\ tSt[u] = "failed" /\ tInst[u] = i)
-        /\ UNCHANGED <<noops, supp>>
+        /\ supp' = [supp EXCEPT ![t] = FALSE] \* suppression is keyed by run, and this is a new run
+        /\ UNCHANGED noops
   /\ picked' = [picked EXCEPT ![t] = NoPick]
   /\ pend' = pend \ {t}
   /\ UNCHANGED <<snooze, provVars, phase, cand, dueIdle, restarts>>
@@ -327,19 +333,19 @@ NoSwitchOntoBatchFailed == ~badBatchTarget
 \* A failed run gets at most one failover continuation.
 AtMostOneContinuation == \A t \in Threads : conts[t] <= 1
 
+\* A switch the server refused for good is not asked for again until something changes (noops counts
+\* refusals since the last event that clears suppression).
+NoPermanentNoopRetry == \A t \in Threads : noops[t] <= 1
+
 \* Every sweep ends.
 SweepTerminates == (phase = "batch") ~> (phase = "idle")
 
 \* ---------------------------------------------------------------------------------------------
-\* Known gaps: VIOLATED by the code, deliberately NOT in the .cfg
+\* Known gap: VIOLATED by the code, deliberately NOT in the .cfg
 \* ---------------------------------------------------------------------------------------------
 
-\* G1: the server answers a permanent blocker (Stop) with success, the worker treats it as a
-\*     dispatch, remembers nothing and keeps `acted = true`, so the thread is re-dispatched every
-\*     tick until the 10 min window closes.
-GapNoPermanentNoopRetry == \A t \in Threads : noops[t] <= 1
-
-\* G2: a failure that lands after the sweep read its cooldown/provider snapshot is invisible to it.
+\* A failure that lands after the sweep read its cooldown/provider snapshot is invisible to it.
+\* Accepted: the next sweep sees it, and the chain cap bounds the extra switch.
 GapNoSwitchOntoFreshFailure == ~badFreshTarget
 
 ====

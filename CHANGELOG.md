@@ -2,6 +2,13 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.17-pr.16076.96] - 2026-12-23
+
+- **Continuity:** a resume whose run was not recorded, because the server stopped or a write failed, is found again, so pausing, revoking or stopping the thread also stops that run. A finished resume is always checked before the next one starts.
+- **Continuity:** pausing in settings stops a resume that is about to be sent and returns its attempt. A Stop still pauses the contract if the server ended before handling it. Revoked contracts can no longer be reopened by pausing them, and a run that ignores a forced stop gets another one each minute.
+- **Continuity:** when mncode restarts during a resume, that resume ends, its contract is paused and the thread waits for you, even after a crash. The restart used to continue it outside its contract, where its limits no longer applied.
+- **Account switching:** when the server refuses a switch for good, mncode asks again only after a setting or an account changes, instead of every few seconds.
+
 ## [0.1.17-pr.16076.95] - 2026-12-23
 
 - **Security — Telegram channel compound RPC scope:** `botsChannelsUpsert` and `botsChannelsApprovePairing` now require both `settings:write` and `orchestration:operate` so a restricted `settings:write` session cannot authorize a webhook/chat that triggers bot runs without operate permission (`botsChannelsRevoke` stays `settings:write`).

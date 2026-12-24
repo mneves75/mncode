@@ -22,9 +22,7 @@
  *   - Reactor events are one-slot-per-run sets; restart drops them (`domainEventsFromLatest`,
  *     Orchestrator.ts 21214, has no durable cursor).
  *
- * The invariants listed in ThreadContinuity.cfg hold. The predicates under "Known gaps" are
- * VIOLATED by the code as written; they are intentionally not in the .cfg (CI runs this file).
- * Their traces live in .scratch/night/tla/.
+ * The invariants and properties listed in ThreadContinuity.cfg hold.
  *)
 EXTENDS Naturals, FiniteSets
 
@@ -40,7 +38,7 @@ VARIABLES
   \* the single in-flight admission (admissionSemaphore holder)
   aStep, aT, aObs, aRev, aNew,
   \* environment
-  cfgPaused, restarts,
+  cfgPaused, restarts, caughtUp,
   \* audit flags for the invariants
   badPausedAdmit, badStopAdmit, badCfgAdmit, lostFinalize
 
@@ -48,7 +46,7 @@ contractVars == <<cSt, cRev, cAtt, cUnc, rcpt, stopSeen>>
 runVars == <<rNo, rStat, rHung, stopReq, stopEvt, termEvts, pRun, scopeBad>>
 leaseVars == <<lSt, lRun, lExp, decRun, retries, baseKnown>>
 admVars == <<aStep, aT, aObs, aRev, aNew>>
-envVars == <<cfgPaused, restarts>>
+envVars == <<cfgPaused, restarts, caughtUp>>
 flagVars == <<badPausedAdmit, badStopAdmit, badCfgAdmit, lostFinalize>>
 vars == <<contractVars, runVars, leaseVars, admVars, envVars, flagVars>>
 
@@ -61,6 +59,12 @@ Latest(t) == IF rNo[t] = 0 THEN "none" ELSE rStat[t][rNo[t]]
 Live(t) == lSt[t] # "none"
 LiveCount == Cardinality({t \in Threads : Live(t)})
 Idle == aStep = "idle"
+\* The run a lease stands for: bound to it, or found by its decision row or message id.
+LeaseRun(t) == IF lSt[t] = "bound" THEN lRun[t] ELSE decRun[t]
+\* nameStartedRuns: before an admission, a revoke, a Stop or a sweep looks at the leases, each unbound
+\* lease whose run is known is bound to it.
+NamedSt(t) == IF lSt[t] = "unbound" /\ decRun[t] # 0 THEN "bound" ELSE lSt[t]
+NamedRun(t) == IF lSt[t] = "unbound" THEN decRun[t] ELSE lRun[t]
 Viol(t) == ~baseKnown[t] \/ scopeBad[t]
 PauseIf(t) == IF cSt[t] = "active" THEN "paused" ELSE cSt[t]
 
@@ -92,6 +96,7 @@ Init ==
   /\ aNew = 0
   /\ cfgPaused = FALSE
   /\ restarts = 0
+  /\ caughtUp = TRUE
   /\ badPausedAdmit = FALSE
   /\ badStopAdmit = FALSE
   /\ badCfgAdmit = FALSE
@@ -149,15 +154,16 @@ ExpireLease(t) ==
   /\ lExp' = [lExp EXCEPT ![t] = TRUE]
   /\ UNCHANGED <<contractVars, runVars, lSt, lRun, decRun, retries, baseKnown, admVars, envVars, flagVars>>
 
-\* Settings `threadContinuity.paused` (read once per snapshot, ContinuityPolicy 783).
+\* Settings `threadContinuity.paused` (read at the snapshot and again before the dispatch).
 ToggleCfgPause ==
   /\ cfgPaused' = ~cfgPaused
-  /\ UNCHANGED <<contractVars, runVars, leaseVars, admVars, restarts, flagVars>>
+  /\ UNCHANGED <<contractVars, runVars, leaseVars, admVars, restarts, caughtUp, flagVars>>
 
 \* Process restart: DB rows persist; semaphore, sweep memory, reactor queue vanish.
 RestartServer ==
   /\ restarts < MaxRestarts
   /\ restarts' = restarts + 1
+  /\ caughtUp' = FALSE
   /\ aStep' = "idle"
   /\ aT' = CHOOSE t \in Threads : TRUE
   /\ aObs' = 0
@@ -168,6 +174,15 @@ RestartServer ==
   /\ stopEvt' = [t \in Threads |-> FALSE]
   /\ termEvts' = [t \in Threads |-> {}]
   /\ UNCHANGED <<contractVars, rNo, rStat, rHung, stopReq, pRun, scopeBad, lSt, lRun, lExp, decRun, cfgPaused, flagVars>>
+
+\* applyMissedStops: once per process, before its first admission or sweep. Pauses every active
+\* contract with a Stop recorded after the contract last changed.
+CatchUpStops ==
+  /\ Idle
+  /\ ~caughtUp
+  /\ caughtUp' = TRUE
+  /\ cSt' = [t \in Threads |-> IF stopSeen[t] THEN PauseIf(t) ELSE cSt[t]]
+  /\ UNCHANGED <<cRev, cAtt, cUnc, rcpt, stopSeen, runVars, leaseVars, admVars, cfgPaused, restarts, flagVars>>
 
 \* ---------------------------------------------------------------------------------------------
 \* Contract commands (admissionSemaphore held: `Idle`)
@@ -186,17 +201,19 @@ UpsertContract(t) ==
   /\ stopSeen' = [stopSeen EXCEPT ![t] = FALSE]
   /\ UNCHANGED <<runVars, leaseVars, admVars, envVars, flagVars>>
 
-\* revokeContract 2302-2415 with status in {paused, revoked, completed}: NO guard on the previous
-\* status (2338-2349). Unbound leases are released, bound runs get interruptThread (errors ignored).
+\* revokeContract with status in {paused, revoked, completed}: a closed contract is not reopened
+\* (`already_closed`). Unbound leases are released, bound runs get interruptThread (errors ignored).
 RevokeTo(t, s) ==
   /\ Idle
   /\ cSt[t] # "none"
   /\ s \in {"paused", "revoked", "completed"}
+  /\ ~(cSt[t] = "revoked" /\ s # "revoked")
+  /\ ~(cSt[t] = "completed" /\ s = "paused")
   /\ cSt' = [cSt EXCEPT ![t] = s]
-  /\ lSt' = [lSt EXCEPT ![t] = IF @ = "unbound" THEN "none" ELSE @]
-  /\ lRun' = [lRun EXCEPT ![t] = IF lSt[t] = "unbound" THEN 0 ELSE @]
-  /\ stopReq' = [stopReq EXCEPT ![t] = IF lSt[t] = "bound" /\ Latest(t) = "running" /\ lRun[t] = rNo[t] THEN TRUE ELSE @]
-  /\ stopEvt' = [stopEvt EXCEPT ![t] = IF lSt[t] = "bound" /\ Latest(t) = "running" /\ lRun[t] = rNo[t] THEN TRUE ELSE @]
+  /\ lSt' = [lSt EXCEPT ![t] = IF NamedSt(t) = "unbound" THEN "none" ELSE NamedSt(t)]
+  /\ lRun' = [lRun EXCEPT ![t] = NamedRun(t)]
+  /\ stopReq' = [stopReq EXCEPT ![t] = IF NamedSt(t) = "bound" /\ Latest(t) = "running" /\ NamedRun(t) = rNo[t] THEN TRUE ELSE @]
+  /\ stopEvt' = [stopEvt EXCEPT ![t] = IF NamedSt(t) = "bound" /\ Latest(t) = "running" /\ NamedRun(t) = rNo[t] THEN TRUE ELSE @]
   /\ UNCHANGED <<cRev, cAtt, cUnc, rcpt, stopSeen, rNo, rStat, rHung, termEvts, pRun, scopeBad, lExp, decRun, retries, baseKnown, admVars, envVars, flagVars>>
 
 \* revokeContract with status active: only from paused (2330-2347).
@@ -226,27 +243,31 @@ Eligible(t) ==
 
 AdmitSnapshot(t) ==
   /\ Idle
+  /\ caughtUp
   /\ Eligible(t)
+  /\ lSt' = [u \in Threads |-> NamedSt(u)]
+  /\ lRun' = [u \in Threads |-> NamedRun(u)]
   /\ aStep' = "snapped"
   /\ aT' = t
   /\ aObs' = rNo[t]
   /\ aRev' = cRev[t]
-  /\ UNCHANGED <<aNew, contractVars, runVars, leaseVars, envVars, flagVars>>
+  /\ UNCHANGED <<aNew, contractVars, runVars, lExp, decRun, retries, baseKnown, envVars, flagVars>>
 
 \* sql.withTransaction 1798-1880: acquireWorkspaceLease then status / revision / cap checks.
-\* acquireWorkspaceLease refuses only a live lease of ANOTHER thread (WorkspaceIsolation 681-690);
-\* a lease of the same thread is overwritten with admitted_run_id = NULL.
+\* acquireWorkspaceLease refuses a lease that names a run, even of the same thread or expired; an
+\* unbound lease of the same thread is overwritten.
 ReserveOk(t) ==
   /\ cSt[t] = "active"
   /\ cRev[t] = aRev
   /\ cAtt[t] < Cap
+  /\ lSt[t] # "bound"
 
 AdmitReserve ==
   /\ aStep = "snapped"
   /\ ReserveOk(aT)
   /\ aStep' = "reserved"
   /\ cAtt' = [cAtt EXCEPT ![aT] = @ + 1]
-  /\ lostFinalize' = (lostFinalize \/ lSt[aT] = "bound")
+  /\ lostFinalize' = (lostFinalize \/ (lSt[aT] # "none" /\ LeaseRun(aT) # 0))
   /\ lSt' = [lSt EXCEPT ![aT] = "unbound"]
   /\ lRun' = [lRun EXCEPT ![aT] = 0]
   /\ lExp' = [lExp EXCEPT ![aT] = FALSE]
@@ -277,23 +298,28 @@ NewPilotRun(t) ==
   /\ \E h \in BOOLEAN : rHung' = [rHung EXCEPT ![t] = h]
   /\ stopReq' = [stopReq EXCEPT ![t] = FALSE]
   /\ pRun' = [pRun EXCEPT ![t] = rNo[t] + 1]
+  /\ decRun' = [decRun EXCEPT ![t] = rNo[t] + 1] \* its message id names the contract
   /\ badPausedAdmit' = (badPausedAdmit \/ cSt[t] # "active" \/ cRev[t] # aRev)
   /\ badStopAdmit' = (badStopAdmit \/ stopReq[t])
   /\ badCfgAdmit' = (badCfgAdmit \/ cfgPaused)
 
+\* Settings are read again right before the dispatch. The model treats read and dispatch as one step:
+\* a pause that lands between the two counts as landing after the dispatch.
 AdmitDispatchOk ==
   /\ aStep = "reserved"
+  /\ ~cfgPaused
   /\ DispatchGuard(aT)
   /\ NewPilotRun(aT)
   /\ aStep' = "dispatched"
   /\ aNew' = rNo[aT] + 1
   /\ baseKnown' = [baseKnown EXCEPT ![aT] = TRUE]
-  /\ UNCHANGED <<contractVars, stopEvt, termEvts, scopeBad, lSt, lRun, lExp, decRun, retries, aT, aObs, aRev, envVars, lostFinalize>>
+  /\ UNCHANGED <<contractVars, stopEvt, termEvts, scopeBad, lSt, lRun, lExp, retries, aT, aObs, aRev, envVars, lostFinalize>>
 
-\* PRECONDITION_REJECTION_TAGS (1948-1985): release the lease, give the attempt back.
+\* refuseReservation (paused in settings, or PRECONDITION_REJECTION_TAGS): release the lease, give
+\* the attempt back.
 AdmitDispatchRejected ==
   /\ aStep = "reserved"
-  /\ ~DispatchGuard(aT)
+  /\ (cfgPaused \/ ~DispatchGuard(aT))
   /\ lSt' = [lSt EXCEPT ![aT] = "none"]
   /\ lRun' = [lRun EXCEPT ![aT] = 0]
   /\ cAtt' = [cAtt EXCEPT ![aT] = IF @ > 0 THEN @ - 1 ELSE 0]
@@ -304,33 +330,32 @@ AdmitDispatchRejected ==
 \* The provider may or may not have started the run.
 AdmitDispatchUncertain(started) ==
   /\ aStep = "reserved"
+  /\ ~cfgPaused
   /\ DispatchGuard(aT)
   /\ cUnc' = [cUnc EXCEPT ![aT] = TRUE]
   /\ rcpt' = [rcpt EXCEPT ![aT] = aObs]
   /\ aStep' = "idle"
   /\ IF started
        THEN NewPilotRun(aT)
-       ELSE UNCHANGED <<rNo, rStat, rHung, stopReq, pRun, badPausedAdmit, badStopAdmit, badCfgAdmit>>
-  /\ UNCHANGED <<cSt, cRev, cAtt, stopSeen, stopEvt, termEvts, scopeBad, leaseVars, aT, aObs, aRev, aNew, envVars, lostFinalize>>
+       ELSE UNCHANGED <<rNo, rStat, rHung, stopReq, pRun, decRun, badPausedAdmit, badStopAdmit, badCfgAdmit>>
+  /\ UNCHANGED <<cSt, cRev, cAtt, stopSeen, stopEvt, termEvts, scopeBad, lSt, lRun, lExp, retries, baseKnown, aT, aObs, aRev, aNew, envVars, lostFinalize>>
 
 \* bindLeaseRunId succeeded (two tries, 2011-2030) and pilot_admitted receipt recorded.
 AdmitBindOk ==
   /\ aStep = "dispatched"
   /\ lSt' = [lSt EXCEPT ![aT] = "bound"]
   /\ lRun' = [lRun EXCEPT ![aT] = aNew]
-  /\ decRun' = [decRun EXCEPT ![aT] = aNew]
   /\ rcpt' = [rcpt EXCEPT ![aT] = aObs]
   /\ aStep' = "idle"
-  /\ UNCHANGED <<cSt, cRev, cAtt, cUnc, stopSeen, runVars, lExp, retries, baseKnown, aT, aObs, aRev, aNew, envVars, flagVars>>
+  /\ UNCHANGED <<cSt, cRev, cAtt, cUnc, stopSeen, runVars, lExp, decRun, retries, baseKnown, aT, aObs, aRev, aNew, envVars, flagVars>>
 
-\* Both bind attempts failed: pilot_uncertain with admitted_run_id; sweep recovers it (2790-2806).
+\* Both bind attempts failed: pilot_uncertain with admitted_run_id; the sweep recovers it.
 AdmitBindFailed ==
   /\ aStep = "dispatched"
-  /\ decRun' = [decRun EXCEPT ![aT] = aNew]
   /\ cUnc' = [cUnc EXCEPT ![aT] = TRUE]
   /\ rcpt' = [rcpt EXCEPT ![aT] = aObs]
   /\ aStep' = "idle"
-  /\ UNCHANGED <<cSt, cRev, cAtt, stopSeen, runVars, lSt, lRun, lExp, retries, baseKnown, aT, aObs, aRev, aNew, envVars, flagVars>>
+  /\ UNCHANGED <<cSt, cRev, cAtt, stopSeen, runVars, leaseVars, aT, aObs, aRev, aNew, envVars, flagVars>>
 
 \* ---------------------------------------------------------------------------------------------
 \* Reactor events (handleStopEvent / handleRunTerminal, each under the semaphore)
@@ -343,8 +368,8 @@ ReactorStop(t) ==
   /\ stopEvt[t]
   /\ stopEvt' = [stopEvt EXCEPT ![t] = FALSE]
   /\ cSt' = [cSt EXCEPT ![t] = PauseIf(t)]
-  /\ lSt' = [lSt EXCEPT ![t] = IF @ = "unbound" THEN "none" ELSE @]
-  /\ lRun' = [lRun EXCEPT ![t] = IF lSt[t] = "unbound" THEN 0 ELSE @]
+  /\ lSt' = [lSt EXCEPT ![t] = IF NamedSt(t) = "unbound" THEN "none" ELSE NamedSt(t)]
+  /\ lRun' = [lRun EXCEPT ![t] = NamedRun(t)]
   /\ UNCHANGED <<cRev, cAtt, cUnc, rcpt, stopSeen, rNo, rStat, rHung, stopReq, termEvts, pRun, scopeBad, lExp, decRun, retries, baseKnown, admVars, envVars, flagVars>>
 
 \* run.updated terminal. interrupted -> handleStopEvent({terminal:true}) (releases unbound or this
@@ -355,8 +380,8 @@ ReactorTerm(t, n) ==
   /\ n \in termEvts[t]
   /\ termEvts' = [termEvts EXCEPT ![t] = @ \ {n}]
   /\ IF rStat[t][n] = "interrupted"
-       THEN /\ lSt' = [lSt EXCEPT ![t] = IF @ = "unbound" \/ (@ = "bound" /\ lRun[t] = n) THEN "none" ELSE @]
-            /\ lRun' = [lRun EXCEPT ![t] = IF lSt[t] = "unbound" \/ (lSt[t] = "bound" /\ lRun[t] = n) THEN 0 ELSE @]
+       THEN /\ lSt' = [lSt EXCEPT ![t] = IF NamedSt(t) = "unbound" \/ NamedRun(t) = n THEN "none" ELSE NamedSt(t)]
+            /\ lRun' = [lRun EXCEPT ![t] = IF NamedRun(t) = n THEN 0 ELSE NamedRun(t)]
             /\ cSt' = [cSt EXCEPT ![t] = PauseIf(t)]
        ELSE /\ lSt' = [lSt EXCEPT ![t] = IF @ = "bound" /\ lRun[t] = n THEN "none" ELSE @]
             /\ lRun' = [lRun EXCEPT ![t] = IF lSt[t] = "bound" /\ lRun[t] = n THEN 0 ELSE @]
@@ -369,10 +394,11 @@ ReactorTerm(t, n) ==
 \* enforceActiveTimeouts (2761-2955), one live lease at a time
 \* ---------------------------------------------------------------------------------------------
 
-SweepStep(t) ==
+SweepStep(t, stopWorks) ==
   /\ Idle
+  /\ caughtUp
   /\ Live(t)
-  /\ LET run == IF lSt[t] = "bound" THEN lRun[t] ELSE decRun[t]
+  /\ LET run == LeaseRun(t)
          term == run # 0 /\ rStat[t][run] \in Terminal
          viol == run # 0 /\ ~lExp[t] /\ Viol(t)
          exceeded == lExp[t] \/ viol
@@ -385,7 +411,7 @@ SweepStep(t) ==
         /\ retries' = [retries EXCEPT ![t] = 0]
         /\ cSt' = [cSt EXCEPT ![t] = IF rStat[t][run] = "completed" /\ Viol(t) THEN PauseIf(t) ELSE @]
         /\ UNCHANGED <<cRev, cAtt, cUnc, rcpt, stopSeen, runVars, lExp, decRun, baseKnown, admVars, envVars, flagVars>>
-     \/ \* nothing exceeded: only the runId recovery from the decision row (2790-2806)
+     \/ \* nothing exceeded: only the runId recovery (decision row, then message id)
         /\ ~term /\ ~exceeded
         /\ lSt[t] = "unbound" /\ run # 0
         /\ lSt' = [lSt EXCEPT ![t] = "bound"]
@@ -406,24 +432,27 @@ SweepStep(t) ==
         /\ stopReq' = [stopReq EXCEPT ![t] = IF live THEN TRUE ELSE @]
         /\ stopEvt' = [stopEvt EXCEPT ![t] = IF live THEN TRUE ELSE @]
         /\ UNCHANGED <<cRev, cAtt, cUnc, rcpt, stopSeen, rNo, rStat, rHung, termEvts, pRun, scopeBad, lExp, decRun, baseKnown, admVars, envVars, flagVars>>
-     \/ \* sixth sweep: pause + forceStopThread, errors ignored (2893-2921)
+     \/ \* sixth sweep, then every FORCE_STOP_RETRY_SWEEPS: pause + forceStopThread, errors ignored
         /\ ~term /\ exceeded /\ run # 0 /\ retries[t] = 5
         /\ retries' = [retries EXCEPT ![t] = 6]
         /\ lSt' = [lSt EXCEPT ![t] = "bound"]
         /\ lRun' = [lRun EXCEPT ![t] = run]
         /\ cSt' = [cSt EXCEPT ![t] = PauseIf(t)]
-        /\ IF ForceStopWorks /\ live
+        /\ IF stopWorks /\ live
              THEN /\ rStat' = [rStat EXCEPT ![t][run] = "interrupted"]
                   /\ termEvts' = [termEvts EXCEPT ![t] = @ \cup {run}]
              ELSE UNCHANGED <<rStat, termEvts>>
         /\ UNCHANGED <<cRev, cAtt, cUnc, rcpt, stopSeen, rNo, rHung, stopReq, stopEvt, pRun, scopeBad, lExp, decRun, baseKnown, admVars, envVars, flagVars>>
-     \* retries > 5: `continue` (2891): no transition. That is the absorbing end of the ladder.
+     \/ \* the sweeps between two forced stops
+        /\ ~term /\ exceeded /\ run # 0 /\ retries[t] = 6
+        /\ retries' = [retries EXCEPT ![t] = 5]
+        /\ UNCHANGED <<contractVars, runVars, lSt, lRun, lExp, decRun, baseKnown, admVars, envVars, flagVars>>
 
 Next ==
   \/ \E t \in Threads :
        UserStartRun(t) \/ UserStop(t) \/ RunInterrupted(t) \/ ScopeBreach(t) \/ ExpireLease(t)
        \/ UpsertContract(t) \/ ResumeContract(t) \/ AdmitSnapshot(t)
-       \/ ReactorStop(t) \/ SweepStep(t)
+       \/ ReactorStop(t) \/ SweepStep(t, FALSE) \/ (ForceStopWorks /\ SweepStep(t, TRUE))
        \/ (\E s \in {"completed", "failed"} : RunFinish(t, s))
        \/ (\E s \in {"paused", "revoked", "completed"} : RevokeTo(t, s))
        \/ (\E n \in RunNos : ReactorTerm(t, n))
@@ -432,6 +461,7 @@ Next ==
   \/ AdmitDispatchUncertain(TRUE) \/ AdmitDispatchUncertain(FALSE)
   \/ AdmitBindOk \/ AdmitBindFailed
   \/ ToggleCfgPause
+  \/ CatchUpStops
   \/ RestartServer
 
 Spec ==
@@ -441,9 +471,12 @@ Spec ==
        /\ WF_vars(RunFinish(t, "completed") \/ RunFinish(t, "failed"))
        /\ WF_vars(RunInterrupted(t))
        /\ WF_vars(ExpireLease(t))
-       /\ WF_vars(SweepStep(t))
+       \* Strong: admissionSemaphore serves waiters in order, so admissions cannot starve the sweep.
+       /\ SF_vars(SweepStep(t, FALSE) \/ (ForceStopWorks /\ SweepStep(t, TRUE)))
+       /\ SF_vars(ForceStopWorks /\ retries[t] = 5 /\ SweepStep(t, TRUE))
        /\ WF_vars(ReactorStop(t))
        /\ WF_vars(\E n \in RunNos : ReactorTerm(t, n))
+  /\ WF_vars(CatchUpStops)
   /\ WF_vars(AdmitReserve \/ AdmitRefuse)
   /\ WF_vars(AdmitDispatchOk \/ AdmitDispatchRejected \/ AdmitDispatchUncertain(TRUE) \/ AdmitDispatchUncertain(FALSE))
   /\ WF_vars(AdmitBindOk \/ AdmitBindFailed)
@@ -480,6 +513,7 @@ TypeOK ==
   /\ aNew \in 0..MaxRun
   /\ cfgPaused \in BOOLEAN
   /\ restarts \in 0..MaxRestarts
+  /\ caughtUp \in BOOLEAN
   /\ badPausedAdmit \in BOOLEAN
   /\ badStopAdmit \in BOOLEAN
   /\ badCfgAdmit \in BOOLEAN
@@ -512,34 +546,27 @@ RevokedReactivatedOnlyByUpsert ==
 AttemptsNeverGrowWithoutAdmission ==
   [][\A t \in Threads : cAtt'[t] > cAtt[t] => (aStep = "snapped" /\ aT = t /\ aStep' = "reserved")]_vars
 
-\* Every lease is eventually released (assumes forceStopThread works, ForceStopWorks = TRUE).
+\* Every lease is eventually released, even if forced stops fail at first. With
+\* ForceStopWorks = FALSE (they never work) a hung run keeps its lease, which is intended.
 LeaseEventuallyReleased == \A t \in Threads : (lSt[t] # "none") ~> (lSt[t] = "none")
 
-\* ---------------------------------------------------------------------------------------------
-\* Known gaps: VIOLATED by the current code, deliberately NOT in the .cfg.
-\* Run them with the scratch cfgs in .scratch/night/tla/ (everystate -continue).
-\* ---------------------------------------------------------------------------------------------
+\* A new admission never overwrites the lease of a run whose scope check is still due.
+NoLostFinalize == ~lostFinalize
 
-\* G1: acquireWorkspaceLease overwrites the same thread's live bound lease (WorkspaceIsolation 681-694),
-\*     so a finished pilot run that was not finalized yet loses its scope check forever.
-GapNoLostFinalize == ~lostFinalize
-
-\* G2: a revoked contract can be re-paused (RevokeTo has no source-status guard) and then resumed,
-\*     bypassing "create a new revision" (ContinuityPolicy 654-662).
-GapRevokedExitOnlyByNewRevision ==
+\* A revoked contract leaves that status only through a new revision.
+RevokedExitOnlyByNewRevision ==
   [][\A t \in Threads : (cSt[t] = "revoked" /\ cSt'[t] # "revoked") => cRev'[t] > cRev[t]]_vars
 
-\* G3: settings pause is read once at the snapshot; nothing re-reads it before dispatch.
-GapCfgPauseAdmitsNothing == ~badCfgAdmit
+\* A pause in settings that lands during an admission stops it before the dispatch.
+CfgPauseAdmitsNothing == ~badCfgAdmit
 
-\* G4: a user Stop pauses the contract only through a volatile reactor event.
-GapStopPausesContract == \A t \in Threads : (stopSeen[t] /\ ~stopEvt[t]) => cSt[t] # "active"
+\* A Stop pauses the contract, even if the server ended before handling it.
+StopPausesContract ==
+  \A t \in Threads : (stopSeen[t] /\ ~stopEvt[t] /\ caughtUp) => cSt[t] # "active"
 
-\* G5: every running pilot run keeps a lease that names it (bound, or recoverable from a decision),
-\*     unless the dispatch was explicitly recorded as uncertain.
-GapPilotRunTracked ==
+\* Every running pilot run keeps a lease that names it or leads to it.
+PilotRunTracked ==
   \A t \in Threads :
-    (pRun[t] # 0 /\ rStat[t][pRun[t]] = "running" /\ ~(aStep = "dispatched" /\ aT = t)) =>
-      (cUnc[t] \/ (lSt[t] # "none" /\ (lRun[t] = pRun[t] \/ decRun[t] = pRun[t])))
+    (pRun[t] # 0 /\ rStat[t][pRun[t]] = "running") => (lSt[t] # "none" /\ LeaseRun(t) = pRun[t])
 
 ====
