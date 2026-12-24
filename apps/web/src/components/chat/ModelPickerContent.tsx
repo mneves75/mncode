@@ -75,7 +75,7 @@ import {
   resolveProviderInstanceInitials,
   shouldShowInstanceBadge,
 } from "../../providerInstances";
-import { providerModelKey, sortProviderModelItems } from "../../modelOrdering";
+import { providerModelKey, sortProviderModelItems } from "@t3tools/client-runtime/model-ordering";
 import { hasRuntimeModelCatalog } from "../../providerModels";
 
 const NO_SERVER_NAMES = Atom.make<Readonly<Record<string, string>>>({});

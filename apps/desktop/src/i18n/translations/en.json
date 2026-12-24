@@ -19,6 +19,7 @@
   "2a1bb6d6e945a5e9": "Copy details",
   "36376190a4b2e0fa": "Quit",
   "8ac85f6f6b935f15": "The server wrote no output.",
+  "7ac6c5e098aabe51": "wslpath timed out waiting for WSL to respond.",
   "f826a2c19560c07f": "This version of mncode does not support the database’s migration history. Use the build that last wrote to the database or install a compatible update.",
   "4f12f349194f1c68": "WSL backend is still unavailable",
   "d53a7074ae423b9b": "mncode will use the Windows backend for this launch and retry WSL the next time the app starts.",
@@ -183,6 +184,5 @@
   "699e785bd8e7ccee": "Copy Email Address",
   "7b82ecc522028dbb": "Copy Image",
   "a99041bf11de0677": "Desktop config",
-  "4188ef53a7b02ef1": "Images",
-  "7ac6c5e098aabe51": "wslpath timed out waiting for WSL to respond."
+  "4188ef53a7b02ef1": "Images"
 }

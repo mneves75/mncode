@@ -95,8 +95,11 @@ vi.mock(import("./publicConfig"), async (original) => ({
   ...(await original()),
 }));
 
-import { CloudEnvironmentLinkError } from "./linkEnvironment";
-import { useCloudLinkController, type CloudLinkDesiredState } from "./useCloudLinkController";
+import {
+  CloudEnvironmentLinkError,
+  type CloudLinkDesiredState,
+} from "@t3tools/client-runtime/cloud-link";
+import { useCloudLinkController } from "./useCloudLinkController";
 
 const target = { environmentId: EnvironmentId.make("service") };
 const linkedState: EnvironmentCloudLinkStateResult = {

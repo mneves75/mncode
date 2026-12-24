@@ -95,7 +95,8 @@ import {
   WorkspaceBreadcrumbText,
 } from "../WorkspaceBreadcrumb";
 import { WorkspacePageContainer } from "../WorkspacePageContainer";
-import { UsageAccessQuestion, type UsageAccessPrompt } from "./UsageAccessDialog";
+import type { UsageAccessPrompt } from "@t3tools/client-runtime/state/usage-access";
+import { UsageAccessQuestion } from "./UsageAccessDialog";
 import { UsageLimitsSection } from "./UsageLimits";
 import { UsageLocalCompute } from "./UsageLocalCompute";
 import { UsagePriceOverrides } from "./UsagePriceOverrides";
