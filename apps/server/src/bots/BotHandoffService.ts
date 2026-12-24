@@ -6,6 +6,7 @@ import {
   type RunId,
 } from "@t3tools/contracts/baseSchemas";
 import {
+  BOT_MAX_HANDOFF_DEPTH,
   BotOperationError,
   type BotHandoff,
   type BotHandoffCancelInput,
@@ -116,7 +117,7 @@ const make = Effect.gen(function* () {
             let depth = 1;
             let rootHandoffId: BotHandoffId | null = null;
             let resolvedParentId = input.parentHandoffId;
-            let parentHandoff: BotHandoff | null = null;
+            const ancestors: Array<BotHandoff> = [];
             if (resolvedParentId === undefined) {
               const activeParent = yield* store
                 .findUnansweredHandoffByTargetThread(input.sourceThreadId)
@@ -135,9 +136,18 @@ const make = Effect.gen(function* () {
                   message: "Parent handoff does not exist.",
                 });
               }
-              parentHandoff = parent;
               depth = parent.depth + 1;
               rootHandoffId = parent.rootHandoffId ?? parent.id;
+              for (
+                let ancestor: BotHandoff | null = parent;
+                ancestor !== null && ancestors.length < BOT_MAX_HANDOFF_DEPTH;
+                ancestor = yield* store
+                  .findUnansweredHandoffByTargetThread(ancestor.sourceThreadId)
+                  .pipe(Effect.mapError(mapStoreError))
+              ) {
+                // It may have ended, but the chain goes on through it until its result is back.
+                ancestors.push({ ...ancestor, status: "working" });
+              }
             }
 
             const activeHandoffs = yield* store
@@ -148,11 +158,7 @@ const make = Effect.gen(function* () {
               fromBotId: fromBot.id,
               toBotId: toBot.id,
               depth,
-              // The parent has already ended when its bot was woken, but the chain goes on through it.
-              existingHandoffs:
-                parentHandoff === null
-                  ? activeHandoffs
-                  : [...activeHandoffs, { ...parentHandoff, status: "working" }],
+              existingHandoffs: [...activeHandoffs, ...ancestors],
             });
             if (Result.isFailure(graphCheck)) {
               const reason = graphCheck.failure;

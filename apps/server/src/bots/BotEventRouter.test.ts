@@ -52,6 +52,8 @@ const makeTestLayer = (options?: {
   readonly threadProjects?: ReadonlyMap<ThreadId, ProjectId>;
   /** The threads the orchestrator knows, each with its newest run. */
   readonly latestRuns?: ReadonlyMap<ThreadId, RunId | null>;
+  /** The threads with a run queued, held or going. */
+  readonly busyThreads?: ReadonlySet<ThreadId>;
   readonly orchestratorEvents?: {
     readonly latestSequence: number;
     readonly storedEvents: ReadonlyArray<OrchestrationV2StoredEvent>;
@@ -103,7 +105,13 @@ const makeTestLayer = (options?: {
               return Effect.succeed(
                 projectId === undefined && latestRunId === undefined
                   ? null
-                  : ({ id: threadId, projectId, latestRunId, archivedAt: null } as never),
+                  : ({
+                      id: threadId,
+                      projectId,
+                      latestRunId,
+                      archivedAt: null,
+                      ...(options?.busyThreads?.has(threadId) ? { handoffBlocked: true } : {}),
+                    } as never),
               );
             },
             streamStoredEventsFrom: (input) => {
@@ -384,6 +392,7 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
         const leadThread = ThreadId.make("t-lead-main");
         const dispatched: Array<DispatchedMessage> = [];
         const latestRuns = new Map<ThreadId, RunId | null>([[leadThread, null]]);
+        const busyThreads = new Set<ThreadId>();
 
         yield* Effect.gen(function* () {
           yield* runMncodeMigrations();
@@ -397,7 +406,8 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
             bots.create({ name, rolePrompt: name, assignedProjectIds: [project] });
           const lead = yield* create("Lead");
           const builder = yield* create("Builder");
-          yield* create("Checker");
+          const checker = yield* create("Checker");
+          yield* create("Tester");
           yield* store.linkThread({
             threadId: leadThread,
             botId: lead.id,
@@ -505,6 +515,29 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
           yield* finish(build.thread, "You are welcome.");
           assert.lengthOf(dispatched, 2);
 
+          // The checker ends first here, still waiting for the tester, so the builder waits too: the
+          // lead hears nothing until the answers have come back up the chain.
+          const base = yield* handOff(lead.id, "builder", leadThread, byBot);
+          const middle = yield* handOff(builder.id, "checker", base.thread, byBot);
+          const deep = yield* handOff(checker.id, "tester", middle.thread, byBot);
+          yield* finish(middle.thread, "Asked the tester.");
+          yield* finish(base.thread, "Asked the checker.");
+          assert.lengthOf(dispatched, 2);
+          const loop = yield* Effect.flip(handOff(checker.id, "lead", middle.thread, byBot));
+          assert.equal(loop.code, "conflict");
+          yield* finish(deep.thread, "Tests pass.");
+          assert.equal(last()?.threadId, middle.thread);
+          busyThreads.add(middle.thread);
+          yield* finish(base.thread, "Still waiting.");
+          assert.lengthOf(dispatched, 3);
+          busyThreads.delete(middle.thread);
+          yield* finish(middle.thread, "Approved.");
+          assert.equal(last()?.threadId, base.thread);
+          yield* finish(base.thread, "All approved.");
+          assert.equal(last()?.threadId, leadThread);
+          assert.lengthOf(dispatched, 5);
+          dispatched.length = 2;
+
           // No bot waits for a mention, but the mentioned bot still gets what it asked for, even
           // when the answer comes before its own turn ends.
           const mentioned = yield* handOff(lead.id, "builder", leadThread);
@@ -542,7 +575,9 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
           assert.lengthOf(dispatched, 5);
           assert.equal((yield* store.getHandoff(overCap.id))?.status, "completed");
           assert.equal(new Set(dispatched.map((command) => command.commandId)).size, 5);
-        }).pipe(Effect.provide(makeTestLayer({ stateDir: tmpDir, dispatched, latestRuns })));
+        }).pipe(
+          Effect.provide(makeTestLayer({ stateDir: tmpDir, dispatched, latestRuns, busyThreads })),
+        );
       }),
     ).pipe(Effect.provide(NodeServices.layer)),
   );

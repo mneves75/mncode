@@ -150,6 +150,10 @@ export class BotStore extends Context.Service<
     readonly findUnansweredHandoffByTargetThread: (
       targetThreadId: ThreadId,
     ) => Effect.Effect<BotHandoff | null, BotStoreError>;
+    /** The handoffs whose result this thread's bot still waits for. */
+    readonly listUnansweredHandoffsFromThread: (
+      sourceThreadId: ThreadId,
+    ) => Effect.Effect<ReadonlyArray<BotHandoff>, BotStoreError>;
     readonly countOpenHandoffsForRoot: (
       rootHandoffId: BotHandoffId,
     ) => Effect.Effect<number, BotStoreError>;
@@ -836,6 +840,19 @@ const make = Effect.gen(function* () {
       );
     });
 
+  const listUnansweredHandoffsFromThread: BotStore["Service"]["listUnansweredHandoffsFromThread"] =
+    Effect.fn("BotStore.listUnansweredHandoffsFromThread")(function* (sourceThreadId) {
+      const rows = yield* sql<{ readonly payload_json: string }>`
+        SELECT payload_json FROM bot_handoffs
+        WHERE source_thread_id = ${sourceThreadId}
+          AND status != 'cancelled'
+          AND json_extract(payload_json, '$.wakesSource') = 1
+      `.pipe(Effect.mapError(storeError("listUnansweredHandoffsFromThread")));
+      return yield* Effect.forEach(rows, (row) => decodeBotHandoff(row.payload_json)).pipe(
+        Effect.mapError(storeError("listUnansweredHandoffsFromThread.decode")),
+      );
+    });
+
   const countOpenHandoffsForRoot: BotStore["Service"]["countOpenHandoffsForRoot"] = Effect.fn(
     "BotStore.countOpenHandoffsForRoot",
   )(function* (rootHandoffId) {
@@ -988,6 +1005,7 @@ const make = Effect.gen(function* () {
     listAllActiveHandoffs,
     findActiveHandoffByTargetThread,
     findUnansweredHandoffByTargetThread,
+    listUnansweredHandoffsFromThread,
     countOpenHandoffsForRoot,
     recordFactoryCreation,
     findRouterCursor,
