@@ -64,7 +64,7 @@
       <button id="menu" class="square" aria-controls="indice" aria-expanded="false" aria-label="Abrir menu" hidden><svg class="i"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button>
       <a class="brand" href="#visao-geral"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a>
       <a class="publisher" href="https://conhecendoia.com.br">Conhecendo <b>IA</b></a>
-      <a class="version" href="#notas-de-versao">v0.1.17-pr.16076.101</a>
+      <a class="version" href="#notas-de-versao">v0.1.17-pr.16076.102</a>
       <a class="repo" href="https://github.com/mneves75/mncode" aria-label="mncode no GitHub"><svg class="i"><use href="#github"/></svg><span>GitHub</span><svg class="i"><use href="#external"/></svg></a>
       <a class="lang-switch" href="./en/?lang=en" hreflang="en-US" lang="en-US" data-target-lang="en-US" aria-label="Read in English (US)" title="Read in English (US)"><span class="full">EN-US</span><span class="short">EN</span></a>
       <button id="tema" class="square" aria-label="Usar tema claro" hidden>
@@ -129,7 +129,7 @@
         </div>
         <div class="notice">
           <svg class="i"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9h.01"/></svg>
-          <p><strong>Fork independente e não oficial.</strong> O mncode v0.1.17-pr.16076.101 (MIT) deriva do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). Não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela.</p>
+          <p><strong>Fork independente e não oficial.</strong> O mncode v0.1.17-pr.16076.102 (MIT) deriva do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). Não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela.</p>
         </div>
         <h2>Por que usar o mncode?</h2>
         <p>Uma thread reúne a conversa e o trabalho de um agente. Com worktrees do Git, dois agentes podem editar o mesmo projeto em diretórios separados. Veja como dividir uma correção entre três assinaturas.</p>
@@ -157,7 +157,7 @@
         <h2>Novidades e como experimentar</h2>
         <p>Estes são os recursos que o mncode ganhou ou refez nas versões recentes. Cada nome abre um tutorial passo a passo nesta página. A última coluna diz de qual cópia do mncode você precisa.</p>
         <dl>
-          <dt>Download</dt><dd>Funciona nos arquivos prontos da <code>.100</code> e também compilando o código-fonte.</dd>
+          <dt>Download</dt><dd>Funciona nos arquivos prontos da <code>.102</code> e também compilando o código-fonte.</dd>
           <dt>Código-fonte</dt><dd>Pede que você <a href="#instalacao">compile a partir do código-fonte</a>.</dd>
         </dl>
         <p class="callout"><strong>É sua primeira vez?</strong> Não comece por esta lista. Siga <a href="#primeiros-passos">seus primeiros 5 minutos</a>, depois volte e experimente um recurso por vez.</p>
@@ -212,10 +212,10 @@
         <h2>Instalação</h2>
         <p>Instale o mncode na máquina em que seus agentes vão rodar. Baixe a versão pronta ou compile você mesmo.</p>
         <dl>
-          <dt>Pronto para usar: <code>v0.1.17-pr.16076.100</code></dt>
+          <dt>Pronto para usar: <code>v0.1.17-pr.16076.102</code></dt>
           <dd>O começo mais rápido, para macOS com Apple Silicon e Linux x64. É a versão que o GitHub marca como a mais recente. Comece por aqui se for sua primeira vez.</dd>
           <dt>A partir do código-fonte</dt>
-          <dd>Os mesmos aplicativos, pela tag .101, para mudar o código, usar os apps de celular ou rodar em outra plataforma.</dd>
+          <dd>Os mesmos aplicativos, pela tag .102, para mudar o código, usar os apps de celular ou rodar em outra plataforma.</dd>
         </dl>
         <p class="callout"><strong>Não instale a .88.</strong> Ela pode aparecer na página de versões, marcada como pré-lançamento. Nela, as threads podem ficar presas em “Loading messages…” e não abrir. Se você já a tem, veja <a href="#atualizacoes">como sair da .88</a>.</p>
         <div class="tabs" data-label="Forma de instalação">
@@ -223,11 +223,11 @@
             <h3>App macOS</h3>
             <ol class="steps">
               <li><h4>Baixe o DMG</h4>
-                <p>Abra a <a href="https://github.com/mneves75/mncode/releases/latest">versão publicada mais recente</a> e baixe <code>mncode-0.1.17-pr.16076.100-arm64.dmg</code>. A mesma página traz um ZIP e o <code>SHA256SUMS</code>. Este arquivo serve apenas para Apple Silicon.</p>
+                <p>Abra a <a href="https://github.com/mneves75/mncode/releases/latest">versão publicada mais recente</a> e baixe <code>mncode-0.1.17-pr.16076.102-arm64.dmg</code>. A mesma página traz um ZIP e o <code>SHA256SUMS</code>. Este arquivo serve apenas para Apple Silicon.</p>
               </li>
               <li><h4>Confira o arquivo (opcional)</h4>
                 <p>Compare o resultado com a linha correspondente em <code>SHA256SUMS</code>.</p>
-                <pre><code>shasum -a 256 ~/Downloads/mncode-0.1.17-pr.16076.100-arm64.dmg</code></pre>
+                <pre><code>shasum -a 256 ~/Downloads/mncode-0.1.17-pr.16076.102-arm64.dmg</code></pre>
               </li>
               <li><h4>Instale e abra</h4>
                 <p>Abra o DMG, arraste o mncode para <strong>Applications</strong> (Aplicativos) e inicie o app. O app desktop inicia o próprio servidor local, então você pode pular o pareamento do navegador.</p>
@@ -255,10 +255,10 @@ mn --version</code></pre>
           <article>
             <h3>Código-fonte</h3>
             <p>Você precisa de Git, <strong>Node.js 26.15.1</strong> e <strong>pnpm 12.26.0</strong>, as versões fixadas em <code>package.json</code>.</p>
-            <h4>Baixe a .101 e instale as dependências</h4>
+            <h4>Baixe a .102 e instale as dependências</h4>
             <pre><code>git clone https://github.com/mneves75/mncode.git
 cd mncode
-git checkout v0.1.17-pr.16076.101
+git checkout v0.1.17-pr.16076.102
 pnpm install</code></pre>
             <p>Para acompanhar as novidades em vez de ficar nesta versão exata, use <code>git checkout main</code>.</p>
             <h4>Inicie o servidor e o app web</h4>
@@ -837,6 +837,7 @@ mn bot status DELIVERY_ID</code></pre>
         <details><summary>O bot não enviou o código</summary><p>Confira se o selo mostra <strong>Configured</strong>, se o endereço do webhook tem o <code>BOT_ID</code> certo e se você escreveu em um chat privado. Depois envie uma nova mensagem. Se a conversa já aparece como <strong>Pending</strong>, o código foi enviado antes: procure mais acima na conversa do Telegram.</p></details>
         <details><summary>O Telegram informa um erro 401</summary><p>O segredo não bate com o que está salvo no mncode, ou o ID do bot está errado. Salve as credenciais de novo e registre o webhook outra vez com o mesmo segredo.</p></details>
         <details><summary>Algumas mensagens ficam sem resposta</summary><p>Cada conversa pode enviar 20 mensagens por hora, e cada bot aceita 60 no total. Fotos, áudios, grupos e canais são ignorados. Lembre-se de procurar a resposta no mncode, não no Telegram.</p></details>
+        <details><summary>O bot não grava memória nem cria rotinas pelo Telegram</summary><p>É assim desde a .102. Um pedido vindo do Telegram pode ser respondido, mas não muda o bot. Para mudar memória, playbooks ou rotinas, envie a mensagem no mncode ou use a tela de Bots.</p></details>
 
         <h3>Avalie propostas de instruções</h3>
         <p>Uma proposta é uma sugestão de mudança em <code>IDENTITY.md</code>, <code>MEMORY.md</code> ou em um arquivo de <code>playbooks/</code> do bot. Ela aparece no topo da página do bot, com o motivo e o novo texto. Clique em <strong>Apply</strong> (Aplicar) para aceitar ou em <strong>Reject</strong> (Rejeitar) para descartar. Se o arquivo mudou nesse meio-tempo, o mncode avisa do conflito e não sobrescreve.</p>
@@ -1119,7 +1120,7 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
           <dt>Código-fonte</dt><dd>Pare o servidor com <code>Ctrl+C</code>, baixe a tag que você quer, reinstale e inicie de novo.</dd>
         </dl>
         <pre><code>git fetch --tags
-git checkout v0.1.17-pr.16076.101
+git checkout v0.1.17-pr.16076.102
 pnpm install
 ./node_modules/.bin/vp run dev --home-dir ~/.mncode-dev</code></pre>
         <h3>O que acontece com o trabalho em andamento</h3>
@@ -1139,8 +1140,25 @@ mn doctor --dry-run</code></pre>
 
       <section id="notas-de-versao">
         <h2>Notas de versão</h2>
-        <p>O que mudou para você em cada versão. Para <a href="#instalacao">baixar</a>, a mais nova é a <code>v0.1.17-pr.16076.100</code>. A <code>v0.1.17-pr.16076.101</code> é uma tag só de código-fonte, com os mesmos aplicativos. Pule da .86 à .90, porque as threads podem travar ao abrir. Para os tutoriais passo a passo, veja <a href="#novidades">Novidades</a>.</p>
+        <p>O que mudou para você em cada versão. Para <a href="#instalacao">baixar</a>, a mais nova é a <code>v0.1.17-pr.16076.102</code>. A <code>v0.1.17-pr.16076.101</code> é uma tag só de código-fonte, com os aplicativos da .100. Pule da .86 à .90, porque as threads podem travar ao abrir. Para os tutoriais passo a passo, veja <a href="#novidades">Novidades</a>.</p>
         <div class="release-list">
+          <div class="release-card is-latest">
+            <div class="release-head">
+              <h3>v0.1.17-pr.16076.102</h3>
+              <div class="release-meta">
+                <span>2026-12-24</span>
+                <span class="release-tag is-primary">Mais recente · download</span>
+              </div>
+            </div>
+            <p class="release-summary">Só você pode mudar um bot: mensagens do Telegram não contam mais como suas.</p>
+            <ul>
+              <li><strong>Bots mais seguros:</strong> uma mensagem de um chat pareado do Telegram, ou do comando <code>mn bot send</code>, podia fazer um bot gravar memória, playbooks e rotinas como se você tivesse pedido no mncode. Agora isso exige uma mensagem sua no mncode ou um início pela tela de Bots.</li>
+              <li><strong>Regras de ferramentas:</strong> as regras para execuções sem você por perto valem também para essas mensagens. Se uma regra pede confirmação antes de um merge, ela pede também quando o pedido vem do Telegram.</li>
+              <li><strong>Se um agente disser que precisa de você:</strong> faça o pedido em uma thread comum ou use a tela de Bots.</li>
+              <li><strong>Disponibilidade:</strong> <a href="#instalacao">download</a> para macOS com Apple Silicon e CLI para Linux x64.</li>
+            </ul>
+          </div>
+
           <div class="release-card">
             <div class="release-head">
               <h3>v0.1.17-pr.16076.101</h3>
@@ -1156,12 +1174,12 @@ mn doctor --dry-run</code></pre>
             </ul>
           </div>
 
-          <div class="release-card is-latest">
+          <div class="release-card">
             <div class="release-head">
               <h3>v0.1.17-pr.16076.100</h3>
               <div class="release-meta">
                 <span>2026-12-24</span>
-                <span class="release-tag is-primary">Mais recente · download</span>
+                <span class="release-tag">download</span>
               </div>
             </div>
             <p class="release-summary">Mensagens e threads não esperam mais por uma verificação em segundo plano.</p>
@@ -1507,7 +1525,7 @@ mn doctor --dry-run</code></pre>
 
       <section id="comparativo">
         <h2>O que muda no fork?</h2>
-        <p><strong>O mncode v0.1.17-pr.16076.101 (MIT) é um fork independente e não oficial</strong> do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). Não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela.</p>
+        <p><strong>O mncode v0.1.17-pr.16076.102 (MIT) é um fork independente e não oficial</strong> do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). Não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela.</p>
         <table>
           <caption>Base compartilhada e recursos desta versão</caption>
           <thead><tr><th scope="col">Recurso</th><th scope="col">T3 Code</th><th scope="col">mncode</th></tr></thead>
@@ -1540,7 +1558,7 @@ mn doctor --dry-run</code></pre>
       </div>
       <footer>
         <div class="signature"><a class="brand" href="#visao-geral"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a><span><a href="https://github.com/mneves75">mneves75</a> · <a href="https://conhecendoia.com.br">Conhecendo IA</a></span></div>
-        <p>mncode v0.1.17-pr.16076.101 · Código sob licença MIT. Fork independente e não oficial derivado do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). O mncode não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela. Site oficial do projeto original em <a href="https://t3.codes">t3.codes</a>.</p>
+        <p>mncode v0.1.17-pr.16076.102 · Código sob licença MIT. Fork independente e não oficial derivado do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). O mncode não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela. Site oficial do projeto original em <a href="https://t3.codes">t3.codes</a>.</p>
       </footer>
     </main>
   </div>
