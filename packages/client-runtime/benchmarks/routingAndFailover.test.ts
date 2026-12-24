@@ -698,20 +698,28 @@ const measureReconnectPastSilentLan = Effect.fn("routingBenchmark.reconnectPastS
   },
 );
 
+function expectWithinCeilings(metrics: ReadonlyArray<RoutingBenchmarkMetric>): void {
+  process.stdout.write(`${renderMarkdownReport(metrics)}\n`);
+  const violations = metrics
+    .filter((m) => m.observed > m.ceiling)
+    .map(
+      (m) =>
+        `${m.id}: observed ${formatValue(m.observed, m.unit)} > ceiling ${formatValue(m.ceiling, m.unit)}`,
+    );
+  expect(violations).toEqual([]);
+}
+
 describe("client multi-route failover, anti-flapping & connection hygiene benchmark", () => {
-  it.effect("measures routing failover, anti-flapping, resume, and disposal ceilings", () =>
+  it.effect("measures failover, resume, cold-start and disposal ceilings", () =>
     Effect.gen(function* () {
       const tier3 = yield* measureThreeTierFailover();
-      const flappingDrops = yield* measureFlappingLanOver10m();
-      const refusedLanHttp = yield* measureRefusedLanProbesIn30m();
-      const silentDirectProbes = yield* measureSilentDirectProbesIn30m();
       const relayRefused = yield* measureRelayRefusedDeadDirectAttempt();
       const mobileResume = yield* measureMobileLongResumeDeadSocket();
       const coldStart = yield* measureColdStartRouteMemory();
       const silentLanMs = yield* measureReconnectPastSilentLan();
       const disposal = yield* measureDisposalHygiene();
 
-      const metrics: ReadonlyArray<RoutingBenchmarkMetric> = [
+      expectWithinCeilings([
         {
           id: "failover-lan-to-tailnet-ms",
           label: "LAN -> Tailnet failover time on blackhole + network-changed",
@@ -732,27 +740,6 @@ describe("client multi-route failover, anti-flapping & connection hygiene benchm
           unit: "count",
           observed: tier3.maxOpenSockets,
           ceiling: ROUTING_CEILINGS["failover-open-sockets"],
-        },
-        {
-          id: "flapping-lan-drops-in-10m",
-          label: "Flapping LAN connect/drop cycles over 10m (with healthy Relay)",
-          unit: "count",
-          observed: flappingDrops,
-          ceiling: ROUTING_CEILINGS["flapping-lan-drops-in-10m"],
-        },
-        {
-          id: "refused-lan-http-requests-in-30m",
-          label: "HTTP requests sent to 401-refused LAN over 30m Relay session",
-          unit: "count",
-          observed: refusedLanHttp,
-          ceiling: ROUTING_CEILINGS["refused-lan-http-requests-in-30m"],
-        },
-        {
-          id: "silent-lan-tailnet-http-probes-in-30m",
-          label: "HTTP probes sent to silent LAN + Tailnet over 30m Relay session",
-          unit: "count",
-          observed: silentDirectProbes,
-          ceiling: ROUTING_CEILINGS["silent-lan-tailnet-http-probes-in-30m"],
         },
         {
           id: "relay-refused-dead-direct-attempt-ms",
@@ -817,17 +804,39 @@ describe("client multi-route failover, anti-flapping & connection hygiene benchm
           observed: disposal.idleRequestsIn5m,
           ceiling: ROUTING_CEILINGS["disposal-idle-requests-in-5m"],
         },
-      ];
+      ]);
+    }),
+  );
 
-      process.stdout.write(`${renderMarkdownReport(metrics)}\n`);
+  it.effect("measures anti-flapping and direct probe ceilings over long sessions", () =>
+    Effect.gen(function* () {
+      const flappingDrops = yield* measureFlappingLanOver10m();
+      const refusedLanHttp = yield* measureRefusedLanProbesIn30m();
+      const silentDirectProbes = yield* measureSilentDirectProbesIn30m();
 
-      const violations = metrics
-        .filter((m) => m.observed > m.ceiling)
-        .map(
-          (m) =>
-            `${m.id}: observed ${formatValue(m.observed, m.unit)} > ceiling ${formatValue(m.ceiling, m.unit)}`,
-        );
-      expect(violations).toEqual([]);
+      expectWithinCeilings([
+        {
+          id: "flapping-lan-drops-in-10m",
+          label: "Flapping LAN connect/drop cycles over 10m (with healthy Relay)",
+          unit: "count",
+          observed: flappingDrops,
+          ceiling: ROUTING_CEILINGS["flapping-lan-drops-in-10m"],
+        },
+        {
+          id: "refused-lan-http-requests-in-30m",
+          label: "HTTP requests sent to 401-refused LAN over 30m Relay session",
+          unit: "count",
+          observed: refusedLanHttp,
+          ceiling: ROUTING_CEILINGS["refused-lan-http-requests-in-30m"],
+        },
+        {
+          id: "silent-lan-tailnet-http-probes-in-30m",
+          label: "HTTP probes sent to silent LAN + Tailnet over 30m Relay session",
+          unit: "count",
+          observed: silentDirectProbes,
+          ceiling: ROUTING_CEILINGS["silent-lan-tailnet-http-probes-in-30m"],
+        },
+      ]);
     }),
   );
 });
