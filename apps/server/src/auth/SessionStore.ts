@@ -569,7 +569,9 @@ const make = Effect.gen(function* () {
     yield* secretStore.getOrCreateRandom(SIGNING_SECRET_NAME, 32),
   );
   const scope = yield* Effect.scope;
-  const connectedSessionsRef = yield* Ref.make(new Map<AuthSessionId, number>());
+  const connectedSessionsRef = yield* Ref.make(
+    new Map<AuthSessionId, { readonly connections: number; readonly connectedAt: DateTime.Utc }>(),
+  );
   const changesPubSub = yield* PubSub.unbounded<SessionCredentialChange>();
   // Newest session per DPoP key. A live socket moves to it at expiry, so a
   // client that renews its short-lived token keeps its socket.
@@ -631,7 +633,8 @@ const make = Effect.gen(function* () {
     }
 
     const connectedSessions = yield* Ref.get(connectedSessionsRef);
-    const connected = connectedSessions.has(row.value.sessionId);
+    const connection = connectedSessions.get(row.value.sessionId);
+    const connected = connection !== undefined;
     const now = yield* DateTime.now;
     if (!connected && row.value.expiresAt.epochMilliseconds <= now.epochMilliseconds) {
       return Option.none<AuthClientSession>();
@@ -645,24 +648,20 @@ const make = Effect.gen(function* () {
         client: toClientMetadata(row.value.client),
         issuedAt: row.value.issuedAt,
         expiresAt: row.value.expiresAt,
-        lastConnectedAt: row.value.lastConnectedAt,
+        // The stored time can still be waiting for the database writer.
+        lastConnectedAt: connection?.connectedAt ?? row.value.lastConnectedAt,
         connected,
       }),
     );
   });
 
   const recordConnected = Effect.fn("SessionStore.markConnected")(
-    function* (sessionId: AuthSessionId, wasDisconnected: boolean) {
-      const connectedAt = yield* DateTime.now;
+    function* (sessionId: AuthSessionId, firstConnectedAt: DateTime.Utc | undefined) {
       const session = yield* loadActiveSession(sessionId);
       // A session revoked or dropped during the load has already published its removal.
-      if (Option.isSome(session) && session.value.connected) {
-        yield* emitUpsert(
-          wasDisconnected ? { ...session.value, lastConnectedAt: connectedAt } : session.value,
-        );
-      }
-      if (wasDisconnected) {
-        yield* authSessions.setLastConnectedAt({ sessionId, lastConnectedAt: connectedAt });
+      if (Option.isSome(session) && session.value.connected) yield* emitUpsert(session.value);
+      if (firstConnectedAt) {
+        yield* authSessions.setLastConnectedAt({ sessionId, lastConnectedAt: firstConnectedAt });
       }
     },
     (effect, sessionId) =>
@@ -679,16 +678,21 @@ const make = Effect.gen(function* () {
   );
 
   const markConnected: SessionStore["Service"]["markConnected"] = (sessionId) =>
-    Ref.modify(connectedSessionsRef, (current) => {
-      const next = new Map(current);
-      const wasDisconnected = !next.has(sessionId);
-      next.set(sessionId, (next.get(sessionId) ?? 0) + 1);
-      return [wasDisconnected, next] as const;
-    }).pipe(
-      Effect.flatMap((wasDisconnected) =>
+    DateTime.now.pipe(
+      Effect.flatMap((now) =>
+        Ref.modify(connectedSessionsRef, (current) => {
+          const connection = current.get(sessionId);
+          const next = new Map(current).set(sessionId, {
+            connections: (connection?.connections ?? 0) + 1,
+            connectedAt: connection?.connectedAt ?? now,
+          });
+          return [connection ? undefined : now, next] as const;
+        }),
+      ),
+      Effect.flatMap((firstConnectedAt) =>
         // The socket upgrade waits for this effect, and a busy database can hold a write
         // past the client's connect timeout, so the write must not delay the upgrade.
-        recordConnected(sessionId, wasDisconnected).pipe(Effect.forkIn(scope)),
+        recordConnected(sessionId, firstConnectedAt).pipe(Effect.forkIn(scope)),
       ),
       Effect.asVoid,
     );
@@ -696,9 +700,9 @@ const make = Effect.gen(function* () {
   const markDisconnected: SessionStore["Service"]["markDisconnected"] = (sessionId) =>
     Ref.update(connectedSessionsRef, (current) => {
       const next = new Map(current);
-      const remaining = (next.get(sessionId) ?? 0) - 1;
-      if (remaining > 0) {
-        next.set(sessionId, remaining);
+      const connection = next.get(sessionId);
+      if (connection && connection.connections > 1) {
+        next.set(sessionId, { ...connection, connections: connection.connections - 1 });
       } else {
         next.delete(sessionId);
       }
@@ -1210,7 +1214,7 @@ const make = Effect.gen(function* () {
           client: toClientMetadata(row.client),
           issuedAt: row.issuedAt,
           expiresAt: row.expiresAt,
-          lastConnectedAt: row.lastConnectedAt,
+          lastConnectedAt: connectedSessions.get(row.sessionId)?.connectedAt ?? row.lastConnectedAt,
           connected: connectedSessions.has(row.sessionId),
         }),
       );

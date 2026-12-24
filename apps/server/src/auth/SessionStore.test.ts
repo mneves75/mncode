@@ -129,7 +129,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("SessionStore.lay
         const client = yield* sessions.issue(relaySessionInput);
         const published = yield* sessions.streamChanges.pipe(
           Stream.filter((change) => change.type === "clientUpserted"),
-          Stream.runHead,
+          Stream.take(2),
+          Stream.runCollect,
           Effect.forkScoped({ startImmediately: true }),
         );
         const writerHeld = yield* Deferred.make<void>();
@@ -144,15 +145,17 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("SessionStore.lay
         yield* Deferred.await(writerHeld);
 
         yield* sessions.markConnected(client.sessionId);
-        const change = Option.getOrThrow(yield* Fiber.join(published));
+        yield* sessions.markConnected(client.sessionId);
+        const changes = yield* Fiber.join(published);
+        const [listed] = yield* sessions.listActive();
         yield* Deferred.succeed(releaseWriter, undefined);
 
-        expect(change).toMatchObject({
-          type: "clientUpserted",
-          clientSession: { sessionId: client.sessionId, connected: true },
-        });
-        if (change.type !== "clientUpserted") return;
-        expect(change.clientSession.lastConnectedAt).not.toBeNull();
+        const connectedAt = listed?.lastConnectedAt;
+        expect(connectedAt).toBeTruthy();
+        expect(Array.from(changes)).toMatchObject([
+          { clientSession: { connected: true, lastConnectedAt: connectedAt } },
+          { clientSession: { connected: true, lastConnectedAt: connectedAt } },
+        ]);
       }).pipe(
         Effect.scoped,
         Effect.provide(
