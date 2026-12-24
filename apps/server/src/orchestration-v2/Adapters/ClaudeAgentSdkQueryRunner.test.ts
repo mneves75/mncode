@@ -646,10 +646,12 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
         ),
       );
       const command = "/bin/sh";
+      // Not `sleep`: macOS hides the environment of Apple's own programs, which is how the helper is found.
+      const helper = `"${process.execPath}" -e "setTimeout(() => {}, 600000)"`;
       const args = [
         "-c",
         `read -r line
-        perl -e 'setpgrp(0,0); exec @ARGV' sh -c 'sleep 600 > alive & echo $! > pid'
+        perl -e 'setpgrp(0,0); exec @ARGV' sh -c '${helper} > alive & echo $! > pid'
         echo '{"id":1,"result":{"capabilities":{}}}'
         cat >/dev/null`,
       ];
