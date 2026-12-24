@@ -7,7 +7,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
-import { ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { MessageId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   DEFAULT_THREAD_CONTINUITY_CONFIG,
   type ThreadContinuityConfig,
@@ -70,6 +70,8 @@ function makeHarness(options: { readonly name: string; readonly config?: ThreadC
     }>,
     filesDigest: "clean-digest",
     unreadable: false,
+    /** Runs while Git is read, which no admission step holds back. */
+    whileReading: Effect.void as Effect.Effect<void>,
   };
   const databaseLayer = SqlitePersistence.layerMemory;
   const settings = {
@@ -130,21 +132,24 @@ function makeHarness(options: { readonly name: string; readonly config?: ThreadC
     localStatus: () =>
       workingTree.unreadable
         ? Effect.fail(new TestGitStubError({ detail: "index.lock" }))
-        : Effect.succeed({
-            isRepo: true,
-            hasPrimaryRemote: false,
-            isDefaultRef: false,
-            refName: "feat/search" as never,
-            headSha: "sha-1" as never,
-            hasWorkingTreeChanges: workingTree.files.length > 0,
-            workingTree: {
-              files: workingTree.files,
-              fileCount: workingTree.files.length,
-              filesDigest: workingTree.filesDigest as never,
-              insertions: workingTree.files.reduce((sum, file) => sum + file.insertions, 0),
-              deletions: workingTree.files.reduce((sum, file) => sum + file.deletions, 0),
+        : Effect.as(
+            Effect.suspend(() => workingTree.whileReading),
+            {
+              isRepo: true,
+              hasPrimaryRemote: false,
+              isDefaultRef: false,
+              refName: "feat/search" as never,
+              headSha: "sha-1" as never,
+              hasWorkingTreeChanges: workingTree.files.length > 0,
+              workingTree: {
+                files: workingTree.files,
+                fileCount: workingTree.files.length,
+                filesDigest: workingTree.filesDigest as never,
+                insertions: workingTree.files.reduce((sum, file) => sum + file.insertions, 0),
+                deletions: workingTree.files.reduce((sum, file) => sum + file.deletions, 0),
+              },
             },
-          }),
+          ),
   } as unknown as GitWorkflowService.GitWorkflowService["Service"]);
 
   const stubProjects = Layer.succeed(ProjectService.ProjectService, {
@@ -1459,6 +1464,11 @@ describe("ThreadContinuityService", () => {
         expect(harness.interrupted.filter((call) => call.runId === "run-stuck-r9")).toHaveLength(5);
         expect(harness.forceStopped).toHaveLength(1);
         expect(harness.forceStopped[0]?.runId).toBe("run-stuck-r9");
+        // A forced stop that did not work is tried again about once a minute.
+        for (let sweep = 0; sweep < 12; sweep += 1) {
+          yield* continuity.enforceActiveTimeouts();
+        }
+        expect(harness.forceStopped).toHaveLength(2);
         expect(
           (yield* continuity.getSnapshot({ threadId: ThreadId.make("t-r9") })).items[0]?.contract
             ?.status,
@@ -1751,4 +1761,237 @@ describe("ThreadContinuityService", () => {
       expect(snap.items[0]?.lastDecisionOutcome).toBe("pilot_budget_exceeded");
     }).pipe(Effect.provide(harness.layer));
   });
+
+  const pilot = (name: string) =>
+    makeHarness({
+      name,
+      config: {
+        ...DEFAULT_THREAD_CONTINUITY_CONFIG,
+        mode: "pilot",
+        maxCostUsdPerObjective: 4,
+        maxConcurrentPerEnvironment: 2,
+        maxAutoResumesPerObjective: 2,
+      },
+    });
+  const t1 = ThreadId.make("t1");
+  const contractFor = (threadId: ThreadId) => ({
+    threadId,
+    objective: "Obj",
+    exitCriteria: "Done",
+    nextStep: "Verify",
+    allowedAction: "verify_only" as const,
+  });
+  const firstRun = { threadId: t1, expectedRunId: RunId.make("run-t1-1"), dryRun: false };
+
+  it.effect("keeps the lease of a finished resume until its result is recorded", () => {
+    const harness = pilot("continuity-lease-kept");
+    return Effect.gen(function* () {
+      yield* seedThreadWithCompletedRun("t1");
+      const sql = yield* SqlClient.SqlClient;
+      const sink = yield* EventSink.EventSinkV2;
+      const continuity = yield* ThreadContinuityService.ThreadContinuityService;
+      yield* continuity.upsertContract({ ...contractFor(t1), maxAutoResumes: 2 });
+      const admitted = yield* continuity.admitOnce(firstRun);
+      expect(admitted.accepted).toBe(true);
+
+      const secondRun = RunId.make("run-t1-2");
+      const later = makeRun(t1, secondRun, EPOCH, {
+        providerInstanceId: ProviderInstanceId.make("codex"),
+        ordinal: 2,
+        status: "completed",
+        completedAt: EPOCH,
+      });
+      yield* sink.write({ events: [runEvent("event:t1:run-2", "run.created", later, EPOCH)] });
+      yield* sql`
+        INSERT INTO orchestration_v2_projection_messages (
+          message_id, thread_id, run_id, node_id, role, streaming, created_at, updated_at, payload_json
+        ) VALUES (
+          'msg-t1-2', 't1', ${secondRun}, NULL, 'assistant', 0,
+          '2026-12-19T12:00:01.000Z', '2026-12-19T12:00:01.000Z', ${JSON.stringify({ text: "Ready." })}
+        )
+      `;
+      // As if the server had failed to write the run on the lease.
+      yield* sql`
+        UPDATE thread_continuity_workspace_leases
+        SET admitted_run_id = NULL, expires_at = '1969-12-31T00:00:00.000Z'
+        WHERE thread_id = 't1'
+      `;
+      expect(yield* continuity.admitOnce({ ...firstRun, expectedRunId: secondRun })).toMatchObject({
+        accepted: false,
+        reason: "shared_or_unisolated_checkout",
+      });
+      expect(
+        yield* sql`SELECT admitted_run_id FROM thread_continuity_workspace_leases WHERE thread_id = 't1'`,
+      ).toEqual([{ admitted_run_id: admitted.admittedRunId }]);
+    }).pipe(Effect.provide(harness.layer));
+  });
+
+  it.effect("a revoked or completed contract cannot be reopened by pausing it", () => {
+    const harness = pilot("continuity-no-reopen");
+    return Effect.gen(function* () {
+      yield* seedThreadWithCompletedRun("t1");
+      const continuity = yield* ThreadContinuityService.ThreadContinuityService;
+      const refused = (status: "paused" | "completed") =>
+        Effect.map(
+          Effect.flip(continuity.revokeContract({ threadId: t1, status })),
+          (error) => error.code,
+        );
+      yield* continuity.upsertContract(contractFor(t1));
+      yield* continuity.revokeContract({ threadId: t1, status: "completed" });
+      expect(yield* refused("paused")).toBe("invalid_request");
+      yield* continuity.revokeContract({ threadId: t1 });
+      expect(yield* refused("paused")).toBe("invalid_request");
+      expect(yield* refused("completed")).toBe("invalid_request");
+      expect((yield* continuity.revokeContract({ threadId: t1 })).status).toBe("revoked");
+    }).pipe(Effect.provide(harness.layer));
+  });
+
+  it.effect("a pause in settings during admission stops the resume and returns its attempt", () => {
+    const harness = pilot("continuity-settings-pause");
+    return Effect.gen(function* () {
+      yield* seedThreadWithCompletedRun("t1");
+      const sql = yield* SqlClient.SqlClient;
+      const settings = yield* ServerSettings.ServerSettingsService;
+      const continuity = yield* ThreadContinuityService.ThreadContinuityService;
+      yield* continuity.upsertContract(contractFor(t1));
+      harness.workingTree.whileReading = settings
+        .updateSettings({ threadContinuity: { paused: true } })
+        .pipe(Effect.ignore);
+      expect(yield* continuity.admitOnce(firstRun)).toMatchObject({
+        accepted: false,
+        reason: "pilot_paused",
+      });
+      expect(harness.dispatched).toHaveLength(0);
+      const snap = yield* continuity.getSnapshot({ threadId: t1 });
+      expect(snap.items[0]?.contract?.attemptsUsed).toBe(0);
+      expect(
+        yield* sql`SELECT * FROM thread_continuity_workspace_leases WHERE released_at IS NULL`,
+      ).toHaveLength(0);
+    }).pipe(Effect.provide(harness.layer));
+  });
+
+  it.effect("a Stop the server did not see before restarting still pauses the contract", () => {
+    const harness = pilot("continuity-stop-restart");
+    return Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const continuity = yield* ThreadContinuityService.ThreadContinuityService;
+      const status = (threadId: ThreadId) =>
+        Effect.map(
+          continuity.getSnapshot({ threadId }),
+          (snapshot) => snapshot.items[0]?.contract?.status,
+        );
+      const older = ThreadId.make("t2");
+      for (const threadId of [t1, older]) {
+        yield* seedThreadWithCompletedRun(threadId);
+        yield* continuity.upsertContract(contractFor(threadId));
+        // t2 was stopped before its contract was saved. Marking that Stop unresponsive is not a new one.
+        const updatedAt = "2026-12-19T12:00:02.000Z";
+        const startedAt = threadId === t1 ? updatedAt : "1969-12-31T00:00:00.000Z";
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_turn_items (
+            turn_item_id, thread_id, run_id, ordinal, type, status, updated_at, payload_json
+          ) VALUES (
+            ${`stop-${threadId}`}, ${threadId}, NULL, 9, 'run_interrupt_request', 'completed',
+            ${updatedAt}, ${JSON.stringify({ startedAt })}
+          )
+        `;
+      }
+      yield* continuity.enforceActiveTimeouts();
+      expect(yield* status(t1)).toBe("paused");
+      expect(yield* status(older)).toBe("active");
+    }).pipe(Effect.provide(harness.layer));
+  });
+
+  it.effect("a resume cancelled while the server was down pauses its contract", () => {
+    const harness = pilot("continuity-cancelled-restart");
+    return Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const sink = yield* EventSink.EventSinkV2;
+      const continuity = yield* ThreadContinuityService.ThreadContinuityService;
+      const statuses: Array<string | undefined> = [];
+      // The user renewed t2's contract after its run was cancelled.
+      for (const [threadId, completedAt] of [
+        [t1, EPOCH],
+        [ThreadId.make("t2"), DateTime.makeUnsafe("1969-12-31T00:00:00.000Z")],
+      ] as const) {
+        yield* seedThreadWithCompletedRun(threadId);
+        const contract = yield* continuity.upsertContract(contractFor(threadId));
+        const cancelled = makeRun(threadId, RunId.make(`run-${threadId}-2`), EPOCH, {
+          providerInstanceId: ProviderInstanceId.make("codex"),
+          ordinal: 2,
+          status: "cancelled",
+          completedAt,
+        });
+        yield* sink.write({
+          events: [runEvent(`event:${threadId}:run-2`, "run.created", cancelled, EPOCH)],
+        });
+        yield* sql`
+          INSERT INTO thread_continuity_workspace_leases (
+            canonical_root, thread_id, contract_id, generation, admitted_run_id, acquired_at, expires_at, released_at
+          ) VALUES (
+            ${`/work/${threadId}`}, ${threadId}, ${contract.contractId}, 1, ${cancelled.id},
+            '2026-12-19T11:59:59.000Z', '2027-12-19T12:00:00.000Z', NULL
+          )
+        `;
+        yield* continuity.enforceActiveTimeouts();
+        const snapshot = yield* continuity.getSnapshot({ threadId });
+        statuses.push(snapshot.items[0]?.contract?.status);
+      }
+      expect(statuses).toEqual(["paused", "active"]);
+    }).pipe(Effect.provide(harness.layer));
+  });
+
+  it.effect.each(["sweep", "pause", "stop"] as const)(
+    "a %s finds the run of a resume whose lease and decision were never written",
+    (first) => {
+      const harness = pilot(`continuity-lost-run-${first}`);
+      return Effect.gen(function* () {
+        yield* seedThreadWithCompletedRun("t1");
+        const sql = yield* SqlClient.SqlClient;
+        const sink = yield* EventSink.EventSinkV2;
+        const continuity = yield* ThreadContinuityService.ThreadContinuityService;
+        const contract = yield* continuity.upsertContract(contractFor(t1));
+        const lost = makeRun(t1, RunId.make("run-t1-lost"), EPOCH, {
+          providerInstanceId: ProviderInstanceId.make("codex"),
+          ordinal: 2,
+          status: "running",
+          userMessageId: MessageId.make(`continuity:t1:${contract.contractId}:r1:a1:run-t1-1:abcd`),
+          continuityContinuationOfRunId: RunId.make("run-t1-1"),
+        });
+        yield* sink.write({ events: [runEvent("event:t1:lost", "run.created", lost, EPOCH)] });
+        // A run that only looks like a resume is not one.
+        const lookAlike = makeRun(t1, RunId.make("run-t1-user"), EPOCH, {
+          providerInstanceId: ProviderInstanceId.make("codex"),
+          ordinal: 3,
+          userMessageId: MessageId.make(`${lost.userMessageId}-user`),
+        });
+        yield* sink.write({
+          events: [runEvent("event:t1:user", "run.created", lookAlike, EPOCH)],
+        });
+        yield* sql`
+          INSERT INTO thread_continuity_workspace_leases (
+            canonical_root, thread_id, contract_id, generation, admitted_run_id, acquired_at, expires_at, released_at
+          ) VALUES
+            ('/work/t1', 't1', ${contract.contractId}, 1, NULL, '2026-12-19T11:59:59.000Z', '1969-12-31T00:00:00.000Z', NULL),
+            ('/work/t9', 't9', 'contract-t9', 1, NULL, '2026-12-19T11:59:59.000Z', '2027-12-19T12:00:00.000Z', NULL)
+        `;
+        // Another thread's unreadable run must not stop this one from being found.
+        yield* sql`
+          INSERT INTO orchestration_v2_projection_runs (
+            run_id, thread_id, ordinal, provider, status, requested_at, payload_json
+          ) VALUES ('run-t9', 't9', 1, 'codex', 'running', '2026-12-19T12:00:00.000Z', '{')
+        `;
+        if (first === "pause") yield* continuity.revokeContract({ threadId: t1, status: "paused" });
+        if (first === "stop") yield* continuity.handleStopEvent(t1, lost.id);
+        if (first !== "pause") yield* continuity.enforceActiveTimeouts();
+        expect(harness.interrupted).toEqual([{ threadId: t1, runId: lost.id }]);
+        expect(
+          yield* sql`
+          SELECT admitted_run_id FROM thread_continuity_workspace_leases
+          WHERE thread_id = 't1' AND released_at IS NULL
+        `,
+        ).toEqual([{ admitted_run_id: lost.id }]);
+      }).pipe(Effect.provide(harness.layer));
+    },
+  );
 });

@@ -31,6 +31,7 @@ Continuity does not resume a thread when:
 
 - The agent asked a question or needs an approval or a secret, even if the question is only in its message.
 - You stopped the thread.
+- mncode restarted while a resume was running.
 - Another thread uses the same checkout, or files changed since you saved the contract.
 - A cost cap is set and a finished turn did not report its usage.
 

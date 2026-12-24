@@ -826,6 +826,12 @@ it.effect("includes shared sessions and provider-owned background rosters in rec
       [preparedSessionId],
     );
     assert.equal(restartContinuationRun(preparedState, yield* DateTime.now)?.id, preparedRunId);
+    // Continuing a continuity resume here would run it outside its contract and lease.
+    const continuityState = {
+      ...preparedState,
+      runs: preparedState.runs.map((run) => ({ ...run, continuityContinuationOfRunId: run.id })),
+    };
+    assert.isUndefined(restartContinuationRun(continuityState, yield* DateTime.now));
     assert.deepEqual(yield* projections.getUnreadableThreadIds(), []);
     const sql = yield* SqlClient.SqlClient;
     yield* sql`
