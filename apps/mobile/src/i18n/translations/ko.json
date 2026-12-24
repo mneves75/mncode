@@ -2055,8 +2055,8 @@
   "537b13fd9a0e132a": "사용량 한도가 초기화되면 스레드를 자동으로 재개합니다. 각 스레드에서 자동 재개를 취소할 수 있습니다.",
   "f969738f6417c716": "한도가 초기화될 때까지 다시 알림",
   "a2311e0445c5d648": "사용량 한도가 초기화될 때까지 스레드를 미룹니다. 초기화 후 에이전트를 계속하려면 자동 재개를 사용하세요.",
-  "c949f9b43337a859": "Rotate accounts on usage limits",
-  "4a7d17ee67c634a9": "Switch to another account in the same group (or your fallback chain) when quota runs out.",
+  "c949f9b43337a859": "사용량 한도 도달 시 계정 순환",
+  "4a7d17ee67c634a9": "할당량이 소진되면 같은 그룹의 다른 계정(또는 대체 모델 체인)으로 전환합니다.",
   "07dc86e4e3ce8130": "Thread continuity",
   "b611cb54b18dbe12": "Pause automatic continuity",
   "da5c84a711045474": "Pilot mode is selected. Pause halts new automatic admissions while preserving worktrees.",
@@ -2092,8 +2092,6 @@
   "30744965b7824336": "끔",
   "69cbe094246488a4": "No handoffs yet",
   "e4a5dfcb0fb65d7d": "Telegram channel",
-  "b3c6e3c047b0da1c": "Webhook configured. Approve or revoke peers below.",
-  "0a8961b4560d0cc5": "Configure Telegram credentials on web or desktop settings.",
   "0820e9c33ba8b967": "No paired peers",
   "b18e3e588eda37c4": "Approved",
   "9cf4d5aa7762b02f": "Revoked",
@@ -7601,5 +7599,9 @@
   "1ab119761e56e578": "밝은 모양과 어두운 모양 모두에 적용",
   "24acaf6376f08666": [["theme"], " 테마"],
   "fc81bc22e1922b68": [["mode"], " 모양"],
-  "8d545d54c0a9e950": "에이전트가 실행하는 명령, 편집, 검색을 숨깁니다. 성공한 항목 숨기기는 실패를 남겨 둡니다. Zen은 최종 답변만 표시합니다. 승인, 질문, 오류는 항상 표시됩니다."
+  "8d545d54c0a9e950": "에이전트가 실행하는 명령, 편집, 검색을 숨깁니다. 성공한 항목 숨기기는 실패를 남겨 둡니다. Zen은 최종 답변만 표시합니다. 승인, 질문, 오류는 항상 표시됩니다.",
+  "88d7b446ef9cbc59": "웹훅과 봇 토큰이 설정되었습니다. 대기 중인 피어를 승인하려면 Telegram으로 전송된 코드를 입력하세요.",
+  "482439ae404b638e": "웹 또는 데스크톱 설정에서 Telegram 봇 토큰과 웹훅 시크릿을 구성하세요.",
+  "312f03bcbe340ef9": "Telegram으로 페어링 코드를 보내려면 봇 토큰과 웹훅 시크릿이 모두 필요합니다.",
+  "1a5d05f49d761e4d": "Telegram 페어링 코드"
 }

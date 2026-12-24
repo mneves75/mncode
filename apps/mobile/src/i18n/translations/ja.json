@@ -2073,8 +2073,8 @@
   "537b13fd9a0e132a": "使用量の上限がリセットされたら、スレッドを自動的に再開します。自動再開は各スレッドでキャンセルできます。",
   "f969738f6417c716": "上限がリセットされるまでスヌーズ",
   "a2311e0445c5d648": "使用量の上限がリセットされるまでスレッドをスヌーズします。リセット後にエージェントを続行するには、自動再開を有効にしてください。",
-  "c949f9b43337a859": "Rotate accounts on usage limits",
-  "4a7d17ee67c634a9": "Switch to another account in the same group (or your fallback chain) when quota runs out.",
+  "c949f9b43337a859": "使用量の上限でアカウントをローテーション",
+  "4a7d17ee67c634a9": "クォータを使い切ると、同じグループの別のアカウント（またはフォールバックチェーン）に切り替えます。",
   "07dc86e4e3ce8130": "Thread continuity",
   "b611cb54b18dbe12": "Pause automatic continuity",
   "da5c84a711045474": "Pilot mode is selected. Pause halts new automatic admissions while preserving worktrees.",
@@ -2110,8 +2110,6 @@
   "30744965b7824336": "オフ",
   "69cbe094246488a4": "No handoffs yet",
   "e4a5dfcb0fb65d7d": "Telegram channel",
-  "b3c6e3c047b0da1c": "Webhook configured. Approve or revoke peers below.",
-  "0a8961b4560d0cc5": "Configure Telegram credentials on web or desktop settings.",
   "0820e9c33ba8b967": "No paired peers",
   "b18e3e588eda37c4": "Approved",
   "9cf4d5aa7762b02f": "Revoked",
@@ -8358,5 +8356,9 @@
   "1ab119761e56e578": "ライトとダークの両方の外観を設定します",
   "24acaf6376f08666": [["theme"], " テーマ"],
   "fc81bc22e1922b68": [["mode"], " の外観"],
-  "8d545d54c0a9e950": "エージェントが実行するコマンド、編集、検索を非表示にします。「成功したものを非表示」では失敗は表示されます。Zen では最終的な回答だけを表示します。承認、質問、エラーは常に表示されます。"
+  "8d545d54c0a9e950": "エージェントが実行するコマンド、編集、検索を非表示にします。「成功したものを非表示」では失敗は表示されます。Zen では最終的な回答だけを表示します。承認、質問、エラーは常に表示されます。",
+  "88d7b446ef9cbc59": "Webhook とボットトークンが設定されています。保留中のピアを承認するには Telegram に送信されたコードを入力してください。",
+  "482439ae404b638e": "Web またはデスクトップの設定で Telegram ボットトークンと Webhook シークレットを設定してください。",
+  "312f03bcbe340ef9": "Telegram にペアリングコードを送信するには、ボットトークンと Webhook シークレットの両方が必要です。",
+  "1a5d05f49d761e4d": "Telegram ペアリングコード"
 }

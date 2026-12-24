@@ -2087,8 +2087,8 @@
   "537b13fd9a0e132a": "Threads automatisch fortsetzen, wenn ihre Nutzungslimits zurückgesetzt werden. Du kannst das automatische Fortsetzen in jedem Thread abbrechen.",
   "f969738f6417c716": "Bis zum Zurücksetzen der Limits zurückstellen",
   "a2311e0445c5d648": "Threads zurückstellen, bis ihre Nutzungslimits zurückgesetzt werden. Aktiviere automatisches Fortsetzen, damit der Agent nach dem Zurücksetzen weiterarbeitet.",
-  "c949f9b43337a859": "Rotate accounts on usage limits",
-  "4a7d17ee67c634a9": "Switch to another account in the same group (or your fallback chain) when quota runs out.",
+  "c949f9b43337a859": "Konten bei Nutzungslimits rotieren",
+  "4a7d17ee67c634a9": "Wechselt zu einem anderen Konto derselben Gruppe (oder zur Ausweichkette), wenn das Kontingent aufgebraucht ist.",
   "07dc86e4e3ce8130": "Thread continuity",
   "b611cb54b18dbe12": "Pause automatic continuity",
   "da5c84a711045474": "Pilot mode is selected. Pause halts new automatic admissions while preserving worktrees.",
@@ -2124,8 +2124,6 @@
   "30744965b7824336": "Aus",
   "69cbe094246488a4": "No handoffs yet",
   "e4a5dfcb0fb65d7d": "Telegram channel",
-  "b3c6e3c047b0da1c": "Webhook configured. Approve or revoke peers below.",
-  "0a8961b4560d0cc5": "Configure Telegram credentials on web or desktop settings.",
   "0820e9c33ba8b967": "No paired peers",
   "b18e3e588eda37c4": "Approved",
   "9cf4d5aa7762b02f": "Revoked",
@@ -8500,5 +8498,9 @@
   "1ab119761e56e578": "Legt helle und dunkle Darstellung fest",
   "24acaf6376f08666": ["Design ", ["theme"]],
   "fc81bc22e1922b68": ["Darstellung ", ["mode"]],
-  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt."
+  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt.",
+  "88d7b446ef9cbc59": "Webhook und Bot-Token konfiguriert. Gib den an Telegram gesendeten Code ein, um einen ausstehenden Peer zu genehmigen.",
+  "482439ae404b638e": "Konfiguriere das Telegram-Bot-Token und das Webhook-Geheimnis in den Web- oder Desktop-Einstellungen.",
+  "312f03bcbe340ef9": "Sowohl Bot-Token als auch Webhook-Geheimnis sind erforderlich, um Kopplungscodes an Telegram zu senden.",
+  "1a5d05f49d761e4d": "Telegram-Kopplungscode"
 }

@@ -919,7 +919,7 @@ export type BotChannelsUpsertResult = typeof BotChannelsUpsertResult.Type;
 
 export const BotChannelsApprovePairingInput = Schema.Struct({
   bindingId: TrimmedNonEmptyString.check(Schema.isMaxLength(128)),
-  pairingCode: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(32))),
+  pairingCode: TrimmedNonEmptyString.check(Schema.isPattern(/^[0-9a-fA-F]{8}$/)),
 });
 export type BotChannelsApprovePairingInput = typeof BotChannelsApprovePairingInput.Type;
 
