@@ -29,7 +29,9 @@ Unified release workflow: `.github/workflows/release.yml`. Beta is a product lab
 
 ## mncode Mac release
 
-- Pass `-R mneves75/mncode` to every `gh release` command. In this checkout `gh` defaults to the upstream repository.
+- Push the release commit to `main` and wait for its CI run to pass before you tag it. Check with `gh run list -R mneves75/mncode --workflow CI`.
+- Run `build-exe` before `build-cli-archive.ts`. The archive packs whatever program is in `apps/server/dist-exe`, even one from an older version, and only its smoke test compares versions.
+- Pass `-R mneves75/mncode` to every `gh` command. In this checkout `gh` defaults to the upstream repository.
 - Installed apps show the release body's bullets as what is new, so keep bullets to what users notice and write the rest as plain paragraphs.
 - Notarize the DMG and the Mac CLI archive before publishing. Installed apps are offered whatever release is marked Latest.
 - `scripts/smoke-desktop-app.ts` exits with 130 on a Mac where mncode is open, because both use one instance lock. Run it on another Mac.
