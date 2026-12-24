@@ -64,7 +64,7 @@
       <button id="menu" class="square" aria-controls="indice" aria-expanded="false" aria-label="Open menu" hidden><svg class="i"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button>
       <a class="brand" href="#overview"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a>
       <a class="publisher" href="https://conhecendoia.com.br">Conhecendo <b>IA</b></a>
-      <a class="version" href="#release-notes">v0.1.17-pr.16076.100</a>
+      <a class="version" href="#release-notes">v0.1.17-pr.16076.101</a>
       <a class="repo" href="https://github.com/mneves75/mncode" aria-label="mncode on GitHub"><svg class="i"><use href="#github"/></svg><span>GitHub</span><svg class="i"><use href="#external"/></svg></a>
       <a class="lang-switch" href="../?lang=pt" hreflang="pt-BR" lang="pt-BR" data-target-lang="pt-BR" aria-label="Ler em Português (BR)" title="Ler em Português (BR)"><span class="full">PT-BR</span><span class="short">PT</span></a>
       <button id="tema" class="square" aria-label="Use light theme" hidden>
@@ -129,7 +129,7 @@
         </div>
         <div class="notice">
           <svg class="i"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9h.01"/></svg>
-          <p><strong>Independent, unofficial fork.</strong> mncode v0.1.17-pr.16076.100 (MIT) is derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
+          <p><strong>Independent, unofficial fork.</strong> mncode v0.1.17-pr.16076.101 (MIT) is derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
         </div>
         <h2>Why use mncode?</h2>
         <p>A thread brings together an agent's conversation and work. With Git worktrees, two agents can edit the same project in separate directories. Here is how to split one fix across three subscriptions.</p>
@@ -215,7 +215,7 @@
           <dt>Prebuilt: <code>v0.1.17-pr.16076.100</code></dt>
           <dd>The quickest start, for macOS on Apple Silicon and Linux x64. It is the version GitHub marks as latest. Start here if you are new.</dd>
           <dt>From source</dt>
-          <dd>The same version, for changing the code, using the phone apps, or running on another platform.</dd>
+          <dd>The same apps, from tag .101, for changing the code, using the phone apps, or running on another platform.</dd>
         </dl>
         <p class="callout"><strong>Do not install .88.</strong> You may see it on the releases page, marked as a pre-release. In that version, threads can hang on “Loading messages…” and never open. If you already have it, see <a href="#updates">how to leave .88</a>.</p>
         <div class="tabs" data-label="Installation method">
@@ -255,10 +255,10 @@ mn --version</code></pre>
           <article>
             <h3>Source code</h3>
             <p>You need Git, <strong>Node.js 26.15.1</strong>, and <strong>pnpm 12.26.0</strong>, the versions pinned in <code>package.json</code>.</p>
-            <h4>Get .99 and install dependencies</h4>
+            <h4>Get .101 and install dependencies</h4>
             <pre><code>git clone https://github.com/mneves75/mncode.git
 cd mncode
-git checkout v0.1.17-pr.16076.100
+git checkout v0.1.17-pr.16076.101
 pnpm install</code></pre>
             <p>To follow new work instead of this exact version, use <code>git checkout main</code>.</p>
             <h4>Start the server and web app</h4>
@@ -1119,7 +1119,7 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
           <dt>Source build</dt><dd>Stop the server with <code>Ctrl+C</code>, then get the tag you want, reinstall, and start again.</dd>
         </dl>
         <pre><code>git fetch --tags
-git checkout v0.1.17-pr.16076.100
+git checkout v0.1.17-pr.16076.101
 pnpm install
 ./node_modules/.bin/vp run dev --home-dir ~/.mncode-dev</code></pre>
         <h3>What happens to work in progress</h3>
@@ -1139,8 +1139,23 @@ mn doctor --dry-run</code></pre>
 
       <section id="release-notes">
         <h2>Release notes</h2>
-        <p>What changed for you in each version. The newest version is <code>v0.1.17-pr.16076.100</code>, ready to <a href="#install">download</a>. Skip .86 through .90, because threads can hang when you open them. For step-by-step tutorials, see <a href="#whats-new">What's new</a>.</p>
+        <p>What changed for you in each version. The newest version to <a href="#install">download</a> is <code>v0.1.17-pr.16076.100</code>. <code>v0.1.17-pr.16076.101</code> is a source-only tag with the same apps. Skip .86 through .90, because threads can hang when you open them. For step-by-step tutorials, see <a href="#whats-new">What's new</a>.</p>
         <div class="release-list">
+          <div class="release-card">
+            <div class="release-head">
+              <h3>v0.1.17-pr.16076.101</h3>
+              <div class="release-meta">
+                <span>2026-12-24</span>
+                <span class="release-tag">main</span>
+              </div>
+            </div>
+            <p class="release-summary">Same apps as .100. Only documentation and build settings changed.</p>
+            <ul>
+              <li><strong>Locked iPhone or iPad:</strong> the release runbook now shows how to install the app on a locked device that is already paired with the Mac.</li>
+              <li><strong>Availability:</strong> tag on the <code>main</code> branch, to <a href="#install">build from source</a>. If you use .100, there is nothing to do.</li>
+            </ul>
+          </div>
+
           <div class="release-card is-latest">
             <div class="release-head">
               <h3>v0.1.17-pr.16076.100</h3>
@@ -1492,7 +1507,7 @@ mn doctor --dry-run</code></pre>
 
       <section id="comparison">
         <h2>How mncode compares</h2>
-        <p><strong>mncode v0.1.17-pr.16076.100 (MIT) is an independent, unofficial fork</strong> of the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
+        <p><strong>mncode v0.1.17-pr.16076.101 (MIT) is an independent, unofficial fork</strong> of the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
         <table>
           <caption>Shared foundation and fork additions in this release</caption>
           <thead><tr><th scope="col">Capability</th><th scope="col">T3 Code</th><th scope="col">mncode</th></tr></thead>
@@ -1525,7 +1540,7 @@ mn doctor --dry-run</code></pre>
       </div>
       <footer>
         <div class="signature"><a class="brand" href="#overview"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a><span><a href="https://github.com/mneves75">mneves75</a> · <a href="https://conhecendoia.com.br">Conhecendo IA</a></span></div>
-        <p>mncode v0.1.17-pr.16076.100 · MIT-licensed source code. Independent, unofficial fork derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. Not affiliated with, endorsed by, or maintained by T3 Tools, Inc. Official upstream site at <a href="https://t3.codes">t3.codes</a>.</p>
+        <p>mncode v0.1.17-pr.16076.101 · MIT-licensed source code. Independent, unofficial fork derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. Not affiliated with, endorsed by, or maintained by T3 Tools, Inc. Official upstream site at <a href="https://t3.codes">t3.codes</a>.</p>
       </footer>
     </main>
   </div>
