@@ -1151,7 +1151,7 @@ mn doctor --dry-run</code></pre>
             </div>
             <p class="release-summary">Mensagens e threads não esperam mais por uma verificação em segundo plano.</p>
             <ul>
-              <li><strong>Mensagens salvas sem fila:</strong> uma verificação em segundo plano lia todas as threads ativas e, enquanto isso, nada podia ser salvo. Em um banco de dados de 12 GB com 4.286 threads ativas, ela causava 78% do tempo de espera para salvar. Agora ela lê em paralelo e confere só as threads que mudaram.</li>
+              <li><strong>Mensagens salvas sem fila:</strong> uma verificação em segundo plano lia todas as threads ativas e, enquanto isso, nada podia ser salvo. Em um banco de dados de 12 GB com 4.286 threads ativas, ela chegou a causar 78% do tempo de espera para salvar. Agora ela lê em paralelo e confere só as threads que mudaram.</li>
               <li><strong>Abrir uma thread dá menos trabalho:</strong> no mesmo banco, a verificação feita ao abrir uma thread caiu de 823 para 65 ms de processador.</li>
               <li><strong>Disponibilidade:</strong> <a href="#instalacao">download</a> para macOS com Apple Silicon e CLI para Linux x64.</li>
             </ul>

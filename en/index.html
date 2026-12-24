@@ -1151,7 +1151,7 @@ mn doctor --dry-run</code></pre>
             </div>
             <p class="release-summary">Messages and threads no longer wait for a background check.</p>
             <ul>
-              <li><strong>Messages save without queueing:</strong> a background check read every active thread, and nothing could be saved while it did. On a 12 GB database with 4,286 active threads, it caused 78% of the time spent waiting to save. It now reads in parallel and checks only the threads that changed.</li>
+              <li><strong>Messages save without queueing:</strong> a background check read every active thread, and nothing could be saved while it did. On a 12 GB database with 4,286 active threads, it caused up to 78% of the time spent waiting to save. It now reads in parallel and checks only the threads that changed.</li>
               <li><strong>Opening a thread takes less work:</strong> on the same database, the check made when you open a thread went from 823 to 65 ms of processor time.</li>
               <li><strong>Availability:</strong> <a href="#install">download</a> for macOS on Apple Silicon, and a CLI for Linux x64.</li>
             </ul>
