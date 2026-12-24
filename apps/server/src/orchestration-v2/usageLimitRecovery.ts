@@ -13,9 +13,13 @@ export const LIMIT_FAILOVER_WINDOW_MS = 10 * 60 * 1000;
 
 export function usageLimitFailoverChainState(
   runs: ReadonlyArray<
-    Pick<OrchestrationV2Run, "id" | "providerInstanceId" | "usageLimitContinuationOfRunId">
+    Pick<
+      OrchestrationV2Run,
+      "id" | "providerInstanceId" | "usageLimitContinuationOfRunId" | "completedAt"
+    >
   >,
   failedRunId: RunId,
+  cutoffs?: ReadonlyMap<ProviderInstanceId, number>,
 ): {
   readonly switchCount: number;
   readonly attemptedInstanceIds: ReadonlySet<ProviderInstanceId>;
@@ -27,7 +31,15 @@ export function usageLimitFailoverChainState(
   let current = byId.get(failedRunId);
   while (current !== undefined && !visited.has(current.id)) {
     visited.add(current.id);
-    attemptedInstanceIds.add(current.providerInstanceId);
+    const cutoff = cutoffs?.get(current.providerInstanceId);
+    if (
+      current.id === failedRunId ||
+      cutoff === undefined ||
+      current.completedAt === null ||
+      DateTime.toEpochMillis(current.completedAt) > cutoff
+    ) {
+      attemptedInstanceIds.add(current.providerInstanceId);
+    }
     const parentId = current.usageLimitContinuationOfRunId;
     if (parentId === undefined) break;
     const parent = byId.get(parentId);
