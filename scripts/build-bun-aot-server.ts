@@ -73,6 +73,8 @@ export function buildBunAotCompileArgs(input: {
   return [
     "build",
     "--compile",
+    // Larger than a JIT build (663 against 220 MB), but with 20 threads working it used half the
+    // memory and 28% less CPU.
     "--aot",
     "--aot-allow-code-from-disk",
     "--no-compile-autoload-dotenv",

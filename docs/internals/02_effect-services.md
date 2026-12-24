@@ -121,6 +121,10 @@ runtimes. Don't create a managed or Atom runtime per feature to hand it out. Whe
 fail and callers need a fallback, keep the failure typed: an error on the operation or an explicit
 optional-service layer. Don't route around the layer with an imperative runtime.
 
+## Database reads
+
+The server has one SQLite writer and several readers. A query uses a reader only inside `readOnly` from `@t3tools/shared/nodeSqliteClient`. Any other query, even a plain `SELECT`, holds the writer, so every message save waits for it. Wrap reads that scan or that run in the background. Leave a read on the writer when a write decision depends on it.
+
 ## Errors
 
 - **Attributes.** Failures are `Schema.TaggedError` classes with structured attributes: the

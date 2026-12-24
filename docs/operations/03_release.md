@@ -27,6 +27,13 @@ Unified release workflow: `.github/workflows/release.yml`. Beta is a product lab
 - When there is a new mobile app, set its version in `mobile/ios.json` or `mobile/android.json`, under the app's own id. Installed apps read that file to show **Update available**, so change it only once the new app can be installed. An id that is not listed gets no notice.
 - Open both languages on the live site and check the new version there.
 
+## mncode Mac release
+
+- Pass `-R mneves75/mncode` to every `gh release` command. In this checkout `gh` defaults to the upstream repository.
+- Installed apps show the release body's bullets as what is new, so keep bullets to what users notice and write the rest as plain paragraphs.
+- Notarize the DMG and the Mac CLI archive before publishing. Installed apps are offered whatever release is marked Latest.
+- `scripts/smoke-desktop-app.ts` exits with 130 on a Mac where mncode is open, because both use one instance lock. Run it on another Mac.
+
 ## Update feed
 
 The desktop updater takes the higher version from GitHub's `releases.atom` and the `update-feed` release's `nightly.json`. It can also scan the GitHub API if Atom has no nightly. **Never delete the `update-feed` release.**

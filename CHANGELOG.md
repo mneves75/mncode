@@ -2,6 +2,12 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.17-pr.16076.100] - 2026-12-24
+
+- **Messages save without waiting for the continuity check:** mncode's background check for threads that can resume ran on the only connection that writes to the database, and read every active thread whenever one changed. On a 12 GB database with 4,286 active threads, 17.5 of the 22.3 seconds that saves spent waiting were behind it. It now reads beside the writer and checks only the threads a change affects.
+- **Threads open with less work:** the continuity banner no longer reads every thread to describe one. On the same database that took 65 ms of processor time instead of 823 ms, with the same result for all 204 threads compared.
+- **The attention list** no longer holds up saves either.
+
 ## [0.1.17-pr.16076.99] - 2026-12-23
 
 - **mncode updates itself from its own releases:** every signed Mac app now carries mncode's update feed, including apps installed straight from a local build, which never received one. The app finds new versions at `mneves75/mncode` and offers them in the sidebar.
