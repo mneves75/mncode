@@ -53,6 +53,19 @@ describe("compactDynamicToolOutput", () => {
     expect(compactT3McpToolOutput("other.send_to_user", output)).toBeUndefined();
   });
 
+  it("keeps the thread link of tools that act on another thread, under both tool prefixes", () => {
+    const output = { threadId: "thread-2", link: "[Other](thread:thread-2)" };
+    for (const action of ["send", "send_attachments", "launch", "interrupt"]) {
+      for (const prefix of ["mcp__mncode__mn", "mcp__t3-code__t3"]) {
+        const toolName = `${prefix}_thread_${action}`;
+        expect([toolName, compactDynamicToolOutput(output, toolName)]).toEqual([toolName, output]);
+      }
+    }
+    expect(compactDynamicToolOutput(output, "mcp__mncode__mn_thread_read")).toEqual({
+      threadId: "thread-2",
+    });
+  });
+
   it("keeps a saved widget's id through the server's compaction and the client's", () => {
     const content = JSON.stringify({ widget: { id: "home-widget:1", title: "Game night" } });
     const toolName = "mcp__t3-code__mn_widget_set";
