@@ -215,7 +215,12 @@ const make = Effect.gen(function* () {
     if (initial.status === "completed" || initial.status === "failed") {
       return initial;
     }
-    const settled = yield* botStore.changes.pipe(
+    const settled = yield* Stream.unwrap(
+      botStore.subscribeChanges.pipe(
+        // Checked once more after subscribing: it may have settled in between.
+        Effect.map((changes) => Stream.concat(Stream.succeed(undefined), changes)),
+      ),
+    ).pipe(
       Stream.mapEffect(() => getDelivery(deliveryId)),
       Stream.filter((d) => d.status === "completed" || d.status === "failed"),
       Stream.take(1),

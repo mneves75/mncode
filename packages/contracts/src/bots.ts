@@ -172,6 +172,7 @@ export const BotSummary = Schema.Struct({
   allowSmartRouting: Schema.optional(Schema.Boolean),
   smartRouteParticipants: Schema.optional(Schema.Array(BotHandle)),
   freezePromptPrefix: Schema.optional(Schema.Boolean),
+  handoffRevision: Schema.optional(NonNegativeInt),
   ...BotLiveState.fields,
 });
 export type BotSummary = typeof BotSummary.Type;
