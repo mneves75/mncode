@@ -2,6 +2,16 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.17-pr.16076.99] - 2026-12-23
+
+- **mncode updates itself from its own releases:** every signed Mac app now carries mncode's update feed, including apps installed straight from a local build, which never received one. The app finds new versions at `mneves75/mncode` and offers them in the sidebar.
+- **mncode's own update notice on phones:** both mobile apps read the newest version from the mncode site instead of T3 Code's store listing, and **Update available** opens mncode's install steps. The rating request is off, because mncode has no store listing. **Settings → About** can star mncode on GitHub instead.
+- **Help and star links** in the web app, the provider setup and OpenConnect errors now open mncode's repository, not T3 Code's.
+- **Updating or quitting no longer interrupts threads as if they had crashed:** the desktop app gives its server 45 seconds to save running threads, up from 5. A busy server with a large database could be killed first, and after three of those a thread stopped resuming by itself.
+- **Bots:** open handoff lists refresh for both bots when a handoff changes, or when one of the bots is deleted.
+- **Project settings:** add a project to another machine, or a remote route to an existing checkout, from the project's page.
+- **From T3 Code** (120 changes, through `07972e4819`): see and revoke who has access across environments, set up providers and ChatGPT accounts from the phone, edit an MCP server for one project, `mn thread settle` / `unsettle`, MCP command servers that start on first use, lighter stopping and forking of long threads, and closed terminals that give their memory back.
+
 ## [0.1.17-pr.16076.98] - 2026-12-23
 
 - **mncode stays responsive on a busy Mac, in the desktop app too:** macOS now favors the server and its database threads over the agents, builds and tests they compete with. Before, everything shared one priority, and an overloaded Mac could show "reconnecting" for minutes. In a test with 120 extra busy programs and a server started by an app, 95% of project edits finished within 6 ms instead of 179 ms.

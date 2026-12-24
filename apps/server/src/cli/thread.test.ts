@@ -1008,10 +1008,14 @@ it.effect("settle and unsettle organize the named thread and report its new stat
     const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-thread-settle-" });
     yield* persistServerRuntimeState({
       path: path.join(baseDir, "userdata", "server-runtime.json"),
-      state: yield* makePersistedServerRuntimeState({
-        config: { host: "127.0.0.1", devUrl: undefined },
-        port: 3_773,
-      }),
+      state: {
+        ...(yield* makePersistedServerRuntimeState({
+          config: { host: "127.0.0.1", devUrl: undefined },
+          port: 3_773,
+        })),
+        // The test clock starts in 1970, before this process, which would read as a reused PID.
+        startedAt: "2100-01-01T00:00:00Z",
+      },
     });
     const calls: Array<unknown> = [];
     const run = Command.runWith(threadCommand, { version: "0.0.0" });
