@@ -64,7 +64,7 @@
       <button id="menu" class="square" aria-controls="indice" aria-expanded="false" aria-label="Abrir menu" hidden><svg class="i"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button>
       <a class="brand" href="#visao-geral"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a>
       <a class="publisher" href="https://conhecendoia.com.br">Conhecendo <b>IA</b></a>
-      <a class="version" href="#notas-de-versao">v0.1.17-pr.16076.99</a>
+      <a class="version" href="#notas-de-versao">v0.1.17-pr.16076.100</a>
       <a class="repo" href="https://github.com/mneves75/mncode" aria-label="mncode no GitHub"><svg class="i"><use href="#github"/></svg><span>GitHub</span><svg class="i"><use href="#external"/></svg></a>
       <a class="lang-switch" href="./en/?lang=en" hreflang="en-US" lang="en-US" data-target-lang="en-US" aria-label="Read in English (US)" title="Read in English (US)"><span class="full">EN-US</span><span class="short">EN</span></a>
       <button id="tema" class="square" aria-label="Usar tema claro" hidden>
@@ -129,7 +129,7 @@
         </div>
         <div class="notice">
           <svg class="i"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9h.01"/></svg>
-          <p><strong>Fork independente e não oficial.</strong> O mncode v0.1.17-pr.16076.99 (MIT) deriva do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). Não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela.</p>
+          <p><strong>Fork independente e não oficial.</strong> O mncode v0.1.17-pr.16076.100 (MIT) deriva do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). Não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela.</p>
         </div>
         <h2>Por que usar o mncode?</h2>
         <p>Uma thread reúne a conversa e o trabalho de um agente. Com worktrees do Git, dois agentes podem editar o mesmo projeto em diretórios separados. Veja como dividir uma correção entre três assinaturas.</p>
@@ -157,7 +157,7 @@
         <h2>Novidades e como experimentar</h2>
         <p>Estes são os recursos que o mncode ganhou ou refez nas versões recentes. Cada nome abre um tutorial passo a passo nesta página. A última coluna diz de qual cópia do mncode você precisa.</p>
         <dl>
-          <dt>Download</dt><dd>Funciona nos arquivos prontos da <code>.99</code> e também compilando o código-fonte.</dd>
+          <dt>Download</dt><dd>Funciona nos arquivos prontos da <code>.100</code> e também compilando o código-fonte.</dd>
           <dt>Código-fonte</dt><dd>Pede que você <a href="#instalacao">compile a partir do código-fonte</a>.</dd>
         </dl>
         <p class="callout"><strong>É sua primeira vez?</strong> Não comece por esta lista. Siga <a href="#primeiros-passos">seus primeiros 5 minutos</a>, depois volte e experimente um recurso por vez.</p>
@@ -212,7 +212,7 @@
         <h2>Instalação</h2>
         <p>Instale o mncode na máquina em que seus agentes vão rodar. Baixe a versão pronta ou compile você mesmo.</p>
         <dl>
-          <dt>Pronto para usar: <code>v0.1.17-pr.16076.99</code></dt>
+          <dt>Pronto para usar: <code>v0.1.17-pr.16076.100</code></dt>
           <dd>O começo mais rápido, para macOS com Apple Silicon e Linux x64. É a versão que o GitHub marca como a mais recente. Comece por aqui se for sua primeira vez.</dd>
           <dt>A partir do código-fonte</dt>
           <dd>A mesma versão, para mudar o código, usar os apps de celular ou rodar em outra plataforma.</dd>
@@ -223,11 +223,11 @@
             <h3>App macOS</h3>
             <ol class="steps">
               <li><h4>Baixe o DMG</h4>
-                <p>Abra a <a href="https://github.com/mneves75/mncode/releases/latest">versão publicada mais recente</a> e baixe <code>mncode-0.1.17-pr.16076.99-arm64.dmg</code>. A mesma página traz um ZIP e o <code>SHA256SUMS</code>. Este arquivo serve apenas para Apple Silicon.</p>
+                <p>Abra a <a href="https://github.com/mneves75/mncode/releases/latest">versão publicada mais recente</a> e baixe <code>mncode-0.1.17-pr.16076.100-arm64.dmg</code>. A mesma página traz um ZIP e o <code>SHA256SUMS</code>. Este arquivo serve apenas para Apple Silicon.</p>
               </li>
               <li><h4>Confira o arquivo (opcional)</h4>
                 <p>Compare o resultado com a linha correspondente em <code>SHA256SUMS</code>.</p>
-                <pre><code>shasum -a 256 ~/Downloads/mncode-0.1.17-pr.16076.99-arm64.dmg</code></pre>
+                <pre><code>shasum -a 256 ~/Downloads/mncode-0.1.17-pr.16076.100-arm64.dmg</code></pre>
               </li>
               <li><h4>Instale e abra</h4>
                 <p>Abra o DMG, arraste o mncode para <strong>Applications</strong> (Aplicativos) e inicie o app. O app desktop inicia o próprio servidor local, então você pode pular o pareamento do navegador.</p>
@@ -258,7 +258,7 @@ mn --version</code></pre>
             <h4>Baixe a .99 e instale as dependências</h4>
             <pre><code>git clone https://github.com/mneves75/mncode.git
 cd mncode
-git checkout v0.1.17-pr.16076.99
+git checkout v0.1.17-pr.16076.100
 pnpm install</code></pre>
             <p>Para acompanhar as novidades em vez de ficar nesta versão exata, use <code>git checkout main</code>.</p>
             <h4>Inicie o servidor e o app web</h4>
@@ -1119,7 +1119,7 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
           <dt>Código-fonte</dt><dd>Pare o servidor com <code>Ctrl+C</code>, baixe a tag que você quer, reinstale e inicie de novo.</dd>
         </dl>
         <pre><code>git fetch --tags
-git checkout v0.1.17-pr.16076.99
+git checkout v0.1.17-pr.16076.100
 pnpm install
 ./node_modules/.bin/vp run dev --home-dir ~/.mncode-dev</code></pre>
         <h3>O que acontece com o trabalho em andamento</h3>
@@ -1139,14 +1139,30 @@ mn doctor --dry-run</code></pre>
 
       <section id="notas-de-versao">
         <h2>Notas de versão</h2>
-        <p>O que mudou para você em cada versão. A mais nova é a <code>v0.1.17-pr.16076.99</code>, pronta para <a href="#instalacao">baixar</a>. Pule da .86 à .90, porque as threads podem travar ao abrir. Para os tutoriais passo a passo, veja <a href="#novidades">Novidades</a>.</p>
+        <p>O que mudou para você em cada versão. A mais nova é a <code>v0.1.17-pr.16076.100</code>, pronta para <a href="#instalacao">baixar</a>. Pule da .86 à .90, porque as threads podem travar ao abrir. Para os tutoriais passo a passo, veja <a href="#novidades">Novidades</a>.</p>
         <div class="release-list">
           <div class="release-card is-latest">
+            <div class="release-head">
+              <h3>v0.1.17-pr.16076.100</h3>
+              <div class="release-meta">
+                <span>2026-12-24</span>
+                <span class="release-tag is-primary">Mais recente · download</span>
+              </div>
+            </div>
+            <p class="release-summary">Mensagens e threads não esperam mais por uma verificação em segundo plano.</p>
+            <ul>
+              <li><strong>Mensagens salvas sem fila:</strong> uma verificação em segundo plano lia todas as threads ativas e, enquanto isso, nada podia ser salvo. Em um banco de dados de 12 GB com 4.286 threads ativas, ela causava 78% do tempo de espera para salvar. Agora ela lê em paralelo e confere só as threads que mudaram.</li>
+              <li><strong>Abrir uma thread dá menos trabalho:</strong> no mesmo banco, a verificação feita ao abrir uma thread caiu de 823 para 65 ms de processador.</li>
+              <li><strong>Disponibilidade:</strong> <a href="#instalacao">download</a> para macOS com Apple Silicon e CLI para Linux x64.</li>
+            </ul>
+          </div>
+
+          <div class="release-card">
             <div class="release-head">
               <h3>v0.1.17-pr.16076.99</h3>
               <div class="release-meta">
                 <span>2026-12-24</span>
-                <span class="release-tag is-primary">Mais recente · download</span>
+                <span class="release-tag">download</span>
               </div>
             </div>
             <p class="release-summary">O mncode passa a se atualizar pelas próprias publicações e traz 120 mudanças do T3 Code.</p>
@@ -1476,7 +1492,7 @@ mn doctor --dry-run</code></pre>
 
       <section id="comparativo">
         <h2>O que muda no fork?</h2>
-        <p><strong>O mncode v0.1.17-pr.16076.99 (MIT) é um fork independente e não oficial</strong> do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). Não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela.</p>
+        <p><strong>O mncode v0.1.17-pr.16076.100 (MIT) é um fork independente e não oficial</strong> do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). Não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela.</p>
         <table>
           <caption>Base compartilhada e recursos desta versão</caption>
           <thead><tr><th scope="col">Recurso</th><th scope="col">T3 Code</th><th scope="col">mncode</th></tr></thead>
@@ -1509,7 +1525,7 @@ mn doctor --dry-run</code></pre>
       </div>
       <footer>
         <div class="signature"><a class="brand" href="#visao-geral"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a><span><a href="https://github.com/mneves75">mneves75</a> · <a href="https://conhecendoia.com.br">Conhecendo IA</a></span></div>
-        <p>mncode v0.1.17-pr.16076.99 · Código sob licença MIT. Fork independente e não oficial derivado do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). O mncode não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela. Site oficial do projeto original em <a href="https://t3.codes">t3.codes</a>.</p>
+        <p>mncode v0.1.17-pr.16076.100 · Código sob licença MIT. Fork independente e não oficial derivado do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). O mncode não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela. Site oficial do projeto original em <a href="https://t3.codes">t3.codes</a>.</p>
       </footer>
     </main>
   </div>
