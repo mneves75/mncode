@@ -64,7 +64,7 @@
       <button id="menu" class="square" aria-controls="indice" aria-expanded="false" aria-label="Open menu" hidden><svg class="i"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button>
       <a class="brand" href="#overview"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a>
       <a class="publisher" href="https://conhecendoia.com.br">Conhecendo <b>IA</b></a>
-      <a class="version" href="#release-notes">v0.1.17-pr.16076.102</a>
+      <a class="version" href="#release-notes">v0.1.17-pr.16076.103</a>
       <a class="repo" href="https://github.com/mneves75/mncode" aria-label="mncode on GitHub"><svg class="i"><use href="#github"/></svg><span>GitHub</span><svg class="i"><use href="#external"/></svg></a>
       <a class="lang-switch" href="../?lang=pt" hreflang="pt-BR" lang="pt-BR" data-target-lang="pt-BR" aria-label="Ler em Português (BR)" title="Ler em Português (BR)"><span class="full">PT-BR</span><span class="short">PT</span></a>
       <button id="tema" class="square" aria-label="Use light theme" hidden>
@@ -129,7 +129,7 @@
         </div>
         <div class="notice">
           <svg class="i"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9h.01"/></svg>
-          <p><strong>Independent, unofficial fork.</strong> mncode v0.1.17-pr.16076.102 (MIT) is derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
+          <p><strong>Independent, unofficial fork.</strong> mncode v0.1.17-pr.16076.103 (MIT) is derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
         </div>
         <h2>Why use mncode?</h2>
         <p>A thread brings together an agent's conversation and work. With Git worktrees, two agents can edit the same project in separate directories. Here is how to split one fix across three subscriptions.</p>
@@ -157,7 +157,7 @@
         <h2>What's new, and how to try it</h2>
         <p>These are the features mncode has added or reworked in its recent releases. Each name opens a step-by-step tutorial on this page. The last column tells you which copy of mncode you need.</p>
         <dl>
-          <dt>Download</dt><dd>Works in the ready-made <code>.102</code> files, and in a source build.</dd>
+          <dt>Download</dt><dd>Works in the ready-made <code>.103</code> files, and in a source build.</dd>
           <dt>Source</dt><dd>You <a href="#install">build it from source</a>.</dd>
         </dl>
         <p class="callout"><strong>New here?</strong> Do not start with this list. Follow <a href="#first-steps">your first 5 minutes</a>, then come back and try one feature at a time.</p>
@@ -212,10 +212,10 @@
         <h2>Installation</h2>
         <p>Install mncode on the machine where your agents will run. Download it ready-made, or build it yourself.</p>
         <dl>
-          <dt>Prebuilt: <code>v0.1.17-pr.16076.102</code></dt>
+          <dt>Prebuilt: <code>v0.1.17-pr.16076.103</code></dt>
           <dd>The quickest start, for macOS on Apple Silicon and Linux x64. It is the version GitHub marks as latest. Start here if you are new.</dd>
           <dt>From source</dt>
-          <dd>The same apps, from tag .102, for changing the code, using the phone apps, or running on another platform.</dd>
+          <dd>The same apps, from tag .103, for changing the code, using the phone apps, or running on another platform.</dd>
         </dl>
         <p class="callout"><strong>Do not install .88.</strong> You may see it on the releases page, marked as a pre-release. In that version, threads can hang on “Loading messages…” and never open. If you already have it, see <a href="#updates">how to leave .88</a>.</p>
         <div class="tabs" data-label="Installation method">
@@ -223,11 +223,11 @@
             <h3>macOS app</h3>
             <ol class="steps">
               <li><h4>Download the DMG</h4>
-                <p>Open the <a href="https://github.com/mneves75/mncode/releases/latest">latest published release</a> and download <code>mncode-0.1.17-pr.16076.102-arm64.dmg</code>. The same page has a ZIP and <code>SHA256SUMS</code>. This build is for Apple Silicon only.</p>
+                <p>Open the <a href="https://github.com/mneves75/mncode/releases/latest">latest published release</a> and download <code>mncode-0.1.17-pr.16076.103-arm64.dmg</code>. The same page has a ZIP and <code>SHA256SUMS</code>. This build is for Apple Silicon only.</p>
               </li>
               <li><h4>Check the file (optional)</h4>
                 <p>Compare the result with the matching line in <code>SHA256SUMS</code>.</p>
-                <pre><code>shasum -a 256 ~/Downloads/mncode-0.1.17-pr.16076.102-arm64.dmg</code></pre>
+                <pre><code>shasum -a 256 ~/Downloads/mncode-0.1.17-pr.16076.103-arm64.dmg</code></pre>
               </li>
               <li><h4>Install and open it</h4>
                 <p>Open the DMG, drag mncode into <strong>Applications</strong>, and launch it. The desktop app starts its own local server, so you can skip browser pairing.</p>
@@ -255,10 +255,10 @@ mn --version</code></pre>
           <article>
             <h3>Source code</h3>
             <p>You need Git, <strong>Node.js 26.15.1</strong>, and <strong>pnpm 12.26.0</strong>, the versions pinned in <code>package.json</code>.</p>
-            <h4>Get .102 and install dependencies</h4>
+            <h4>Get .103 and install dependencies</h4>
             <pre><code>git clone https://github.com/mneves75/mncode.git
 cd mncode
-git checkout v0.1.17-pr.16076.102
+git checkout v0.1.17-pr.16076.103
 pnpm install</code></pre>
             <p>To follow new work instead of this exact version, use <code>git checkout main</code>.</p>
             <h4>Start the server and web app</h4>
@@ -1120,7 +1120,7 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
           <dt>Source build</dt><dd>Stop the server with <code>Ctrl+C</code>, then get the tag you want, reinstall, and start again.</dd>
         </dl>
         <pre><code>git fetch --tags
-git checkout v0.1.17-pr.16076.102
+git checkout v0.1.17-pr.16076.103
 pnpm install
 ./node_modules/.bin/vp run dev --home-dir ~/.mncode-dev</code></pre>
         <h3>What happens to work in progress</h3>
@@ -1140,14 +1140,37 @@ mn doctor --dry-run</code></pre>
 
       <section id="release-notes">
         <h2>Release notes</h2>
-        <p>What changed for you in each version. The newest version to <a href="#install">download</a> is <code>v0.1.17-pr.16076.102</code>. <code>v0.1.17-pr.16076.101</code> is a source-only tag with the .100 apps. Skip .86 through .90, because threads can hang when you open them. For step-by-step tutorials, see <a href="#whats-new">What's new</a>.</p>
+        <p>What changed for you in each version. The newest version to <a href="#install">download</a> is <code>v0.1.17-pr.16076.103</code>. <code>v0.1.17-pr.16076.101</code> is a source-only tag with the .100 apps. Skip .86 through .90, because threads can hang when you open them. For step-by-step tutorials, see <a href="#whats-new">What's new</a>.</p>
         <div class="release-list">
           <div class="release-card is-latest">
+            <div class="release-head">
+              <h3>v0.1.17-pr.16076.103</h3>
+              <div class="release-meta">
+                <span>2026-12-25</span>
+                <span class="release-tag is-primary">Latest · download</span>
+              </div>
+            </div>
+            <p class="release-summary">A smaller Mac app, less waiting in threads, and the latest from T3 Code.</p>
+            <ul>
+              <li><strong>Account rotation:</strong> when Claude gives an account its quota back before the announced date, mncode uses that account again.</li>
+              <li><strong>Smaller Mac app:</strong> the bundled server no longer carries speech and Cursor files made for other systems.</li>
+              <li><strong>Queued messages:</strong> an unanswered Claude question no longer holds back messages from other threads, delegated results, or scheduled runs. The question stays open. Messages you queued yourself still wait for your answer.</li>
+              <li><strong>Browser tabs (desktop):</strong> a tab nobody used for about 10 minutes gives its memory back and reloads when you return. It stays loaded while it plays sound, records, or holds something you typed.</li>
+              <li><strong>OpenConnect:</strong> turning one setting off, such as activity, no longer disconnects an environment that uses the mncode relay.</li>
+              <li><strong>Deleting a thread</strong> stops the commands its agent started.</li>
+              <li><strong>Antigravity:</strong> loads skills from <code>~/.agents/skills</code> and no longer counts usage twice.</li>
+              <li><strong>Private database:</strong> only your user can read the database files.</li>
+              <li><strong>From T3 Code:</strong> manage models, text generators, and provider updates from the phone, and use Bitbucket Data Center.</li>
+              <li><strong>Availability:</strong> <a href="#install">download</a> for macOS on Apple Silicon, and a CLI for Linux x64.</li>
+            </ul>
+          </div>
+
+          <div class="release-card">
             <div class="release-head">
               <h3>v0.1.17-pr.16076.102</h3>
               <div class="release-meta">
                 <span>2026-12-24</span>
-                <span class="release-tag is-primary">Latest · download</span>
+                <span class="release-tag">download</span>
               </div>
             </div>
             <p class="release-summary">Only you can change a bot: messages from Telegram no longer count as yours.</p>
@@ -1525,7 +1548,7 @@ mn doctor --dry-run</code></pre>
 
       <section id="comparison">
         <h2>How mncode compares</h2>
-        <p><strong>mncode v0.1.17-pr.16076.102 (MIT) is an independent, unofficial fork</strong> of the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
+        <p><strong>mncode v0.1.17-pr.16076.103 (MIT) is an independent, unofficial fork</strong> of the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
         <table>
           <caption>Shared foundation and fork additions in this release</caption>
           <thead><tr><th scope="col">Capability</th><th scope="col">T3 Code</th><th scope="col">mncode</th></tr></thead>
@@ -1558,7 +1581,7 @@ mn doctor --dry-run</code></pre>
       </div>
       <footer>
         <div class="signature"><a class="brand" href="#overview"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a><span><a href="https://github.com/mneves75">mneves75</a> · <a href="https://conhecendoia.com.br">Conhecendo IA</a></span></div>
-        <p>mncode v0.1.17-pr.16076.102 · MIT-licensed source code. Independent, unofficial fork derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. Not affiliated with, endorsed by, or maintained by T3 Tools, Inc. Official upstream site at <a href="https://t3.codes">t3.codes</a>.</p>
+        <p>mncode v0.1.17-pr.16076.103 · MIT-licensed source code. Independent, unofficial fork derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. Not affiliated with, endorsed by, or maintained by T3 Tools, Inc. Official upstream site at <a href="https://t3.codes">t3.codes</a>.</p>
       </footer>
     </main>
   </div>
