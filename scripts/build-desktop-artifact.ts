@@ -3483,6 +3483,9 @@ const stageMacBunServerSidecar = Effect.fn("stageMacBunServerSidecar")(function*
     yield* stageKeyringNativeBinaries(input.stageBunServerDir, "mac", "arm64");
   }
 
+  yield* pruneOnnxBindings(input.stageBunServerDir, "mac", "arm64");
+  yield* pruneCursorSdkBuilds(input.stageBunServerDir);
+
   for (const cleanupEntry of [
     "package.json",
     "pnpm-workspace.yaml",

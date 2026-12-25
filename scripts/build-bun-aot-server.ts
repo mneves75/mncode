@@ -235,6 +235,7 @@ export const buildBunAotServer = Effect.fn("bunAot.buildBunAotServer")(function*
   );
   const repoEnv = loadRepoEnv({ baseEnv: env, repoRoot: input.repoRoot });
   const defines = {
+    __T3CODE_BUN_AOT__: "true",
     __T3CODE_SERVER_ASSETS__: encodeDefineJson(serverAssets),
     __T3CODE_PI_MCP_EXTENSION__: encodeDefineString(piMcpExtensionSource),
     __T3CODE_BUILD_CHANNEL__: encodeDefineString(cliBuildChannel),

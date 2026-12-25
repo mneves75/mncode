@@ -26,6 +26,8 @@ import * as TrainerAdapter from "./TrainerAdapter.ts";
 import * as TrainingAdapterServer from "./TrainingAdapterServer.ts";
 import * as TrainingStore from "./TrainingStore.ts";
 
+declare const __T3CODE_BUN_AOT__: boolean | undefined;
+
 export class TrainingEvalError extends Schema.TaggedError<TrainingEvalError>()(
   "TrainingEvalError",
   {
@@ -82,6 +84,7 @@ function parseLocalCodingSummaryJson(raw: string): LocalCodingEvalResult {
 }
 
 function resolveEvalScriptPath(): string | null {
+  if (typeof __T3CODE_BUN_AOT__ !== "undefined" && __T3CODE_BUN_AOT__) return null;
   const candidates = [
     NodePath.resolve(import.meta.dirname, "../../../../evals/local-coding/run.ts"),
     NodePath.resolve(process.cwd(), "evals/local-coding/run.ts"),

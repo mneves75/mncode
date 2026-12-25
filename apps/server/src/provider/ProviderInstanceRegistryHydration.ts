@@ -36,6 +36,8 @@ import { resolveCommandPath } from "@t3tools/shared/shell";
 import { noNameServerAnswers } from "@t3tools/provider-noname/server";
 import { BUILT_IN_DRIVERS, type BuiltInDriversEnv } from "./builtInDrivers.ts";
 
+declare const __T3CODE_BUN_AOT__: boolean | undefined;
+
 type ProviderInstanceRegistryHydrationEnv =
   | Exclude<
       BuiltInDriversEnv,
@@ -108,6 +110,7 @@ const DEV_REPLAY_INSTANCE_ID = ProviderInstanceId.make("devReplay");
  */
 const seedDevReplayInstance = Effect.fn("ProviderInstanceRegistryHydration.seedDevReplayInstance")(
   function* () {
+    if (typeof __T3CODE_BUN_AOT__ !== "undefined" && __T3CODE_BUN_AOT__) return;
     const config = yield* ServerConfig.ServerConfig;
     if (config.devUrl === undefined) return;
     const path = yield* Path.Path;
