@@ -126,6 +126,9 @@ const IGNORE_CHECK_CHUNK_SIZE = 1000;
 /** Below this many files, another Git process can cost more than the index lookups it saves. */
 const MIN_FILES_FOR_TRACKED_LOOKUP = 100;
 
+/** Below this many plain entries, checking the parent folder can cost more than per-child checks. */
+const MIN_ENTRIES_FOR_IGNORED_DIR_CHECK = 50;
+
 /** A branch HEAD is `ref: refs/heads/<name>`; a longer file is not one to trust. */
 const HEAD_READ_LIMIT = 512;
 
@@ -640,17 +643,18 @@ export const make = Effect.gen(function* () {
         const directoryGitPath = target.relativePath.slice(gitPrefix.length);
         // Check ignored folders once to avoid child index lookups; exit 0 guarantees no tracked descendants.
         // Symlinks and glob characters still need per-child checks.
-        if (
-          entries.length > IGNORE_CHECK_CHUNK_SIZE &&
-          directoryGitPath !== "" &&
-          !throughSymlink &&
-          !/[*?[\\]/.test(directoryGitPath) &&
-          (yield* checkIgnore([target.relativePath]))?.exitCode === 0
-        ) {
-          return {
-            entries: entries.map((entry) => ({ ...entry, ignored: true })),
-            truncated: false,
-          };
+        const canCheckFolder =
+          directoryGitPath !== "" && !throughSymlink && !/[*?[\\]/.test(directoryGitPath);
+        const listIfFolderIgnored = checkIgnore([target.relativePath]).pipe(
+          Effect.map((result) =>
+            result?.exitCode === 0
+              ? { entries: entries.map((entry) => ({ ...entry, ignored: true })), truncated: false }
+              : undefined,
+          ),
+        );
+        if (canCheckFolder && entries.length > IGNORE_CHECK_CHUNK_SIZE) {
+          const ignoredList = yield* listIfFolderIgnored;
+          if (ignoredList) return ignoredList;
         }
         // check-ignore reads each path as a glob pathspec when it looks for tracked files, so
         // `[id]/page.tsx` counts as tracked when `i/page.tsx` is. status takes literal pathspecs.
@@ -665,6 +669,7 @@ export const make = Effect.gen(function* () {
         }
         // check-ignore scans the index per path. A single glob lists only direct tracked files,
         // even at the root. Keep the index for the rest: it can hold skip-worktree .gitignore files.
+        let hasNoTrackedFiles = plainFileCount === 0;
         if (!throughSymlink && plainFileCount >= MIN_FILES_FOR_TRACKED_LOOKUP) {
           const pathspec = directoryGitPath ? `:(glob)${directoryGitPath}/*` : ":(glob)*";
           const tracked = yield* vcsProcess
@@ -680,9 +685,20 @@ export const make = Effect.gen(function* () {
             })
             .pipe(Effect.orElseSucceed(() => undefined));
           if (tracked?.exitCode === 0 && !tracked.stdoutInvalidUtf8) {
+            hasNoTrackedFiles = tracked.stdout.length === 0;
             const trackedPaths = new Set(tracked.stdout.split("\0"));
             plainPaths = plainPaths.filter((p) => !trackedPaths.has(p.slice(gitPrefix.length)));
           }
+        }
+        // Files not known to be untracked suggest a source folder, where this check is wasted.
+        if (
+          canCheckFolder &&
+          hasNoTrackedFiles &&
+          entries.length <= IGNORE_CHECK_CHUNK_SIZE &&
+          plainPaths.length >= MIN_ENTRIES_FOR_IGNORED_DIR_CHECK
+        ) {
+          const ignoredList = yield* listIfFolderIgnored;
+          if (ignoredList) return ignoredList;
         }
         for (let offset = 0; offset < plainPaths.length; offset += IGNORE_CHECK_CHUNK_SIZE) {
           const result = yield* checkIgnore(

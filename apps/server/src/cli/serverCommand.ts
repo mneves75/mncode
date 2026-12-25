@@ -12,6 +12,7 @@ import * as CliError from "effect/cli/CliError";
 import { awaitServiceLauncherStop } from "../cloud/serviceLauncherClient.ts";
 import * as ServerConfig from "../config.ts";
 import { stopOnLauncherLoss } from "../launcherWatch.ts";
+import { trustDeferredSystemCertificates } from "../outboundHttp.ts";
 import { raiseMainThread } from "../process/macThreadPriority.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { runServer } from "../serverStartup.ts";
@@ -47,6 +48,8 @@ const runServerCommand = Effect.fnUntraced(function* (
 ) {
   // First: a supervisor can also stop the server while it is still starting.
   yield* markServerRunning;
+  // The desktop app's certificate updates build on the default store, so complete it first.
+  trustDeferredSystemCertificates();
   yield* raiseMainThread;
   const platform = yield* HostProcess.Platform;
   // Before config resolution, which claims a port and creates directories. serverStartup.ts loads

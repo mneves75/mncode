@@ -1,5 +1,6 @@
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Effect Crypto has no X.509 parser.
 import * as NodeCrypto from "node:crypto";
+import * as NodeModule from "node:module";
 import * as NodeNet from "node:net";
 import * as NodeTls from "node:tls";
 import { createDiskRequire } from "@t3tools/shared/standaloneExecutable";
@@ -106,6 +107,32 @@ export function trustSystemCertificates(tls: CaStore = NodeTls): void {
   undici.setGlobalDispatcher(
     makeHttp1Dispatcher(undici, { connect: { ca }, proxyTls: { ca }, requestTls: { ca } }),
   );
+}
+
+let systemCertificatesPending = false;
+
+/** Reads the OS roots now if `deferSystemCertificates` has not needed them yet. */
+export function trustDeferredSystemCertificates(tls?: CaStore): void {
+  if (!systemCertificatesPending) return;
+  systemCertificatesPending = false;
+  trustSystemCertificates(tls);
+}
+
+/**
+ * Reading the OS roots costs every command tens of milliseconds, and most only talk to the local
+ * server over HTTP. fetch, https, http2 and WebSocket all open TLS through `tls.connect`.
+ */
+export function deferSystemCertificates(store: CaStore = NodeTls): void {
+  // Without a replaceable default store the roots go into fetch's dispatcher, which must exist first.
+  if (!store.setDefaultCACertificates) return trustSystemCertificates(store);
+  systemCertificatesPending = true;
+  const tls = process.getBuiltinModule("node:tls");
+  const connect = tls.connect as (...args: ReadonlyArray<unknown>) => NodeTls.TLSSocket;
+  tls.connect = (...args: ReadonlyArray<unknown>) => {
+    trustDeferredSystemCertificates(store);
+    return connect(...args);
+  };
+  NodeModule.syncBuiltinESMExports();
 }
 
 /**
