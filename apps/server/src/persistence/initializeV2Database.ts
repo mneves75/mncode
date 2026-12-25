@@ -10,6 +10,8 @@ import { missingDatabaseError } from "./databaseMigrationHead.ts";
 import { checkDatabaseFile } from "./Migrations.ts";
 import { rawAsset } from "../rawAsset.ts";
 
+declare const __T3CODE_BUN_AOT__: boolean | undefined;
+
 export class V2DatabaseImportError extends Schema.TaggedError<V2DatabaseImportError>()(
   "V2DatabaseImportError",
   { sourcePath: Schema.String, destinationPath: Schema.String, cause: Schema.Defect() },
@@ -76,10 +78,15 @@ export const initializeV2Database = Effect.fn("initializeV2Database")(function* 
     yield* Effect.callback<void, V2DatabaseImportError>((resume) => {
       const fail = (cause: unknown) =>
         resume(Effect.fail(new V2DatabaseImportError({ sourcePath, destinationPath, cause })));
-      const worker = new NodeWorkerThreads.Worker(snapshotWorkerSource, {
-        eval: true,
-        workerData: { sourcePath, snapshotPath },
-      });
+      const worker =
+        typeof __T3CODE_BUN_AOT__ !== "undefined" && __T3CODE_BUN_AOT__
+          ? new NodeWorkerThreads.Worker(new URL("./snapshot.raw.cjs", import.meta.url), {
+              workerData: { sourcePath, snapshotPath },
+            })
+          : new NodeWorkerThreads.Worker(snapshotWorkerSource, {
+              eval: true,
+              workerData: { sourcePath, snapshotPath },
+            });
       worker.once("error", fail);
       worker.once("exit", (code) =>
         code === 0 ? resume(Effect.void) : fail(new Error(`Snapshot worker exited with ${code}`)),

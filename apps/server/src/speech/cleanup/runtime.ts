@@ -11,6 +11,8 @@ import { ProtectedTerms } from "./safety.ts";
 import { splitWhitespace } from "./text.ts";
 import { rawAsset } from "../../rawAsset.ts";
 
+declare const __T3CODE_BUN_AOT__: boolean | undefined;
+
 export const TOKENIZER = "tokenizer.json";
 export const RUNTIME = "runtime.json";
 export const MODEL = "cleanup_tagger_v3.int8.onnx";
@@ -88,10 +90,15 @@ export async function loadCleanupTagger(
     }
   lifetime.signal?.throwIfAborted();
 
-  const worker = new NodeWorkerThreads.Worker(workerEntry, {
-    eval: true,
-    workerData: { baseUrl, modelPath: NodePath.join(folder, MODEL), outputs: OUTPUTS },
-  });
+  const worker =
+    typeof __T3CODE_BUN_AOT__ !== "undefined" && __T3CODE_BUN_AOT__
+      ? new NodeWorkerThreads.Worker(new URL("./inference.raw.cjs", import.meta.url), {
+          workerData: { baseUrl, modelPath: NodePath.join(folder, MODEL), outputs: OUTPUTS },
+        })
+      : new NodeWorkerThreads.Worker(workerEntry, {
+          eval: true,
+          workerData: { baseUrl, modelPath: NodePath.join(folder, MODEL), outputs: OUTPUTS },
+        });
   const pending = new Map<number, ReturnType<typeof Promise.withResolvers<ReadonlyArray<Head>>>>();
   let nextId = 0;
   let stopped: Error | undefined;

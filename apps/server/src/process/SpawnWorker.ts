@@ -12,6 +12,8 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import { windowsSystem32Path } from "@t3tools/shared/windowsSystem";
 import { rawAsset } from "../rawAsset.ts";
 
+declare const __T3CODE_BUN_AOT__: boolean | undefined;
+
 // Windows runs CreateProcess synchronously on the calling thread, and antivirus or a busy disk can
 // hold it for seconds; Linux's spawn waits for chdir and the PATH search, which a hung mount
 // stalls. Workers own the children, so only the worker waits.
@@ -226,10 +228,15 @@ class SpawnWorker {
 
   constructor(pool: SpawnWorkerPool) {
     this.pool = pool;
-    this.worker = new NodeWorkerThreads.Worker(workerSource, {
-      eval: true,
-      workerData: { lock: pool.platform === "win32" ? windowsSpawnLock : undefined },
-    });
+    this.worker =
+      typeof __T3CODE_BUN_AOT__ !== "undefined" && __T3CODE_BUN_AOT__
+        ? new NodeWorkerThreads.Worker(new URL("./spawn.raw.cjs", import.meta.url), {
+            workerData: { lock: pool.platform === "win32" ? windowsSpawnLock : undefined },
+          })
+        : new NodeWorkerThreads.Worker(workerSource, {
+            eval: true,
+            workerData: { lock: pool.platform === "win32" ? windowsSpawnLock : undefined },
+          });
     this.threadId = this.worker.threadId;
     this.worker.on("message", (message: FromWorker) => this.onMessage(message));
     this.worker.on("error", (error) => this.fail(error));

@@ -39,6 +39,8 @@ import * as WindowsProcessNames from "../process/windowsProcessNames.ts";
 import * as WindowsTcpListeners from "../process/windowsTcpListeners.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { rawAsset } from "../rawAsset.ts";
+
+declare const __T3CODE_BUN_AOT__: boolean | undefined;
 import { withoutParentSpan } from "../serverActivation.ts";
 
 export const ProcessGroupSignaler = Context.Reference<
@@ -1027,12 +1029,12 @@ export const make = Effect.gen(function* PortDiscoveryMake() {
     acquire: Effect.acquireRelease(
       Effect.try({
         try: () => {
-          const worker = new NodeWorkerThreads.Worker(
-            rawAsset("preview/procSocketOwners.raw.cjs"),
-            {
-              eval: true,
-            },
-          );
+          const worker =
+            typeof __T3CODE_BUN_AOT__ !== "undefined" && __T3CODE_BUN_AOT__
+              ? new NodeWorkerThreads.Worker(new URL("./procSocketOwners.raw.cjs", import.meta.url))
+              : new NodeWorkerThreads.Worker(rawAsset("preview/procSocketOwners.raw.cjs"), {
+                  eval: true,
+                });
           // A worker can die between walks, when no walk is listening for it.
           const exited = Deferred.makeUnsafe<null>();
           worker.on("error", () => {});

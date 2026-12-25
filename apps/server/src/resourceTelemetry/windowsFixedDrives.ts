@@ -9,6 +9,8 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { rawAsset } from "../rawAsset.ts";
 
+declare const __T3CODE_BUN_AOT__: boolean | undefined;
+
 const NATIVE_LOOKUP_TIMEOUT = Duration.seconds(2);
 
 // A single-executable server resolves packages on disk only through `require`.
@@ -77,10 +79,15 @@ const runFixedDrivesWorker = Effect.fn("resourceTelemetry.runWindowsFixedDrivesW
     let settled = false;
     let worker: NodeWorkerThreads.Worker;
     try {
-      worker = new NodeWorkerThreads.Worker(fixedDrivesWorkerSource, {
-        eval: true,
-        workerData: { koffiModulePath },
-      });
+      worker =
+        typeof __T3CODE_BUN_AOT__ !== "undefined" && __T3CODE_BUN_AOT__
+          ? new NodeWorkerThreads.Worker(new URL("./fixedDrives.raw.cjs", import.meta.url), {
+              workerData: { koffiModulePath },
+            })
+          : new NodeWorkerThreads.Worker(fixedDrivesWorkerSource, {
+              eval: true,
+              workerData: { koffiModulePath },
+            });
     } catch {
       gate.inFlight = false;
       resume(Effect.succeed(null));

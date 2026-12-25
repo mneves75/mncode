@@ -1,12 +1,20 @@
 // oxlint-disable effecttsgo/node-builtin-import -- native inference and IPC cleanup need killable Promise boundaries outside the Effect runtime.
 import * as NodeChildProcess from "node:child_process";
+import * as NodeFS from "node:fs";
+import * as NodeModule from "node:module";
+import * as NodePath from "node:path";
+import * as NodeURL from "node:url";
 import {
   bindAudioCpp,
   type AudioCppAlignedWord,
   type AudioCppAudio,
   type AudioCppSynthesisRequest,
 } from "@t3tools/audio-cpp";
-import { isStandaloneExecutable, runtimeModuleUrl } from "@t3tools/shared/standaloneExecutable";
+import {
+  findDiskPackageJson,
+  isStandaloneExecutable,
+  runtimeModuleUrl,
+} from "@t3tools/shared/standaloneExecutable";
 import {
   ENCODE_SLICE_SAMPLES,
   mp3Kbps,
@@ -17,8 +25,204 @@ import {
 } from "./synthesisAudio.ts";
 import { rawAsset } from "../rawAsset.ts";
 
-const entry =
-  `  const bindAudioCpp = ${bindAudioCpp.toString()};
+declare const __T3CODE_BUN_AOT__: boolean | undefined;
+
+type SynthesisWorkerMessage =
+  | { readonly kind: "cancel" }
+  | {
+      readonly kind: "loadAligner" | "load";
+      readonly libraryPath: string;
+      readonly modelPath: string;
+      readonly backend: string;
+      readonly threads: number;
+    }
+  | {
+      readonly kind: "align";
+      readonly request: {
+        readonly audio: AudioCppAudio;
+        readonly text: string;
+        readonly language: string;
+        readonly options?: Readonly<Record<string, string>>;
+      };
+    }
+  | { readonly kind: "synthesize"; readonly request: LocalSynthesisRequest };
+
+export async function runLocalSynthesisWorker() {
+  if (!process.send) throw new Error("Speech workers require an IPC channel.");
+  const send = process.send.bind(process);
+  const baseUrl = runtimeModuleUrl(import.meta.url);
+  const clips = new Map<string, AudioCppAudio>();
+  const packageJson = (name: string) => {
+    const path = findDiskPackageJson(name, baseUrl);
+    if (!path) throw new Error(`The ${name} package is unavailable.`);
+    return path;
+  };
+  let model: ReturnType<ReturnType<typeof bindAudioCpp>["loadSpeechModel"]> | undefined;
+  let loadOnCpu: (() => ReturnType<ReturnType<typeof bindAudioCpp>["loadSpeechModel"]>) | undefined;
+  let aligner: ReturnType<ReturnType<typeof bindAudioCpp>["loadAligner"]> | undefined;
+  let lame:
+    | {
+        readonly Mp3Encoder: new (
+          channels: number,
+          sampleRate: number,
+          kbps: number,
+        ) => {
+          encodeBuffer(samples: Int16Array): Int8Array | Uint8Array;
+          flush(): Int8Array | Uint8Array;
+        };
+      }
+    | undefined;
+  const loadKoffi = () => {
+    const koffiPath = packageJson("koffi");
+    return NodeModule.createRequire(koffiPath)(NodePath.dirname(koffiPath));
+  };
+  let cancelled = false;
+  const reply = (message: Record<string, unknown>) =>
+    send({ type: "t3-synthesis-reply", ...message });
+  // lamejs returns Int8Array, which the parent would not recognize as audio bytes.
+  const chunk = (bytes: Int8Array | Uint8Array) => {
+    if (bytes.length) {
+      send({
+        type: "t3-synthesis-chunk",
+        bytes: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.length),
+      });
+    }
+  };
+  process.on("message", async (message: SynthesisWorkerMessage) => {
+    if (message.kind === "cancel") {
+      cancelled = true;
+      return;
+    }
+    try {
+      if (message.kind === "loadAligner") {
+        aligner = bindAudioCpp(loadKoffi(), message.libraryPath).loadAligner(message.modelPath, {
+          backend: message.backend,
+          threads: message.threads,
+        });
+        reply({ ok: true, backend: aligner.backend });
+      } else if (message.kind === "align") {
+        reply({ ok: true, words: aligner!.align(message.request) });
+      } else if (message.kind === "load") {
+        const koffi = loadKoffi();
+        const lamePath = packageJson("@breezystack/lamejs");
+        const lameManifest = JSON.parse(NodeFS.readFileSync(lamePath, "utf8")) as {
+          readonly module: string;
+        };
+        const lameEntry = NodePath.join(NodePath.dirname(lamePath), lameManifest.module);
+        lame = (await import(NodeURL.pathToFileURL(lameEntry).href)) as typeof lame;
+        const library = bindAudioCpp(koffi, message.libraryPath);
+        loadOnCpu = () =>
+          library.loadSpeechModel(message.modelPath, { backend: "cpu", threads: message.threads });
+        model = library.loadSpeechModel(message.modelPath, {
+          backend: message.backend,
+          threads: message.threads,
+        });
+        reply({ ok: true, backend: model.backend, languages: model.languages });
+      } else if (message.kind === "synthesize") {
+        cancelled = false;
+        // One encoder across every part keeps the MP3 a single seamless stream.
+        let encoder: InstanceType<NonNullable<typeof lame>["Mp3Encoder"]> | undefined;
+        let limiter: ReturnType<typeof peakLimiter> | undefined;
+        let format: { readonly sampleRate: number; readonly channels: number } | undefined;
+        // The line each part of the audio speaks, so its words can be aligned to that text.
+        let span: SpeechSpan | undefined;
+        const emit = async (samples: Float32Array) => {
+          const pcm = pcm16Mono(samples, format!.channels);
+          if (pcm.length) {
+            send({ type: "t3-synthesis-pcm", pcm, rate: format!.sampleRate, span });
+          }
+          // Encoding a text chunk takes longer than synthesizing it, so send it slice by slice.
+          for (let start = 0; start < pcm.length && !cancelled; start += ENCODE_SLICE_SAMPLES) {
+            chunk(encoder!.encodeBuffer(pcm.subarray(start, start + ENCODE_SLICE_SAMPLES)));
+            // Lets IPC deliver the slice, and a cancel arrive, before the next one.
+            await new Promise<void>((resolve) => setImmediate(resolve));
+          }
+        };
+        const { voiceClip, ...request } = message.request;
+        if (voiceClip && !clips.has(voiceClip)) {
+          clips.set(voiceClip, wavAudio(NodeFS.readFileSync(voiceClip)));
+        }
+        const voiceAudio = voiceClip ? clips.get(voiceClip) : undefined;
+        const { lines, ...options } = request;
+        const pending: Array<{
+          readonly text: string;
+          readonly span: SpeechSpan;
+          readonly retried?: boolean;
+        }> = lines.map(({ text, start, end }) => ({ text, span: { start, end } }));
+        while (pending.length && !cancelled) {
+          const nextLine = pending.shift()!;
+          const { text, span: line, retried } = nextLine;
+          span = line;
+          let spoke = false;
+          let stream: ReturnType<NonNullable<typeof model>["stream"]> | undefined;
+          try {
+            stream = model!.stream({ ...options, text, ...(voiceAudio && { voiceAudio }) });
+            while (!cancelled) {
+              const audio = stream.next();
+              if (!audio) break;
+              spoke = true;
+              encoder ??= new lame!.Mp3Encoder(1, audio.sampleRate, mp3Kbps(audio.sampleRate));
+              format ??= { sampleRate: audio.sampleRate, channels: audio.channels };
+              limiter ??= peakLimiter(audio.sampleRate, audio.channels);
+              await emit(limiter.limit(audio.samples));
+            }
+          } catch (error) {
+            // A line already partly heard cannot be said again without repeating it.
+            if (spoke) throw error;
+            // Kitten 2's quantized Vulkan sampler can fail on just one sentence. Retry it
+            // once with fresh sampling state, switching off Vulkan for subsequent lines too.
+            if (!retried && String(error).includes("Kitten TTS 2 sampler has no finite logits")) {
+              if (model!.backend === "vulkan") {
+                const previous = model!;
+                model = loadOnCpu!();
+                previous.dispose();
+              }
+              pending.unshift({ text, span: line, retried: true });
+              continue;
+            }
+            // Supertonic refuses a character outside its vocabulary, naming it; drop and retry.
+            const unknown = /no entry for codepoint (\d+)/.exec(String(error));
+            const skipped =
+              unknown && text.replaceAll(String.fromCodePoint(Number(unknown[1])), " ");
+            // Kokoro refuses a stretch over its phoneme limit without splitting it itself.
+            const halves = /exceeds \d+ symbols/.test(String(error)) && splitAtPunctuation(text);
+            if (skipped && skipped !== text) {
+              if (skipped.trim()) pending.unshift({ text: skipped, span: line });
+            } else if (halves) {
+              pending.unshift(...halves.map((half) => ({ text: half, span: line })));
+            } else {
+              throw error;
+            }
+          } finally {
+            stream?.close();
+          }
+        }
+        if (encoder && !cancelled) {
+          await emit(limiter!.flush());
+          chunk(encoder.flush());
+        }
+        reply({ ok: true });
+      }
+    } catch (error) {
+      reply({
+        ok: false,
+        error: error instanceof Error ? (error.stack ?? error.message) : String(error),
+      });
+    }
+  });
+  // Exit teardown under in-flight native inference can crash, so terminate without it.
+  process.on("disconnect", () => process.kill(process.pid, "SIGKILL"));
+}
+
+const workerArgs = () => {
+  if (
+    (typeof __T3CODE_BUN_AOT__ !== "undefined" && __T3CODE_BUN_AOT__) ||
+    isStandaloneExecutable()
+  ) {
+    return ["__speech-worker", "synthesis"];
+  }
+  const entry =
+    `  const bindAudioCpp = ${bindAudioCpp.toString()};
   const pcm16Mono = ${pcm16Mono.toString()};
   const peakLimiter = ${peakLimiter.toString()};
   const mp3Kbps = ${mp3Kbps.toString()};
@@ -26,23 +230,12 @@ const entry =
   const wavAudio = ${wavAudio.toString()};
   const ENCODE_SLICE_SAMPLES = ${ENCODE_SLICE_SAMPLES};
 ` + rawAsset("speech/synthesis.raw.mjs");
-
-export async function runLocalSynthesisWorker() {
-  if (!process.send) throw new Error("Speech workers require an IPC channel.");
-  const run = new Function("baseUrl", `return (async () => {${entry}})();`) as (
-    baseUrl: string,
-  ) => Promise<void>;
-  await run(runtimeModuleUrl(import.meta.url));
-}
-
-const workerArgs = () =>
-  isStandaloneExecutable()
-    ? ["__speech-worker", "synthesis"]
-    : [
-        "--input-type=module",
-        "-e",
-        `const baseUrl = ${JSON.stringify(runtimeModuleUrl(import.meta.url))};${entry}`,
-      ];
+  return [
+    "--input-type=module",
+    "-e",
+    `const baseUrl = ${JSON.stringify(runtimeModuleUrl(import.meta.url))};${entry}`,
+  ];
+};
 
 type Reply = {
   readonly type: "t3-synthesis-reply";

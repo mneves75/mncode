@@ -29,6 +29,8 @@ import * as Statement from "effect/sql/Statement";
 
 const ATTR_DB_SYSTEM_NAME = "db.system.name";
 
+declare const __T3CODE_BUN_AOT__: boolean | undefined;
+
 export interface SqliteClientConfig {
   readonly filename: string;
   readonly readonly?: boolean | undefined;
@@ -501,17 +503,23 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
   let writerStopped: string | undefined;
 
   const start = () => {
-    const worker = new NodeWorkerThreads.Worker(workerSource, {
-      eval: true,
-      workerData: {
-        filename: options.filename,
-        readOnly,
-        requireWal: options.role === "reader",
-        allowExtension: false,
-        prepareCacheSize: 200,
-        threadPriorityModule: options.threadPriorityModule,
-      },
-    });
+    const workerData = {
+      filename: options.filename,
+      readOnly,
+      requireWal: options.role === "reader",
+      allowExtension: false,
+      prepareCacheSize: 200,
+      threadPriorityModule: options.threadPriorityModule,
+    };
+    const worker =
+      typeof __T3CODE_BUN_AOT__ !== "undefined" && __T3CODE_BUN_AOT__
+        ? new NodeWorkerThreads.Worker(new URL("./nodeSqliteWorker.cjs", import.meta.url), {
+            workerData,
+          })
+        : new NodeWorkerThreads.Worker(workerSource, {
+            eval: true,
+            workerData,
+          });
     let announce: (startup: WorkerStartup) => void = () => {};
     const started = new Promise<WorkerStartup>((resolve) => {
       announce = resolve;
@@ -939,18 +947,22 @@ const startCheckpointWorker = Effect.fnUntraced(function* (
     yield* warn(`SQLite ${version} has no NOOP checkpoint`);
     return undefined;
   }
-  const started = Result.try(
-    () =>
-      new NodeWorkerThreads.Worker(checkpointWorkerSource, {
-        eval: true,
-        workerData: {
-          filename,
-          frames: CHECKPOINT_FRAMES,
-          maxAgeMs: CHECKPOINT_MAX_AGE_MS,
-          threadPriorityModule,
-        },
-      }),
-  );
+  const started = Result.try(() => {
+    const workerData = {
+      filename,
+      frames: CHECKPOINT_FRAMES,
+      maxAgeMs: CHECKPOINT_MAX_AGE_MS,
+      threadPriorityModule,
+    };
+    return typeof __T3CODE_BUN_AOT__ !== "undefined" && __T3CODE_BUN_AOT__
+      ? new NodeWorkerThreads.Worker(new URL("./nodeSqliteCheckpointWorker.cjs", import.meta.url), {
+          workerData,
+        })
+      : new NodeWorkerThreads.Worker(checkpointWorkerSource, {
+          eval: true,
+          workerData,
+        });
+  });
   if (Result.isFailure(started)) {
     yield* warn(String(started.failure));
     return undefined;
