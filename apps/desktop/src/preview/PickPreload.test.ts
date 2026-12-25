@@ -4,9 +4,11 @@ import { expect, it, vi } from "vite-plus/test";
 import {
   CANCEL_PICK_CHANNEL,
   ELEMENT_PICKED_CHANNEL,
+  KEEPS_PAGE_LOADED_GLOBAL,
   START_PICK_CHANNEL,
 } from "./GuestProtocol.ts";
 import "./PickPreload.ts";
+import { installUnloadGuard } from "./UnloadGuard.ts";
 
 const ipcListeners = vi.hoisted(() => new Map<string, Array<(...args: unknown[]) => void>>());
 const ipcSend = vi.hoisted(() => ({ calls: [] as unknown[][] }));
@@ -340,4 +342,30 @@ it("outlines a hovered element inside a display:contents wrapper that sets overf
   ]);
   for (const listener of ipcListeners.get(CANCEL_PICK_CHANNEL) ?? []) listener({});
   wrapper.remove();
+});
+
+it.each([
+  { edit: "clears text the page came with", html: `<input value="Ana">`, value: "", keeps: true },
+  { edit: "changes a choice", html: `<input type="checkbox">`, value: "on", keeps: true },
+  { edit: "sends a message", html: `<textarea></textarea>`, value: "", keeps: false },
+  { edit: "leaves a draft", html: `<textarea></textarea>`, value: "Draft", keeps: true },
+])("asks to keep an unused page loaded: $keeps after a person $edit", ({ html, value, keeps }) => {
+  using listeners = vi.spyOn(window, "addEventListener");
+  installUnloadGuard();
+  document.body.innerHTML = html;
+  const field = document.body.firstElementChild as HTMLInputElement;
+  // The DOM test environment has no native input source.
+  const send = (type: string) => {
+    for (const [name, listener] of listeners.mock.calls) {
+      if (name !== type || typeof listener !== "function") continue;
+      listener.call(window, { type, isTrusted: true, composedPath: () => [field] } as never);
+    }
+  };
+  if (field.type !== "checkbox") send("beforeinput");
+  field.value = value;
+  send("input");
+  const keepsPageLoaded = Reflect.get(globalThis, KEEPS_PAGE_LOADED_GLOBAL) as () => boolean;
+  vi.stubGlobal("navigator", { userActivation: { hasBeenActive: false } });
+  expect(keepsPageLoaded()).toBe(keeps);
+  vi.unstubAllGlobals();
 });
