@@ -97,8 +97,9 @@ vi.mock(import("../../state/peerLinks"), () => ({
   useLinkedEnvironments: (() => new Map()) as never,
 }));
 vi.mock(import("../../lib/archivedThreadsState"), () => ({
-  useArchivedThreadSnapshots: (() => ({
-    snapshots: [{ environmentId: "environment", snapshot: { threads: state.archivedThreads } }],
+  useArchivedThreadFamily: (() => ({
+    threads: state.archivedThreads,
+    isPending: false,
   })) as never,
 }));
 vi.mock(import("../../state/use-atom-command"), () => ({

@@ -2573,6 +2573,7 @@ export const layerServerConfigWsRpc = (options: {
             : { managedPolicy: serverSettings.managedPolicy }),
           shellResumeCompletionMarker: true,
           shellThreadFamilies: true,
+          archivedThreadFamily: true,
           threadLinkMetadata: true,
           shellOlderSettled: true,
           archivedThreadSearch: true,
@@ -3899,8 +3900,13 @@ const layerWsRpc = (
           function* (input: OrchestrationV2GetArchivedShellSnapshotInput) {
             const { threads, projects, snapshotSequence } = yield* loadShellSnapshotParts({
               sql,
-              readThreads: threadManagement.readShellSnapshot({ location: "archive" }),
-              listProjects: projectStore.listShells(),
+              readThreads: threadManagement.readShellSnapshot({
+                location: "archive",
+                ...(input.familyOf === undefined ? {} : { familyOf: input.familyOf }),
+              }),
+              // Every thread switch reads a family, so it skips the walk over all projects.
+              listProjects:
+                input.familyOf === undefined ? projectStore.listShells() : Effect.succeed([]),
               latestSequence: applicationEvents.latestApplicationSequence,
             });
             const enriched = yield* enrichProjectShells(projects);
