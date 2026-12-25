@@ -125,7 +125,14 @@ describe("createAccessSettingWriter", () => {
         ),
         preparedConnectionValueAtom: () => Atom.make(Option.none()),
         linkStateAtom: () => linkState,
-        relayDiscoveryAtom: Atom.make({ environments: new Map() }),
+        relayDiscoveryAtom: Atom.make({
+          environments: new Map([
+            [
+              mini.environmentId,
+              { environment: { endpoint: { providerKind: "t3_relay" as const } } },
+            ],
+          ]),
+        }),
         cloudConfigured: () => true,
       });
       const command = <W, A>(label: string, execute: (input: W) => A) =>
@@ -156,7 +163,10 @@ describe("createAccessSettingWriter", () => {
         linkStateAtom: () => linkState,
         commands: {
           link: command("link", () => undefined),
-          unlink: command("unlink", () => current),
+          unlink: command("unlink", () => {
+            current = { ...current, linked: false, managedTunnelActive: false };
+            return current;
+          }),
           updatePreferences: command("preferences", ({ target: _, ...changed }) => {
             if (preferencesFail) throw new Error("Refused");
             current = { ...current, ...changed };
@@ -185,6 +195,7 @@ describe("createAccessSettingWriter", () => {
         ]),
       );
       expect(current).toMatchObject({
+        linked: true,
         publishAgentActivity: false,
         holdWebhooksWhileOffline: false,
       });
