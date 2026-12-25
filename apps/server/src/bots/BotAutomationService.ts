@@ -298,11 +298,10 @@ const make = Effect.gen(function* () {
           )
         : threadMode === "new"
           ? botService
-              .launchThread({
-                botId: bot.id,
-                kind: "managed",
-                prompt: input.message,
-              })
+              .launchThread(
+                { botId: bot.id, kind: "managed", prompt: input.message },
+                { createdBy: "system" },
+              )
               .pipe(Effect.map((launched) => ({ threadId: launched.threadId, runId: null })))
           : dispatchToMainThread(bot.id, input.message, input.idempotencyKey)
     ).pipe(

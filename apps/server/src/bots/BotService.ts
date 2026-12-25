@@ -93,6 +93,8 @@ export interface BotLaunchThreadOptions {
   readonly autonomousSource?: "routine" | "handoff" | undefined;
   readonly skipRateLimit?: boolean | undefined;
   readonly threadId?: ThreadId | undefined;
+  /** "system" marks a prompt from a channel, so its run cannot change bots. */
+  readonly createdBy?: "agent" | "system" | undefined;
 }
 
 export class BotService extends Context.Service<
@@ -1322,7 +1324,7 @@ const make = Effect.gen(function* () {
           ...(combinedPrompt === undefined
             ? {}
             : { initialMessage: { text: combinedPrompt, attachments: [] } }),
-          createdBy: "agent",
+          createdBy: options?.createdBy ?? "agent",
           creationSource: "server",
         })
         .pipe(

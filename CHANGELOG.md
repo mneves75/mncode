@@ -2,6 +2,19 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.17-pr.16076.102] - 2026-12-24
+
+- **Security — messages from Telegram no longer count as you:** a message from a paired Telegram chat, or from `mn bot send`, could make a bot write memory, playbooks and routines as if you had asked for it in mncode. Only a message you send in mncode, or a launch from the Bots screen, can do that now. Scheduled runs were already refused. Other agents and automatic follow-ups are refused too, also when reading a bot's records from an ordinary thread. If an agent says it needs you, ask from an ordinary thread or use the Bots screen.
+- **Security — tool rules for unattended runs** now cover those messages as well, so a rule that asks before a merge also asks when the request came from Telegram.
+
+## [0.1.17-pr.16076.101] - 2026-12-24
+
+Source-only tag: the apps are unchanged since `.100`, which stays the version to download.
+
+- **Installing the phone app on a locked iPhone or iPad:** the release runbook has the commands. `devicectl` refuses a locked device; `ideviceinstaller` over the paired connection does not.
+- **Release steps:** wait for CI before tagging, and rebuild the program before packing the Mac CLI archive.
+- **Rust crates:** an optional `fast-release` Cargo profile for quicker local builds. Releases still use `release`.
+
 ## [0.1.17-pr.16076.100] - 2026-12-24
 
 - **Messages save without waiting for the continuity check:** mncode's background check for threads that can resume ran on the only connection that writes to the database, and read every active thread whenever one changed. On a 12 GB database with 4,286 active threads, 17.5 of the 22.3 seconds that saves spent waiting were behind it. It now reads beside the writer and checks only the threads a change affects.

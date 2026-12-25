@@ -35,6 +35,20 @@ Unified release workflow: `.github/workflows/release.yml`. Beta is a product lab
 - Installed apps show the release body's bullets as what is new, so keep bullets to what users notice and write the rest as plain paragraphs.
 - Notarize the DMG and the Mac CLI archive before publishing. Installed apps are offered whatever release is marked Latest.
 - `scripts/smoke-desktop-app.ts` exits with 130 on a Mac where mncode is open, because both use one instance lock. Run it on another Mac.
+- Build the Linux program on the Mac, but pack it with `build-cli-archive.ts --platform linux` on Linux x64. An `ubuntu:24.04` amd64 container works. On macOS the packing stops with `spawn ldd ENOENT`.
+- If the build stops after signing, keep the signed `mncode.app` from the build stage. `electron-builder --prepackaged <path>/mncode.app` makes the DMG, ZIP and `latest-mac.yml` from it, with the same settings as `createBuildConfig` in `scripts/build-desktop-artifact.ts`, without building or signing the app again. Set `DEBUG=electron-builder` to see progress, because this step is silent and can take half an hour on a busy Mac.
+- Keep the release scripts and output out of `/private/tmp`. A restart clears it.
+
+## mncode on an iPhone or iPad
+
+`xcrun devicectl device install app` needs the device unlocked, and fails with CoreDeviceError 12040 and 10003 when it is not. `ideviceinstaller` installs the same signed `.app` on a locked device that is already paired with the Mac:
+
+```bash
+ideviceinstaller -n -u <udid> install <path>/mncode.app
+ideviceinstaller -n -u <udid> list -b dev.mvneves.mncode --xml
+```
+
+Without `-n` it looks only at USB and reports that no device was found. `Mux error` is often temporary: run the command again. Read `CFBundleVersion` in the second command's output to confirm the build. An app that is not installed prints only the column header without `--xml`, and still exits 0.
 
 ## Update feed
 

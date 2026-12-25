@@ -1,5 +1,9 @@
 import { ThreadId, type BotId } from "@t3tools/contracts/baseSchemas";
 import type { BotOperationError, BotRoutineSummary } from "@t3tools/contracts/bots";
+import type {
+  OrchestrationV2ConversationMessage,
+  OrchestrationV2Run,
+} from "@t3tools/contracts/orchestrationV2";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import { isRuntimeModeAbove, type RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as Effect from "effect/Effect";
@@ -119,6 +123,26 @@ const resolveThreadOriginFromLineage = Effect.fn("botsMcp.resolveThreadOriginFro
 const clampRuntimeMode = (mode: RuntimeMode, ceiling: RuntimeMode | undefined): RuntimeMode =>
   ceiling !== undefined && isRuntimeModeAbove(mode, ceiling) ? ceiling : mode;
 
+/**
+ * Channel messages, other agents and automatic follow-ups all start runs in a person's thread, so
+ * only a message the user sent counts. Launching a bot thread from the Bots screen records its
+ * first prompt as agent/server.
+ */
+const isUserStartedRun = (
+  run: Pick<OrchestrationV2Run, "ordinal">,
+  trigger: Pick<
+    OrchestrationV2ConversationMessage,
+    "createdBy" | "creationSource" | "scheduledTaskId"
+  >,
+  botThread: boolean,
+): boolean =>
+  trigger.scheduledTaskId === undefined &&
+  (trigger.createdBy === "user" ||
+    (botThread &&
+      run.ordinal === 1 &&
+      trigger.createdBy === "agent" &&
+      trigger.creationSource === "server"));
+
 const resolveBotCallerContext = Effect.gen(function* () {
   const scope = yield* McpInvocationContext.McpInvocationContext;
   const loaded = yield* loadCaller();
@@ -129,7 +153,7 @@ const resolveBotCallerContext = Effect.gen(function* () {
     orchestratorOpt,
     scope.thread?.threadId,
   );
-  // Also classify active in_chat scheduled turns as routine_run without altering the main thread link.
+  // Turns the user did not start are routine_run too, without altering the main thread link.
   let origin: BotMutationOrigin = lineageOrigin;
   if (scope.thread?.initiator === "scheduled") {
     origin = "routine_run";
@@ -143,21 +167,21 @@ const resolveBotCallerContext = Effect.gen(function* () {
         origin = "routine_run";
       } else {
         const activeRun = ThreadManagementService.latestActiveRun(recordsResult.success);
-        if (activeRun !== undefined) {
-          const messagesResult = yield* threadsOpt.value
-            .getMessagesById(scope.thread.threadId, [activeRun.userMessageId])
-            .pipe(Effect.result);
-          const triggerMsg =
-            messagesResult._tag === "Success"
-              ? messagesResult.success.get(activeRun.userMessageId)
-              : undefined;
-          if (
-            messagesResult._tag === "Failure" ||
-            triggerMsg === undefined ||
-            triggerMsg.scheduledTaskId !== undefined
-          ) {
-            origin = "routine_run";
-          }
+        const triggerMsg =
+          activeRun === undefined
+            ? undefined
+            : yield* threadsOpt.value
+                .getMessagesById(scope.thread.threadId, [activeRun.userMessageId])
+                .pipe(
+                  Effect.map((messages) => messages.get(activeRun.userMessageId)),
+                  Effect.orElseSucceed(() => undefined),
+                );
+        if (
+          activeRun === undefined ||
+          triggerMsg === undefined ||
+          !isUserStartedRun(activeRun, triggerMsg, threadLink !== null)
+        ) {
+          origin = "routine_run";
         }
       }
     }
@@ -233,10 +257,11 @@ const assertBotReadable = (
   },
   botId: BotId,
 ) =>
-  (ctx.callerBotId !== undefined && botId !== ctx.callerBotId) ||
-  (ctx.callerBotId === undefined && (ctx.origin === "bot_handoff" || ctx.origin === "routine_run"))
-    ? Effect.fail(invalidBot("A bot may only inspect its own records."))
-    : Effect.void;
+  ctx.callerBotId !== undefined
+    ? botId === ctx.callerBotId
+      ? Effect.void
+      : Effect.fail(invalidBot("A bot may only inspect its own records."))
+    : assertUserStarted(ctx.origin, "inspect a bot's records");
 
 const assertBotMutable = Effect.fn("mcp.bots.assertBotMutable")(function* (
   ctx: {
@@ -246,18 +271,18 @@ const assertBotMutable = Effect.fn("mcp.bots.assertBotMutable")(function* (
   botId: BotId,
   action: string,
 ) {
-  yield* assertHumanOriginForMutation(ctx.origin, action);
+  yield* assertUserStarted(ctx.origin, action);
   if (ctx.callerBotId !== undefined && botId !== ctx.callerBotId) {
     return yield* invalidBot(`A bot may only ${action} for itself.`);
   }
 });
 
-const assertHumanOriginForMutation = (origin: BotMutationOrigin, action: string) =>
+const assertUserStarted = (origin: BotMutationOrigin, action: string) =>
   origin === "routine_run" || origin === "bot_handoff"
     ? Effect.fail(
         new OrchestratorMcpFailure({
           code: "invalid_request",
-          message: `Autonomous routine runs and bot handoffs cannot ${action}.`,
+          message: `Only a run the user started can ${action}. Ask the user to do it from an ordinary thread or the Bots screen.`,
         }),
       )
     : Effect.void;
@@ -344,7 +369,7 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
     Effect.gen(function* () {
       const ctx = yield* resolveBotCallerContext;
       yield* McpInvocationContext.requireThreadScope(ctx.scope, "bot_hatch_setup");
-      yield* assertHumanOriginForMutation(ctx.origin, "set up Hatch healthchecks");
+      yield* assertUserStarted(ctx.origin, "set up Hatch healthchecks");
       const store = yield* BotStore.BotStore;
       if (ctx.callerBotId !== undefined) {
         const callerBot = yield* store.getBot(ctx.callerBotId).pipe(Effect.mapError(mapStoreError));
@@ -383,7 +408,7 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
   bot_spawn_thread: McpToolAccess.writesEnvironment((input) =>
     Effect.gen(function* () {
       const ctx = yield* resolveBotCallerContext;
-      yield* assertHumanOriginForMutation(ctx.origin, "spawn new bot threads");
+      yield* assertUserStarted(ctx.origin, "spawn new bot threads");
       if (ctx.callerBotId !== undefined && input.botId !== ctx.callerBotId) {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
@@ -405,16 +430,7 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
   bot_list_threads: McpToolAccess.reads((input) =>
     Effect.gen(function* () {
       const ctx = yield* resolveBotCallerContext;
-      if (
-        (ctx.callerBotId !== undefined && input.botId !== ctx.callerBotId) ||
-        (ctx.callerBotId === undefined &&
-          (ctx.origin === "bot_handoff" || ctx.origin === "routine_run"))
-      ) {
-        return yield* new OrchestratorMcpFailure({
-          code: "invalid_request",
-          message: "A bot may only list its own threads.",
-        });
-      }
+      yield* assertBotReadable(ctx, input.botId);
       const bots = yield* BotService.BotService;
       const threads = yield* bots
         .listThreads(input.botId, input.limit)
@@ -425,16 +441,7 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
   bot_memory_read: McpToolAccess.reads((input) =>
     Effect.gen(function* () {
       const ctx = yield* resolveBotCallerContext;
-      if (
-        (ctx.callerBotId !== undefined && input.botId !== ctx.callerBotId) ||
-        (ctx.callerBotId === undefined &&
-          (ctx.origin === "bot_handoff" || ctx.origin === "routine_run"))
-      ) {
-        return yield* new OrchestratorMcpFailure({
-          code: "invalid_request",
-          message: "A bot may only read its own memory files.",
-        });
-      }
+      yield* assertBotReadable(ctx, input.botId);
       const store = yield* BotStore.BotStore;
       const memory = yield* BotMemoryService.BotMemoryService;
       const bot = yield* store.getBot(input.botId).pipe(Effect.mapError(mapStoreError));
@@ -453,7 +460,7 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
   bot_memory_write: McpToolAccess.writesEnvironment((input) =>
     Effect.gen(function* () {
       const ctx = yield* resolveBotCallerContext;
-      yield* assertHumanOriginForMutation(ctx.origin, "write bot memory files");
+      yield* assertUserStarted(ctx.origin, "write bot memory files");
       if (input.relativePath === "IDENTITY.md") {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
@@ -488,16 +495,7 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
   bot_playbook_list: McpToolAccess.reads((input) =>
     Effect.gen(function* () {
       const ctx = yield* resolveBotCallerContext;
-      if (
-        (ctx.callerBotId !== undefined && input.botId !== ctx.callerBotId) ||
-        (ctx.callerBotId === undefined &&
-          (ctx.origin === "bot_handoff" || ctx.origin === "routine_run"))
-      ) {
-        return yield* new OrchestratorMcpFailure({
-          code: "invalid_request",
-          message: "A bot may only list its own playbooks.",
-        });
-      }
+      yield* assertBotReadable(ctx, input.botId);
       const store = yield* BotStore.BotStore;
       const memory = yield* BotMemoryService.BotMemoryService;
       const bot = yield* store.getBot(input.botId).pipe(Effect.mapError(mapStoreError));
@@ -514,7 +512,7 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
   bot_playbook_save: McpToolAccess.writesEnvironment((input) =>
     Effect.gen(function* () {
       const ctx = yield* resolveBotCallerContext;
-      yield* assertHumanOriginForMutation(ctx.origin, "save bot playbooks");
+      yield* assertUserStarted(ctx.origin, "save bot playbooks");
       if (ctx.callerBotId !== undefined && input.botId !== ctx.callerBotId) {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
