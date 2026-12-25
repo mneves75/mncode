@@ -2,6 +2,18 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.17-pr.16076.103] - 2026-12-25
+
+- **Smaller Mac app:** the bundled server no longer carries speech and Cursor files for other systems, about 270 MB before compression.
+- **Queued messages no longer wait on an unanswered Claude question:** when only messages from other threads, delegated results or scheduled runs are waiting, Claude stops waiting, the question stays open, and your answer arrives later as a message. Your own queued messages still wait for your answer.
+- **Unused browser tabs give their memory back (desktop):** a tab nobody used for about 10 minutes unloads and reloads when you return. It stays loaded while it plays sound, records, or holds something you typed or changed.
+- **Deleting a thread stops the commands its agent started.**
+- **Antigravity:** skills in `~/.agents/skills` load, usage is no longer counted two or three times, and a wake after a usage limit no longer hangs its subagents.
+- **Private database files:** the database and its side files can be read only by your user, including databases from earlier versions.
+- **Less work on busy machines:** finished turns, pull requests, the Changes panel, the archive and worktree cleanup read and trace less.
+- **From T3 Code** (107 changes, through `72387102edd`): manage models, text generators, usage sources, provider updates and an ACP agent's own sessions from the phone; **Sharing & access** switches that change every environment in scope; Bitbucket Data Center; OpenAI Sound clips in Codex threads; and Codex threads that start when an MCP server shares a name with `config.toml`.
+- The changes from T3 Code include 25 whose pull requests are still open there. Reviewing them here found and fixed two problems before release: worktree cleanup could delete a worktree that held another Git repository, and an unloading browser tab could lose a form you had changed.
+
 ## [0.1.17-pr.16076.102] - 2026-12-24
 
 - **Security — messages from Telegram no longer count as you:** a message from a paired Telegram chat, or from `mn bot send`, could make a bot write memory, playbooks and routines as if you had asked for it in mncode. Only a message you send in mncode, or a launch from the Bots screen, can do that now. Scheduled runs were already refused. Other agents and automatic follow-ups are refused too, also when reading a bot's records from an ordinary thread. If an agent says it needs you, ask from an ordinary thread or use the Bots screen.
