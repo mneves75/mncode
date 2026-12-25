@@ -346,7 +346,9 @@ it("outlines a hovered element inside a display:contents wrapper that sets overf
 
 it.each([
   { edit: "clears text the page came with", html: `<input value="Ana">`, value: "", keeps: true },
-  { edit: "changes a choice", html: `<input type="checkbox">`, value: "on", keeps: true },
+  { edit: "restores its own text", html: `<input value="Ana">`, value: "Ana", keeps: false },
+  { edit: "changes a choice", html: `<input type="checkbox">`, value: true, keeps: true },
+  { edit: "takes a choice back", html: `<input type="checkbox">`, value: false, keeps: false },
   { edit: "sends a message", html: `<textarea></textarea>`, value: "", keeps: false },
   { edit: "leaves a draft", html: `<textarea></textarea>`, value: "Draft", keeps: true },
 ])("asks to keep an unused page loaded: $keeps after a person $edit", ({ html, value, keeps }) => {
@@ -361,8 +363,16 @@ it.each([
       listener.call(window, { type, isTrusted: true, composedPath: () => [field] } as never);
     }
   };
-  if (field.type !== "checkbox") send("beforeinput");
-  field.value = value;
+  if (typeof value === "string") {
+    send("beforeinput");
+    field.value = "Typed";
+    send("input");
+    field.value = value;
+  } else {
+    field.checked = true;
+    send("input");
+    field.checked = value;
+  }
   send("input");
   const keepsPageLoaded = Reflect.get(globalThis, KEEPS_PAGE_LOADED_GLOBAL) as () => boolean;
   vi.stubGlobal("navigator", { userActivation: { hasBeenActive: false } });

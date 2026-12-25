@@ -1,12 +1,12 @@
 import { KEEPS_PAGE_LOADED_GLOBAL, TEXT_FIELD_SELECTOR } from "./GuestProtocol.ts";
 
-const CHOICE_FIELD_SELECTOR = `select, ${["checkbox", "radio", "range", "color"]
-  .map((type) => `input[type="${type}"]`)
-  .join(", ")}`;
+const TOGGLE_SELECTOR = `input[type="checkbox"], input[type="radio"]`;
+const CHOICE_SELECTOR = `select, input[type="range"], input[type="color"]`;
 
-const holdsText = (field: HTMLElement) =>
-  field.isConnected &&
-  ("value" in field ? String(field.value) : (field.textContent ?? "")).trim() !== "";
+const contentOf = (field: HTMLElement) =>
+  field.matches(TOGGLE_SELECTOR)
+    ? String((field as HTMLInputElement).checked)
+    : ("value" in field ? String(field.value) : (field.textContent ?? "")).trim();
 
 const playsMedia = () =>
   [...document.querySelectorAll<HTMLMediaElement>("video, audio")].some(
@@ -27,19 +27,20 @@ const guardsUnload = () => {
 
 /** Reports whether unloading the page would lose something its saved history cannot bring back. */
 export function installUnloadGuard(): void {
-  /** Fields a person edited, and whether each counts while empty: a choice, or text they cleared. */
-  const edited = new Map<HTMLElement, boolean>();
-  const holdsEdit = ([field, countsEmpty]: [HTMLElement, boolean]) =>
-    countsEmpty ? field.isConnected : holdsText(field);
+  /** Fields a person edited, with what each held before; null when that is unknown. */
+  const edited = new Map<HTMLElement, string | null>();
+  const holdsEdit = ([field, before]: [HTMLElement, string | null]) =>
+    field.isConnected && contentOf(field) !== before;
   const recordEdit = (event: Event) => {
     const field = event.composedPath()[0];
-    if (!event.isTrusted || !(field instanceof HTMLElement)) return;
+    if (!event.isTrusted || !(field instanceof HTMLElement) || edited.has(field)) return;
     for (const entry of edited) if (!holdsEdit(entry)) edited.delete(entry[0]);
-    if (edited.has(field)) return;
-    if (field.matches(CHOICE_FIELD_SELECTOR)) edited.set(field, true);
+    if (field.matches(TOGGLE_SELECTOR)) {
+      // A toggle reports only after it changed.
+      edited.set(field, String(!(field as HTMLInputElement).checked));
+    } else if (field.matches(CHOICE_SELECTOR)) edited.set(field, null);
     else if (field.isContentEditable || field.matches(TEXT_FIELD_SELECTOR)) {
-      // Before the first edit, any text is the page's own.
-      edited.set(field, event.type === "beforeinput" && holdsText(field));
+      edited.set(field, event.type === "beforeinput" ? contentOf(field) : "");
     }
   };
   window.addEventListener("beforeinput", recordEdit, true);
