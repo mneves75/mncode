@@ -11,11 +11,7 @@ export function isManagedTunnelActive(
   relayProviderKind: RelayManagedEndpointProviderKind | undefined,
 ) {
   const localManagedTunnel = linkState.managedTunnelActive ?? linkState.linked;
-  return (
-    linkState.linkRevoked !== true &&
-    localManagedTunnel &&
-    (relayProviderKind === undefined || relayProviderKind === "cloudflare_tunnel")
-  );
+  return linkState.linkRevoked !== true && localManagedTunnel && relayProviderKind !== "manual";
 }
 
 /**
@@ -50,9 +46,9 @@ export function t3ConnectMcpUrl(input: {
 }): string | null {
   const url = input.thisMachine
     ? parseUrl(`https://${input.tunnelHostname ?? ""}`)
-    : input.relayEndpoint?.providerKind === "cloudflare_tunnel"
-      ? parseUrl(input.relayEndpoint.httpBaseUrl)
-      : null;
+    : input.relayEndpoint === undefined || input.relayEndpoint.providerKind === "manual"
+      ? null
+      : parseUrl(input.relayEndpoint.httpBaseUrl);
   return url?.protocol === "https:" && TUNNEL_HOSTNAME.test(url.hostname)
     ? `${url.origin}/mcp`
     : null;

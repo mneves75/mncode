@@ -1,5 +1,9 @@
 import { KEEPS_PAGE_LOADED_GLOBAL, TEXT_FIELD_SELECTOR } from "./GuestProtocol.ts";
 
+const CHOICE_FIELD_SELECTOR = `select, ${["checkbox", "radio", "range", "color"]
+  .map((type) => `input[type="${type}"]`)
+  .join(", ")}`;
+
 const holdsText = (field: HTMLElement) =>
   field.isConnected &&
   ("value" in field ? String(field.value) : (field.textContent ?? "")).trim() !== "";
@@ -23,18 +27,24 @@ const guardsUnload = () => {
 
 /** Reports whether unloading the page would lose something its saved history cannot bring back. */
 export function installUnloadGuard(): void {
-  const edited = new Set<HTMLElement>();
-  window.addEventListener(
-    "input",
-    (event) => {
-      const field = event.composedPath()[0];
-      if (!event.isTrusted || !(field instanceof HTMLElement)) return;
-      for (const other of edited) if (!holdsText(other)) edited.delete(other);
-      if (field.isContentEditable || field.matches(TEXT_FIELD_SELECTOR)) edited.add(field);
-    },
-    true,
-  );
+  /** Fields a person edited, and whether each counts while empty: a choice, or text they cleared. */
+  const edited = new Map<HTMLElement, boolean>();
+  const holdsEdit = ([field, countsEmpty]: [HTMLElement, boolean]) =>
+    countsEmpty ? field.isConnected : holdsText(field);
+  const recordEdit = (event: Event) => {
+    const field = event.composedPath()[0];
+    if (!event.isTrusted || !(field instanceof HTMLElement)) return;
+    for (const entry of edited) if (!holdsEdit(entry)) edited.delete(entry[0]);
+    if (edited.has(field)) return;
+    if (field.matches(CHOICE_FIELD_SELECTOR)) edited.set(field, true);
+    else if (field.isContentEditable || field.matches(TEXT_FIELD_SELECTOR)) {
+      // Before the first edit, any text is the page's own.
+      edited.set(field, event.type === "beforeinput" && holdsText(field));
+    }
+  };
+  window.addEventListener("beforeinput", recordEdit, true);
+  window.addEventListener("input", recordEdit, true);
   Object.assign(globalThis, {
-    [KEEPS_PAGE_LOADED_GLOBAL]: () => [...edited].some(holdsText) || playsMedia() || guardsUnload(),
+    [KEEPS_PAGE_LOADED_GLOBAL]: () => [...edited].some(holdsEdit) || playsMedia() || guardsUnload(),
   });
 }

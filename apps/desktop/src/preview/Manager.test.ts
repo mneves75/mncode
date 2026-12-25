@@ -1201,6 +1201,37 @@ describe("PreviewManager", () => {
     ),
   );
 
+  effectIt.effect("keeps an unused tab whose page refuses to close", () =>
+    withManager((manager) =>
+      Effect.gen(function* () {
+        const closing = yield* Deferred.make<void>();
+        const preview = makeFaviconWebContents({ rasterize: async () => false });
+        const close = vi.fn(() => Deferred.doneUnsafe(closing, Effect.void));
+        Object.assign(preview.webContents, {
+          close,
+          once: vi.fn(),
+          mainFrame: { framesInSubtree: [] },
+          navigationHistory: {
+            canGoBack: () => false,
+            canGoForward: () => false,
+            getAllEntries: () => [{ url: "http://localhost:3200/", title: "Draft" }],
+            getActiveIndex: () => 0,
+          },
+        });
+        fromId.mockReturnValue(preview.webContents);
+        yield* manager.createTab("tab_draft");
+        yield* manager.registerWebview("tab_draft", 42);
+
+        const unloading = yield* Effect.forkChild(manager.unloadTab("tab_draft"));
+        yield* Deferred.await(closing);
+        yield* TestClock.adjust("5 seconds");
+
+        expect(yield* Fiber.join(unloading)).toBeNull();
+        expect(close).toHaveBeenCalledTimes(1);
+      }),
+    ),
+  );
+
   effectIt.effect("does not silently drop a Refresh that the page's beforeunload blocks", () =>
     withManager((manager) =>
       Effect.gen(function* () {

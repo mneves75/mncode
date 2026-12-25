@@ -662,7 +662,9 @@ const make = Effect.gen(function* () {
           inFlight++;
           const result = yield* inspect(target);
           inFlight--;
-          outcome ??= yield* handle(result);
+          // Yield before `??=`, which would read `outcome` first and drop another worker's.
+          const handled = yield* handle(result);
+          outcome ??= handled;
           if (pending.length > 0 || inFlight === 0 || outcome !== undefined) wake();
         }
       });

@@ -2238,10 +2238,17 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         if (entries.length === 0) return null;
         unloadedHistories.set(tabId, { entries, index: wc.navigationHistory.getActiveIndex() });
         // Removing the webview would skip the page's `pagehide`, where sites save drafts.
-        yield* Effect.callback<void>((resume) => {
-          wc.once("destroyed", () => resume(Effect.void));
+        const closed = yield* Effect.callback<void>((resume) => {
+          const onDestroyed = () => resume(Effect.void);
+          wc.once("destroyed", onDestroyed);
           wc.close({ waitForBeforeUnload: true });
+          return Effect.sync(() => wc.off("destroyed", onDestroyed));
         }).pipe(Effect.timeoutOption(PAGE_UNLOAD_TIMEOUT_MS));
+        if (Option.isNone(closed) && !wc.isDestroyed()) {
+          // The page refused to close, so it still holds what it was protecting.
+          unloadedHistories.delete(tabId);
+          return null;
+        }
         return `${UNLOADED_TAB_SRC}${encodeURIComponent(tabId)}`;
       }),
     );

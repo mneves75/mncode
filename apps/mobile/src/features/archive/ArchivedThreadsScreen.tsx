@@ -20,7 +20,7 @@ import {
   threadSearchMatchAuthor,
   type EnvironmentThreadSearchMatch,
 } from "@t3tools/client-runtime/state/thread-search";
-import { Platform, useWindowDimensions, View } from "react-native";
+import { Platform, Pressable, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 import { GestureDetector, useNativeGesture } from "react-native-gesture-handler";
@@ -207,9 +207,10 @@ function ArchivedThreadRow(props: {
     Boolean(part),
   );
   const rowContent = (swipeAccessibility?: ThreadSwipeAccessibility) => (
-    <View
-      accessible={swipeAccessibility !== undefined}
+    <Pressable
       {...swipeAccessibility}
+      onPress={props.onOpen}
+      accessibilityRole="button"
       className={`flex-row items-center gap-3 bg-grouped-card px-4 py-3 ${props.isLast ? "" : "border-b border-separator"}`}
     >
       <View className="h-[34px] w-[34px] items-center justify-center rounded-[11px] bg-subtle">
@@ -260,7 +261,7 @@ function ArchivedThreadRow(props: {
           </View>
         ) : null}
       </View>
-    </View>
+    </Pressable>
   );
   const containerStyle = {
     borderTopLeftRadius: props.isFirst ? 20 : 0,
