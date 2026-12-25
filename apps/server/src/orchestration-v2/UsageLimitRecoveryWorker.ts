@@ -211,13 +211,14 @@ const makeSweep = Effect.gen(function* () {
       }
     }
 
+    const cutoffs = ProviderQuotaPoolService.quotaRecoveryCutoffs(providers, nowMs);
     const cooldownInstanceIds =
       candidates.length > 0 && failoverEnabled && Option.isSome(quotaPool)
-        ? yield* quotaPool.value.getCooldownInstanceIds(nowMs)
+        ? yield* quotaPool.value.getCooldownInstanceIds(nowMs, cutoffs)
         : new Set<ProviderInstanceId>();
     const nextCooldownExpiryMs =
       candidates.length > 0 && failoverEnabled && Option.isSome(quotaPool)
-        ? yield* quotaPool.value.getNextCooldownExpiryMs(nowMs)
+        ? yield* quotaPool.value.getNextCooldownExpiryMs(nowMs, providers)
         : null;
     const providerSignature = failoverEnabled
       ? failoverProviderSignature(providers, cooldownInstanceIds, nowMs)
@@ -257,7 +258,7 @@ const makeSweep = Effect.gen(function* () {
                 .pipe(Effect.orElseSucceed(() => null));
               const failedRun = detail?.runs.find((run) => run.id === thread.latestRunId);
               if (!detail || !failedRun) return "none" as const;
-              const chain = usageLimitFailoverChainState(detail.runs, failedRun.id);
+              const chain = usageLimitFailoverChainState(detail.runs, failedRun.id, cutoffs);
               if (chain.switchCount >= preferences.accountRotation.maxAutoSwitchesPerChain) {
                 suppressedFailovers.set(suppressionKey, suppressionStamp);
                 waitingDelegatedFailovers.delete(thread.id);

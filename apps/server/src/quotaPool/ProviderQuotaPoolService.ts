@@ -2,6 +2,7 @@ import { EnvironmentId, type ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderQuotaPoolConfig } from "@t3tools/contracts/controlPlane";
 import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
+import { usageReports } from "@t3tools/provider-core/server/usageLimits";
 import {
   chooseRotatedProviderInstance,
   providerIdentityInput,
@@ -19,6 +20,35 @@ import * as ServerSettings from "../serverSettings.ts";
 
 const DEFAULT_COOLDOWN_FALLBACK_MS = 15 * 60_000;
 const MAX_COOLDOWN_MS = 7 * 24 * 60 * 60_000;
+
+// Usage probes can lag a terminal error. Keep the normal fallback interval before
+// letting a complete reading supersede a longer provider reset estimate.
+export function quotaRecoveryCutoffs(providers: readonly ServerProvider[], nowMs: number) {
+  const cutoffs = new Map<ProviderInstanceId, number>();
+  for (const provider of providers) {
+    // Codex omits model-specific limits from its account snapshot. Only Claude
+    // reports both plan windows and scoped limits in a full usage probe.
+    if (provider.driver !== "claudeAgent") continue;
+    const limits = usageReports(provider).find((report) => !report.partial)?.usageLimits;
+    if (
+      !limits ||
+      limits.unavailable ||
+      limits.zeroSpendCap ||
+      !limits.windows.some((window) => window.id === "five_hour") ||
+      !limits.windows.some((window) => window.id === "seven_day")
+    )
+      continue;
+    const checked = Date.parse(limits.checkedAt);
+    if (
+      checked <= nowMs &&
+      limits.windows.every((window) => window.usedPercent < 100) &&
+      provider.usageLimits?.windows.every((window) => window.usedPercent < 100)
+    ) {
+      cutoffs.set(provider.instanceId, checked - DEFAULT_COOLDOWN_FALLBACK_MS);
+    }
+  }
+  return cutoffs;
+}
 
 // Honors agentes.chat ADR 0032 for quota-pool auto-failover (`selectFailoverInstance`):
 // any completed or running side-effecting tool parks pool failover instead of switching
@@ -65,7 +95,7 @@ export type QuotaPoolFailoverDecision =
 
 interface InstancePoolState {
   readonly cooldownUntilMs: number;
-  readonly reason: string;
+  readonly failedAtMs: number;
   readonly activeRuns: number;
 }
 
@@ -181,8 +211,12 @@ export class ProviderQuotaPoolService extends Context.Service<
     ) => Effect.Effect<boolean>;
     readonly getCooldownInstanceIds: (
       nowMs?: number,
+      cutoffs?: ReadonlyMap<ProviderInstanceId, number>,
     ) => Effect.Effect<ReadonlySet<ProviderInstanceId>>;
-    readonly getNextCooldownExpiryMs: (nowMs?: number) => Effect.Effect<number | null>;
+    readonly getNextCooldownExpiryMs: (
+      nowMs?: number,
+      providers?: readonly ServerProvider[],
+    ) => Effect.Effect<number | null>;
     readonly getActiveRunCounts: () => Effect.Effect<ReadonlyMap<ProviderInstanceId, number>>;
     readonly recordRunStarted: (instanceId: ProviderInstanceId) => Effect.Effect<void>;
     readonly recordRunEnded: (instanceId: ProviderInstanceId) => Effect.Effect<void>;
@@ -216,13 +250,17 @@ const make = Effect.gen(function* () {
   const resolveNowMs = (nowMs?: number): Effect.Effect<number> =>
     nowMs !== undefined ? Effect.succeed(nowMs) : Clock.currentTimeMillis;
 
-  const setCooldownUntil = (instanceId: ProviderInstanceId, cooldownUntilMs: number) =>
+  const setCooldownUntil = (
+    instanceId: ProviderInstanceId,
+    cooldownUntilMs: number,
+    failedAtMs: number,
+  ) =>
     Ref.update(stateRef, (state) => {
       const nextInstances = new Map(state.instances);
       const previous = nextInstances.get(instanceId);
       nextInstances.set(instanceId, {
         cooldownUntilMs: Math.max(previous?.cooldownUntilMs ?? 0, cooldownUntilMs),
-        reason: "usage_limit",
+        failedAtMs: Math.max(previous?.failedAtMs ?? 0, failedAtMs),
         activeRuns: previous?.activeRuns ?? 0,
       });
       return { ...state, instances: nextInstances };
@@ -237,6 +275,7 @@ const make = Effect.gen(function* () {
     setCooldownUntil(
       input.instanceId,
       computeCooldownUntilMs(input.resetAtIso, input.nowMs, input.fallbackMs),
+      input.nowMs,
     );
 
   const recordUsageLimit = Effect.fn("ProviderQuotaPoolService.recordUsageLimit")(
@@ -251,7 +290,11 @@ const make = Effect.gen(function* () {
         const parsed = Date.parse(input.resetAtIso);
         if (Number.isFinite(parsed)) {
           if (parsed <= now) return;
-          yield* setCooldownUntil(input.instanceId, Math.min(parsed, now + MAX_COOLDOWN_MS));
+          yield* setCooldownUntil(
+            input.instanceId,
+            Math.min(parsed, now + MAX_COOLDOWN_MS),
+            input.failedAtMs ?? now,
+          );
           return;
         }
       }
@@ -269,7 +312,7 @@ const make = Effect.gen(function* () {
       }
       const cooldownUntilMs = (input.failedAtMs ?? now) + fallbackMs;
       if (cooldownUntilMs <= now) return;
-      yield* setCooldownUntil(input.instanceId, cooldownUntilMs);
+      yield* setCooldownUntil(input.instanceId, cooldownUntilMs, input.failedAtMs ?? now);
     },
   );
 
@@ -282,9 +325,22 @@ const make = Effect.gen(function* () {
     return isEntryInCooldown(state.instances.get(instanceId), now);
   });
 
+  const releaseRecovered = (cutoffs: ReadonlyMap<ProviderInstanceId, number>) =>
+    Ref.update(stateRef, (state) => {
+      let instances: Map<ProviderInstanceId, InstancePoolState> | undefined;
+      for (const [id, cutoff] of cutoffs) {
+        const entry = state.instances.get(id);
+        if (!entry || entry.cooldownUntilMs === 0 || entry.failedAtMs > cutoff) continue;
+        instances ??= new Map(state.instances);
+        instances.set(id, { ...entry, cooldownUntilMs: 0 });
+      }
+      return instances ? { ...state, instances } : state;
+    });
+
   const getCooldownInstanceIds = Effect.fn("ProviderQuotaPoolService.getCooldownInstanceIds")(
-    function* (nowMs?: number) {
+    function* (nowMs?: number, cutoffs?: ReadonlyMap<ProviderInstanceId, number>) {
       const now = yield* resolveNowMs(nowMs);
+      if (cutoffs?.size) yield* releaseRecovered(cutoffs);
       const state = yield* Ref.get(stateRef);
       const cooling = new Set<ProviderInstanceId>();
       for (const [instanceId, entry] of state.instances) {
@@ -295,10 +351,17 @@ const make = Effect.gen(function* () {
   );
 
   const getNextCooldownExpiryMs = Effect.fn("ProviderQuotaPoolService.getNextCooldownExpiryMs")(
-    function* (nowMs?: number) {
+    function* (nowMs?: number, providers: readonly ServerProvider[] = []) {
       const now = yield* resolveNowMs(nowMs);
       const state = yield* Ref.get(stateRef);
       let earliest: number | null = null;
+      for (const provider of providers) {
+        if (provider.driver !== "claudeAgent") continue;
+        const entry = state.instances.get(provider.instanceId);
+        if (!entry || entry.cooldownUntilMs <= now) continue;
+        const eligibleAt = entry.failedAtMs + DEFAULT_COOLDOWN_FALLBACK_MS;
+        if (eligibleAt > now && (earliest === null || eligibleAt < earliest)) earliest = eligibleAt;
+      }
       for (const entry of state.instances.values()) {
         if (
           entry.cooldownUntilMs > now &&
@@ -328,7 +391,7 @@ const make = Effect.gen(function* () {
       const previous = nextInstances.get(instanceId);
       nextInstances.set(instanceId, {
         cooldownUntilMs: previous?.cooldownUntilMs ?? 0,
-        reason: previous?.reason ?? "",
+        failedAtMs: previous?.failedAtMs ?? 0,
         activeRuns: (previous?.activeRuns ?? 0) + 1,
       });
       return { ...state, instances: nextInstances };
@@ -363,6 +426,9 @@ const make = Effect.gen(function* () {
     const now = yield* resolveNowMs(input.nowMs);
     const settings = yield* settingsService.getSettings.pipe(Effect.orElseSucceed(() => null));
     const pool = settings?.providerQuotaPools[input.provider];
+    if (input.providers && settings?.accountRotation.enabled) {
+      yield* releaseRecovered(quotaRecoveryCutoffs(input.providers, now));
+    }
     if (pool === undefined || !pool.enabled || pool.instanceIds.length === 0) {
       if (
         settings?.accountRotation.enabled &&
@@ -371,13 +437,9 @@ const make = Effect.gen(function* () {
         input.providers !== undefined &&
         input.providers.length > 0
       ) {
-        const state = yield* Ref.get(stateRef);
         const markedIds = new Set(settings.accountRotation.instanceIds);
         if (markedIds.has(input.preferredInstanceId)) {
-          const coolingIds = new Set<ProviderInstanceId>();
-          for (const [instanceId, entry] of state.instances) {
-            if (isEntryInCooldown(entry, now)) coolingIds.add(instanceId);
-          }
+          const coolingIds = yield* getCooldownInstanceIds(now);
           const selected = chooseRotatedProviderInstance({
             selection: { instanceId: input.preferredInstanceId, model: input.model },
             environmentId: EnvironmentId.make("local"),
