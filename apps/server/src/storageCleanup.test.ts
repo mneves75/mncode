@@ -1179,6 +1179,35 @@ it.live("removes a clean worktree whose bare-repository fixture is tracked by th
   ),
 );
 
+it.live("keeps an ignored nested repository found while a tracked bare fixture is checked", () =>
+  runCleanupTest(
+    Effect.gen(function* () {
+      const { service, fs, repo, worktree, command, setPolicy } = yield* cleanupFixture();
+      setPolicy("tracked-changes");
+      const fixture = `${repo}/gitdata`;
+      yield* fs.makeDirectory(`${fixture}/objects/pack`, { recursive: true });
+      yield* fs.makeDirectory(`${fixture}/refs/heads`, { recursive: true });
+      yield* fs.writeFileString(`${fixture}/HEAD`, "ref: refs/heads/main\n");
+      yield* fs.writeFileString(`${fixture}/objects/pack/fixture.pack`, "pack\n");
+      yield* fs.writeFileString(`${fixture}/refs/heads/main`, "0".repeat(40) + "\n");
+      yield* command(repo, ["add", "gitdata"]);
+      yield* command(repo, ["commit", "-m", "add bare repository test fixture"]);
+      yield* command(worktree, ["merge", "--ff-only", "main"]);
+      // Git answers for the fixture only after the walk has reached the nested repository.
+      const nested = `${worktree}/dist/nested`;
+      yield* command(repo, ["clone", "--no-hardlinks", repo, nested]);
+      yield* fs.writeFileString(`${nested}/uncommitted.txt`, "irreplaceable work\n");
+      expect((yield* command(worktree, ["status", "--porcelain"])).stdout).toBe("");
+      const report = yield* service.runNow;
+      expect(report.entries.find((entry) => entry.path === worktree)).toMatchObject({
+        outcome: "kept",
+        reason: "Contains a nested Git repository",
+      });
+      expect(yield* fs.readFileString(`${nested}/uncommitted.txt`)).toBe("irreplaceable work\n");
+    }),
+  ),
+);
+
 it.live(
   "keeps a worktree whose tracked bare-repository fixture holds ignored refs and objects",
   () =>
