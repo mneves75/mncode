@@ -6,13 +6,15 @@ All notable changes to **mncode** are documented in this file.
 
 - **Smaller Mac app:** the bundled server no longer carries speech and Cursor files for other systems, about 270 MB before compression.
 - **Queued messages no longer wait on an unanswered Claude question:** when only messages from other threads, delegated results or scheduled runs are waiting, Claude stops waiting, the question stays open, and your answer arrives later as a message. Your own queued messages still wait for your answer.
+- **Account rotation:** when Claude gives an account its quota back before the announced reset, mncode uses that account again instead of leaving it out until the original date. It waits for a full usage check, at least 15 minutes after the limit.
 - **Unused browser tabs give their memory back (desktop):** a tab nobody used for about 10 minutes unloads and reloads when you return. It stays loaded while it plays sound, records, or holds something you typed or changed.
 - **Deleting a thread stops the commands its agent started.**
 - **Antigravity:** skills in `~/.agents/skills` load, usage is no longer counted two or three times, and a wake after a usage limit no longer hangs its subagents.
 - **Private database files:** the database and its side files can be read only by your user, including databases from earlier versions.
 - **Less work on busy machines:** finished turns, pull requests, the Changes panel, the archive and worktree cleanup read and trace less.
 - **From T3 Code** (107 changes, through `72387102edd`): manage models, text generators, usage sources, provider updates and an ACP agent's own sessions from the phone; **Sharing & access** switches that change every environment in scope; Bitbucket Data Center; OpenAI Sound clips in Codex threads; and Codex threads that start when an MCP server shares a name with `config.toml`.
-- The changes from T3 Code include 25 whose pull requests are still open there. Reviewing them here found and fixed two problems before release: worktree cleanup could delete a worktree that held another Git repository, and an unloading browser tab could lose a form you had changed.
+- **OpenConnect:** turning one setting off, such as activity, no longer disconnects an environment that uses the mncode relay.
+- The changes from T3 Code include 25 whose pull requests are still open there. Reviewing everything here found and fixed four problems before release: worktree cleanup could delete a worktree that held another Git repository, an unloading browser tab could lose a form you had changed, archived threads no longer opened on the phone, and a refused server update linked to T3 Code's guide.
 
 ## [0.1.17-pr.16076.102] - 2026-12-24
 
