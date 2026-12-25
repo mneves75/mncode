@@ -186,6 +186,27 @@ function sameAgentRules(
   );
 }
 
+export function t3AcpInstructions(state: T3AcpInstructionState): string {
+  const rules = state.agentRules ?? DEFAULT_AGENT_RULES_SETTINGS;
+  const modeSection = buildAcpModeInstructions(state.interactionMode, rules);
+  const browserSection = state.hasBrowserTools ? buildBrowserToolInstructions(rules).trim() : "";
+  const deviceSection = state.hasDeviceTools ? buildDeviceToolInstructions("", rules).trim() : "";
+  const orchSection = buildOrchestrationInstructions(rules).trim();
+  const deferredSection =
+    state.toolExposure === "deferred-proxy" ? (getResolvedAgentRuleText("4.3", rules) ?? "") : "";
+  const fallbackSection = getResolvedAgentRuleText("4.2", rules) ?? "";
+
+  return [
+    modeSection,
+    ...(state.hasT3Mcp
+      ? [browserSection, deviceSection, orchSection, deferredSection, fallbackSection]
+      : []),
+  ]
+    .filter((part): part is string => typeof part === "string" && part.trim().length > 0)
+    .map((part) => sanitizeAcpRuleText(part.trim()))
+    .join("\n\n");
+}
+
 /** ACP lacks system/developer fields; inject context on first prompt and tool/mode changes. */
 export function t3AcpPromptWithInstructions(input: {
   readonly prompt: string;
@@ -202,32 +223,9 @@ export function t3AcpPromptWithInstructions(input: {
   ) {
     return input.prompt;
   }
-  const rules = input.state.agentRules ?? DEFAULT_AGENT_RULES_SETTINGS;
-  const modeSection = buildAcpModeInstructions(input.state.interactionMode, rules);
-  const browserSection = input.state.hasBrowserTools
-    ? buildBrowserToolInstructions(rules).trim()
-    : "";
-  const deviceSection = input.state.hasDeviceTools
-    ? buildDeviceToolInstructions("", rules).trim()
-    : "";
-  const orchSection = buildOrchestrationInstructions(rules).trim();
-  const deferredSection =
-    input.state.toolExposure === "deferred-proxy"
-      ? (getResolvedAgentRuleText("4.3", rules) ?? "")
-      : "";
-  const fallbackSection = getResolvedAgentRuleText("4.2", rules) ?? "";
-
-  const instructions = [
-    modeSection,
-    ...(input.state.hasT3Mcp
-      ? [browserSection, deviceSection, orchSection, deferredSection, fallbackSection]
-      : []),
-  ]
-    .filter((part): part is string => typeof part === "string" && part.trim().length > 0)
-    .map((part) => sanitizeAcpRuleText(part.trim()));
-
+  const instructions = t3AcpInstructions(input.state);
   if (instructions.length === 0) return input.prompt;
-  return `<t3_code_instructions>\n${instructions.join("\n\n")}\n</t3_code_instructions>\n\n<user_request>\n${input.prompt}\n</user_request>`;
+  return `<t3_code_instructions>\n${instructions}\n</t3_code_instructions>\n\n<user_request>\n${input.prompt}\n</user_request>`;
 }
 
 const T3_PROMPT_START = /^<t3_code(?:_orchestration)?_instructions>/;

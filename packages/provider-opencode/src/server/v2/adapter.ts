@@ -330,6 +330,8 @@ interface ThreadState {
     }
   >;
   readonly stoppedChildren: Set<string>;
+  /** Stops what a stopped turn left behind; the next turn waits for it. */
+  stopping?: Fiber.Fiber<void> | undefined;
   readonly strandedSteers: Set<string>;
   /** Prompts other clients queued while no T3 turn ran, shown once delivered; `leads` the next wake if no report preceded it. */
   readonly externalPrompts: Map<string, { readonly text: string; leads: boolean }>;
@@ -5361,6 +5363,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (
       turnInput: ProviderAdapter.ProviderAdapterTurnInput,
       awaitingStart: boolean,
     ) {
+      if (state.stopping !== undefined) yield* Fiber.await(state.stopping);
       const startedAt = yield* DateTime.now;
       const nativeTurnId = `${state.sessionId}:attempt:${turnInput.attemptId}`;
       const providerTurn: OrchestrationV2ProviderTurn = {
@@ -5488,6 +5491,12 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (
         }),
       );
     });
+
+    const waitUntil = (done: () => boolean) =>
+      Effect.sync(done).pipe(
+        Effect.repeat({ until: (value) => value, schedule: Schedule.spaced("50 millis") }),
+        Effect.timeoutOption("5 seconds"),
+      );
 
     const stopBackground = Effect.fnUntraced(function* (state: ThreadState) {
       for (const [id, shell] of shells) {
@@ -5763,6 +5772,11 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (
       const nativeId = providerThread.nativeThreadRef?.nativeId;
       const state = nativeId == null ? undefined : threads.get(nativeId);
       if (nativeId == null || state === undefined) return true;
+      if (state.active !== undefined || hasBackground(state)) return false;
+      // OpenCode answers a stopped command with a new turn, which only a loaded thread cancels.
+      yield* waitUntil(() =>
+        sessionsOf(state).every((session) => session.stoppedChildren.size === 0),
+      );
       if (state.active !== undefined || hasBackground(state)) return false;
       threads.delete(nativeId);
       for (const [child, owner] of childOwners) {
@@ -6259,6 +6273,18 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (
           }
           if (reply.value.interrupted) {
             turn.interruptConfirmed = true;
+          }
+          // The turn could still start a background command after the first pass.
+          if (
+            interruptInput.requestRuntimeRestart === true &&
+            state.stopping === undefined &&
+            (state.active === undefined || state.active === turn)
+          ) {
+            state.stopping = yield* waitUntil(() => state.active !== turn).pipe(
+              Effect.andThen(stopBackground(state)),
+              Effect.ensuring(Effect.sync(() => (state.stopping = undefined))),
+              Effect.forkIn(sessionScope),
+            );
           }
           // Recovery may hold the terminal event behind a blocked history read.
           if (reply.value.interrupted && streamFailure !== undefined) {
