@@ -101,6 +101,12 @@ groups with two or more accounts. You can also add an ordered **Cross-provider f
   from far-future `resetAt` values are capped at 7 days, and each failure chain stops after
   `maxAutoSwitchesPerChain` switches (default `5`).
 
+If a Claude account regains quota early, it can rejoin the rotation on a later switch.
+The server needs a full usage check taken at least 15 minutes after the failure, with room
+in both the five-hour and weekly windows and any other reported limits. A partial update
+alone cannot clear the wait. This does not move a running turn back or reset the switch count.
+Codex keeps its original wait because its account summary can omit model-specific limits.
+
 Pick an account manually in the model picker to override a new draft. An unmarked account inside
 a group that rotates other accounts is never rotated onto or away from.
 

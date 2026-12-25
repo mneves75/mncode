@@ -14,6 +14,7 @@ import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/provi
 import type { ServerProvider } from "@t3tools/contracts/server";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
+import { applyUsageLimitsUpdate } from "@t3tools/provider-core/server/usageLimits";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -809,32 +810,34 @@ describe("automatic account failover", () => {
       }),
   );
 
-  it.effect(
-    "walks codex_a -> codex_b -> pi deepseek in order and stops at maxAutoSwitchesPerChain",
-    () =>
+  it.effect.each(["codex", "partial", "early", "recovered"] as const)(
+    "respects the switch cap and reuses A only with confirmed Claude quota (%s)",
+    (reading) =>
       Effect.gen(function* () {
-        const codexDriver = ProviderDriverKind.make("codex");
+        yield* TestClock.setTime(Date.parse("2026-10-19T12:00:00.000Z"));
+        const refreshed = reading === "recovered";
+        const driver = ProviderDriverKind.make(reading === "codex" ? "codex" : "claudeAgent");
         const piDriver = ProviderDriverKind.make("pi");
-        const codexA = ProviderInstanceId.make("codex_a");
-        const codexB = ProviderInstanceId.make("codex_b");
+        const accountA = ProviderInstanceId.make("account_a");
+        const accountB = ProviderInstanceId.make("account_b");
         const pi = ProviderInstanceId.make("pi");
         const piBackup = ProviderInstanceId.make("pi_backup");
-        const codexModel = "gpt-6.2-sol";
+        const model = reading !== "codex" ? "claude-opus-4-6" : "gpt-6.2-sol";
         const piModel = "opencode-go/deepseek-v4.1-flash";
         const cwd = yield* checkpointWorkspace("failover-chain");
         const turns: Array<McpToolkitSupport.ScriptedStartedTurn> = [];
         const adapterA = McpToolkitSupport.makeScriptedProviderAdapter({
-          instanceId: codexA,
-          driver: codexDriver,
-          model: codexModel,
+          instanceId: accountA,
+          driver,
+          model,
           cwd,
           capabilities: ClaudeProviderCapabilities,
           turns,
         });
         const adapterB = McpToolkitSupport.makeScriptedProviderAdapter({
-          instanceId: codexB,
-          driver: codexDriver,
-          model: codexModel,
+          instanceId: accountB,
+          driver,
+          model,
           cwd,
           capabilities: ClaudeProviderCapabilities,
           turns,
@@ -856,8 +859,8 @@ describe("automatic account failover", () => {
           turns,
         });
         const providers = [
-          makeServerProvider(codexA, codexDriver, "codex-a", codexModel, 50),
-          makeServerProvider(codexB, codexDriver, "codex-b", codexModel, 20),
+          makeServerProvider(accountA, driver, "account-a", model, 50),
+          makeServerProvider(accountB, driver, "account-b", model, 20),
           makeServerProvider(pi, piDriver, "Pi", piModel, 5),
           makeServerProvider(piBackup, piDriver, "Pi Backup", piModel, 1),
         ];
@@ -875,15 +878,15 @@ describe("automatic account failover", () => {
           settings: {
             autoResumeLimitedThreads: false,
             providerInstances: {
-              [codexA]: { driver: codexDriver, enabled: true },
-              [codexB]: { driver: codexDriver, enabled: true },
+              [accountA]: { driver, enabled: true },
+              [accountB]: { driver, enabled: true },
               [pi]: { driver: piDriver, enabled: true },
               [piBackup]: { driver: piDriver, enabled: true },
             },
             accountRotation: {
               ...DEFAULT_ACCOUNT_ROTATION_CONFIG,
               enabled: true,
-              instanceIds: [codexA, codexB],
+              instanceIds: [accountA, accountB],
               fallbackChain: [
                 { instanceId: pi, model: piModel },
                 { instanceId: piBackup, model: piModel },
@@ -964,7 +967,7 @@ describe("automatic account failover", () => {
                   message: "Usage limit hit.",
                   code: null,
                   retryable: true,
-                  resetAt: null,
+                  resetAt: DateTime.formatIso(DateTime.add(now, { hours: 4 })),
                 },
                 threadDisposition: "reusable",
               });
@@ -978,7 +981,7 @@ describe("automatic account failover", () => {
             threadId,
             projectId: ProjectId.make("project:failover-chain"),
             title: "Chain Failover",
-            modelSelection: { instanceId: codexA, model: codexModel },
+            modelSelection: { instanceId: accountA, model },
             runtimeMode: "full-access",
             interactionMode: "default",
             branch: null,
@@ -1006,31 +1009,53 @@ describe("automatic account failover", () => {
           const secondRunning = yield* watch(
             (event) => event.type === "provider-turn.updated" && event.payload.status === "running",
           );
-          yield* failTurn(0, codexDriver);
+          yield* failTurn(0, driver);
           yield* sweeps.get("usage-limit-recovery")!;
           yield* worker.drain();
           yield* Fiber.join(secondRunning);
 
+          yield* TestClock.adjust("20 minutes");
+          const original = providers[0]!;
+          const session = original.usageLimits!.windows[0]!;
+          const previous = {
+            ...original.usageLimits!,
+            windows: [
+              session,
+              { id: "seven_day", kind: "weekly" as const, label: "Weekly", usedPercent: 96 },
+            ],
+          };
+          const checkedAt = DateTime.formatIso(yield* DateTime.now);
+          providers[0] = {
+            ...original,
+            usageLimits:
+              reading === "partial"
+                ? applyUsageLimitsUpdate({
+                    previous,
+                    checkedAt,
+                    update: { windows: [{ ...session, usedPercent: 0 }] },
+                  })!
+                : {
+                    ...previous,
+                    checkedAt: reading === "early" ? "2026-10-19T12:14:59.000Z" : checkedAt,
+                    windows: previous.windows.map((window) => ({ ...window, usedPercent: 0 })),
+                  },
+          };
           const thirdRunning = yield* watch(
             (event) => event.type === "provider-turn.updated" && event.payload.status === "running",
           );
-          yield* failTurn(1, codexDriver);
+          yield* failTurn(1, driver);
           yield* sweeps.get("usage-limit-recovery")!;
           yield* worker.drain();
           yield* Fiber.join(thirdRunning);
 
-          yield* failTurn(2, piDriver);
+          yield* failTurn(2, refreshed ? driver : piDriver);
           yield* sweeps.get("usage-limit-recovery")!;
           yield* worker.drain();
 
           const finalProjection = yield* orchestrator.getThreadProjection(threadId);
           assert.deepEqual(
             finalProjection.runs.map((run) => [run.providerInstanceId, run.modelSelection.model]),
-            [
-              [codexA, codexModel],
-              [codexB, codexModel],
-              [pi, piModel],
-            ],
+            [[accountA, model], [accountB, model], refreshed ? [accountA, model] : [pi, piModel]],
           );
         }).pipe(Effect.provide(layerTest));
       }),
