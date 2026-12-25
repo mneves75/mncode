@@ -77,7 +77,6 @@ export function buildBunAotCompileArgs(input: {
     // memory and 28% less CPU.
     "--aot",
     "--aot-allow-code-from-disk",
-    "--no-compile-function-source",
     "--no-compile-autoload-dotenv",
     "--no-compile-autoload-bunfig",
     "--no-compile-autoload-tsconfig",

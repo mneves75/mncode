@@ -30,6 +30,7 @@ import {
   MacPasskeySigningConfigurationResolutionError,
   MissingMacPasskeyProvisioningProfileError,
   packWindowsServerAsar,
+  pruneCursorSdkBuilds,
   renderMacHardenedRuntimeEntitlements,
   pruneOnnxBindings,
   renderMacPasskeyEntitlements,
@@ -1450,6 +1451,32 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
           "libonnxruntime.1.dylib",
           "onnxruntime_binding.node",
         ]);
+      }),
+    ),
+  );
+
+  it.effect("prunes Cursor SDK builds per runtime (bun keeps bundled, node keeps cjs)", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const stageDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-stage-cursor-sdk-" });
+        const dist = path.join(stageDir, "node_modules/@cursor/sdk/dist");
+        for (const build of ["bundled", "cjs", "esm"]) {
+          yield* fs.makeDirectory(path.join(dist, build), { recursive: true });
+          yield* fs.writeFileString(path.join(dist, build, "index.js"), "");
+        }
+
+        yield* pruneCursorSdkBuilds(stageDir, "bun");
+        assert.deepStrictEqual((yield* fs.readDirectory(dist)).toSorted(), ["bundled"]);
+
+        yield* fs.makeDirectory(path.join(dist, "cjs"), { recursive: true });
+        yield* fs.writeFileString(path.join(dist, "cjs/index.js"), "");
+        yield* fs.makeDirectory(path.join(dist, "esm"), { recursive: true });
+        yield* fs.writeFileString(path.join(dist, "esm/index.js"), "");
+
+        yield* pruneCursorSdkBuilds(stageDir);
+        assert.deepStrictEqual((yield* fs.readDirectory(dist)).toSorted(), ["cjs"]);
       }),
     ),
   );

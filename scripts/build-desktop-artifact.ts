@@ -1639,9 +1639,11 @@ export const pruneOnnxBindings = Effect.fn("pruneOnnxBindings")(function* (
   }
 });
 
-// The server loads the Cursor SDK with require(), which resolves to dist/cjs. The npm package
-// repeats the same code as ES modules and as a Bun bundle.
-export const pruneCursorSdkBuilds = Effect.fn("pruneCursorSdkBuilds")(function* (stageDir: string) {
+// Node loads the Cursor SDK via dist/cjs; Bun resolves the "bun" export to dist/bundled.
+export const pruneCursorSdkBuilds = Effect.fn("pruneCursorSdkBuilds")(function* (
+  stageDir: string,
+  runtime: "node" | "bun" = "node",
+) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const dist = yield* assertStagedPathWithinStageDir(
@@ -1649,8 +1651,10 @@ export const pruneCursorSdkBuilds = Effect.fn("pruneCursorSdkBuilds")(function* 
     path.join(stageDir, "node_modules/@cursor/sdk/dist"),
     "prune Cursor SDK builds",
   );
-  if (!(yield* fs.exists(path.join(dist, "cjs/index.js")))) return;
-  for (const build of ["esm", "bundled"]) {
+  const keepEntry = runtime === "bun" ? "bundled/index.js" : "cjs/index.js";
+  const removeDirs = runtime === "bun" ? ["cjs", "esm"] : ["esm", "bundled"];
+  if (!(yield* fs.exists(path.join(dist, keepEntry)))) return;
+  for (const build of removeDirs) {
     yield* fs.remove(path.join(dist, build), { recursive: true, force: true });
   }
 });
@@ -3484,7 +3488,7 @@ const stageMacBunServerSidecar = Effect.fn("stageMacBunServerSidecar")(function*
   }
 
   yield* pruneOnnxBindings(input.stageBunServerDir, "mac", "arm64");
-  yield* pruneCursorSdkBuilds(input.stageBunServerDir);
+  yield* pruneCursorSdkBuilds(input.stageBunServerDir, "bun");
 
   for (const cleanupEntry of [
     "package.json",

@@ -39,9 +39,9 @@ import * as WindowsProcessNames from "../process/windowsProcessNames.ts";
 import * as WindowsTcpListeners from "../process/windowsTcpListeners.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { rawAsset } from "../rawAsset.ts";
+import { withoutParentSpan } from "../serverActivation.ts";
 
 declare const __T3CODE_BUN_AOT__: boolean | undefined;
-import { withoutParentSpan } from "../serverActivation.ts";
 
 export const ProcessGroupSignaler = Context.Reference<
   (pgid: number, signal: "SIGTERM" | "SIGKILL") => void

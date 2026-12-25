@@ -3,7 +3,7 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeModule from "node:module";
 import * as NodeNet from "node:net";
 import * as NodeTls from "node:tls";
-import { createDiskRequire } from "@t3tools/shared/standaloneExecutable";
+import { createDiskRequire, isBunRuntime } from "@t3tools/shared/standaloneExecutable";
 
 import type * as Undici from "undici";
 
@@ -124,7 +124,8 @@ export function trustDeferredSystemCertificates(tls?: CaStore): void {
  */
 export function deferSystemCertificates(store: CaStore = NodeTls): void {
   // Without a replaceable default store the roots go into fetch's dispatcher, which must exist first.
-  if (!store.setDefaultCACertificates) return trustSystemCertificates(store);
+  // Bun's fetch bypasses patched tls.connect, so load OS roots eagerly under Bun.
+  if (!store.setDefaultCACertificates || isBunRuntime()) return trustSystemCertificates(store);
   systemCertificatesPending = true;
   const tls = process.getBuiltinModule("node:tls");
   const connect = tls.connect as (...args: ReadonlyArray<unknown>) => NodeTls.TLSSocket;
