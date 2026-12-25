@@ -23,7 +23,7 @@ const tunnel: EnvironmentCloudLinkStateResult = {
 const savedTunnel = {
   httpBaseUrl: "https://prod-b2.t3coderelay.com",
   wsBaseUrl: "wss://prod-b2.t3coderelay.com",
-  providerKind: "cloudflare_tunnel",
+  providerKind: "t3_relay",
 } as const;
 
 const open = {
@@ -60,7 +60,7 @@ describe("resolveMcpGate", () => {
     const away = { ...saved, connected: false };
     const listed = (
       availability: "checking" | "online" | "offline" | "error",
-      providerKind: "cloudflare_tunnel" | "manual" = "cloudflare_tunnel",
+      providerKind: "t3_relay" | "manual" = "t3_relay",
     ) => ({
       ...away,
       relay: {
