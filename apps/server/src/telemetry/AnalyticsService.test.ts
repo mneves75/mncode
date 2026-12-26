@@ -501,28 +501,40 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
 
   it.effect("shutdown stops waiting for a telemetry endpoint that never answers", () =>
     Effect.gen(function* () {
+      const sendStarted = yield* Deferred.make<void>();
       const scope = yield* Scope.make();
       const context = yield* Layer.buildWithScope(
         AnalyticsService.layer.pipe(
           Layer.provide(
             Layer.mergeAll(
               ServerConfig.ServerConfig.layerTest(process.cwd(), { prefix: "t3-telemetry-" }),
+              ConfigProvider.layer(
+                ConfigProvider.fromUnknown({ T3CODE_TELEMETRY_HOST: "http://localhost" }),
+              ),
               Layer.succeed(HostProcess.Environment, {}),
+              Layer.succeed(HostProcess.Platform, "darwin"),
+              Layer.succeed(HostProcess.Architecture, "arm64"),
               Layer.succeed(
                 HttpClient.HttpClient,
-                HttpClient.make(() => Effect.never),
+                HttpClient.make(() =>
+                  Deferred.succeed(sendStarted, undefined).pipe(Effect.andThen(Effect.never)),
+                ),
               ),
               ManagedPolicy.layerTest(),
+              ServerSettings.layerTest({ telemetryTier: "minimal" }),
             ),
           ),
         ),
         scope,
       );
       yield* Effect.flatMap(AnalyticsService.AnalyticsService, (analytics) =>
-        analytics.record("feature.used", { feature: "terminal.open" }),
+        Effect.gen(function* () {
+          assert.isTrue(yield* analytics.record("feature.used", { feature: "terminal.open" }));
+        }),
       ).pipe(Effect.provide(context));
 
       const shutdown = yield* Scope.close(scope, Exit.void).pipe(Effect.forkChild);
+      yield* Deferred.await(sendStarted);
       yield* TestClock.adjust("1 second");
       yield* Fiber.join(shutdown);
     }),

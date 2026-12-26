@@ -9,7 +9,7 @@ import {
   sourceControlClients,
   sourceControlProviderSummary,
 } from "@t3tools/client-runtime/source-control-clients";
-import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import { AuthProvidersManageScope, AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import * as Option from "effect/Option";
@@ -87,7 +87,11 @@ export function SettingsSourceControlProviderRouteScreen({
   const gt = useGT();
   const messages = useMessages();
   const { environmentId, kind } = route.params;
-  const { environment, canWrite } = useDetailEnvironment(environmentId);
+  const { environment } = useDetailEnvironment(environmentId);
+  const canManageProviders = useEnvironmentsWithScope(
+    environment ? [environment] : [],
+    AuthProvidersManageScope,
+  );
   const definition = sourceControlClients.find(kind);
   const discovery = useEnvironmentQuery(
     sourceControlEnvironment.discovery({ environmentId, input: {} }),
@@ -96,7 +100,7 @@ export function SettingsSourceControlProviderRouteScreen({
   const item = discovery.data?.sourceControlProviders.find((entry) => entry.kind === kind);
   const credentials = definition?.credentials;
   const appSignIn = item?.appSignIn === true ? credentials?.appSignIn : undefined;
-  const disabled = !canWrite || !canUpdate;
+  const disabled = !canManageProviders.has(environmentId) || !canUpdate;
   return (
     <DetailPage
       title={

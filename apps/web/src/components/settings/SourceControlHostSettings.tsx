@@ -1,3 +1,4 @@
+import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { SourceControlDefinition } from "@t3tools/client-runtime/source-control-clients";
 import * as Equal from "effect/Equal";
@@ -6,6 +7,7 @@ import { useState } from "react";
 
 import { useEnvironmentSettings } from "../../hooks/useSettings";
 import { serverEnvironment } from "../../state/server";
+import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
 import { ProviderSettingsForm } from "./ProviderSettingsForm";
@@ -25,6 +27,7 @@ export function SourceControlHostSettings({
     environmentId,
     (settings) => settings.sourceControlHosts[definition.kind],
   );
+  const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);
   const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
     label: `save ${definition.label} settings`,
   });
@@ -33,6 +36,7 @@ export function SourceControlHostSettings({
   const hasSaved = Object.values(saved ?? {}).some((value) => value !== "");
 
   const save = async (fields: Record<string, unknown>) => {
+    if (!canManageProviders) return;
     setSaving(true);
     const result = await updateSettings({
       environmentId,
@@ -44,7 +48,7 @@ export function SourceControlHostSettings({
 
   return (
     // Locked while saving, so an edit made mid-request is not overwritten by the saved value.
-    <fieldset disabled={saving} className="contents">
+    <fieldset disabled={saving || !canManageProviders} className="contents">
       <ProviderSettingsForm
         definition={formDefinition}
         value={saved ?? {}}
