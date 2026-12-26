@@ -42,14 +42,14 @@ Unified release workflow: `.github/workflows/release.yml`. Beta is a product lab
 
 ## mncode on an iPhone or iPad
 
-`xcrun devicectl device install app` needs the device unlocked, and fails with CoreDeviceError 12040 and 10003 when it is not. `ideviceinstaller` installs the same signed `.app` on a locked device that is already paired with the Mac:
+`xcrun devicectl device install app` needs the device unlocked, and fails with CoreDeviceError 12040 and 10003 when it is not. `ideviceinstaller` can install the same signed `.app` on a locked device that is already paired with the Mac:
 
 ```bash
 ideviceinstaller -n -u <udid> install <path>/mncode.app
 ideviceinstaller -n -u <udid> list -b dev.mvneves.mncode --xml
 ```
 
-Without `-n` it looks only at USB and reports that no device was found. `Mux error` is often temporary: run the command again. Read `CFBundleVersion` in the second command's output to confirm the build. An app that is not installed prints only the column header without `--xml`, and still exits 0.
+Without `-n` it looks only at USB and reports that no device was found. `Mux error` is often temporary: run the command again. `Password protected` means the locked device refuses this route too: unlock it first. The same locked iPad accepted an install one day and refused two days later. Read `CFBundleVersion` in the second command's output to confirm the build. An app that is not installed prints only the column header without `--xml`, and still exits 0.
 
 ## Update feed
 
