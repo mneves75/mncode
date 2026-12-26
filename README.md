@@ -70,7 +70,7 @@ Persistent, workspace-aware agents integrated into mncode's server, web, desktop
 
 ## Building and running from source
 
-Prerequisites: **Node.js `26.13.1`** and **pnpm `12.14.0`** (see [development runbook](./docs/operations/00_development.md#first-checkout)).
+Prerequisites: **Node.js `26.15.1`** and **pnpm `12.26.0`** (see [development runbook](./docs/operations/00_development.md#first-checkout)).
 
 ```bash
 git clone https://github.com/mneves75/mncode.git
