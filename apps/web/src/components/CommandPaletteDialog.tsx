@@ -197,7 +197,6 @@ import {
 } from "@t3tools/client-runtime/state/projects";
 import { resolvePastedPath } from "@t3tools/shared/path";
 import {
-  dispatchCommandPalette,
   getCommandPaletteReturnFocus,
   useCommandPalettePopupMount,
   useCommandPaletteStore,
@@ -307,7 +306,7 @@ import { openUseInAnotherApp } from "./mcp/useInAnotherAppDialogStore";
 import { ProjectContentSearchDialog } from "./search/ProjectContentSearchDialog";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { resolveShortcutCommand, threadJumpIndexFromCommand } from "../keybindings";
-import { CommandDialog, CommandDialogPopup, CommandFooterAction } from "./ui/command";
+import { CommandDialogPopup, CommandFooterAction } from "./ui/command";
 import { Button } from "./ui/button";
 import { stackedThreadToast, toastManager } from "./ui/toast";
 import { suggestAppAccessForRemote } from "./sourceControlAppAccessToast";
@@ -384,74 +383,48 @@ export function CommandPaletteDialog(props: {
   const composerHandleRef = useComposerHandleContext();
 
   return (
-    <CommandDialog
-      open
-      onOpenChange={(open, eventDetails) => {
-        // Held Escape emits repeat keydowns; only a fresh press should step back or close.
-        if (!open && eventDetails.reason === "escape-key" && eventDetails.event.repeat) {
-          eventDetails.cancel();
-          return;
-        }
-        if (!open && eventDetails.reason === "escape-key" && props.mode !== "command") {
-          eventDetails.cancel();
-          dispatchCommandPalette({ _tag: "BackToCommand" });
-          return;
-        }
-        if (
-          !open &&
-          eventDetails.reason === "escape-key" &&
-          props.mode === "command" &&
-          props.submenuEscapeRef.current?.()
-        ) {
-          eventDetails.cancel();
-          return;
-        }
-        props.setOpen(open);
+    <CommandDialogPopup
+      aria-label={
+        props.mode === "files"
+          ? gt`File picker`
+          : props.mode === "content"
+            ? gt`Search project contents`
+            : gt`Command palette`
+      }
+      className={cn("overflow-hidden", props.mode === "content" && "h-105")}
+      data-command-palette="true"
+      data-palette-mode={props.mode}
+      data-testid="command-palette"
+      finalFocus={() => {
+        if (restoreWorkspaceFocusFromPalette()) return false;
+        const returnFocus = getCommandPaletteReturnFocus();
+        if (returnFocus === false) return false;
+        const composer = composerHandleRef?.current;
+        // Behind the Settings modal the composer is inert and cannot take focus.
+        if (!composer || document.querySelector("[data-app-modal]")) return returnFocus;
+        composer.focusAtEnd();
+        return false;
+      }}
+      onBackdropPointerDown={() => {
+        props.setOpen(false);
       }}
     >
-      <CommandDialogPopup
-        aria-label={
-          props.mode === "files"
-            ? gt`File picker`
-            : props.mode === "content"
-              ? gt`Search project contents`
-              : gt`Command palette`
-        }
-        className={cn("overflow-hidden", props.mode === "content" && "h-105")}
-        data-command-palette="true"
-        data-palette-mode={props.mode}
-        data-testid="command-palette"
-        finalFocus={() => {
-          if (restoreWorkspaceFocusFromPalette()) return false;
-          const returnFocus = getCommandPaletteReturnFocus();
-          if (returnFocus === false) return false;
-          const composer = composerHandleRef?.current;
-          // Behind the Settings modal the composer is inert and cannot take focus.
-          if (!composer || document.querySelector("[data-app-modal]")) return returnFocus;
-          composer.focusAtEnd();
-          return false;
-        }}
-        onBackdropPointerDown={() => {
-          props.setOpen(false);
-        }}
-      >
-        <CommandPalettePopupMountMarker />
-        {props.mode === "files" ? (
-          <ProjectFilePicker setOpen={props.setOpen} />
-        ) : props.mode === "content" ? (
-          <ProjectContentSearchDialog onOpenChange={props.setOpen} />
-        ) : (
-          <OpenCommandPaletteDialog
-            key={props.session}
-            openIntent={props.openIntent}
-            setOpen={props.setOpen}
-            openChildSearch={props.openChildSearch}
-            initialContext={props.initialContext}
-            submenuEscapeRef={props.submenuEscapeRef}
-          />
-        )}
-      </CommandDialogPopup>
-    </CommandDialog>
+      <CommandPalettePopupMountMarker />
+      {props.mode === "files" ? (
+        <ProjectFilePicker setOpen={props.setOpen} />
+      ) : props.mode === "content" ? (
+        <ProjectContentSearchDialog onOpenChange={props.setOpen} />
+      ) : (
+        <OpenCommandPaletteDialog
+          key={props.session}
+          openIntent={props.openIntent}
+          setOpen={props.setOpen}
+          openChildSearch={props.openChildSearch}
+          initialContext={props.initialContext}
+          submenuEscapeRef={props.submenuEscapeRef}
+        />
+      )}
+    </CommandDialogPopup>
   );
 }
 
