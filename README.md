@@ -49,7 +49,8 @@ Persistent, workspace-aware agents integrated into mncode's server, web, desktop
 - **Memory:** every bot keeps editable, path-confined Markdown files (`IDENTITY.md`, `MEMORY.md`, `topics/recent-activity.md`, archive rollovers) with atomic writes and secret redaction.
 - **Multi-project:** assign multiple projects to a single bot so it can coordinate work and launch threads across repositories.
 - **Nested threads:** threads created by a bot nest cleanly underneath the bot's main thread and project context.
-- **`@mentions` &amp; loop-safe handoffs:** mention `@bot` in any thread to hand off work between bots with bounded delegation depth, cycle prevention, and coalesced completion notifications.
+- **`@mentions` &amp; loop-safe handoffs:** mention `@bot` in any thread to hand off work between bots with bounded delegation depth, cycle prevention, and coalesced completion notifications. When one bot hands work to another, the result comes back to its conversation and it continues from there.
+- **Agent team example:** copy a tested team of three agents that builds, checks and fixes one change from [`examples/equipe-de-agentes`](./examples/equipe-de-agentes/README.en.md).
 - **Only you change bots:** creating or editing bots, routines, playbooks and memory needs a message you send in mncode, or a launch from the Bots screen. Messages from Telegram or `mn bot send`, scheduled runs, other agents and automatic follow-ups cannot do it.
 - **Bot Mode:** toggle the sidebar into a dedicated Bot Mode layout alongside standard Projects Mode across web, desktop, and mobile.
 - **Connected apps:** configure per-bot GitHub, Linear, and Streamable HTTP MCP catalog entries with write-only secret storage and URL validation (runtime MCP injection into provider sessions is planned).

@@ -546,7 +546,10 @@ describe("Bots MCP toolkit adversarial security guards (B-01, B-02, B-03)", () =
                 prompt: "Second hop omitting parentHandoffId",
               },
               threadCallerScope(h1TargetThread),
-            )) as { handoff?: { depth: number; rootHandoffId: string | null } };
+            )) as {
+              handoff?: { depth: number; rootHandoffId: string | null; wakesSource?: boolean };
+            };
+            assert.equal(h2Result.handoff?.wakesSource, true);
             assert.equal(h2Result.handoff?.depth, 2);
             assert.equal(h2Result.handoff?.rootHandoffId, h1.id);
 

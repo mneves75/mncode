@@ -2,6 +2,12 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [Unreleased]
+
+- **Bots keep their role in every conversation:** the main conversation, and any thread that lost its provider session, now starts with the bot's role and memory. Before, only routines and launched threads had them.
+- **A bot hears back from the bot it asked:** when a bot hands work to another bot, the result returns to its conversation and it continues from there, within its hourly limit. In a longer chain, each bot waits until everything it asked for has ended. Handoffs you start on screen, mentions and cancelled handoffs wake nobody.
+- **An agent team to copy:** [`examples/equipe-de-agentes`](examples/equipe-de-agentes/README.en.md) has the bots, skills and prompts for a team that builds, checks and fixes one change, in English and Portuguese, with the real runs it was tested on.
+
 ## [0.1.17-pr.16076.103] - 2026-12-25
 
 - **Smaller Mac app:** the bundled server no longer carries speech and Cursor files for other systems, about 270 MB before compression.

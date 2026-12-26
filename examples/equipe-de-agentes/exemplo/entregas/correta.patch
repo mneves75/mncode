@@ -1,0 +1,48 @@
+diff --git a/src/order.js b/src/order.js
+index 2855bbf..c62ff32 100644
+--- a/src/order.js
++++ b/src/order.js
+@@ -1,5 +1,15 @@
++const COUPONS = new Map([["AURORA10", 10]]);
++
+ // Amounts are integers, in cents.
+-export function orderTotal({ items, shipping = 0 }) {
+-  const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+-  return { subtotal, discount: 0, shipping, total: subtotal + shipping };
++export function orderTotal({ items, shipping = 0, coupon }) {
++  const sum = (list) => list.reduce((total, item) => total + item.price * item.quantity, 0);
++  const subtotal = sum(items);
++  let discount = 0;
++  if (coupon !== undefined) {
++    const percent = COUPONS.get(coupon);
++    if (percent === undefined) throw new RangeError(`Cupom desconhecido: ${coupon}`);
++    const eligible = sum(items.filter((item) => item.kind !== "gift-card"));
++    discount = Math.round((eligible * percent) / 100);
++  }
++  return { subtotal, discount, shipping, total: subtotal - discount + shipping };
+ }
+diff --git a/test/order.test.js b/test/order.test.js
+index 0e2451f..db2fb67 100644
+--- a/test/order.test.js
++++ b/test/order.test.js
+@@ -11,3 +11,20 @@ test("adds items and shipping", () => {
+ 
+   assert.deepEqual(total, { subtotal: 16000, discount: 0, shipping: 1500, total: 17500 });
+ });
++
++test("AURORA10 takes 10% off products and leaves gift cards out", () => {
++  const total = orderTotal({
++    items: [
++      { name: "Camiseta Aurora", kind: "product", price: 8000, quantity: 1 },
++      { name: "Vale-presente", kind: "gift-card", price: 10000, quantity: 1 },
++    ],
++    shipping: 1500,
++    coupon: "AURORA10",
++  });
++
++  assert.deepEqual(total, { subtotal: 18000, discount: 800, shipping: 1500, total: 18700 });
++});
++
++test("refuses a coupon it does not know", () => {
++  assert.throws(() => orderTotal({ items: [], coupon: "NADA" }), /Cupom desconhecido: NADA/);
++});

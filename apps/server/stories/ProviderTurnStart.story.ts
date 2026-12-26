@@ -1,7 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { ProviderSessionId, type ThreadId } from "@t3tools/contracts/baseSchemas";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -504,6 +504,55 @@ describe("Regressions: Provider turn startup", () => {
         thread,
         /^(?![\s\S]*MARKER_UPDATE_BODY)[\s\S]*mn_thread_read .*"itemId":"turn-item:message:/,
       ),
+    );
+  });
+
+  it.effect("tells a bot's conversation its role once, and again when the agent lost it", () => {
+    const thread = Thread.ref("bot-main");
+    let role = { text: "<role>You are Mira.</role>", revision: "1" };
+    const turn = (send: string, received: string) => [
+      Story.when(Thread.send(thread, send)),
+      ...Story.turnStarts(thread, received),
+    ];
+    const withRole = (text: string) => `<role>You are Mira.</role>\n\nUser message:\n${text}`;
+    return Story.make({
+      name: "standing-context",
+      standingContext: ({ threadId }) => Effect.sync(() => (threadId === thread ? role : null)),
+    })(
+      Story.when(Thread.create(thread)),
+      // A native command only runs when it opens the prompt, so the role waits for the next turn.
+      turn("/status", "/status"),
+      Story.emit(Provider.turnCompleted(thread)),
+      turn("Who are you?", withRole("Who are you?")),
+      // The chat shows what the user wrote, not what the server added.
+      Story.projection(thread, (p) => {
+        assert.deepEqual(
+          p.messages.filter((message) => message.role === "user").map((message) => message.text),
+          ["/status", "Who are you?"],
+        );
+      }),
+      Story.emit(Provider.turnCompleted(thread)),
+
+      turn("And now?", "And now?"),
+      Story.emit(
+        Provider.turnItem(thread, {
+          id: "compacted",
+          type: "compaction",
+          driver: ProviderDriverKind.make("codex"),
+          status: "completed",
+        }),
+      ),
+      Story.emit(Provider.turnCompleted(thread)),
+      turn("After compaction", withRole("After compaction")),
+      Story.emit(Provider.turnCompleted(thread)),
+
+      Story.projection(thread, () => {
+        role = { text: "<role>You are Quinn.</role>", revision: "2" };
+      }),
+      // A launch already puts the role in its first message.
+      turn("<role>You are Quinn.</role>\n\nCheck it", "<role>You are Quinn.</role>\n\nCheck it"),
+      Story.emit(Provider.turnCompleted(thread)),
+      turn("Still there?", "Still there?"),
     );
   });
 });

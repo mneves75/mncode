@@ -1,0 +1,15 @@
+[
+  {
+    "id": "A-1041",
+    "shipping": 1500,
+    "items": [
+      { "name": "Camiseta Aurora", "kind": "product", "price": 8000, "quantity": 1 },
+      { "name": "Vale-presente", "kind": "gift-card", "price": 10000, "quantity": 1 }
+    ]
+  },
+  {
+    "id": "A-1042",
+    "shipping": 0,
+    "items": [{ "name": "Caneca Aurora", "kind": "product", "price": 3335, "quantity": 3 }]
+  }
+]
