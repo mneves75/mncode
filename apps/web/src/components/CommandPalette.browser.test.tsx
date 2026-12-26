@@ -326,6 +326,19 @@ describe("CommandPalette open intents", () => {
     expect(entities.preloadThreadPullRequestsPanel).toHaveBeenCalled();
   });
 
+  it("closes on Escape and opens again", async () => {
+    await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+    const palette = page.getByRole("dialog", { name: "Command palette" });
+
+    openCommandPalette({});
+    await expect.element(palette).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(palette).not.toBeInTheDocument();
+
+    openCommandPalette({});
+    await expect.element(palette).toHaveLength(1);
+  });
+
   it("highlights the first row after typing, and one ArrowDown reaches and preloads the second", async () => {
     setupThreadWithLinkedPullRequest();
     await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
