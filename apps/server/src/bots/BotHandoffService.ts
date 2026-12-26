@@ -22,7 +22,6 @@ import * as Result from "effect/Result";
 import * as Semaphore from "effect/Semaphore";
 
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
-import { checkAutonomousRunBudget } from "./BotFactoryPolicy.ts";
 import { redactBotSummaryText } from "./BotMemoryService.ts";
 import * as BotService from "./BotService.ts";
 import { transitionBotHandoff, validateHandoffCreation } from "./BotStateMachines.ts";
@@ -202,21 +201,8 @@ const make = Effect.gen(function* () {
               });
             }
 
-            // Enforce per-bot hourly autonomous run cap.
-            const now = yield* DateTime.now;
-            const nowIso = DateTime.formatIso(now);
-            const sinceIso = DateTime.formatIso(DateTime.subtract(now, { hours: 1 }));
-            const [settings, runsInPastHour] = yield* Effect.all([
-              store.getGlobalSettings().pipe(Effect.mapError(mapStoreError)),
-              store
-                .countAutonomousRunsSince({ botId: toBot.id, sinceIso })
-                .pipe(Effect.mapError(mapStoreError)),
-            ]);
-            yield* checkAutonomousRunBudget({
-              botId: toBot.id,
-              runsInPastHour,
-              maxRunsPerHour: settings.maxAutonomousRunsPerHour,
-            });
+            yield* botService.enforceAutonomousRunBudget(toBot.id, "handoff");
+            const nowIso = DateTime.formatIso(yield* DateTime.now);
 
             const id = BotHandoffId.make(`bh_${yield* random.uuidV4()}`);
             const handoff: BotHandoff = {
@@ -239,14 +225,6 @@ const make = Effect.gen(function* () {
             };
 
             yield* store.upsertHandoff(handoff).pipe(Effect.mapError(mapStoreError));
-            yield* store
-              .recordAutonomousRun({
-                id: `ar_${yield* random.uuidV4()}`,
-                botId: toBot.id,
-                source: "handoff",
-                createdAt: nowIso,
-              })
-              .pipe(Effect.mapError(mapStoreError));
 
             const candidateTargetThreadId = ThreadId.make(`thread_${yield* random.uuidV4()}`);
             const workingStatus = transitionBotHandoff(handoff.status, { type: "start" });

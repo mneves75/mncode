@@ -18,6 +18,10 @@ import type {
   OrchestrationV2RuntimeRequest,
   OrchestrationV2StoredEvent,
 } from "@t3tools/contracts/orchestrationV2";
+import {
+  backgroundWorkHoldsCompletion,
+  monitorHoldsWakeCompletion,
+} from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -323,6 +327,7 @@ const make = Effect.gen(function* () {
   const returnHandoffResult = Effect.fn("BotEventRouter.returnHandoffResult")(function* (input: {
     readonly targetThreadId: ThreadId;
     readonly runId: RunId;
+    readonly startedAt: DateTime.DateTime;
     readonly outcome: "completed" | "failed";
     readonly finishedBy: string;
     readonly reply: string;
@@ -336,7 +341,23 @@ const make = Effect.gen(function* () {
     const waitsOn = [input.targetThreadId];
     for (const threadId of waitsOn) {
       const shell = yield* orchestratorOpt.value.getThreadShell(threadId);
-      if (shell?.handoffBlocked === true || (shell?.runningSubagentCount ?? 0) > 0) return;
+      if (shell !== null) {
+        if (
+          shell.handoffBlocked === true ||
+          (shell.runningSubagentCount ?? 0) > 0 ||
+          backgroundWorkHoldsCompletion(shell.pendingBackgroundTasks ?? []) ||
+          monitorHoldsWakeCompletion(shell)
+        ) {
+          return;
+        }
+        // A stopped thread may still go on. A run started after the stop answers without it, so a
+        // thread nobody resumes cannot hold the chain for good.
+        const stoppedAt =
+          shell.status === "interrupted" || shell.status === "cancelled"
+            ? shell.latestRunCompletedAt
+            : null;
+        if (stoppedAt != null && !DateTime.isGreaterThan(input.startedAt, stoppedAt)) return;
+      }
       for (const next of yield* store.listUnansweredHandoffsFromThread(threadId)) {
         if (next.status === "pending" || next.status === "working") return;
         if (next.targetThreadId !== null) waitsOn.push(next.targetThreadId);
@@ -822,6 +843,7 @@ const make = Effect.gen(function* () {
         yield* returnHandoffResult({
           targetThreadId: event.threadId,
           runId: run.id,
+          startedAt: run.startedAt ?? run.requestedAt,
           outcome: run.status,
           finishedBy: bot.handle,
           reply: stripQuietBotMarker(rawLatestReply),

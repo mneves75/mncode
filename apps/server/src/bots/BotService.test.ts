@@ -22,6 +22,7 @@ import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import * as ThreadTurnContext from "../orchestration-v2/ThreadTurnContext.ts";
 import { runMncodeMigrations } from "../persistence/MncodeMigrations.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
@@ -128,6 +129,7 @@ const makeLayer = (
     scheduledTaskLayer,
     providerLayer,
     threadLaunchLayer,
+    ThreadTurnContext.layer,
   );
   const base = Layer.mergeAll(BotStore.layer, BotMemoryService.layer).pipe(
     Layer.provideMerge(deps),
@@ -774,6 +776,46 @@ describe("BotService end-to-end lifecycle, Hatch, multi-project, nested threads 
           }).pipe(Effect.provide(layer));
         }),
       ).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("a session is told a bot's role again after the role's file changes", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const tmpDir = yield* fs.makeTempDirectoryScoped({ prefix: "mncode-bot-role-" });
+        yield* Effect.gen(function* () {
+          yield* runMncodeMigrations();
+          const store = yield* BotStore.BotStore;
+          const memory = yield* BotMemoryService.BotMemoryService;
+          const bots = yield* BotService.BotService;
+          const context = yield* ThreadTurnContext.ThreadTurnContext;
+          const projectId = ProjectId.make("proj-a");
+          const threadId = ThreadId.make("t-main");
+          const bot = yield* bots.create({
+            name: "Lead",
+            rolePrompt: "Plan the work.",
+            assignedProjectIds: [projectId],
+          });
+          yield* store.linkThread({
+            threadId,
+            botId: bot.id,
+            kind: "main",
+            parentThreadId: null,
+            createdAt: "2026-11-29T00:00:00.000Z",
+          });
+          const told = context.resolve({ threadId, projectId });
+
+          const first = yield* told;
+          assert.include(first?.text, "Plan the work.");
+          yield* memory.writeFile(bot, { relativePath: "MEMORY.md", content: "- A fact." });
+          assert.equal((yield* told)?.revision, first?.revision);
+          yield* memory.writeFile(bot, { relativePath: "IDENTITY.md", content: "Only review." });
+          const changed = yield* told;
+          assert.include(changed?.text, "Only review.");
+          assert.notEqual(changed?.revision, first?.revision);
+        }).pipe(Effect.provide(makeLayer(tmpDir, {})));
+      }),
+    ).pipe(Effect.provide(NodeServices.layer)),
   );
 
   it.effect(

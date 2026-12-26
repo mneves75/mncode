@@ -1751,8 +1751,11 @@ const make = Effect.gen(function* () {
         if (link === null || deletingBotIds.has(link.botId)) return null;
         const bot = yield* store.getBot(link.botId);
         if (bot === null || bot.archivedAt !== null) return null;
+        // The file is what the text is built from, and it can change without the bot's record.
+        // Read first: a change in between is then told once more instead of missed.
+        const identity = yield* memory.readFile(bot, "IDENTITY.md");
         const text = yield* memory.buildBotPromptContext(bot, { projectId: input.projectId });
-        return text === "" ? null : { text, revision: bot.identityHash };
+        return text === "" ? null : { text, revision: identity?.sha256 ?? bot.identityHash };
       }).pipe(
         Effect.mapError(
           (cause) =>

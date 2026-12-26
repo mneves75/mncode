@@ -15,6 +15,7 @@ import type {
   OrchestrationV2Command,
   OrchestrationV2DomainEvent,
   OrchestrationV2StoredEvent,
+  OrchestrationV2ThreadShell,
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -52,8 +53,8 @@ const makeTestLayer = (options?: {
   readonly threadProjects?: ReadonlyMap<ThreadId, ProjectId>;
   /** The threads the orchestrator knows, each with its newest run. */
   readonly latestRuns?: ReadonlyMap<ThreadId, RunId | null>;
-  /** The threads with a run queued, held or going. */
-  readonly busyThreads?: ReadonlySet<ThreadId>;
+  /** What else the shell of a thread says, such as a run queued, held or going. */
+  readonly threadStates?: ReadonlyMap<ThreadId, Partial<OrchestrationV2ThreadShell>>;
   readonly orchestratorEvents?: {
     readonly latestSequence: number;
     readonly storedEvents: ReadonlyArray<OrchestrationV2StoredEvent>;
@@ -110,7 +111,7 @@ const makeTestLayer = (options?: {
                       projectId,
                       latestRunId,
                       archivedAt: null,
-                      ...(options?.busyThreads?.has(threadId) ? { handoffBlocked: true } : {}),
+                      ...options?.threadStates?.get(threadId),
                     } as never),
               );
             },
@@ -392,7 +393,7 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
         const leadThread = ThreadId.make("t-lead-main");
         const dispatched: Array<DispatchedMessage> = [];
         const latestRuns = new Map<ThreadId, RunId | null>([[leadThread, null]]);
-        const busyThreads = new Set<ThreadId>();
+        const threadStates = new Map<ThreadId, Partial<OrchestrationV2ThreadShell>>();
 
         yield* Effect.gen(function* () {
           yield* runMncodeMigrations();
@@ -423,6 +424,7 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
             text: string,
             status: "completed" | "failed" | "interrupted" = "completed",
             queued = false,
+            startedAt = at,
           ) {
             runs += 1;
             const runId = RunId.make(`run-${runs}`);
@@ -463,9 +465,9 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
                 rootNodeId: null,
                 activeAttemptId: null,
                 status,
-                requestedAt: at,
-                startedAt: at,
-                completedAt: at,
+                requestedAt: startedAt,
+                startedAt,
+                completedAt: startedAt,
                 checkpointId: null,
                 contextHandoffId: null,
               },
@@ -527,10 +529,10 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
           assert.equal(loop.code, "conflict");
           yield* finish(deep.thread, "Tests pass.");
           assert.equal(last()?.threadId, middle.thread);
-          busyThreads.add(middle.thread);
+          threadStates.set(middle.thread, { handoffBlocked: true });
           yield* finish(base.thread, "Still waiting.");
           assert.lengthOf(dispatched, 3);
-          busyThreads.delete(middle.thread);
+          threadStates.delete(middle.thread);
           yield* finish(middle.thread, "Approved.");
           assert.equal(last()?.threadId, base.thread);
           yield* finish(base.thread, "All approved.");
@@ -563,6 +565,34 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
           yield* finish(stopped.thread, "Finished after all.");
           assert.lengthOf(dispatched, 5);
 
+          // The run ended, but the work it left behind will still wake the thread.
+          const waiting = yield* handOff(lead.id, "builder", leadThread, byBot);
+          threadStates.set(waiting.thread, {
+            pendingBackgroundTasks: [{ taskId: "wakeup", kind: "background_task" }],
+          });
+          yield* finish(waiting.thread, "I will check again soon.");
+          assert.lengthOf(dispatched, 5);
+          threadStates.delete(waiting.thread);
+          yield* finish(waiting.thread, "Checked: it holds.");
+          assert.lengthOf(dispatched, 6);
+          assert.include(last()?.text, "Checked: it holds.");
+
+          // A person stopped the checker while the builder was still going, so the builder's reply
+          // does not have the checker's answer yet.
+          const upper = yield* handOff(lead.id, "builder", leadThread, byBot);
+          const lower = yield* handOff(builder.id, "checker", upper.thread, byBot);
+          yield* finish(lower.thread, "Halfway.", "interrupted");
+          threadStates.set(lower.thread, { status: "interrupted", latestRunCompletedAt: at });
+          yield* finish(upper.thread, "Asked the checker.");
+          assert.lengthOf(dispatched, 6);
+          // Sent on without it, the builder answers for itself.
+          const later = DateTime.add(at, { minutes: 5 });
+          yield* finish(upper.thread, "Done without the checker.", "completed", false, later);
+          assert.lengthOf(dispatched, 7);
+          assert.equal(last()?.threadId, leadThread);
+          assert.include(last()?.text, "Done without the checker.");
+          dispatched.length = 5;
+
           const cancelled = yield* handOff(lead.id, "builder", leadThread, byBot);
           yield* handoffs.cancel({ handoffId: cancelled.id });
           yield* finish(cancelled.thread, "Too late.");
@@ -576,7 +606,7 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
           assert.equal((yield* store.getHandoff(overCap.id))?.status, "completed");
           assert.equal(new Set(dispatched.map((command) => command.commandId)).size, 5);
         }).pipe(
-          Effect.provide(makeTestLayer({ stateDir: tmpDir, dispatched, latestRuns, busyThreads })),
+          Effect.provide(makeTestLayer({ stateDir: tmpDir, dispatched, latestRuns, threadStates })),
         );
       }),
     ).pipe(Effect.provide(NodeServices.layer)),
