@@ -28,7 +28,7 @@ Os quatro primeiros põem a equipe para trabalhar.
 
 Você precisa do mncode aberto, do projeto em um repositório Git e de pelo menos um agente conectado. O ideal são dois, de fornecedores diferentes, para que um confira o outro.
 
-> **Versão.** A partir da 0.1.18-pr.16076.104, um bot leva o papel dele para todas as conversas. Nas anteriores, a conversa principal não o recebe. Nelas, comece o primeiro pedido com `Siga a skill equipe-gerente.`
+> **Versão.** A partir da 0.1.18-pr.16076.105, um bot leva o papel dele para todas as conversas. Nas anteriores, a conversa principal não o recebe. Nelas, comece o primeiro pedido com `Siga a skill equipe-gerente.`
 
 **1. Copie as skills para o projeto.** Troque `CAMINHO` pela pasta onde você abriu este pacote e rode na raiz do projeto:
 

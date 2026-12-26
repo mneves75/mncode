@@ -28,7 +28,7 @@ The first four put the team to work.
 
 You need mncode open, your project in a Git repository and at least one connected agent. Two are better, from different providers, so that one checks the other.
 
-> **Version.** From 0.1.18-pr.16076.104 on, a bot carries its role into every conversation. In earlier versions, the main conversation does not get it. There, start your first request with `Follow the team-lead skill.`
+> **Version.** From 0.1.18-pr.16076.105 on, a bot carries its role into every conversation. In earlier versions, the main conversation does not get it. There, start your first request with `Follow the team-lead skill.`
 
 **1. Copy the skills into the project.** Replace `PATH` with the folder where you opened this pack and run this at the project's root:
 
