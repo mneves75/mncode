@@ -3461,7 +3461,7 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
         if (!(yield* hasGitlinks(input.cwd))) return;
         // A submodule without this ref was not captured, and restoring it to HEAD would lose edits.
         // The root is already restored, so a failing submodule must not hide that from the caller.
-        yield* listSubmodules(input.cwd).pipe(
+        yield* listSubmodules(input.cwd, binding).pipe(
           Effect.flatMap((submodules) =>
             Effect.forEach(
               submodules,

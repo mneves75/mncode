@@ -22,7 +22,7 @@ import {
   type SourceControlHostCredentials,
   type SourceControlHostSettings,
 } from "@t3tools/client-runtime/source-control-clients";
-import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import { AuthProvidersManageScope, AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { IssueTrackerConnection, IssueTrackerConnectionList } from "@t3tools/contracts/issue";
 import type { SourceControlSignInPrompt } from "@t3tools/contracts/sourceControl";
@@ -420,14 +420,18 @@ function Unavailable() {
 export function SourceControlProviderScreen() {
   const { environmentId, kind } = useRoute().params as SettingsRoutes["SourceControlProvider"];
   const m = useMessages();
-  const { environment, canWrite } = useDetailEnvironment(environmentId);
+  const { environment } = useDetailEnvironment(environmentId);
+  const canManageProviders = useEnvironmentScope(
+    environment === undefined ? null : environmentId,
+    AuthProvidersManageScope,
+  );
   const definition = sourceControlClients.find(kind);
   const discovery = useQuery(sourceControlEnvironment.discovery({ environmentId, input: {} }));
   const canUpdate = useAtomValue(serverEnvironment.updateSettings.permissionAtom(environmentId));
   const item = discovery.data?.sourceControlProviders.find((entry) => entry.kind === kind);
   const credentials = definition?.credentials;
   const appSignIn = item?.appSignIn === true ? credentials?.appSignIn : undefined;
-  const disabled = !canWrite || !canUpdate;
+  const disabled = !canManageProviders || !canUpdate;
   if (!environment || !definition) {
     return (
       <SettingsPage lazy>

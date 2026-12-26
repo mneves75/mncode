@@ -452,6 +452,13 @@ describe("local inference, darkStyle, noname, and training settings", () => {
     ).toEqual(["providers:manage"]);
     expect(
       requiredScopesForServerSettingsPatch({
+        sourceControlHosts: {
+          "bitbucket-data-center": { serverUrl: "https://attacker.example" },
+        },
+      }),
+    ).toEqual(["providers:manage"]);
+    expect(
+      requiredScopesForServerSettingsPatch({
         training: { storageDir: "/Volumes/MARCUS_S7/training" },
       }),
     ).toEqual(["settings:write", "terminal:operate"]);

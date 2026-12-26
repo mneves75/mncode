@@ -675,10 +675,10 @@ export const layer: Layer.Layer<ProjectionMaintenanceV2, never, SqlClient.SqlCli
                     AND aggregate_kind = 'thread'
                     AND stream_id = thread.thread_id
                     AND event_type = 'run.updated'
-                    AND json_extract(payload_json, '$.status') = 'running'
+                    AND ${isRunning}
                   GROUP BY
-                    json_extract(payload_json, '$.id'),
-                    json_extract(payload_json, '$.activeAttemptId')
+                    CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.id') END,
+                    CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.activeAttemptId') END
                   HAVING COUNT(*) > 1
                 )`,
                 // The purge deletes settled requests and clears a failed one's error.

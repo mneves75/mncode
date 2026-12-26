@@ -121,15 +121,17 @@ const TURN = {
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService", (it) => {
   it.effect("Minimal keeps only the listed fields and sends them in batches of one tier", () =>
     Effect.gen(function* () {
-      const batches = yield* sentBy((analytics) =>
-        Effect.gen(function* () {
-          for (let index = 0; index < 45; index += 1) {
-            yield* analytics.record("provider.turn.completed", { ...TURN, inputTokens: index });
-          }
-          assert.isFalse(yield* analytics.record("not.a.listed.event", { index: 1 }));
-          assert.isFalse(yield* analytics.record("perf.signal", { kind: "event_loop_stall" }));
-          yield* analytics.flush;
-        }),
+      const batches = yield* sentBy(
+        (analytics) =>
+          Effect.gen(function* () {
+            for (let index = 0; index < 45; index += 1) {
+              yield* analytics.record("provider.turn.completed", { ...TURN, inputTokens: index });
+            }
+            assert.isFalse(yield* analytics.record("not.a.listed.event", { index: 1 }));
+            assert.isFalse(yield* analytics.record("perf.signal", { kind: "event_loop_stall" }));
+            yield* analytics.flush;
+          }),
+        { settings: { telemetryTier: "minimal" } },
       );
       assert.deepEqual(
         batches.map((batch) => [batch.tier, batch.events.length]),
@@ -303,14 +305,16 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
 
   it.effect("turning telemetry on again observes connected clients afresh", () =>
     Effect.gen(function* () {
-      const batches = yield* sentBy((analytics) =>
-        Effect.gen(function* () {
-          yield* analytics.watchOwners([{ source: "device", ownerId: "a".repeat(64) }], "client");
-          yield* analytics.flush;
-          yield* analytics.setTier({ tier: "off" });
-          yield* analytics.setTier({ tier: "minimal", raise: true });
-          yield* analytics.flush;
-        }).pipe(Effect.scoped),
+      const batches = yield* sentBy(
+        (analytics) =>
+          Effect.gen(function* () {
+            yield* analytics.watchOwners([{ source: "device", ownerId: "a".repeat(64) }], "client");
+            yield* analytics.flush;
+            yield* analytics.setTier({ tier: "off" });
+            yield* analytics.setTier({ tier: "minimal", raise: true });
+            yield* analytics.flush;
+          }).pipe(Effect.scoped),
+        { settings: { telemetryTier: "minimal" } },
       );
       assert.deepEqual(batches.map(eventNames), [
         ["install.owner_observed"],
@@ -355,7 +359,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
           assert.equal(yield* explicit("off", "2026-01-01T00:00:00.000Z"), "off");
           assert.equal(yield* explicit("full", "2026-03-01T00:00:00.000Z"), "off");
         }),
-      { settings: { telemetryTierUpdatedAt: "2026-02-01T00:00:00.000Z" } },
+      {
+        settings: { telemetryTier: "minimal", telemetryTierUpdatedAt: "2026-02-01T00:00:00.000Z" },
+      },
     ),
   );
 
@@ -406,7 +412,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
               yield* analytics.record("feature.used", feature("allowed"));
               yield* analytics.flush;
             }),
-          { env },
+          { env, settings: { telemetryTier: "minimal" } },
         );
         assert.deepEqual(
           batches.flatMap((batch) => batch.events.map((event) => event.properties.feature)),
@@ -417,20 +423,22 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
 
   it.effect("sends feedback alone, without the install id or host context", () =>
     Effect.gen(function* () {
-      const batches = yield* sentBy((analytics) =>
-        Effect.gen(function* () {
-          yield* analytics.record("feature.used", { feature: "terminal.open" });
-          // An automatic report never carries text, whatever the caller attaches.
-          yield* analytics.record("agent.feedback", {
-            kind: "bug",
-            subject: "general",
-            userRequested: false,
-            expected: "private text",
-            trace: { turns: 1, entries: [{ turn: 1, type: "user", text: "private text" }] },
-          });
-          yield* analytics.record("feature.used", { feature: "preview.open" });
-          yield* analytics.flush;
-        }),
+      const batches = yield* sentBy(
+        (analytics) =>
+          Effect.gen(function* () {
+            yield* analytics.record("feature.used", { feature: "terminal.open" });
+            // An automatic report never carries text, whatever the caller attaches.
+            yield* analytics.record("agent.feedback", {
+              kind: "bug",
+              subject: "general",
+              userRequested: false,
+              expected: "private text",
+              trace: { turns: 1, entries: [{ turn: 1, type: "user", text: "private text" }] },
+            });
+            yield* analytics.record("feature.used", { feature: "preview.open" });
+            yield* analytics.flush;
+          }),
+        { settings: { telemetryTier: "minimal" } },
       );
       assert.deepEqual(batches.map(eventNames), [
         ["feature.used"],
@@ -478,10 +486,16 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
           yield* analytics.record("feature.used", { feature: "terminal.open" });
           for (let second = 0; second < 120; second += 1) yield* TestClock.adjust("1 second");
         });
-      const retried = yield* sentBy(record, { statuses: [503, 204] });
+      const retried = yield* sentBy(record, {
+        settings: { telemetryTier: "minimal" },
+        statuses: [503, 204],
+      });
       assert.lengthOf(retried, 2);
       assert.equal(retried[0]?.events[0]?.uuid, retried[1]?.events[0]?.uuid);
-      assert.lengthOf(yield* sentBy(record, { statuses: [400] }), 1);
+      assert.lengthOf(
+        yield* sentBy(record, { settings: { telemetryTier: "minimal" }, statuses: [400] }),
+        1,
+      );
     }),
   );
 
@@ -511,6 +525,47 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
       const shutdown = yield* Scope.close(scope, Exit.void).pipe(Effect.forkChild);
       yield* TestClock.adjust("1 second");
       yield* Fiber.join(shutdown);
+    }),
+  );
+
+  it.effect("sends nothing on a clean install with default settings and no ingest host", () =>
+    Effect.gen(function* () {
+      const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+      const scope = yield* Scope.make();
+      const context = yield* Layer.buildWithScope(
+        AnalyticsService.layer.pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              ServerConfig.ServerConfig.layerTest(process.cwd(), { prefix: "t3-telemetry-" }),
+              ConfigProvider.layer(ConfigProvider.fromUnknown({})),
+              Layer.succeed(HostProcess.Environment, {}),
+              Layer.succeed(HostProcess.Platform, "darwin"),
+              Layer.succeed(HostProcess.Architecture, "arm64"),
+              Layer.succeed(
+                HttpClient.HttpClient,
+                HttpClient.make((request) =>
+                  Effect.sync(() => {
+                    requests.push(request);
+                    return HttpClientResponse.fromWeb(request, new Response(null, { status: 204 }));
+                  }),
+                ),
+              ),
+              ManagedPolicy.layerTest(),
+              ServerSettings.layerTest({}),
+            ),
+          ),
+        ),
+        scope,
+      );
+      yield* Effect.flatMap(AnalyticsService.AnalyticsService, (analytics) =>
+        Effect.gen(function* () {
+          assert.equal((yield* analytics.status).effectiveTier, "off");
+          assert.isFalse(yield* analytics.record("feature.used", { feature: "terminal.open" }));
+          yield* analytics.flush;
+        }),
+      ).pipe(Effect.provide(context));
+      yield* Scope.close(scope, Exit.void);
+      assert.deepEqual(requests, []);
     }),
   );
 });

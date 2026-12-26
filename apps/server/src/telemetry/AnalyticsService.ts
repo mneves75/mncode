@@ -114,9 +114,7 @@ function retryDelayMs(failures: number, random: number): number {
 }
 
 const TelemetryEnvConfig = Config.all({
-  ingestHost: Config.String("T3CODE_TELEMETRY_HOST").pipe(
-    Config.withDefault("https://ingest.t3.codes"),
-  ),
+  ingestHost: Config.String("T3CODE_TELEMETRY_HOST").pipe(Config.withDefault("")),
   flushBatchSize: Config.Number("T3CODE_TELEMETRY_FLUSH_BATCH_SIZE").pipe(Config.withDefault(20)),
   maxBufferedEvents: Config.Number("T3CODE_TELEMETRY_MAX_BUFFERED_EVENTS").pipe(
     Config.withDefault(1_000),
@@ -395,6 +393,11 @@ export const make = Effect.gen(function* () {
 
   // Back off even after dropping rejected batches so a bad payload cannot drain the queue in a tight loop.
   const flush: AnalyticsService["Service"]["flush"] = Effect.gen(function* () {
+    if (telemetryConfig.ingestHost.trim() === "") {
+      yield* Ref.set(bufferRef, []);
+      yield* Ref.set(deliveryRef, IDLE_DELIVERY);
+      return;
+    }
     while (true) {
       if ((yield* sendingTier) === "off") return;
       const delivery = yield* Ref.get(deliveryRef);
@@ -459,6 +462,7 @@ export const make = Effect.gen(function* () {
 
   const record: AnalyticsService["Service"]["record"] = Effect.fn("AnalyticsService.record")(
     function* (event, properties) {
+      if (telemetryConfig.ingestHost.trim() === "") return false;
       const tier = yield* sendingTier;
       if (tier === "off") return false;
       const projected = projectEvent(tier, event, properties);
