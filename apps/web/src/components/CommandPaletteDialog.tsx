@@ -269,6 +269,7 @@ import {
 import {
   buildNewThreadInProjectItems,
   buildProjectSearchItems,
+  NEW_THREAD_NO_PROJECT_VALUE,
 } from "./CommandPaletteProjectItems";
 import {
   CommandPaletteSubmitButton,
@@ -353,8 +354,6 @@ function openIntentView(
       return null;
   }
 }
-
-const NEW_THREAD_NO_PROJECT_VALUE = "new-thread-in:no-project";
 
 // A sync IPC read, so it runs once: switching frontends always reloads the window.
 let runningCustomFrontend: boolean | undefined;

@@ -458,7 +458,7 @@ jobs:
     # Previews build any branch, but production admits only main and v* tags.
     # The empty name runs previews with no environment, so their relay URL comes
     # from .env.example.
-    environment:
+    environment: &relay_environment
       name: ${{ inputs.channel != 'preview' && 'production' || '' }}
     outputs:
       relay_url: ${{ steps.public_config.outputs.relay_url }}
@@ -470,7 +470,14 @@ jobs:
         shell: bash
         env:
           CHECKOUT_REF: ${{ needs.resolve_commit.outputs.ref }}
-        run: *shallow_checkout
+        run: &shallow_checkout |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          git init .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 origin "$CHECKOUT_REF"
+          git sparse-checkout set --no-cone '/*' '!/.repos/'
+          git -c checkout.workers=0 checkout --detach FETCH_HEAD
 
       - id: public_config
         name: Resolve production relay public config
@@ -516,14 +523,7 @@ jobs:
         shell: bash
         env:
           CHECKOUT_REF: ${{ needs.preflight.outputs.ref }}
-        run: &shallow_checkout |
-          set -euo pipefail
-          export GIT_TERMINAL_PROMPT=0
-          git init .
-          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
-          git fetch --no-tags --depth=1 origin "$CHECKOUT_REF"
-          git sparse-checkout set --no-cone '/*' '!/.repos/'
-          git -c checkout.workers=0 checkout --detach FETCH_HEAD
+        run: *shallow_checkout
 
       - name: Setup dependencies
         uses: ./.github/actions/setup-ci-deps

@@ -2,6 +2,13 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.18-pr.16076.104] - 2026-12-26
+
+- **Zero telemetry by default:** telemetry now defaults to `off`, and the server no longer sends analytics to an upstream ingest host unless you explicitly configure both a host and a tier.
+- **Security — Bitbucket Data Center host address requires provider management permission (`providers:manage`):** changing Bitbucket Data Center host credentials or destinations now requires `providers:manage` on the server and is gated consistently across web, desktop, and both mobile clients.
+- **From T3 Code** (488 changes, through `9db2dcf5c60` / `v0.1.18`): built-in GitHub Copilot SDK provider (aligned to mncode MCP naming and branding), Wrapped 2026 summary (rebranded with mncode wordmark across web and mobile), targeted checkpoint restore, SQLite migrations 182–187 (preserving all 17 fork migrations and OpenConnect with zero Clerk), and upstream reliability/performance improvements.
+- **Stability & fork-parity fixes:** restored submodule worktree bindings during checkpoint restore, guarded duplicate-running-event projection maintenance against malformed JSON payloads, removed polling deadlocks in OpenCode v2 turns and subagent cleanup, and cleaned remaining upstream tool/branding strings in Copilot and Wrapped.
+
 ## [0.1.17-pr.16076.103] - 2026-12-25
 
 - **Smaller Mac app:** the bundled server no longer carries speech and Cursor files for other systems, about 270 MB before compression.

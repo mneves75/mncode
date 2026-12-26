@@ -304,7 +304,7 @@ export function mayContainT3PromptInstructions(text: string): boolean {
 }
 
 /** Where the user's text ends before a trailing runtime block, or -1 when the text ends otherwise. */
-export function t3RuntimeSuffixStart(text: string): number {
+function t3RuntimeSuffixStart(text: string): number {
   const start = Math.max(...T3_RUNTIME_STARTS.map((prefix) => text.lastIndexOf(prefix)));
   if (start === -1 || !isT3RuntimeBlock(text.slice(start))) return -1;
   return text.slice(0, start).replace(/(?:^\s+|\r?\n)$/, "").length;
