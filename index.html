@@ -64,7 +64,7 @@
       <button id="menu" class="square" aria-controls="indice" aria-expanded="false" aria-label="Abrir menu" hidden><svg class="i"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button>
       <a class="brand" href="#visao-geral"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a>
       <a class="publisher" href="https://conhecendoia.com.br">Conhecendo <b>IA</b></a>
-      <a class="version" href="#notas-de-versao">v0.1.17-pr.16076.103</a>
+      <a class="version" href="#notas-de-versao">v0.1.18-pr.16076.104</a>
       <a class="repo" href="https://github.com/mneves75/mncode" aria-label="mncode no GitHub"><svg class="i"><use href="#github"/></svg><span>GitHub</span><svg class="i"><use href="#external"/></svg></a>
       <a class="lang-switch" href="./en/?lang=en" hreflang="en-US" lang="en-US" data-target-lang="en-US" aria-label="Read in English (US)" title="Read in English (US)"><span class="full">EN-US</span><span class="short">EN</span></a>
       <button id="tema" class="square" aria-label="Usar tema claro" hidden>
@@ -129,7 +129,7 @@
         </div>
         <div class="notice">
           <svg class="i"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9h.01"/></svg>
-          <p><strong>Fork independente e não oficial.</strong> O mncode v0.1.17-pr.16076.103 (MIT) deriva do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). Não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela.</p>
+          <p><strong>Fork independente e não oficial.</strong> O mncode v0.1.18-pr.16076.104 (MIT) deriva do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). Não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela.</p>
         </div>
         <h2>Por que usar o mncode?</h2>
         <p>Uma thread reúne a conversa e o trabalho de um agente. Com worktrees do Git, dois agentes podem editar o mesmo projeto em diretórios separados. Veja como dividir uma correção entre três assinaturas.</p>
@@ -157,7 +157,7 @@
         <h2>Novidades e como experimentar</h2>
         <p>Estes são os recursos que o mncode ganhou ou refez nas versões recentes. Cada nome abre um tutorial passo a passo nesta página. A última coluna diz de qual cópia do mncode você precisa.</p>
         <dl>
-          <dt>Download</dt><dd>Funciona nos arquivos prontos da <code>.103</code> e também compilando o código-fonte.</dd>
+          <dt>Download</dt><dd>Funciona nos arquivos prontos da <code>.104</code> e também compilando o código-fonte.</dd>
           <dt>Código-fonte</dt><dd>Pede que você <a href="#instalacao">compile a partir do código-fonte</a>.</dd>
         </dl>
         <p class="callout"><strong>É sua primeira vez?</strong> Não comece por esta lista. Siga <a href="#primeiros-passos">seus primeiros 5 minutos</a>, depois volte e experimente um recurso por vez.</p>
@@ -212,10 +212,10 @@
         <h2>Instalação</h2>
         <p>Instale o mncode na máquina em que seus agentes vão rodar. Baixe a versão pronta ou compile você mesmo.</p>
         <dl>
-          <dt>Pronto para usar: <code>v0.1.17-pr.16076.103</code></dt>
+          <dt>Pronto para usar: <code>v0.1.18-pr.16076.104</code></dt>
           <dd>O começo mais rápido, para macOS com Apple Silicon e Linux x64. É a versão que o GitHub marca como a mais recente. Comece por aqui se for sua primeira vez.</dd>
           <dt>A partir do código-fonte</dt>
-          <dd>Os mesmos aplicativos, pela tag .103, para mudar o código, usar os apps de celular ou rodar em outra plataforma.</dd>
+          <dd>Os mesmos aplicativos, pela tag .104, para mudar o código, usar os apps de celular ou rodar em outra plataforma.</dd>
         </dl>
         <p class="callout"><strong>Não instale a .88.</strong> Ela pode aparecer na página de versões, marcada como pré-lançamento. Nela, as threads podem ficar presas em “Loading messages…” e não abrir. Se você já a tem, veja <a href="#atualizacoes">como sair da .88</a>.</p>
         <div class="tabs" data-label="Forma de instalação">
@@ -223,11 +223,11 @@
             <h3>App macOS</h3>
             <ol class="steps">
               <li><h4>Baixe o DMG</h4>
-                <p>Abra a <a href="https://github.com/mneves75/mncode/releases/latest">versão publicada mais recente</a> e baixe <code>mncode-0.1.17-pr.16076.103-arm64.dmg</code>. A mesma página traz um ZIP e o <code>SHA256SUMS</code>. Este arquivo serve apenas para Apple Silicon.</p>
+                <p>Abra a <a href="https://github.com/mneves75/mncode/releases/latest">versão publicada mais recente</a> e baixe <code>mncode-0.1.18-pr.16076.104-arm64.dmg</code>. A mesma página traz um ZIP e o <code>SHA256SUMS</code>. Este arquivo serve apenas para Apple Silicon.</p>
               </li>
               <li><h4>Confira o arquivo (opcional)</h4>
                 <p>Compare o resultado com a linha correspondente em <code>SHA256SUMS</code>.</p>
-                <pre><code>shasum -a 256 ~/Downloads/mncode-0.1.17-pr.16076.103-arm64.dmg</code></pre>
+                <pre><code>shasum -a 256 ~/Downloads/mncode-0.1.18-pr.16076.104-arm64.dmg</code></pre>
               </li>
               <li><h4>Instale e abra</h4>
                 <p>Abra o DMG, arraste o mncode para <strong>Applications</strong> (Aplicativos) e inicie o app. O app desktop inicia o próprio servidor local, então você pode pular o pareamento do navegador.</p>
@@ -255,10 +255,10 @@ mn --version</code></pre>
           <article>
             <h3>Código-fonte</h3>
             <p>Você precisa de Git, <strong>Node.js 26.15.1</strong> e <strong>pnpm 12.26.0</strong>, as versões fixadas em <code>package.json</code>.</p>
-            <h4>Baixe a .103 e instale as dependências</h4>
+            <h4>Baixe a .104 e instale as dependências</h4>
             <pre><code>git clone https://github.com/mneves75/mncode.git
 cd mncode
-git checkout v0.1.17-pr.16076.103
+git checkout v0.1.18-pr.16076.104
 pnpm install</code></pre>
             <p>Para acompanhar as novidades em vez de ficar nesta versão exata, use <code>git checkout main</code>.</p>
             <h4>Inicie o servidor e o app web</h4>
@@ -1120,7 +1120,7 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
           <dt>Código-fonte</dt><dd>Pare o servidor com <code>Ctrl+C</code>, baixe a tag que você quer, reinstale e inicie de novo.</dd>
         </dl>
         <pre><code>git fetch --tags
-git checkout v0.1.17-pr.16076.103
+git checkout v0.1.18-pr.16076.104
 pnpm install
 ./node_modules/.bin/vp run dev --home-dir ~/.mncode-dev</code></pre>
         <h3>O que acontece com o trabalho em andamento</h3>
@@ -1140,14 +1140,33 @@ mn doctor --dry-run</code></pre>
 
       <section id="notas-de-versao">
         <h2>Notas de versão</h2>
-        <p>O que mudou para você em cada versão. Para <a href="#instalacao">baixar</a>, a mais nova é a <code>v0.1.17-pr.16076.103</code>. A <code>v0.1.17-pr.16076.101</code> é uma tag só de código-fonte, com os aplicativos da .100. Pule da .86 à .90, porque as threads podem travar ao abrir. Para os tutoriais passo a passo, veja <a href="#novidades">Novidades</a>.</p>
+        <p>O que mudou para você em cada versão. Para <a href="#instalacao">baixar</a>, a mais nova é a <code>v0.1.18-pr.16076.104</code>. A <code>v0.1.17-pr.16076.101</code> é uma tag só de código-fonte, com os aplicativos da .100. Pule da .86 à .90, porque as threads podem travar ao abrir. Para os tutoriais passo a passo, veja <a href="#novidades">Novidades</a>.</p>
         <div class="release-list">
           <div class="release-card is-latest">
+            <div class="release-head">
+              <h3>v0.1.18-pr.16076.104</h3>
+              <div class="release-meta">
+                <span>2026-12-26</span>
+                <span class="release-tag is-primary">Mais recente · download</span>
+              </div>
+            </div>
+            <p class="release-summary">Zero telemetria por padrão, Bitbucket Data Center mais seguro e as novidades do T3 Code até a v0.1.18.</p>
+            <ul>
+              <li><strong>Zero telemetria por padrão:</strong> a telemetria começa desligada e não envia dados para nenhum servidor externo a menos que você configure um endereço e um nível.</li>
+              <li><strong>Segurança no Bitbucket Data Center:</strong> alterar credenciais ou o endereço de um servidor Bitbucket Data Center exige permissão de gerenciamento de provedores (<code>providers:manage</code>) no servidor, na web, no desktop e nos apps de celular.</li>
+              <li><strong>Do T3 Code</strong> (488 mudanças até a <code>v0.1.18</code>): provedor GitHub Copilot nativo via SDK (alinhado ao nome e às ferramentas do mncode), resumo Wrapped 2026 com a marca mncode na web e no celular (e “Open Wrapped 2026” na paleta de comandos), seletor de projetos ao mover uma thread, restauração direcionada de checkpoints e migrações SQLite 182–187.</li>
+              <li><strong>Paleta de comandos e clonagem:</strong> uma única tecla para baixo já alcança o segundo resultado após digitar, Esc fecha a paleta corretamente e colar a URL de um servidor GitHub Enterprise conhecido é reconhecido ao clonar.</li>
+              <li><strong>Estabilidade:</strong> preservado o vínculo de submódulos com worktrees na restauração de checkpoints, proteção contra JSON malformado na manutenção de projeções SQLite e remoção de travamentos por espera em turnos do OpenCode v2.</li>
+              <li><strong>Disponibilidade:</strong> <a href="#instalacao">download</a> para macOS com Apple Silicon e CLI para Linux x64.</li>
+            </ul>
+          </div>
+
+          <div class="release-card">
             <div class="release-head">
               <h3>v0.1.17-pr.16076.103</h3>
               <div class="release-meta">
                 <span>2026-12-25</span>
-                <span class="release-tag is-primary">Mais recente · download</span>
+                <span class="release-tag">download</span>
               </div>
             </div>
             <p class="release-summary">App para Mac menor, menos esperas nas threads e as novidades do T3 Code.</p>
@@ -1548,7 +1567,7 @@ mn doctor --dry-run</code></pre>
 
       <section id="comparativo">
         <h2>O que muda no fork?</h2>
-        <p><strong>O mncode v0.1.17-pr.16076.103 (MIT) é um fork independente e não oficial</strong> do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). Não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela.</p>
+        <p><strong>O mncode v0.1.18-pr.16076.104 (MIT) é um fork independente e não oficial</strong> do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). Não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela.</p>
         <table>
           <caption>Base compartilhada e recursos desta versão</caption>
           <thead><tr><th scope="col">Recurso</th><th scope="col">T3 Code</th><th scope="col">mncode</th></tr></thead>
@@ -1581,7 +1600,7 @@ mn doctor --dry-run</code></pre>
       </div>
       <footer>
         <div class="signature"><a class="brand" href="#visao-geral"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a><span><a href="https://github.com/mneves75">mneves75</a> · <a href="https://conhecendoia.com.br">Conhecendo IA</a></span></div>
-        <p>mncode v0.1.17-pr.16076.103 · Código sob licença MIT. Fork independente e não oficial derivado do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). O mncode não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela. Site oficial do projeto original em <a href="https://t3.codes">t3.codes</a>.</p>
+        <p>mncode v0.1.18-pr.16076.104 · Código sob licença MIT. Fork independente e não oficial derivado do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). O mncode não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela. Site oficial do projeto original em <a href="https://t3.codes">t3.codes</a>.</p>
       </footer>
     </main>
   </div>
