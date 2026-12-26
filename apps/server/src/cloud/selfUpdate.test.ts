@@ -527,7 +527,7 @@ it.layer(NodeServices.layer)("server self update", (it) => {
         const hex = Array.from(new Uint8Array(digest), (byte) =>
           byte.toString(16).padStart(2, "0"),
         ).join("");
-        const fallbackVersion = "0.1.17-pr.16076.998";
+        const fallbackVersion = "0.1.999-pr.16076.998";
         const { selfUpdate, order } = yield* makeHarness({
           preflightVersion: fallbackVersion,
           requestUpdate: (input) =>
@@ -568,12 +568,12 @@ it.layer(NodeServices.layer)("server self update", (it) => {
         });
 
         expect(
-          yield* selfUpdate.update({ targetVersion: "0.1.17-pr.16076.999", stageOnly: true }),
+          yield* selfUpdate.update({ targetVersion: "0.1.999-pr.16076.999", stageOnly: true }),
         ).toEqual({
           targetVersion: fallbackVersion,
           method: "boot-service",
         });
-        expect(yield* selfUpdate.update({ targetVersion: "0.1.17-pr.16076.999" })).toEqual({
+        expect(yield* selfUpdate.update({ targetVersion: "0.1.999-pr.16076.999" })).toEqual({
           targetVersion: fallbackVersion,
           method: "boot-service",
           updateId: "launcher-id",

@@ -113,6 +113,7 @@ describe("OpenConnectAuthProvider and UI", () => {
       return new MockPublicKeyCredential() as unknown as PublicKeyCredential;
     });
     using _nav = stubGlobal("navigator", {
+      userAgent: navigator.userAgent,
       credentials: {
         get: getCredentialsSpy,
       },
