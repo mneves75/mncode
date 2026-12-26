@@ -20,7 +20,7 @@ import * as OpenCode2Client from "@t3tools/provider-opencode/server/v2/OpenCode2
 import * as OpenCode2Server from "@t3tools/provider-opencode/server/v2/OpenCode2Server";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
-import { resolveAttachmentPath } from "../../attachmentStore.ts";
+import { canReadThreadAttachment, resolveAttachmentPath } from "../../attachmentStore.ts";
 import * as ProviderAdapterRegistry from "../ProviderAdapterRegistry.ts";
 import type { ProviderReplayGate } from "@t3tools/provider-testing/replayGate";
 import type { OrchestratorV2ProviderReplayHarness } from "../../../testkit/ProviderReplayHarness.ts";
@@ -133,6 +133,7 @@ const operationOf = (
       return { type: "session.revert.commit", input };
     }
     if (method === "DELETE" && rest === "/revert") return { type: "session.revert.clear", input };
+    if (method === "GET" && rest === "/inbox") return { type: "session.inbox.list", input };
     const inbox = /^\/inbox\/([^/]+)$/.exec(rest);
     if (method === "DELETE" && inbox !== null) {
       const inboxID = decodeURIComponent(inbox[1] ?? "");
@@ -271,10 +272,17 @@ export const replayServer = (
       version: transcript.version,
       external: options?.external ?? false,
       environment: {},
-      ...(options?.external ? {} : { processExit: options?.processExit ?? Effect.never }),
+    };
+    const lend = () => {
+      const exits = controller.exits;
+      const exited = Effect.suspend(() => (controller.exits > exits ? Effect.void : Effect.never));
+      return {
+        ...connection,
+        ...(options?.external ? {} : { processExit: options?.processExit ?? exited }),
+      };
     };
     const server = OpenCode2Server.OpenCode2Server.of({
-      withConnection: (use) => use(connection),
+      withConnection: (use) => Effect.suspend(() => use(lend())),
       forget: Effect.void,
       closeIdle: Effect.void,
       isRunning: Effect.succeed(true),
@@ -342,6 +350,10 @@ const layerReplayHostWithAttachments = (
         paths: { ...host.paths, attachmentsDir },
         resolveAttachmentPath: (attachment) =>
           resolveAttachmentPath({ attachmentsDir, attachment }),
+        canReadThreadAttachment: canReadThreadAttachment(
+          yield* FileSystem.FileSystem,
+          attachmentsDir,
+        ),
         ...(resolveExtractedTextPath === undefined ? {} : { resolveExtractedTextPath }),
       });
     }),

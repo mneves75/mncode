@@ -49,6 +49,9 @@
     ["port"],
     "). Se um app do mncode em outra máquina o iniciou por SSH, esse app o reinicia: remova ou desconecte esse ambiente SSH lá ou feche esse app. Depois, pare o servidor e reabra o mncode. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução."
   ],
+  "98f22d2462790e6b": "Desativar o ambiente local?",
+  "b66b23e36b8b25e5": "O serviço em segundo plano já está em execução, então o mncode não pode iniciar o próprio servidor. O serviço continua em execução, e você pode se conectar a ele em Configurações → Ambientes.",
+  "ef38662af2745542": "Desativar e abrir",
   "90ccaf218f2b1927": "Configurar Gravação de Tela",
   "bec9cd92b8557fb9": "Configurar Acessibilidade",
   "b4083a48aa3b4572": "Configurar Acesso Total ao Disco",
@@ -179,6 +182,7 @@
   "4a406815f8830c75": "Compare esta impressão digital com a exibida no terminal do servidor. Só continue se forem iguais e você confiar na rede.",
   "0b5b18ce5695dd0c": "A identidade do servidor da interface mudou",
   "15966797423d9820": "Confiar neste servidor de interface?",
+  "e7526290d42a763c": ["Abrir ", ["appName"]],
   "45e4a6de6b15817b": "Nenhuma sugestão",
   "65f3b974446a77d7": "Copiar link",
   "699e785bd8e7ccee": "Copiar endereço de e-mail",

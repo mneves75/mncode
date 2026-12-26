@@ -44,7 +44,7 @@ import {
 } from "./shell.ts";
 import {
   TERMINAL_PALETTES,
-  terminalOutputCollapseRedraws,
+  normalizeTerminalOutput,
   terminalOutputPlainText,
   terminalOutputSpans,
 } from "./terminalOutput.ts";
@@ -543,9 +543,9 @@ describe("packages/shared security invariants (property-based)", () => {
         const vtStripped = NodeUtil.stripVTControlCharacters(raw);
         assert.notMatch(vtStripped, /\x1b\[[0-9;:]*m/u);
 
-        const collapsed = terminalOutputCollapseRedraws(vtStripped);
+        const collapsed = normalizeTerminalOutput(vtStripped).text;
         assert.notMatch(collapsed, /\r(?!\n)/u);
-        assert.equal(terminalOutputCollapseRedraws(collapsed), collapsed);
+        assert.equal(normalizeTerminalOutput(collapsed).text, collapsed);
         for (const line of collapsed.split("\n")) {
           if (line.length > 0) {
             const firstCode = line.charCodeAt(0);
@@ -553,7 +553,11 @@ describe("packages/shared security invariants (property-based)", () => {
           }
         }
 
-        const spans = terminalOutputSpans(raw, TERMINAL_PALETTES.dark, maxSpans);
+        const spans = terminalOutputSpans(
+          normalizeTerminalOutput(raw).text,
+          TERMINAL_PALETTES.dark,
+          maxSpans,
+        );
         assert.isAtMost(spans.length, maxSpans + 1);
         const joined = spans.map((s) => s.text).join("");
         assert.equal(joined, plain);

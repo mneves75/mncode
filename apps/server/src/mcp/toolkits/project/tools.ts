@@ -1,3 +1,34 @@
+import { McpAttachmentInput } from "../attachment/input.ts";
+import {
+  GitRefName,
+  NonBlankString,
+  NonNegativeInt,
+  TrimmedNonEmptyString,
+  ThreadId,
+  RunId,
+  ProjectId,
+} from "@t3tools/contracts/baseSchemas";
+import { ModelSelection } from "@t3tools/contracts/modelSelection";
+import {
+  OrchestrationV2DelegatedFrom,
+  OrchestrationV2WorkflowOrigin,
+  OrchestrationV2RunStatus,
+} from "@t3tools/contracts/orchestrationV2";
+import {
+  clampedPositiveInt,
+  OrchestratorMcpClientRequestId,
+  OrchestratorMcpEnvironmentTarget,
+  OrchestratorMcpFailure,
+  OrchestratorMcpModelSelection,
+  OrchestratorMcpThreadImportInput,
+  OrchestratorMcpThreadImportResult,
+} from "@t3tools/contracts/orchestratorMcp";
+import {
+  PROJECT_TRACKED_FOLDERS_MAX,
+  Project,
+  ProjectCreatePayload,
+  ProjectUpdatePayload,
+} from "@t3tools/contracts/project";
 import { RepositoryIdentity } from "@t3tools/contracts/environment";
 import * as FileSystem from "effect/FileSystem";
 import * as DocumentText from "../../../provider/DocumentText.ts";
@@ -21,37 +52,7 @@ import * as ThreadManagementService from "../../../orchestration-v2/ThreadManage
 import * as SourceControlRepositoryService from "../../../sourceControl/SourceControlRepositoryService.ts";
 import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
-import { McpAttachmentInput } from "../attachment/input.ts";
-import {
-  GitRefName,
-  NonNegativeInt,
-  ProjectId,
-  RunId,
-  ThreadId,
-  TrimmedNonEmptyString,
-} from "@t3tools/contracts/baseSchemas";
-import { ModelSelection } from "@t3tools/contracts/modelSelection";
-import {
-  PROJECT_TRACKED_FOLDERS_MAX,
-  Project,
-  ProjectCreatePayload,
-  ProjectEntryKind,
-  ProjectUpdatePayload,
-} from "@t3tools/contracts/project";
-import {
-  OrchestrationV2DelegatedFrom,
-  OrchestrationV2RunStatus,
-  OrchestrationV2WorkflowOrigin,
-} from "@t3tools/contracts/orchestrationV2";
-import {
-  OrchestratorMcpClientRequestId,
-  OrchestratorMcpEnvironmentTarget,
-  OrchestratorMcpFailure,
-  OrchestratorMcpModelSelection,
-  OrchestratorMcpThreadImportInput,
-  OrchestratorMcpThreadImportResult,
-  clampedPositiveInt,
-} from "@t3tools/contracts/orchestratorMcp";
+import { ProjectEntryKind } from "@t3tools/contracts/project";
 import { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import {
   SourceControlCloneRepositoryInput,
@@ -185,7 +186,7 @@ const ThreadLaunchWorkspaceStrategy = Schema.Union([
     branch: Schema.optional(GitRefName),
     startFromOrigin: Schema.optional(Schema.Boolean),
     repositories: Schema.optional(
-      Schema.Array(Schema.Struct({ path: TrimmedNonEmptyString }))
+      Schema.Array(Schema.Struct({ path: NonBlankString }))
         .check(Schema.isMaxLength(PROJECT_TRACKED_FOLDERS_MAX))
         .annotate({
           description: "Tracked Git folders to give a worktree. Default: all, or none above 8.",

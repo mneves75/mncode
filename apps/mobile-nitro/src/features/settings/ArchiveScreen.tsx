@@ -40,6 +40,7 @@ import { openAppLink } from "../../navigation/rootNavigation.ts";
 import { threadSearchMatchDetail, useThreadSearch } from "../../state/threadList.ts";
 import { connectionAtomRuntime } from "../../connection/runtime.ts";
 import { m as mNow, type MessageResolver, useMessages } from "../../i18n/messages.ts";
+import { useEnvironmentSymbol } from "../../state/environmentSymbol.ts";
 import { environmentPresentations, environmentShell } from "../../state/environments.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { readEnvironmentScope } from "../../state/server.ts";
@@ -366,12 +367,17 @@ export function ArchiveScreen() {
     for (const id of openedWith) appAtomRegistry.refresh(archivedSnapshotAtom(id));
   }, [openedWith]);
 
+  const symbolOf = useEnvironmentSymbol();
   const menu = filterMenu([
     filterGroup(
       m(msg({ context: "filter menu heading" })`Environment`),
       [
         { value: "all", label: m(msg("All environments")) },
-        ...environments.map((entry) => ({ value: entry.environmentId, label: entry.label })),
+        ...environments.map((entry) => ({
+          value: entry.environmentId,
+          label: entry.label,
+          systemImage: symbolOf(entry.environmentId),
+        })),
       ],
       activeEnvironmentId ?? "all",
       (value) => setEnvironmentId(value === "all" ? null : (value as EnvironmentId)),

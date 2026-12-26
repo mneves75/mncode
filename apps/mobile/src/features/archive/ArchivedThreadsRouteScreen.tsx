@@ -11,7 +11,7 @@ import {
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { useThreadSearch } from "../../state/queries";
-import { requestThreadSearchMatchJump } from "../threads/threadMessageJump";
+import { requestThreadSearchMatchJump } from "@t3tools/client-runtime/thread-message-jump";
 import { useCallback, useMemo, useState } from "react";
 
 import { useEnvironments } from "../../state/environments";

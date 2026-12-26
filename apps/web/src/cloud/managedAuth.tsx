@@ -117,3 +117,6 @@ export function ManagedRelayAuthProvider({ children }: { readonly children: Reac
 
   return children;
 }
+
+/** OpenConnect does not defer account restoration behind a late Clerk script load. */
+export const isRestoredAccount = (_accountId: string) => false;

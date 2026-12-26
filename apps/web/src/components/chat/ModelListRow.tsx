@@ -8,6 +8,7 @@ import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Kbd } from "../ui/kbd";
 import { cn } from "~/lib/utils";
+import { textDirection } from "~/textDirection";
 import { modelPickerModelKey } from "./modelPickerKeys";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -34,6 +35,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
   providerBadgeText?: string | undefined;
   showNewBadge?: boolean;
   unavailable?: boolean;
+  notice?: string | undefined;
   jumpLabel?: string | null;
   disabledReason?: string | null;
   onToggleFavorite: (instanceId: ProviderInstanceId, slug: string) => void;
@@ -80,55 +82,65 @@ export const ModelListRow = memo(function ModelListRow(props: {
         iconClassName="size-4"
         indicatorBackground="var(--popover)"
       />
-      <div className="flex min-w-0 flex-1 items-center gap-2 text-left">
-        <div
-          className="flex min-w-0 text-sm font-normal leading-snug"
-          // Names the row in full on hover only when part of it is cut off.
-          onPointerEnter={(event) => {
-            const name = event.currentTarget;
-            const parts = Array.from(name.querySelectorAll("span:not(.sr-only)"));
-            const cut = parts.some((part) => part.scrollWidth > part.clientWidth);
-            name.title = cut ? displayName : "";
-          }}
-        >
-          {serverSuffix === null ? (
-            <span className="min-w-0 truncate">
-              {displayName}
-              {providerLabel}
-            </span>
-          ) : (
-            <>
-              {/* Each part shrinks only once the one before it is gone; the server, capped, stays. */}
-              {organization ? <span className="min-w-0 truncate">{organization}</span> : null}
-              <span className="flex min-w-0 max-w-full shrink-0">
-                <span className="min-w-0 truncate">{baseName.slice(organization.length)}</span>
-                <span className="max-w-24 shrink-0 overflow-hidden text-ellipsis whitespace-pre">
-                  {serverSuffix}
-                  {providerLabel}
-                </span>
-              </span>
-            </>
-          )}
-        </div>
-        {props.isSelected ? <CheckIcon className="size-3.5 shrink-0" aria-hidden="true" /> : null}
-        {/* A linked server's models carry the gateway's provider id; the server's name replaces it. */}
-        {props.subProvider && serverSuffix === null ? (
-          <span className="min-w-0 shrink truncate text-xs text-muted-foreground/70">
-            {props.subProvider}
-          </span>
-        ) : null}
-        {props.showNewBadge ? (
-          <span
-            className="shrink-0 rounded border border-update/35 bg-update/15 px-0.5 py-px text-3xs font-bold uppercase leading-none tracking-wide text-update-foreground"
-            aria-label={gt`New model`}
+      <div className="min-w-0 flex-1 text-left">
+        <div className="flex min-w-0 items-center gap-2">
+          <div
+            className="flex min-w-0 text-sm font-normal leading-snug"
+            // Names the row in full on hover only when part of it is cut off.
+            onPointerEnter={(event) => {
+              const name = event.currentTarget;
+              const parts = Array.from(name.querySelectorAll("span:not(.sr-only)"));
+              const cut = parts.some((part) => part.scrollWidth > part.clientWidth);
+              name.title = cut ? displayName : "";
+            }}
           >
-            {gt({ context: "badge on a newly added model" })`New`}
-          </span>
-        ) : null}
-        {props.unavailable ? (
-          <Badge variant="outline" size="sm">
-            <T context="badge on a model that cannot be selected">Unavailable</T>
-          </Badge>
+            {serverSuffix === null ? (
+              <span className="min-w-0 truncate">
+                {displayName}
+                {providerLabel}
+              </span>
+            ) : (
+              <>
+                {/* Each part shrinks only once the one before it is gone; the server, capped, stays. */}
+                {organization ? <span className="min-w-0 truncate">{organization}</span> : null}
+                <span className="flex min-w-0 max-w-full shrink-0">
+                  <span className="min-w-0 truncate">{baseName.slice(organization.length)}</span>
+                  <span className="max-w-24 shrink-0 overflow-hidden text-ellipsis whitespace-pre">
+                    {serverSuffix}
+                    {providerLabel}
+                  </span>
+                </span>
+              </>
+            )}
+          </div>
+          {props.isSelected ? <CheckIcon className="size-3.5 shrink-0" aria-hidden="true" /> : null}
+          {/* A linked server's models carry the gateway's provider id; the server's name replaces it. */}
+          {props.subProvider && serverSuffix === null ? (
+            <span className="min-w-0 shrink truncate text-xs text-muted-foreground/70">
+              {props.subProvider}
+            </span>
+          ) : null}
+          {props.showNewBadge ? (
+            <span
+              className="shrink-0 rounded border border-update/35 bg-update/15 px-0.5 py-px text-3xs font-bold uppercase leading-none tracking-wide text-update-foreground"
+              aria-label={gt`New model`}
+            >
+              {gt({ context: "badge on a newly added model" })`New`}
+            </span>
+          ) : null}
+          {props.unavailable ? (
+            <Badge variant="outline" size="sm">
+              <T context="badge on a model that cannot be selected">Unavailable</T>
+            </Badge>
+          ) : null}
+        </div>
+        {props.notice ? (
+          <div
+            className="mt-1 text-xs font-normal leading-snug text-muted-foreground wrap-break-word"
+            dir={textDirection(props.notice)}
+          >
+            {props.notice}
+          </div>
         ) : null}
       </div>
 

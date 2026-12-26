@@ -1,7 +1,7 @@
 <h1 align="center">mncode</h1>
 
 <p align="center">
-  <strong>mncode</strong> (<code>v0.1.17-pr.16076.103</code>) is an unofficial fork of the MIT-licensed
+  <strong>mncode</strong> (<code>v0.1.18-pr.16076.104</code>) is an unofficial fork of the MIT-licensed
   <a href="https://github.com/pingdotgg/t3code">T3 Code</a> source code that adds the
   <strong>Agent Control Plane</strong>, <strong>Bots</strong>, <strong>OpenConnect</strong>
   (100% Cloudflare-native open-source relay &amp; Passkey/OAuth auth with zero Clerk),
@@ -21,7 +21,7 @@
   <a href="./TRADEMARK.md">Trademarks</a>
 </p>
 
-Everything else builds on the MIT-licensed T3 Code architecture: the same threads, projects, Git worktrees, remote environments, and coding-agent providers (Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, and any [ACP](./docs/user/providers-acp.md) agent) across **web**, **desktop (Electron)**, and **mobile (iOS &amp; Android)**.
+Everything else builds on the MIT-licensed T3 Code architecture: the same threads, projects, Git worktrees, remote environments, and coding-agent providers (Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, GitHub Copilot, and any [ACP](./docs/user/providers-acp.md) agent) across **web**, **desktop (Electron)**, and **mobile (iOS &amp; Android)**.
 
 ## What mncode adds
 
@@ -71,7 +71,7 @@ Persistent, workspace-aware agents integrated into mncode's server, web, desktop
 
 ## Building and running from source
 
-Prerequisites: **Node.js `26.13.1`** and **pnpm `12.14.0`** (see [development runbook](./docs/operations/00_development.md#first-checkout)).
+Prerequisites: **Node.js `26.15.1`** and **pnpm `12.26.0`** (see [development runbook](./docs/operations/00_development.md#first-checkout)).
 
 ```bash
 git clone https://github.com/mneves75/mncode.git

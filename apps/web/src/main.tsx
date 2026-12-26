@@ -10,6 +10,7 @@ import { trackKeyboardLayout } from "@t3tools/shared/keyboardLayout";
 import { hasCloudPublicConfig } from "./cloud/publicConfig";
 import { startAppServices } from "./appInit";
 import { AppRoot } from "./AppRoot";
+import { preloadConnectOnboardingDialog } from "./components/cloud/ConnectOnboardingDialogHost";
 import { whenLocaleReady } from "./i18n/runtime";
 import { chunkLoadState } from "./lib/chunkReloadGuard";
 
@@ -22,10 +23,7 @@ const router = startAppServices();
 // Onboarding spots a fresh sign-in only if it mounts before OpenConnect finishes hydrating, so its
 // chunk lands with the shell; a failed load is left to the dialog's own error boundary.
 const managedAuthShellModule = hasCloudPublicConfig()
-  ? Promise.all([
-      import("./cloud/OpenConnectManagedAuthShell"),
-      import("./components/cloud/ConnectOnboardingDialog").catch(() => null),
-    ]).then(([shell]) => shell)
+  ? import("./cloud/OpenConnectManagedAuthShell")
   : null;
 
 const initialRouteLoad = router.load();
@@ -40,6 +38,7 @@ if (isElectron) {
 
 export const startup = Promise.all([
   managedAuthShellModule?.then((module) => module.default) ?? null,
+  hasCloudPublicConfig() ? preloadConnectOnboardingDialog().catch(() => undefined) : null,
   // Chained so settings have usually hydrated; English resolves without a chunk load.
   initialRouteLoad.then(whenLocaleReady),
 ])

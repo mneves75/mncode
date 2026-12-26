@@ -18,6 +18,7 @@ import {
   ConnectOnboardingOptOutSchema,
   EMPTY_CONNECT_ONBOARDING_OPT_OUT_STATE,
 } from "~/cloud/connectOnboarding";
+import { isRestoredAccount } from "~/cloud/managedAuth";
 import { useCloudLinkController } from "~/cloud/useCloudLinkController";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { useUpdatePrimarySettings } from "~/hooks/useSettings";
@@ -64,7 +65,7 @@ function canPublishOnEnvironment(id: EnvironmentId | null): boolean {
   );
 }
 
-export default function ConnectOnboardingDialog() {
+export function ConnectOnboardingDialog() {
   const { isLoaded, isSignedIn, userId } = useAuth({ treatPendingAsSignedOut: false });
   const gt = useGT();
   const m = useMessages();
@@ -128,7 +129,11 @@ export default function ConnectOnboardingDialog() {
     const nextAccount = isSignedIn && userId ? userId : null;
     if (nextAccount !== observedAccount) {
       setObservedAccount(nextAccount);
-      if (observedAccount !== undefined && nextAccount !== null) {
+      if (
+        observedAccount !== undefined &&
+        nextAccount !== null &&
+        !isRestoredAccount(nextAccount)
+      ) {
         setRequestedAccount(nextAccount);
       }
     }

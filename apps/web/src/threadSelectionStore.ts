@@ -4,6 +4,8 @@ export interface ThreadSelectionState {
   selectionMode: boolean;
   selectedThreadKeys: ReadonlySet<string>;
   anchorThreadKey: string | null;
+  /** What the last range from this anchor added, so the next one can replace it. */
+  rangeThreadKeys: ReadonlySet<string>;
 }
 
 interface ThreadSelectionStore extends ThreadSelectionState {
@@ -37,6 +39,7 @@ export const useThreadSelectionStore = create<ThreadSelectionStore>((set, get) =
   selectionMode: false,
   selectedThreadKeys: EMPTY_SET,
   anchorThreadKey: null,
+  rangeThreadKeys: EMPTY_SET,
 
   enterSelectionMode: (initialThreadKeys) => {
     set((state) => {
@@ -45,6 +48,7 @@ export const useThreadSelectionStore = create<ThreadSelectionStore>((set, get) =
           selectionMode: true,
           selectedThreadKeys: new Set(initialThreadKeys),
           anchorThreadKey: initialThreadKeys.at(-1) ?? null,
+          rangeThreadKeys: EMPTY_SET,
         };
       }
       if (state.selectionMode) return state;
@@ -56,6 +60,7 @@ export const useThreadSelectionStore = create<ThreadSelectionStore>((set, get) =
     set({
       selectedThreadKeys: new Set(threadKeys),
       anchorThreadKey: threadKeys.at(-1) ?? null,
+      rangeThreadKeys: EMPTY_SET,
     });
   },
 
@@ -64,6 +69,7 @@ export const useThreadSelectionStore = create<ThreadSelectionStore>((set, get) =
       selectionMode: true,
       selectedThreadKeys: EMPTY_SET,
       anchorThreadKey: null,
+      rangeThreadKeys: EMPTY_SET,
     });
   },
 
@@ -84,9 +90,12 @@ export const useThreadSelectionStore = create<ThreadSelectionStore>((set, get) =
         next.add(threadKey);
       }
       const keptAnchor = state.anchorThreadKey === threadKey ? null : state.anchorThreadKey;
+      const anchorThreadKey = next.has(threadKey) ? threadKey : keptAnchor;
       return {
         selectedThreadKeys: next,
-        anchorThreadKey: next.has(threadKey) ? threadKey : keptAnchor,
+        anchorThreadKey,
+        rangeThreadKeys:
+          anchorThreadKey === state.anchorThreadKey ? state.rangeThreadKeys : EMPTY_SET,
       };
     });
   },
@@ -97,30 +106,28 @@ export const useThreadSelectionStore = create<ThreadSelectionStore>((set, get) =
         !state.selectionMode && state.selectedThreadKeys.size === 0
           ? openThreadKey
           : state.anchorThreadKey;
-      if (anchor === null) {
-        const next = new Set(state.selectedThreadKeys);
-        next.add(threadKey);
-        return { selectedThreadKeys: next, anchorThreadKey: threadKey };
-      }
+      const next = new Set(state.selectedThreadKeys);
+      for (const key of state.rangeThreadKeys) next.delete(key);
 
-      const anchorIndex = orderedThreadKeys.indexOf(anchor);
+      const anchorIndex = anchor === null ? -1 : orderedThreadKeys.indexOf(anchor);
       const targetIndex = orderedThreadKeys.indexOf(threadKey);
       if (anchorIndex === -1 || targetIndex === -1) {
-        const next = new Set(state.selectedThreadKeys);
         next.add(threadKey);
-        return { selectedThreadKeys: next, anchorThreadKey: threadKey };
+        return {
+          selectedThreadKeys: next,
+          anchorThreadKey: threadKey,
+          rangeThreadKeys: EMPTY_SET,
+        };
       }
 
       const start = Math.min(anchorIndex, targetIndex);
       const end = Math.max(anchorIndex, targetIndex);
-      const next = new Set(state.selectedThreadKeys);
-      for (let i = start; i <= end; i++) {
-        const key = orderedThreadKeys[i];
-        if (key !== undefined) {
-          next.add(key);
-        }
-      }
-      return { selectedThreadKeys: next, anchorThreadKey: anchor };
+      const added = orderedThreadKeys.slice(start, end + 1).filter((key) => !next.has(key));
+      return {
+        selectedThreadKeys: new Set([...next, ...added]),
+        anchorThreadKey: anchor,
+        rangeThreadKeys: new Set(added),
+      };
     });
   },
 
@@ -133,7 +140,12 @@ export const useThreadSelectionStore = create<ThreadSelectionStore>((set, get) =
     ) {
       return;
     }
-    set({ selectionMode: false, selectedThreadKeys: EMPTY_SET, anchorThreadKey: null });
+    set({
+      selectionMode: false,
+      selectedThreadKeys: EMPTY_SET,
+      anchorThreadKey: null,
+      rangeThreadKeys: EMPTY_SET,
+    });
   },
 
   removeFromSelection: (threadKeys) => {
@@ -153,7 +165,11 @@ export const useThreadSelectionStore = create<ThreadSelectionStore>((set, get) =
         state.anchorThreadKey !== null && toRemove.has(state.anchorThreadKey)
           ? null
           : state.anchorThreadKey;
-      return { selectedThreadKeys: next, anchorThreadKey: newAnchor };
+      return {
+        selectedThreadKeys: next,
+        anchorThreadKey: newAnchor,
+        rangeThreadKeys: newAnchor === null ? EMPTY_SET : state.rangeThreadKeys,
+      };
     });
   },
 

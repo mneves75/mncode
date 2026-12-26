@@ -24,6 +24,7 @@ import {
 import { userFacingDispatchErrorMessage } from "../orchestration-v2/UserFacingErrors.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
+import { isUnreachableFolder } from "../workspace/WorkspacePaths.ts";
 import * as ManagedProjectFolders from "./ManagedProjectFolders.ts";
 import * as ProjectService from "./ProjectService.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
@@ -192,7 +193,7 @@ const make = Effect.gen(function* () {
       .lstat(trimmedFolder)
       .pipe(
         Effect.mapError((error) =>
-          error.reason._tag === "NotFound"
+          isUnreachableFolder(error)
             ? new ThreadWorkspaceError({ reason: "This thread's folder does not exist on disk." })
             : new ThreadWorkspaceError({ reason: "Could not inspect this thread's folder." }),
         ),
