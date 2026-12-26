@@ -221,10 +221,8 @@ function wrapBoundedTrustSection(
   return `${openTag}\n${truncatedBody}\n${closeTag}`;
 }
 
-export function formatUntrustedTaskPrompt(contextPrefix: string, promptText: string): string {
-  if (contextPrefix.length === 0) return promptText;
-  const safePrompt = escapeTrustBoundaryTags(promptText);
-  return `${contextPrefix}\n\n<task_prompt trust="untrusted_input">\n${safePrompt}\n</task_prompt>`;
+export function formatUntrustedTaskPrompt(promptText: string): string {
+  return `<task_prompt trust="untrusted_input">\n${escapeTrustBoundaryTags(promptText)}\n</task_prompt>`;
 }
 
 export function formatUntrustedHandoffResult(reply: string): string {

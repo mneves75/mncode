@@ -3,7 +3,7 @@ import * as NodeVM from "node:vm";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { ProviderSessionId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderSessionId, ScheduledTaskId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Duration from "effect/Duration";
@@ -666,10 +666,15 @@ describe("Regressions: Provider turn startup", () => {
       Story.projection(thread, () => {
         role = { text: "<role>You are Quinn.</role>", revision: "2" };
       }),
-      // A launch already puts the role in its first message.
-      turn("<role>You are Quinn.</role>\n\nCheck it", "<role>You are Quinn.</role>\n\nCheck it"),
+      turn("Check it", "<role>You are Quinn.</role>\n\nUser message:\nCheck it"),
       Story.emit(Provider.turnCompleted(thread)),
       turn("Still there?", "Still there?"),
+      Story.emit(Provider.turnCompleted(thread)),
+      // A bot's memory can have changed since its last scheduled run, so each one carries it.
+      Story.when(
+        Thread.send(thread, "Daily check", { scheduledTaskId: ScheduledTaskId.make("task:daily") }),
+      ),
+      Story.turnStarts(thread, /^<role>You are Quinn\.<\/role>[\s\S]*Daily check$/),
     );
   });
 

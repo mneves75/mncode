@@ -2294,18 +2294,20 @@ export const layer: Layer.Layer<
       });
       const owesStandingContext = (target: OrchestrationV2ProviderThread) =>
         standingContext !== null &&
-        !toldContexts.holds(target.id, {
-          ...standingContextState(target),
-          revision: standingContext.revision,
-          wasLost: (runId) => {
-            const carrier = projection.runs.find((source) => source.id === runId);
-            return (
-              carrier !== undefined &&
-              carrier.status !== "completed" &&
-              (carrier.status === "rolled_back" || !deliveredRunIds().has(runId))
-            );
-          },
-        });
+        // Scheduled runs can be a day apart, and only a new role changes the revision.
+        (providerMessage.scheduledTaskId !== undefined ||
+          !toldContexts.holds(target.id, {
+            ...standingContextState(target),
+            revision: standingContext.revision,
+            wasLost: (runId) => {
+              const carrier = projection.runs.find((source) => source.id === runId);
+              return (
+                carrier !== undefined &&
+                carrier.status !== "completed" &&
+                (carrier.status === "rolled_back" || !deliveredRunIds().has(runId))
+              );
+            },
+          }));
       const tokenCap = yield* handoffTokenCapConfig.pipe(
         Effect.orElseSucceed(() => DEFAULT_HANDOFF_TOKEN_CAP),
       );
@@ -3707,13 +3709,7 @@ export const layer: Layer.Layer<
             compact || (turnInput.resume && !prompted) || !owesStandingContext(targetThread)
               ? null
               : standingContext;
-          const context = [
-            // A launch already opens its message with it.
-            owedContext === null || requestText.startsWith(owedContext.text)
-              ? ""
-              : owedContext.text,
-            pendingContext,
-          ]
+          const context = [owedContext?.text ?? "", pendingContext]
             .filter((part) => part !== "")
             .join("\n\n");
           const text = slashCommand ? ownText : withInlineContext(context, requestText);

@@ -392,9 +392,11 @@ describe("BotService end-to-end lifecycle, Hatch, multi-project, nested threads 
               prompt: "Audit PR #42",
             });
             const lastLaunchPrompt = capturedThreadLaunches.at(-1)?.initialMessage?.text ?? "";
-            assert.include(lastLaunchPrompt, '<bot_identity trust="trusted">');
-            assert.include(lastLaunchPrompt, '<bot_memory trust="untrusted_data">');
-            assert.include(lastLaunchPrompt, '<task_prompt trust="untrusted_input">');
+            // The turn adds the role and memory. A copy here goes stale if either changes first.
+            assert.equal(
+              lastLaunchPrompt,
+              '<task_prompt trust="untrusted_input">\nAudit PR #42\n</task_prompt>',
+            );
 
             // B-02: launchThread (with enforceRateLimit) and runRoutineTest enforce maxAutonomousRunsPerHour.
             yield* bots.updateSettings({ maxAutonomousRunsPerHour: 2 });
@@ -610,8 +612,8 @@ describe("BotService end-to-end lifecycle, Hatch, multi-project, nested threads 
               "routine",
               "Thread must be linked as kind=routine BEFORE its first turn launches",
             );
-            assert.include(firstLaunch.prompt, '<bot_identity trust="trusted">');
-            assert.include(firstLaunch.prompt, "Always check CI flakes");
+            assert.notInclude(firstLaunch.prompt, '<bot_identity trust="trusted">');
+            assert.notInclude(firstLaunch.prompt, "Always check CI flakes");
             assert.include(firstLaunch.prompt, "Playbook v2: check disk AND memory");
             assert.notInclude(firstLaunch.prompt, "Playbook v1: check disk");
 

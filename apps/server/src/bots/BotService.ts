@@ -1293,11 +1293,6 @@ const make = Effect.gen(function* () {
       }
 
       const modelSelection = yield* resolveDefaultModelSelection(record.preferredModelSelection);
-      const contextPrefix = yield* memory
-        .buildBotPromptContext(record, { projectId })
-        .pipe(Effect.orElseSucceed(() => ""));
-      const combinedPrompt =
-        promptText === undefined ? undefined : formatUntrustedTaskPrompt(contextPrefix, promptText);
 
       const candidateThreadId =
         options?.threadId ?? ThreadId.make(`thread_${yield* random.uuidV4()}`);
@@ -1328,9 +1323,11 @@ const make = Effect.gen(function* () {
           runtimeMode: record.defaultRuntimeMode ?? DEFAULT_RUNTIME_MODE,
           interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
           workspaceStrategy: { type: "root" },
-          ...(combinedPrompt === undefined
+          ...(promptText === undefined
             ? {}
-            : { initialMessage: { text: combinedPrompt, attachments: [] } }),
+            : {
+                initialMessage: { text: formatUntrustedTaskPrompt(promptText), attachments: [] },
+              }),
           createdBy: options?.createdBy ?? "agent",
           creationSource: "server",
         })
@@ -1670,11 +1667,6 @@ const make = Effect.gen(function* () {
               : playbookFile.content;
         }
 
-        const contextPrefix = yield* memory
-          .buildBotPromptContext(bot, { projectId: input.task.projectId })
-          .pipe(Effect.orElseSucceed(() => ""));
-        const combinedPrompt = formatUntrustedTaskPrompt(contextPrefix, taskPrompt);
-
         const existingThreadLink = yield* store.getThreadLink(input.targetThreadId).pipe(
           Effect.mapError(
             (err) =>
@@ -1710,7 +1702,7 @@ const make = Effect.gen(function* () {
           }
         }
 
-        return { prompt: combinedPrompt };
+        return { prompt: formatUntrustedTaskPrompt(taskPrompt) };
       }),
       onDispatched: Effect.fn("BotService.onScheduledRoutineDispatched")(function* (input) {
         const preLinkedId = pendingPreLinkedRoutines.get(input.task.id);
@@ -1743,8 +1735,7 @@ const make = Effect.gen(function* () {
   }
 
   if (Option.isSome(threadTurnContextOpt)) {
-    // A launch and a routine put the role in the message they send. This covers every other way to
-    // reach a bot: its main conversation, a reply in an old thread, a compacted session.
+    // The only place a bot's role and memory are added, so a message never carries a stale copy.
     yield* threadTurnContextOpt.value.register((input) =>
       Effect.gen(function* () {
         const link = yield* store.getThreadLink(input.threadId);
