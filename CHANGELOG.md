@@ -2,7 +2,7 @@
 
 All notable changes to **mncode** are documented in this file.
 
-## [Unreleased]
+## [0.1.18-pr.16076.105] - 2026-12-26
 
 - **Bots keep their role in every conversation:** the main conversation, and any thread that lost its provider session, now starts with the bot's role and memory. Before, only routines and launched threads had them.
 - **A bot hears back from the bot it asked:** when a bot hands work to another bot, the result returns to its conversation and it continues from there, within its hourly limit. In a longer chain, each bot waits until everything it asked for has ended. Handoffs you start on screen, mentions and cancelled handoffs wake nobody.
