@@ -232,7 +232,6 @@ import {
   buildLinkedThreadActionItems,
   buildCommandPaletteRows,
   enumerateCommandPaletteItems,
-  newThreadNoProjectIndex,
   findHighlightedCommandPaletteItem,
   type CommandPaletteActionItem,
   type CommandPaletteOpenIntent,
@@ -1117,14 +1116,14 @@ function OpenCommandPaletteDialog(props: {
 
   const openingOrderThreadItems = useOrderWhileOpen(
     (() => {
-      const isScratch = (project: CommandPaletteProject) =>
-        isScratchProject(project, scratchWorkspaceRootFor(project.environmentId));
       const currentEntry =
         currentProjectId === null
           ? undefined
           : projectPickerEntries.find((entry) => entry.isPreferred);
       const projectItems = buildNewThreadInProjectItems({
-        projects: pickerProjects.filter((project) => !isScratch(project)),
+        entries: projectPickerEntries,
+        isScratch: (project) =>
+          isScratchProject(project, scratchWorkspaceRootFor(project.environmentId)),
         currentProjectKey: currentEntry
           ? `${currentEntry.targetProject.environmentId}:${currentEntry.targetProject.id}`
           : null,
@@ -1134,32 +1133,16 @@ function OpenCommandPaletteDialog(props: {
         runProject: async (project) => {
           await handleNewThread(scopeProjectRef(project.environmentId, project.id));
         },
+        noProject:
+          scratchTargetEnvironmentId === null
+            ? null
+            : {
+                title: gt`No project`,
+                shortcutCommand: "chat.newWithoutProject",
+                run: () => startScratchThread(scratchTargetEnvironmentId),
+              },
       });
-      if (scratchTargetEnvironmentId === null) return projectItems;
-
-      const noProjectIndex = newThreadNoProjectIndex(
-        projectPickerEntries.map(({ group, targetProject, isPreferred }) => ({
-          isScratch: isScratchProject(
-            targetProject,
-            scratchWorkspaceRootFor(targetProject.environmentId),
-          ),
-          pinned: group.pinned,
-          isPreferred,
-        })),
-      );
-      return [
-        ...projectItems.slice(0, noProjectIndex),
-        {
-          kind: "action" as const,
-          value: NEW_THREAD_NO_PROJECT_VALUE,
-          searchTerms: ["no project", "without project", "none"],
-          title: gt`No project`,
-          icon: <MessageSquareDashedIcon className={ITEM_ICON_CLASS} />,
-          shortcutCommand: "chat.newWithoutProject" as const,
-          run: () => startScratchThread(scratchTargetEnvironmentId),
-        },
-        ...projectItems.slice(noProjectIndex),
-      ];
+      return projectItems;
     })(),
     rowOrderKey("new-thread-in"),
     true,
@@ -3789,6 +3772,7 @@ function OpenCommandPaletteDialog(props: {
           rows={resultRows.rows}
           listRef={resultListRef}
           highlight={highlight}
+          highlightsFirstRow={autoHighlightsFirstRow}
           pendingItemValue={pendingBrowseItemValue}
           isActionsOnly={isActionsOnly}
           keybindings={keybindings}

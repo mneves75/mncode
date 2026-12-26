@@ -21,7 +21,7 @@
   <a href="./TRADEMARK.md">Trademarks</a>
 </p>
 
-Everything else builds on the MIT-licensed T3 Code architecture: the same threads, projects, Git worktrees, remote environments, and coding-agent providers (Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, and any [ACP](./docs/user/providers-acp.md) agent) across **web**, **desktop (Electron)**, and **mobile (iOS &amp; Android)**.
+Everything else builds on the MIT-licensed T3 Code architecture: the same threads, projects, Git worktrees, remote environments, and coding-agent providers (Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, GitHub Copilot, and any [ACP](./docs/user/providers-acp.md) agent) across **web**, **desktop (Electron)**, and **mobile (iOS &amp; Android)**.
 
 ## What mncode adds
 
