@@ -3,7 +3,7 @@ import * as NodeVM from "node:vm";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { ProviderSessionId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderSessionId, ScheduledTaskId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Duration from "effect/Duration";
@@ -621,6 +621,83 @@ describe("Regressions: Provider turn startup", () => {
         thread,
         /^(?![\s\S]*MARKER_UPDATE_BODY)[\s\S]*mn_thread_read .*"itemId":"turn-item:message:/,
       ),
+    );
+  });
+
+  it.effect("tells a bot's conversation its role once, and again when the agent lost it", () => {
+    const thread = Thread.ref("bot-main");
+    let role = { text: "<role>You are Mira.</role>", revision: "1" };
+    const turn = (send: string, received: string) => [
+      Story.when(Thread.send(thread, send)),
+      ...Story.turnStarts(thread, received),
+    ];
+    const withRole = (text: string) => `<role>You are Mira.</role>\n\nUser message:\n${text}`;
+    return Story.make({
+      name: "standing-context",
+      standingContext: ({ threadId }) => Effect.sync(() => (threadId === thread ? role : null)),
+    })(
+      Story.when(Thread.create(thread)),
+      // A native command only runs when it opens the prompt, so the role waits for the next turn.
+      turn("/status", "/status"),
+      Story.emit(Provider.turnCompleted(thread)),
+      turn("Who are you?", withRole("Who are you?")),
+      // The chat shows what the user wrote, not what the server added.
+      Story.projection(thread, (p) => {
+        assert.deepEqual(
+          p.messages.filter((message) => message.role === "user").map((message) => message.text),
+          ["/status", "Who are you?"],
+        );
+      }),
+      Story.emit(Provider.turnCompleted(thread)),
+
+      turn("And now?", "And now?"),
+      Story.emit(
+        Provider.turnItem(thread, {
+          id: "compacted",
+          type: "compaction",
+          driver: ProviderDriverKind.make("codex"),
+          status: "completed",
+        }),
+      ),
+      Story.emit(Provider.turnCompleted(thread)),
+      turn("After compaction", withRole("After compaction")),
+      Story.emit(Provider.turnCompleted(thread)),
+
+      Story.projection(thread, () => {
+        role = { text: "<role>You are Quinn.</role>", revision: "2" };
+      }),
+      turn("Check it", "<role>You are Quinn.</role>\n\nUser message:\nCheck it"),
+      Story.emit(Provider.turnCompleted(thread)),
+      turn("Still there?", "Still there?"),
+      Story.emit(Provider.turnCompleted(thread)),
+      // A bot's memory can have changed since its last scheduled run, so each one carries it.
+      Story.when(
+        Thread.send(thread, "Daily check", { scheduledTaskId: ScheduledTaskId.make("task:daily") }),
+      ),
+      Story.turnStarts(thread, /^<role>You are Quinn\.<\/role>[\s\S]*Daily check$/),
+    );
+  });
+
+  it.effect("sends a bot's role together with a message that arrived during startup", () => {
+    const thread = Thread.ref("bot-joined-steer");
+    return Story.make({
+      name: "standing-context-joined-steer",
+      standingContext: () => Effect.succeed({ text: "<role>You are Mira.</role>", revision: "1" }),
+      providers: { codex: { scriptOpenSession: true } },
+    })(
+      Story.when(Thread.create(thread)),
+      Story.when(Thread.send(thread, "Check the build")),
+      Story.call(Provider.openSession, { threadId: thread }),
+      Story.when(Thread.steer(thread, "And the tests")),
+      Story.succeed(Provider.openSession),
+      Story.turnStarts(
+        thread,
+        "<role>You are Mira.</role>\n\nUser message:\nCheck the build\n\nAnd the tests",
+      ),
+      Story.emit(Provider.turnCompleted(thread)),
+      Story.runs(thread, ["completed", "cancelled"]),
+      // The joined message's own run never started, so the thread does not read as stopped.
+      Story.shell(thread, (shell) => assert.equal(shell.status, "completed")),
     );
   });
 });

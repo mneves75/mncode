@@ -285,6 +285,7 @@ import * as UsageService from "./usage/UsageService.ts";
 import * as WrappedService from "./wrapped/WrappedService.ts";
 import * as CodexUsageHistory from "./usage/CodexUsageHistory.ts";
 import * as RuntimeLayer from "./orchestration-v2/runtimeLayer.ts";
+import * as ThreadTurnContext from "./orchestration-v2/ThreadTurnContext.ts";
 import * as ThreadViewers from "./orchestration-v2/ThreadViewers.ts";
 import * as WorkflowForge from "./workflows/WorkflowForge.ts";
 import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
@@ -752,6 +753,7 @@ const layerOrchestrationV2Runtime = RuntimeLayer.layerProduction.pipe(
     ),
   ),
   Layer.provide(ScheduledTaskDispatchHooks.layer),
+  Layer.provide(ThreadTurnContext.layer),
 );
 
 const layerOrchestrationApplication = Layer.merge(
@@ -1044,6 +1046,7 @@ const layerRuntimeCoreDependencies = layerRuntimeCoreDependenciesBase.pipe(
 
 const layerRuntimeDependencies = BotsLayer.pipe(
   Layer.provideMerge(ScheduledTaskDispatchHooks.layer),
+  Layer.provideMerge(ThreadTurnContext.layer),
   Layer.provideMerge(
     layerRuntimeCoreDependencies.pipe(
       Layer.provideMerge(layerUsage),

@@ -197,7 +197,8 @@ const BotPlaybookSaveTool = Tool.make("bot_playbook_save", {
 
 const BotHandoffCreateTool = Tool.make("bot_handoff_create", {
   ...shared,
-  description: "Create a loop-safe, depth-bounded handoff from one bot to another.",
+  description:
+    "Hand work off from this bot to another. The result comes back to this conversation as a new message when the work ends, so end your turn instead of polling.",
   parameters: BotHandoffCreateInput,
   success: Schema.Struct({ handoff: BotHandoff }),
 })

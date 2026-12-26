@@ -56,6 +56,7 @@ import * as ServerConfig from "../config.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as ThreadTurnContext from "../orchestration-v2/ThreadTurnContext.ts";
 import * as ScheduledTaskDispatchHooks from "../scheduledTasks/ScheduledTaskDispatchHooks.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import { telegramSecretKeysForBot } from "./BotAutomationPolicy.ts";
@@ -162,6 +163,11 @@ export class BotService extends Context.Service<
     readonly updateSettings: (
       input: BotSettingsUpdateInput,
     ) => Effect.Effect<BotGlobalSettings, BotOperationError>;
+    /** Spends one of the bot's hourly autonomous runs, or fails when none is left. */
+    readonly enforceAutonomousRunBudget: (
+      botId: BotId,
+      source: "routine" | "handoff",
+    ) => Effect.Effect<void, BotOperationError>;
     readonly withWriteLock: <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
     readonly isDeleting: (botId: BotId) => boolean;
   }
@@ -227,6 +233,7 @@ const make = Effect.gen(function* () {
   const dispatchHooksOpt = yield* Effect.serviceOption(
     ScheduledTaskDispatchHooks.ScheduledTaskDispatchHooks,
   );
+  const threadTurnContextOpt = yield* Effect.serviceOption(ThreadTurnContext.ThreadTurnContext);
   const providerRegistryOpt = yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry);
   const automationStoreOpt = yield* Effect.serviceOption(BotAutomationStore.BotAutomationStore);
   const secretStoreOpt = yield* Effect.serviceOption(ServerSecretStore.ServerSecretStore);
@@ -1286,11 +1293,6 @@ const make = Effect.gen(function* () {
       }
 
       const modelSelection = yield* resolveDefaultModelSelection(record.preferredModelSelection);
-      const contextPrefix = yield* memory
-        .buildBotPromptContext(record, { projectId })
-        .pipe(Effect.orElseSucceed(() => ""));
-      const combinedPrompt =
-        promptText === undefined ? undefined : formatUntrustedTaskPrompt(contextPrefix, promptText);
 
       const candidateThreadId =
         options?.threadId ?? ThreadId.make(`thread_${yield* random.uuidV4()}`);
@@ -1321,9 +1323,11 @@ const make = Effect.gen(function* () {
           runtimeMode: record.defaultRuntimeMode ?? DEFAULT_RUNTIME_MODE,
           interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
           workspaceStrategy: { type: "root" },
-          ...(combinedPrompt === undefined
+          ...(promptText === undefined
             ? {}
-            : { initialMessage: { text: combinedPrompt, attachments: [] } }),
+            : {
+                initialMessage: { text: formatUntrustedTaskPrompt(promptText), attachments: [] },
+              }),
           createdBy: options?.createdBy ?? "agent",
           creationSource: "server",
         })
@@ -1663,11 +1667,6 @@ const make = Effect.gen(function* () {
               : playbookFile.content;
         }
 
-        const contextPrefix = yield* memory
-          .buildBotPromptContext(bot, { projectId: input.task.projectId })
-          .pipe(Effect.orElseSucceed(() => ""));
-        const combinedPrompt = formatUntrustedTaskPrompt(contextPrefix, taskPrompt);
-
         const existingThreadLink = yield* store.getThreadLink(input.targetThreadId).pipe(
           Effect.mapError(
             (err) =>
@@ -1703,7 +1702,7 @@ const make = Effect.gen(function* () {
           }
         }
 
-        return { prompt: combinedPrompt };
+        return { prompt: formatUntrustedTaskPrompt(taskPrompt) };
       }),
       onDispatched: Effect.fn("BotService.onScheduledRoutineDispatched")(function* (input) {
         const preLinkedId = pendingPreLinkedRoutines.get(input.task.id);
@@ -1735,6 +1734,29 @@ const make = Effect.gen(function* () {
     });
   }
 
+  if (Option.isSome(threadTurnContextOpt)) {
+    // The only place a bot's role and memory are added, so a message never carries a stale copy.
+    yield* threadTurnContextOpt.value.register((input) =>
+      Effect.gen(function* () {
+        const link = yield* store.getThreadLink(input.threadId);
+        if (link === null || deletingBotIds.has(link.botId)) return null;
+        const bot = yield* store.getBot(link.botId);
+        if (bot === null || bot.archivedAt !== null) return null;
+        // The file is what the text is built from, and it can change without the bot's record.
+        // Read first: a change in between is then told once more instead of missed.
+        const identity = yield* memory.readFile(bot, "IDENTITY.md");
+        const text = yield* memory.buildBotPromptContext(bot, { projectId: input.projectId });
+        return text === "" ? null : { text, revision: identity?.sha256 ?? bot.identityHash };
+      }).pipe(
+        Effect.mapError(
+          (cause) =>
+            new ThreadTurnContext.StandingContextError({ threadId: input.threadId, cause }),
+        ),
+        Effect.withSpan("BotService.standingContext"),
+      ),
+    );
+  }
+
   const withWriteLock: BotService["Service"]["withWriteLock"] = Effect.fn(
     "BotService.withWriteLock",
   )(function* (effect) {
@@ -1760,6 +1782,7 @@ const make = Effect.gen(function* () {
     runRoutineTest,
     getSettings,
     updateSettings,
+    enforceAutonomousRunBudget,
     withWriteLock,
     isDeleting: (botId) => deletingBotIds.has(botId),
   });

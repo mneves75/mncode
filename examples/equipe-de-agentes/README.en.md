@@ -1,0 +1,104 @@
+# An agent team for mncode
+
+[Português](README.md)
+
+Three agents with separate jobs. **Mira** defines what "done" means, **Forge** builds, and **Quinn** tries to prove it wrong. You make one request and decide at the end.
+
+```
+you ──request──▶ Mira ──criteria──▶ Forge ──commit──▶ Quinn
+                  ▲                    ▲                 │
+                  │                    └─────refused─────┤
+                  └───────approved, with the evidence────┘
+```
+
+## When to use it
+
+| Situation                                                                  | Use                                     |
+| -------------------------------------------------------------------------- | --------------------------------------- |
+| A question, some text, a one-line edit                                     | A single agent                          |
+| A change where a mistake is expensive, such as prices, data or permissions | The team                                |
+| Several unrelated tasks                                                    | One agent per task, in separate threads |
+| One large change you are tempted to split between two builders             | One builder, one part at a time         |
+
+The team costs more than one agent, because each of them reads the project again. In the example shop it used 4 times the tokens and 7 times the time to build a coupon, and the single agent got it right too. What the team delivers is the whole cycle without you carrying messages between agents: it builds, checks with another model, fixes and checks again. The numbers and the conversations are in [`provas/`](provas/README.en.md).
+
+## The seven steps
+
+The first four put the team to work.
+
+You need mncode open, your project in a Git repository and at least one connected agent. Two are better, from different providers, so that one checks the other.
+
+> **Version.** From 0.1.18-pr.16076.105 on, a bot carries its role into every conversation. In earlier versions, the main conversation does not get it. There, start your first request with `Follow the team-lead skill.`
+
+**1. Copy the skills into the project.** Replace `PATH` with the folder where you opened this pack and run this at the project's root:
+
+```sh
+mkdir -p .agents/skills .claude/skills
+cp -R PATH/en/skills/* .agents/skills/
+cp -R PATH/en/skills/* .claude/skills/
+```
+
+Codex reads `.agents/skills`, Claude Code reads `.claude/skills`, and OpenCode reads both.
+
+Then commit them. Forge and Quinn work in copies made from the last commit. Without this, they do not see the skills.
+
+```sh
+git add .agents/skills .claude/skills
+git commit -m "Add the team's skills"
+```
+
+**2. Create Mira and Quinn** with [prompts/1-create-the-team.md](en/prompts/1-create-the-team.md).
+
+**3. Test Quinn** with [prompts/2-test-quinn.md](en/prompts/2-test-quinn.md). If she approves the wrong delivery, do not go further.
+
+**4. Make the first request** with [prompts/3-first-request.md](en/prompts/3-first-request.md).
+
+**5. Ask for a check on something that already arrived** with [prompts/4-check-a-delivery.md](en/prompts/4-check-a-delivery.md).
+
+**6. Decide** with [prompts/5-decide-and-close.md](en/prompts/5-decide-and-close.md).
+
+**7. Turn it into a routine**, after a week of use, with [prompts/6-daily-routine.md](en/prompts/6-daily-routine.md).
+
+Want to practice first, in a project that does not matter? Use the pack's fictional shop. Its product names and messages are in Portuguese:
+
+```sh
+cp -R PATH/exemplo/loja-aurora ~/loja-aurora && cd ~/loja-aurora
+git init -b main && git add -A && git commit -m "Aurora shop"
+```
+
+## What is here
+
+| Folder          | For whom   | What it is                                                                                     |
+| --------------- | ---------- | ---------------------------------------------------------------------------------------------- |
+| `en/bots/`      | The bots   | Each one's role: what it does, how it answers and what it refuses                              |
+| `en/prompts/`   | You        | Texts ready to paste, in the order you use them                                                |
+| `en/skills/`    | The agents | The step-by-step method for each role                                                          |
+| `en/playbooks/` | Quinn      | The daily review, to use in a routine                                                          |
+| `exemplo/`      | You        | A fictional shop to practice on and, outside it, one right delivery and one with a planted bug |
+| `provas/`       | Skeptics   | Requests, answers, tests and consumption from a real run                                       |
+
+Forge does not need to be a bot. Mira calls a new builder for each change, with a clean context. Its role is in `bots/forge.md` in case you want a builder bot to talk to.
+
+## If something does not work
+
+| What you see                             | Likely cause                            | What to do                                                        |
+| ---------------------------------------- | --------------------------------------- | ----------------------------------------------------------------- |
+| You approved, but the bot did not appear | The agent finished before the approval  | Ask it to try again and approve while it works                    |
+| Mira writes the code herself             | The skills are not in the project       | Repeat steps 1 and 2                                              |
+| Forge says it cannot find the skill      | It has not been committed yet           | Step 2                                                            |
+| Quinn checks an old version              | She did not go to the delivered commit  | Ask for the output of her `git log -1`                            |
+| The task stops at an approval            | Mira's permission asks for confirmation | Approve it, or switch to **Auto** at the bottom of the model menu |
+| Quinn refuses over style                 | Vague criteria                          | Rewrite the criterion with the expected value                     |
+
+## Undo
+
+```sh
+git rm -r .agents/skills/team-* .claude/skills/team-*
+git commit -m "Remove the team's skills"
+```
+
+To delete a bot, open it in `/bots`, click **Edit** and then **Delete** and confirm with **Confirm delete**. The project copies the agents created are listed by `git worktree list`. Check each one before removing it with `git worktree remove`.
+
+## License
+
+MIT, like mncode. The shop, the names and the orders are fictional.

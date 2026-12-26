@@ -57,7 +57,10 @@ const fill = (value, local = {}) => {
   return walk(value);
 };
 
+// The SDK passes most flags as `--name=value`.
 const argValue = (name) => {
+  const joined = process.argv.find((arg) => arg.startsWith(`${name}=`));
+  if (joined !== undefined) return joined.slice(name.length + 1);
   const i = process.argv.indexOf(name);
   return i === -1 ? undefined : process.argv[i + 1];
 };

@@ -1,0 +1,13 @@
+{
+  "name": "loja-aurora",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "total": "node src/cli.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

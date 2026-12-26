@@ -32,6 +32,7 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as RunExecutionService from "./RunExecutionService.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
+import * as ThreadTurnContext from "./ThreadTurnContext.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
 import {
   type CheckpointId,
@@ -514,6 +515,10 @@ export const layer: Layer.Layer<
     const inferenceServers = yield* Effect.serviceOption(
       InferenceServerRegistry.InferenceServerRegistry,
     );
+
+    // Optional so orchestration test runtimes need no source; the server always provides it.
+    const threadTurnContext = yield* Effect.serviceOption(ThreadTurnContext.ThreadTurnContext);
+    const toldContexts = ThreadTurnContext.makeToldContexts();
 
     const linkedServerModelWindow = Effect.fn("ProviderTurnStartService.linkedServerModelWindow")(
       function* (selection: ModelSelection) {
@@ -2268,6 +2273,41 @@ export const layer: Layer.Layer<
       ]
         .filter((part) => part !== "")
         .join("\n\n");
+      // A native command only runs when it opens the prompt, so it goes without standing context.
+      const standingContext =
+        slashCommand || threadTurnContext._tag === "None"
+          ? null
+          : yield* threadTurnContext.value.resolve({
+              threadId: projection.thread.id,
+              projectId: projection.thread.projectId,
+            });
+      const compactionItems =
+        standingContext === null
+          ? []
+          : (yield* projectionStore.getThreadRecords(input.threadId, ["turnItems"], {
+              turnItemTypes: ["compaction"],
+              turnItemStatuses: ["completed"],
+            })).turnItems;
+      const standingContextState = (target: OrchestrationV2ProviderThread) => ({
+        nativeThreadId: target.nativeThreadRef?.nativeId ?? undefined,
+        compactionId: compactionItems.findLast((item) => item.providerThreadId === target.id)?.id,
+      });
+      const owesStandingContext = (target: OrchestrationV2ProviderThread) =>
+        standingContext !== null &&
+        // Scheduled runs can be a day apart, and only a new role changes the revision.
+        (providerMessage.scheduledTaskId !== undefined ||
+          !toldContexts.holds(target.id, {
+            ...standingContextState(target),
+            revision: standingContext.revision,
+            wasLost: (runId) => {
+              const carrier = projection.runs.find((source) => source.id === runId);
+              return (
+                carrier !== undefined &&
+                carrier.status !== "completed" &&
+                (carrier.status === "rolled_back" || !deliveredRunIds().has(runId))
+              );
+            },
+          }));
       const tokenCap = yield* handoffTokenCapConfig.pipe(
         Effect.orElseSucceed(() => DEFAULT_HANDOFF_TOKEN_CAP),
       );
@@ -2441,7 +2481,15 @@ export const layer: Layer.Layer<
             return handoffBudget({
               tokenCap,
               modelContextWindow,
-              userText: turnContext === "" ? userText : `${turnContext}\n\n${userText}`,
+              userText: [
+                standingContext !== null && owesStandingContext(loadedProviderThread)
+                  ? standingContext.text
+                  : "",
+                turnContext,
+                userText,
+              ]
+                .filter((part) => part !== "")
+                .join("\n\n"),
               attachments: promptAttachments,
               providerThread: budgetProviderThread,
               nativeContextEstimate:
@@ -3635,7 +3683,7 @@ export const layer: Layer.Layer<
             ),
             ...(pendingSideChatHandoff === undefined ? [] : [pendingSideChatHandoff]),
           ];
-          const context = [delivery.context, sideChatContext, turnContext]
+          const pendingContext = [delivery.context, sideChatContext, turnContext]
             .filter((part) => part !== "")
             .join("\n\n");
           const { restartContinuationOfRunId: _resumedRunId, ...promptedInput } = turnInput;
@@ -3650,12 +3698,20 @@ export const layer: Layer.Layer<
                     !turnInput.message.attachments.some((current) => current.id === missed.id),
                 );
           // Like pending history, pending images need a prompt; native resume carries none.
-          const prompted = context !== "" || missedAttachments.length > 0;
+          const prompted = pendingContext !== "" || missedAttachments.length > 0;
           // A resume that must be prompted still needs a request, or the agent has nothing to do.
           // A resume has no text of its own; any other start may have steers joined to it.
           const ownText = turnInput.resume ? userText : turnInput.message.text;
           const requestText =
             turnInput.resume && prompted && ownText === "" ? RESUME_PROMPT : ownText;
+          // Standing context rides on a prompt. Alone it never turns a native resume into one.
+          const owedContext =
+            compact || (turnInput.resume && !prompted) || !owesStandingContext(targetThread)
+              ? null
+              : standingContext;
+          const context = [owedContext?.text ?? "", pendingContext]
+            .filter((part) => part !== "")
+            .join("\n\n");
           const text = slashCommand ? ownText : withInlineContext(context, requestText);
           let offerRecorded = false;
           const onPromptOffer = Effect.suspend(() => {
@@ -3728,6 +3784,13 @@ export const layer: Layer.Layer<
                 : Effect.void,
             ),
           );
+          if (owedContext !== null) {
+            toldContexts.record(targetThread.id, {
+              ...standingContextState(targetThread),
+              revision: owedContext.revision,
+              runId: run.id,
+            });
+          }
           // Serialize acceptance writes against dropped-terminal restoration so neither overwrites the other.
           yield* inlineDeliveryLock.withPermits(1)(
             Effect.gen(function* () {
@@ -3896,9 +3959,10 @@ export const layer: Layer.Layer<
               }),
         ),
       );
-      const deliverySession = carriesPendingContext
-        ? makeDeliverySession(session, startWithHandoffs)
-        : session;
+      const deliverySession =
+        carriesPendingContext || owesStandingContext(runningProviderThread)
+          ? makeDeliverySession(session, startWithHandoffs)
+          : session;
       // Read last, so a steer edited or cancelled during startup is not sent as it was.
       const alone = { steers: [], promptText: userText, attachments: promptAttachments };
       const prompt =

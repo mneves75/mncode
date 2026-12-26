@@ -6,6 +6,7 @@ import {
   type RunId,
 } from "@t3tools/contracts/baseSchemas";
 import {
+  BOT_MAX_HANDOFF_DEPTH,
   BotOperationError,
   type BotHandoff,
   type BotHandoffCancelInput,
@@ -21,7 +22,6 @@ import * as Result from "effect/Result";
 import * as Semaphore from "effect/Semaphore";
 
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
-import { checkAutonomousRunBudget } from "./BotFactoryPolicy.ts";
 import { redactBotSummaryText } from "./BotMemoryService.ts";
 import * as BotService from "./BotService.ts";
 import { transitionBotHandoff, validateHandoffCreation } from "./BotStateMachines.ts";
@@ -40,7 +40,11 @@ export class BotHandoffService extends Context.Service<
       readonly botId?: BotId | undefined;
       readonly limit?: number | undefined;
     }) => Effect.Effect<ReadonlyArray<BotHandoff>, BotOperationError>;
-    readonly create: (input: BotHandoffCreateInput) => Effect.Effect<BotHandoff, BotOperationError>;
+    readonly create: (
+      input: BotHandoffCreateInput,
+      /** A bot that asked waits for the result. After a user's mention, no bot does. */
+      options?: { readonly requestedByBot?: boolean },
+    ) => Effect.Effect<BotHandoff, BotOperationError>;
     readonly start: (input: {
       readonly handoffId: BotHandoffId;
       readonly targetThreadId: ThreadId;
@@ -78,7 +82,7 @@ const make = Effect.gen(function* () {
   );
 
   const create: BotHandoffService["Service"]["create"] = Effect.fn("BotHandoffService.create")(
-    function* (input) {
+    function* (input, options) {
       return yield* botService.withWriteLock(
         lock.withPermits(1)(
           Effect.gen(function* () {
@@ -112,9 +116,10 @@ const make = Effect.gen(function* () {
             let depth = 1;
             let rootHandoffId: BotHandoffId | null = null;
             let resolvedParentId = input.parentHandoffId;
+            const ancestors: Array<BotHandoff> = [];
             if (resolvedParentId === undefined) {
               const activeParent = yield* store
-                .findActiveHandoffByTargetThread(input.sourceThreadId)
+                .findUnansweredHandoffByTargetThread(input.sourceThreadId)
                 .pipe(Effect.mapError(mapStoreError));
               if (activeParent !== null) {
                 resolvedParentId = activeParent.id;
@@ -132,6 +137,16 @@ const make = Effect.gen(function* () {
               }
               depth = parent.depth + 1;
               rootHandoffId = parent.rootHandoffId ?? parent.id;
+              for (
+                let ancestor: BotHandoff | null = parent;
+                ancestor !== null && ancestors.length < BOT_MAX_HANDOFF_DEPTH;
+                ancestor = yield* store
+                  .findUnansweredHandoffByTargetThread(ancestor.sourceThreadId)
+                  .pipe(Effect.mapError(mapStoreError))
+              ) {
+                // It may have ended, but the chain goes on through it until its result is back.
+                ancestors.push({ ...ancestor, status: "working" });
+              }
             }
 
             const activeHandoffs = yield* store
@@ -142,7 +157,7 @@ const make = Effect.gen(function* () {
               fromBotId: fromBot.id,
               toBotId: toBot.id,
               depth,
-              existingHandoffs: activeHandoffs,
+              existingHandoffs: [...activeHandoffs, ...ancestors],
             });
             if (Result.isFailure(graphCheck)) {
               const reason = graphCheck.failure;
@@ -186,21 +201,8 @@ const make = Effect.gen(function* () {
               });
             }
 
-            // Enforce per-bot hourly autonomous run cap.
-            const now = yield* DateTime.now;
-            const nowIso = DateTime.formatIso(now);
-            const sinceIso = DateTime.formatIso(DateTime.subtract(now, { hours: 1 }));
-            const [settings, runsInPastHour] = yield* Effect.all([
-              store.getGlobalSettings().pipe(Effect.mapError(mapStoreError)),
-              store
-                .countAutonomousRunsSince({ botId: toBot.id, sinceIso })
-                .pipe(Effect.mapError(mapStoreError)),
-            ]);
-            yield* checkAutonomousRunBudget({
-              botId: toBot.id,
-              runsInPastHour,
-              maxRunsPerHour: settings.maxAutonomousRunsPerHour,
-            });
+            yield* botService.enforceAutonomousRunBudget(toBot.id, "handoff");
+            const nowIso = DateTime.formatIso(yield* DateTime.now);
 
             const id = BotHandoffId.make(`bh_${yield* random.uuidV4()}`);
             const handoff: BotHandoff = {
@@ -216,20 +218,13 @@ const make = Effect.gen(function* () {
               summary: null,
               targetMessageId: null,
               targetRunId: null,
+              ...(options?.requestedByBot === true ? { wakesSource: true as const } : {}),
               createdAt: nowIso,
               updatedAt: nowIso,
               completedAt: null,
             };
 
             yield* store.upsertHandoff(handoff).pipe(Effect.mapError(mapStoreError));
-            yield* store
-              .recordAutonomousRun({
-                id: `ar_${yield* random.uuidV4()}`,
-                botId: toBot.id,
-                source: "handoff",
-                createdAt: nowIso,
-              })
-              .pipe(Effect.mapError(mapStoreError));
 
             const candidateTargetThreadId = ThreadId.make(`thread_${yield* random.uuidV4()}`);
             const workingStatus = transitionBotHandoff(handoff.status, { type: "start" });
