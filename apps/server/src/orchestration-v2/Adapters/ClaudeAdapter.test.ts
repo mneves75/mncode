@@ -4511,7 +4511,7 @@ describe("ClaudeAdapter skills, steering & model/selection updates", () => {
           runtimePolicy: { cwd: homePath },
         });
         const history = "Context handoff:\n[Historical user; user_message]\n$review the diff";
-        const text = withInlineContext(history, "Start the long task.", "user");
+        const text = withInlineContext(history, "Start the long task.", { createdBy: "user" });
         const turn = yield* h.startTurn(text, {
           inlineContextLength: text.length - "Start the long task.".length,
         });

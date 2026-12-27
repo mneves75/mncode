@@ -3714,7 +3714,7 @@ export const layer: Layer.Layer<
             .join("\n\n");
           const text = slashCommand
             ? ownText
-            : withInlineContext(context, requestText, turnInput.message.createdBy);
+            : withInlineContext(context, requestText, turnInput.message);
           let offerRecorded = false;
           const onPromptOffer = Effect.suspend(() => {
             // An adapter can send the same prompt again, also after its delivery was recorded.

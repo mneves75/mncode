@@ -33,6 +33,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import type * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import * as EventSink from "../orchestration-v2/EventSink.ts";
@@ -273,6 +274,8 @@ const make = Effect.gen(function* () {
     BotAutomationService.BotAutomationService,
   );
   const smartRouteHistoryByRoot = new Map<ThreadId, Array<number>>();
+  // A run's end settles a handoff, then sends its result on. A cancel must not land between the two.
+  const handoffResultLock = yield* Semaphore.make(1);
 
   // Tracks explicit `bot_routine_no_update` tool calls & latest assistant replies per thread.
   const silentThreadMarkers = new Set<string>();
@@ -437,20 +440,24 @@ const make = Effect.gen(function* () {
 
   const cancelHandoff: BotEventRouter["Service"]["cancelHandoff"] = Effect.fn(
     "BotEventRouter.cancelHandoff",
-  )(function* (input) {
-    const { handoff } = yield* handoffs.cancel(input);
-    if (handoff.wakesSource === true) {
-      yield* returnEndedThreadResult(handoff.sourceThreadId).pipe(
-        Effect.catch((cause) =>
-          Effect.logWarning("Did not return the result of a bot whose handoff was cancelled", {
-            threadId: handoff.sourceThreadId,
-            cause,
-          }),
-        ),
-      );
-    }
-    return handoff;
-  });
+  )(
+    function* (input) {
+      const { handoff } = yield* handoffs.cancel(input);
+      if (handoff.wakesSource === true) {
+        yield* returnEndedThreadResult(handoff.sourceThreadId).pipe(
+          Effect.catch((cause) =>
+            Effect.logWarning("Did not return the result of a bot whose handoff was cancelled", {
+              threadId: handoff.sourceThreadId,
+              cause,
+            }),
+          ),
+        );
+      }
+      return handoff;
+    },
+    handoffResultLock.withPermits(1),
+    Effect.uninterruptible,
+  );
 
   const routeUserMessageMentions = Effect.fn("BotEventRouter.routeUserMessageMentions")(function* (
     event: Extract<OrchestrationV2DomainEvent, { readonly type: "message.updated" }>,
@@ -602,7 +609,7 @@ const make = Effect.gen(function* () {
     return routedAny;
   });
 
-  const handleEvent: BotEventRouter["Service"]["handleEvent"] = Effect.fn(
+  const processEvent: BotEventRouter["Service"]["handleEvent"] = Effect.fn(
     "BotEventRouter.handleEvent",
   )(function* (event, sequence) {
     if (sequence !== undefined) {
@@ -995,6 +1002,11 @@ const make = Effect.gen(function* () {
     yield* advanceCursor(false);
     return { handled: false, suppressedSilent: false };
   });
+
+  const handleEvent: BotEventRouter["Service"]["handleEvent"] = (event, sequence) =>
+    event.type === "run.updated"
+      ? handoffResultLock.withPermits(1)(processEvent(event, sequence))
+      : processEvent(event, sequence);
 
   const respondToInboxItem: BotEventRouter["Service"]["respondToInboxItem"] = Effect.fn(
     "BotEventRouter.respondToInboxItem",

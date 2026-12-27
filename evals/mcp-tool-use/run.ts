@@ -1800,7 +1800,7 @@ export const buildMessages = (sample: Sample) => {
   const prompt = withInlineContext(
     sideChatContext ?? (scheduled === undefined ? "" : scheduledResponseContext(scheduled)),
     userText,
-    "user",
+    { createdBy: "user" },
   );
   const childPrompt = () => taskPrompt({ task: prompt, role: delegateRole });
   if (testCase.prompt !== "")
