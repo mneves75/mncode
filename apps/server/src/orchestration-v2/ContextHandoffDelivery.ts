@@ -1,6 +1,7 @@
 import type { RunId } from "@t3tools/contracts/baseSchemas";
 import {
   isCompactionCommandMessage,
+  type OrchestrationV2Actor,
   type OrchestrationV2ContextHandoff,
   type OrchestrationV2ProviderThread,
 } from "@t3tools/contracts/orchestrationV2";
@@ -26,9 +27,15 @@ export const isSlashCommandMessage = (message: {
   readonly text: string;
 }): boolean => message.role === "user" && SLASH_COMMAND.test(message.text);
 
-/** The provider prompt for a turn that carries inline context ahead of the user's text. */
-export const withInlineContext = (context: string, userText: string): string =>
-  context === "" ? userText : `${context}\n\nUser message:\n${userText}`;
+/** The provider prompt for a turn that carries inline context ahead of the message's text. */
+export const withInlineContext = (
+  context: string,
+  text: string,
+  createdBy: OrchestrationV2Actor,
+): string =>
+  context === ""
+    ? text
+    : `${context}\n\n${createdBy === "user" ? "User message" : "Message"}:\n${text}`;
 
 export const scheduledResponseContext = (response: string): string => {
   const text = response.trim();
