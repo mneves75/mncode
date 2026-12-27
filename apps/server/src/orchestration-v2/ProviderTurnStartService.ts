@@ -3712,7 +3712,9 @@ export const layer: Layer.Layer<
           const context = [owedContext?.text ?? "", pendingContext]
             .filter((part) => part !== "")
             .join("\n\n");
-          const text = slashCommand ? ownText : withInlineContext(context, requestText);
+          const text = slashCommand
+            ? ownText
+            : withInlineContext(context, requestText, turnInput.message);
           let offerRecorded = false;
           const onPromptOffer = Effect.suspend(() => {
             // An adapter can send the same prompt again, also after its delivery was recorded.

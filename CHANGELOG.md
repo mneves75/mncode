@@ -2,6 +2,12 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.18-pr.16076.106] - 2026-12-27
+
+- **Cancelling a handoff no longer leaves a bot waiting:** when a bot has finished and waits only for a handoff you cancel, its own result now goes to the bot that asked it. Before, that bot heard nothing until the one in the middle ran again.
+- **Agents are no longer told that you wrote a message you did not:** when mncode adds context before a message from another bot, Telegram or a routine, the message is now labelled "Message" instead of "User message". Permissions were already separate and do not change.
+- **First apps with the `.105` changes:** `.105` was a source-only tag, so its bot changes below reach the Mac app and the command line here.
+
 ## [0.1.18-pr.16076.105] - 2026-12-26
 
 - **Bots keep their role in every conversation:** the main conversation, and any thread that lost its provider session, now starts with the bot's role and memory. Before, only routines and launched threads had them.

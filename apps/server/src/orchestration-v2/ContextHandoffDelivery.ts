@@ -2,6 +2,7 @@ import type { RunId } from "@t3tools/contracts/baseSchemas";
 import {
   isCompactionCommandMessage,
   type OrchestrationV2ContextHandoff,
+  type OrchestrationV2ConversationMessage,
   type OrchestrationV2ProviderThread,
 } from "@t3tools/contracts/orchestrationV2";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -26,9 +27,17 @@ export const isSlashCommandMessage = (message: {
   readonly text: string;
 }): boolean => message.role === "user" && SLASH_COMMAND.test(message.text);
 
-/** The provider prompt for a turn that carries inline context ahead of the user's text. */
-export const withInlineContext = (context: string, userText: string): string =>
-  context === "" ? userText : `${context}\n\nUser message:\n${userText}`;
+/** The provider prompt for a turn that carries inline context ahead of the message's text. */
+export const withInlineContext = (
+  context: string,
+  text: string,
+  from: Pick<OrchestrationV2ConversationMessage, "createdBy" | "scheduledTaskId">,
+): string => {
+  if (context === "") return text;
+  // A routine made on screen runs as the user, who is not typing it now.
+  const typedByUser = from.createdBy === "user" && from.scheduledTaskId === undefined;
+  return `${context}\n\n${typedByUser ? "User message" : "Message"}:\n${text}`;
+};
 
 export const scheduledResponseContext = (response: string): string => {
   const text = response.trim();

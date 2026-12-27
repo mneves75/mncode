@@ -10,11 +10,13 @@ import {
   RuntimeRequestId,
   ThreadId,
 } from "@t3tools/contracts/baseSchemas";
-import type { BotRecord } from "@t3tools/contracts/bots";
+import type { BotHandoff, BotOperationError, BotRecord } from "@t3tools/contracts/bots";
 import type {
   OrchestrationV2Command,
   OrchestrationV2DomainEvent,
   OrchestrationV2StoredEvent,
+  OrchestrationV2ConversationMessage,
+  OrchestrationV2Run,
   OrchestrationV2ThreadShell,
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
@@ -23,6 +25,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
@@ -44,15 +47,25 @@ import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import { OrchestratorDispatchError } from "../orchestration-v2/Orchestrator.ts";
 import { CommandId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 
+type ThreadRecords = {
+  readonly runs: ReadonlyArray<
+    Pick<OrchestrationV2Run, "id" | "status" | "requestedAt" | "startedAt">
+  >;
+  readonly messages: ReadonlyArray<Pick<OrchestrationV2ConversationMessage, "text">>;
+};
 type DispatchedMessage = Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>;
 
 const makeTestLayer = (options?: {
   readonly stateDir?: string;
   readonly dispatched?: Array<DispatchedMessage>;
+  /** Runs while a message is on its way, before its dispatch returns. */
+  readonly onMessage?: (command: DispatchedMessage) => Effect.Effect<void>;
   readonly launches?: Array<{ readonly projectId: ProjectId; readonly threadId?: ThreadId }>;
   readonly threadProjects?: ReadonlyMap<ThreadId, ProjectId>;
   /** The threads the orchestrator knows, each with its newest run. */
   readonly latestRuns?: ReadonlyMap<ThreadId, RunId | null>;
+  /** The newest run of a thread and what it replied. */
+  readonly records?: ReadonlyMap<ThreadId, ThreadRecords>;
   /** What else the shell of a thread says, such as a run queued, held or going. */
   readonly threadStates?: ReadonlyMap<ThreadId, Partial<OrchestrationV2ThreadShell>>;
   readonly orchestratorEvents?: {
@@ -96,10 +109,14 @@ const makeTestLayer = (options?: {
     options?.orchestratorEvents !== undefined
       ? [
           Layer.mock(Orchestrator.OrchestratorV2)({
-            dispatch: (command) => {
-              if (command.type === "message.dispatch") options?.dispatched?.push(command);
-              return Effect.succeed({ sequence: 0, storedEvents: [] } as never);
-            },
+            dispatch: (command) =>
+              Effect.gen(function* () {
+                if (command.type === "message.dispatch") {
+                  options?.dispatched?.push(command);
+                  yield* options?.onMessage?.(command) ?? Effect.void;
+                }
+                return { sequence: 0, storedEvents: [] } as never;
+              }),
             getThreadShell: (threadId) => {
               const projectId = options?.threadProjects?.get(threadId);
               const latestRunId = options?.latestRuns?.get(threadId);
@@ -115,6 +132,12 @@ const makeTestLayer = (options?: {
                     } as never),
               );
             },
+            getThreadRecords: (threadId) =>
+              Effect.succeed({
+                runs: [],
+                messages: [],
+                ...options?.records?.get(threadId),
+              } as never),
             streamStoredEventsFrom: (input) => {
               const after = input?.afterSequence ?? 0;
               options?.orchestratorEvents?.onStreamAfterSequence?.(after);
@@ -394,6 +417,8 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
         const dispatched: Array<DispatchedMessage> = [];
         const latestRuns = new Map<ThreadId, RunId | null>([[leadThread, null]]);
         const threadStates = new Map<ThreadId, Partial<OrchestrationV2ThreadShell>>();
+        const records = new Map<ThreadId, ThreadRecords>();
+        let onMessage: Effect.Effect<void> = Effect.void;
 
         yield* Effect.gen(function* () {
           yield* runMncodeMigrations();
@@ -429,6 +454,10 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
             runs += 1;
             const runId = RunId.make(`run-${runs}`);
             latestRuns.set(threadId, queued ? RunId.make("run-queued") : runId);
+            records.set(threadId, {
+              runs: [{ id: runId, status, requestedAt: startedAt, startedAt }],
+              messages: [{ text }],
+            });
             yield* router.handleEvent({
               id: EventId.make(`ev-reply-${runs}`),
               threadId,
@@ -594,9 +623,66 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
           dispatched.length = 5;
 
           const cancelled = yield* handOff(lead.id, "builder", leadThread, byBot);
-          yield* handoffs.cancel({ handoffId: cancelled.id });
+          yield* router.cancelHandoff({ handoffId: cancelled.id });
           yield* finish(cancelled.thread, "Too late.");
           assert.lengthOf(dispatched, 5);
+
+          // The builder ended waiting for the checker. Without that wait, its reply is the answer.
+          const above = yield* handOff(lead.id, "builder", leadThread, byBot);
+          const below = yield* handOff(builder.id, "checker", above.thread, byBot);
+          yield* finish(above.thread, "Built. Asked the checker.");
+          assert.lengthOf(dispatched, 5);
+          yield* router.cancelHandoff({ handoffId: below.id });
+          assert.lengthOf(dispatched, 6);
+          assert.equal(last()?.threadId, leadThread);
+          assert.include(last()?.text, "Built. Asked the checker.");
+          assert.include(last()?.text, "@builder ended. Run status: completed.");
+
+          // Still working when its request is cancelled: its own end answers, once.
+          const going = yield* handOff(lead.id, "builder", leadThread, byBot);
+          const dropped = yield* handOff(builder.id, "checker", going.thread, byBot);
+          records.set(going.thread, {
+            runs: [
+              { id: RunId.make("run-going"), status: "running", requestedAt: at, startedAt: at },
+            ],
+            messages: [{ text: "Working." }],
+          });
+          latestRuns.set(going.thread, RunId.make("run-going"));
+          yield* router.cancelHandoff({ handoffId: dropped.id });
+          assert.lengthOf(dispatched, 6);
+          yield* finish(going.thread, "Built.");
+          assert.lengthOf(dispatched, 7);
+
+          // One answer is on its way to the builder while its other request is cancelled. The
+          // builder will reply again with that answer, so its earlier reply must not go up.
+          const both = yield* handOff(lead.id, "builder", leadThread, byBot);
+          const first = yield* handOff(builder.id, "checker", both.thread, byBot);
+          const second = yield* handOff(builder.id, "tester", both.thread, byBot);
+          yield* finish(both.thread, "Asked both.");
+          let cancelling: Fiber.Fiber<BotHandoff, BotOperationError> | undefined;
+          onMessage = Effect.gen(function* () {
+            onMessage = Effect.void;
+            cancelling = yield* router
+              .cancelHandoff({ handoffId: second.id })
+              .pipe(Effect.forkDetach);
+            for (let turn = 0; turn < 200; turn++) yield* Effect.yieldNow;
+            latestRuns.set(both.thread, RunId.make("run-woken"));
+            records.set(both.thread, {
+              runs: [
+                { id: RunId.make("run-woken"), status: "queued", requestedAt: at, startedAt: null },
+              ],
+              messages: [],
+            });
+          });
+          yield* finish(first.thread, "Approved.");
+          yield* Fiber.join(cancelling!);
+          assert.lengthOf(dispatched, 8);
+          assert.equal(last()?.threadId, both.thread);
+          yield* finish(both.thread, "Built and approved.");
+          assert.lengthOf(dispatched, 9);
+          assert.equal(last()?.threadId, leadThread);
+          assert.include(last()?.text, "Built and approved.");
+          dispatched.length = 5;
 
           // Each wake spends one of the lead's own hourly runs, which is what stops a loop.
           const overCap = yield* handOff(lead.id, "builder", leadThread, byBot);
@@ -606,7 +692,16 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
           assert.equal((yield* store.getHandoff(overCap.id))?.status, "completed");
           assert.equal(new Set(dispatched.map((command) => command.commandId)).size, 5);
         }).pipe(
-          Effect.provide(makeTestLayer({ stateDir: tmpDir, dispatched, latestRuns, threadStates })),
+          Effect.provide(
+            makeTestLayer({
+              stateDir: tmpDir,
+              dispatched,
+              onMessage: () => Effect.suspend(() => onMessage),
+              latestRuns,
+              threadStates,
+              records,
+            }),
+          ),
         );
       }),
     ).pipe(Effect.provide(NodeServices.layer)),

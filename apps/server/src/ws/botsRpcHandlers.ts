@@ -211,7 +211,7 @@ export function makeBotsWsHandlers(deps: BotsWsHandlerDeps) {
     [BOT_WS_METHODS.botsHandoffsCreate]: (input: BotHandoffCreateInput) =>
       deps.botHandoffs.create(input).pipe(Effect.map((handoff) => ({ handoff }))),
     [BOT_WS_METHODS.botsHandoffsCancel]: (input: BotHandoffCancelInput) =>
-      deps.botHandoffs.cancel(input).pipe(Effect.map(({ handoff }) => ({ handoff }))),
+      deps.botEventRouter.cancelHandoff(input).pipe(Effect.map((handoff) => ({ handoff }))),
     [BOT_WS_METHODS.botsConnectedAppsCatalog]: (_input: BotConnectedAppsCatalogInput) =>
       deps.botConnectedApps.listCatalog().pipe(Effect.map((apps) => ({ apps }))),
     [BOT_WS_METHODS.botsConnectedAppsSetupRecipe]: (input: BotConnectedAppSetupRecipeInput) =>

@@ -8,6 +8,8 @@ import {
 } from "@t3tools/contracts/baseSchemas";
 import {
   BotOperationError,
+  type BotHandoff,
+  type BotHandoffCancelInput,
   type BotInboxDismissInput,
   type BotInboxItem,
   type BotInboxRespondInput,
@@ -31,6 +33,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import type * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import * as EventSink from "../orchestration-v2/EventSink.ts";
@@ -107,6 +110,10 @@ export class BotEventRouter extends Context.Service<
       event: OrchestrationV2DomainEvent,
       sequence?: number,
     ) => Effect.Effect<BotRouterHandledResult, BotOperationError>;
+    /** Cancels a handoff, and answers for a bot that had ended and waited only for its result. */
+    readonly cancelHandoff: (
+      input: BotHandoffCancelInput,
+    ) => Effect.Effect<BotHandoff, BotOperationError>;
     readonly respondToInboxItem: (
       input: BotInboxRespondInput,
     ) => Effect.Effect<BotInboxItem, BotOperationError>;
@@ -267,6 +274,8 @@ const make = Effect.gen(function* () {
     BotAutomationService.BotAutomationService,
   );
   const smartRouteHistoryByRoot = new Map<ThreadId, Array<number>>();
+  // A run's end settles a handoff, then sends its result on. A cancel must not land between the two.
+  const handoffResultLock = yield* Semaphore.make(1);
 
   // Tracks explicit `bot_routine_no_update` tool calls & latest assistant replies per thread.
   const silentThreadMarkers = new Set<string>();
@@ -335,6 +344,8 @@ const make = Effect.gen(function* () {
     if (Option.isNone(orchestratorOpt)) return;
     const handoff = yield* store.findUnansweredHandoffByTargetThread(input.targetThreadId);
     if (handoff?.wakesSource !== true) return;
+    // Still open: the event that ends its run has yet to settle it, and answers then.
+    if (handoff.status === "pending" || handoff.status === "working") return;
     const target = yield* orchestratorOpt.value.getThreadShell(input.targetThreadId);
     if (target?.latestRunId !== input.runId) return;
     // Its own answer may still change while a thread it waits on, at any depth, has work left.
@@ -396,6 +407,57 @@ const make = Effect.gen(function* () {
     const { wakesSource: _answered, ...rest } = handoff;
     yield* store.updateHandoff(rest);
   });
+
+  /** Its run ended while it still waited, so no later event would send its result on. */
+  const returnEndedThreadResult = Effect.fn("BotEventRouter.returnEndedThreadResult")(function* (
+    threadId: ThreadId,
+  ) {
+    if (Option.isNone(orchestratorOpt)) return;
+    const link = yield* store.getThreadLink(threadId);
+    const shell = yield* orchestratorOpt.value.getThreadShell(threadId);
+    if (link?.kind !== "handoff" || shell === null || shell.latestRunId === null) return;
+    const bot = yield* store.getBot(link.botId);
+    const { runs, messages } = yield* orchestratorOpt.value.getThreadRecords(
+      threadId,
+      ["runs", "messages"],
+      {
+        runIds: [shell.latestRunId],
+        messageRunIds: [shell.latestRunId],
+        messageRoles: ["assistant"],
+      },
+    );
+    const run = runs[0];
+    if (bot === null || (run?.status !== "completed" && run?.status !== "failed")) return;
+    yield* returnHandoffResult({
+      targetThreadId: threadId,
+      runId: run.id,
+      startedAt: run.startedAt ?? run.requestedAt,
+      outcome: run.status,
+      finishedBy: bot.handle,
+      reply: stripQuietBotMarker(messages.at(-1)?.text ?? "").slice(0, MAX_CACHED_REPLY_CHARS),
+    });
+  });
+
+  const cancelHandoff: BotEventRouter["Service"]["cancelHandoff"] = Effect.fn(
+    "BotEventRouter.cancelHandoff",
+  )(
+    function* (input) {
+      const { handoff } = yield* handoffs.cancel(input);
+      if (handoff.wakesSource === true) {
+        yield* returnEndedThreadResult(handoff.sourceThreadId).pipe(
+          Effect.catch((cause) =>
+            Effect.logWarning("Did not return the result of a bot whose handoff was cancelled", {
+              threadId: handoff.sourceThreadId,
+              cause,
+            }),
+          ),
+        );
+      }
+      return handoff;
+    },
+    handoffResultLock.withPermits(1),
+    Effect.uninterruptible,
+  );
 
   const routeUserMessageMentions = Effect.fn("BotEventRouter.routeUserMessageMentions")(function* (
     event: Extract<OrchestrationV2DomainEvent, { readonly type: "message.updated" }>,
@@ -547,7 +609,7 @@ const make = Effect.gen(function* () {
     return routedAny;
   });
 
-  const handleEvent: BotEventRouter["Service"]["handleEvent"] = Effect.fn(
+  const processEvent: BotEventRouter["Service"]["handleEvent"] = Effect.fn(
     "BotEventRouter.handleEvent",
   )(function* (event, sequence) {
     if (sequence !== undefined) {
@@ -941,6 +1003,11 @@ const make = Effect.gen(function* () {
     return { handled: false, suppressedSilent: false };
   });
 
+  const handleEvent: BotEventRouter["Service"]["handleEvent"] = (event, sequence) =>
+    event.type === "run.updated"
+      ? handoffResultLock.withPermits(1)(processEvent(event, sequence))
+      : processEvent(event, sequence);
+
   const respondToInboxItem: BotEventRouter["Service"]["respondToInboxItem"] = Effect.fn(
     "BotEventRouter.respondToInboxItem",
   )(function* (input) {
@@ -1194,6 +1261,7 @@ const make = Effect.gen(function* () {
     start,
     markRunSilent,
     handleEvent,
+    cancelHandoff,
     respondToInboxItem,
     dismissInboxItem,
   });
