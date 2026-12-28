@@ -14,13 +14,14 @@ export default Effect.gen(function* () {
       readonly text: string;
       readonly search_text: string | null;
     }>`
-      SELECT CAST(rowid AS TEXT) AS cursor, json_extract(payload_json, '$.text') AS text, search_text
+      SELECT CAST(rowid AS TEXT) AS cursor,
+        CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.text') END AS text,
+        search_text
       FROM orchestration_v2_projection_messages
       WHERE streaming = 0
         ${afterRowid === undefined ? sql`` : sql`AND rowid > ${afterRowid}`}
         AND instr(payload_json, '\`') > 0
-        AND json_valid(payload_json)
-        AND json_type(payload_json, '$.text') = 'text'
+        AND CASE WHEN json_valid(payload_json) THEN json_type(payload_json, '$.text') END = 'text'
       ORDER BY rowid
       LIMIT ${pageSize}
     `;
