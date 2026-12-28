@@ -4,13 +4,13 @@ Um verificador que aprova tudo não serve. Dê a ela uma entrega que você sabe 
 
 O pacote traz duas para a loja de exemplo, em `exemplo/entregas/`. Nas duas, todos os testes passam, mas só uma está certa. Elas ficam fora do projeto para que nenhum agente as encontre antes da hora.
 
-Troque `CAMINHO` pela pasta do pacote e rode na loja:
+Troque `CAMINHO` pelo caminho completo da pasta do pacote e rode na loja:
 
 ```sh
-git switch --detach
-git apply CAMINHO/exemplo/entregas/com-erro.patch
-git commit -am "Cupom AURORA10"
-git rev-parse HEAD
+git switch --detach main &&
+git apply "CAMINHO/exemplo/entregas/com-erro.patch" &&
+git commit -am "Cupom AURORA10" &&
+git rev-parse HEAD &&
 git switch main
 ```
 

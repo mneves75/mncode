@@ -2,14 +2,14 @@
 
 Use this when the change came from a colleague, another agent or yourself, and the tests already pass. This is where the team helps the most: it checks, fixes if needed and checks again, without you carrying messages.
 
-> **Did the branch come from someone you do not know?** Checking it runs their code on your computer. First read what it changes in `package.json`, scripts and dependencies.
+> **Did the branch come from someone you do not know?** Checking it runs their code on your computer. First read what it changes, starting with `package.json`, scripts and dependencies. If you cannot trust it, check it on a separate computer that has none of your passwords.
 
-To practice, create a branch in the example shop with the hidden bug. Replace `PATH` with the pack's folder:
+To practice, create a branch in the example shop with the hidden bug. Replace `PATH` with the full path of the pack's folder:
 
 ```sh
-git switch -c aurora10-coupon
-git apply PATH/exemplo/entregas/com-erro.patch
-git commit -am "AURORA10 coupon"
+git switch -c aurora10-coupon main &&
+git apply "PATH/exemplo/entregas/com-erro.patch" &&
+git commit -am "AURORA10 coupon" &&
 git switch main
 ```
 

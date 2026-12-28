@@ -2,14 +2,14 @@
 
 Use quando a mudança veio de um colega, de outro agente ou de você mesmo, e os testes já passam. É aqui que a equipe mais ajuda: ela confere, corrige se for preciso e confere de novo, sem você levar recado.
 
-> **A branch veio de alguém que você não conhece?** Conferir roda o código dela no seu computador. Antes, leia o que ela muda em `package.json`, scripts e dependências.
+> **A branch veio de alguém que você não conhece?** Conferir roda o código dela no seu computador. Antes, leia o que ela muda, a começar por `package.json`, scripts e dependências. Se não der para confiar, confira em um computador separado, sem as suas senhas.
 
-Para treinar, crie na loja de exemplo uma branch com o erro escondido. Troque `CAMINHO` pela pasta do pacote:
+Para treinar, crie na loja de exemplo uma branch com o erro escondido. Troque `CAMINHO` pelo caminho completo da pasta do pacote:
 
 ```sh
-git switch -c cupom-aurora10
-git apply CAMINHO/exemplo/entregas/com-erro.patch
-git commit -am "Cupom AURORA10"
+git switch -c cupom-aurora10 main &&
+git apply "CAMINHO/exemplo/entregas/com-erro.patch" &&
+git commit -am "Cupom AURORA10" &&
 git switch main
 ```
 

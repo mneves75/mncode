@@ -34,13 +34,13 @@ Se o agente já tiver encerrado, a aprovação falha e nenhum bot é criado. Pe�
 
 Não precisa de aprovação. Clique no robô no rodapé da barra lateral (**Switch to Bot Mode**) e em **New Bot**. Parte dessa tela ainda está em inglês. Preencha assim, uma vez para cada um:
 
-| Campo                    | Mira                      | Quinn                      |
-| ------------------------ | ------------------------- | -------------------------- |
-| **Nome**                 | `Mira`                    | `Quinn`                    |
-| **Handle**               | `mira`                    | `quinn`                    |
-| **Role prompt**          | o texto de `bots/mira.md` | o texto de `bots/quinn.md` |
-| **Default runtime mode** | **Approval required**     | **Approval required**      |
-| **Assigned projects**    | o seu projeto             | o seu projeto              |
+| Campo                    | Mira                            | Quinn                            |
+| ------------------------ | ------------------------------- | -------------------------------- |
+| **Nome**                 | `Mira`                          | `Quinn`                          |
+| **Handle**               | `mira`                          | `quinn`                          |
+| **Role prompt**          | o texto de `pt-BR/bots/mira.md` | o texto de `pt-BR/bots/quinn.md` |
+| **Default runtime mode** | **Approval required**           | **Approval required**            |
+| **Assigned projects**    | o seu projeto                   | o seu projeto                    |
 
 Clique em **Create Bot**. A conversa principal do bot abre em seguida. Na da Mira, clique em **Permissões**, ao lado do modelo na caixa de mensagem, e escolha **Auto**. Em uma janela estreita, a permissão fica no botão de mais controles.
 
