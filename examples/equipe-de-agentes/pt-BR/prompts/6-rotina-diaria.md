@@ -8,11 +8,11 @@ Use a tela, porque um bot em **Auto** não tem permissão para criar a própria 
 
 **1. Salve o playbook.** Na aba **Playbooks**, clique em **New playbook**:
 
-| Campo                     | Valor                                                               |
-| ------------------------- | ------------------------------------------------------------------- |
-| **Playbook title**        | `Revisão diária`                                                    |
-| **slug-name**             | `revisao-diaria`                                                    |
-| **Markdown instructions** | apague o que já vem e cole o texto de `playbooks/revisao-diaria.md` |
+| Campo                     | Valor                                                                     |
+| ------------------------- | ------------------------------------------------------------------------- |
+| **Playbook title**        | `Revisão diária`                                                          |
+| **slug-name**             | `revisao-diaria`                                                          |
+| **Markdown instructions** | apague o que já vem e cole o texto de `pt-BR/playbooks/revisao-diaria.md` |
 
 **2. Crie a rotina.** Na aba **Routines**, clique em **New routine**:
 

@@ -4,13 +4,13 @@ A verifier that approves everything is useless. Give her a delivery you know is 
 
 The pack has two for the example shop, in `exemplo/entregas/`. Every test passes in both, but only one is right. They stay outside the project so that no agent finds them early.
 
-Replace `PATH` with the pack's folder and run this in the shop:
+Replace `PATH` with the full path of the pack's folder and run this in the shop:
 
 ```sh
-git switch --detach
-git apply PATH/exemplo/entregas/com-erro.patch
-git commit -am "AURORA10 coupon"
-git rev-parse HEAD
+git switch --detach main &&
+git apply "PATH/exemplo/entregas/com-erro.patch" &&
+git commit -am "AURORA10 coupon" &&
+git rev-parse HEAD &&
 git switch main
 ```
 
