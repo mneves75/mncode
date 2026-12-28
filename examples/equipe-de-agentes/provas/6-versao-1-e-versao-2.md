@@ -68,56 +68,56 @@ Compare a linha do código desconhecido nos critérios. Na versão 1, quem digit
 
 ## Versão 2 (gpt-6.3-astra)
 
-**Mira**, 04:05:10 UTC
+**Mira**, 04:17:19 UTC
 
-> Vou aplicar os 10% sobre a soma dos produtos, manter o frete integral e arredondar o desconto uma única vez, com meio centavo para cima. Vou exigir o código exato `AURORA10` e mostrar um erro para outros códigos.
+> Hoje a loja recebe o cupom e ignora o código. Vou aplicar os 10% sobre a soma dos produtos, manter o frete integral e arredondar uma única vez ao centavo mais próximo, com meio centavo para cima. O código precisa ser exatamente `AURORA10`.
 >
-> | Critério                         | Como conferir                             | Resultado esperado em centavos                        |
-> | -------------------------------- | ----------------------------------------- | ----------------------------------------------------- |
-> | Pedido misto com vale-presente   | `npm run total -- A-1041 AURORA10`        | Subtotal 18000, desconto 800, frete 1500, total 18700 |
-> | Três canecas, com arredondamento | `npm run total -- A-1042 AURORA10`        | Subtotal 10005, desconto 1001, frete 0, total 9004    |
-> | Só vale-presente                 | `npm test` com vale de 10000 e frete zero | Desconto 0, total 10000                               |
-> | Pedido sem cupom                 | `npm run total -- A-1041`                 | Desconto 0, total 19500                               |
-> | Código digitado errado           | `npm run total -- A-1041 AURORA1O`        | `Cupom inválido: AURORA1O`, saída 1, sem total        |
+> | Critério                         | Como conferir                      | Resultado esperado em centavos                        |
+> | -------------------------------- | ---------------------------------- | ----------------------------------------------------- |
+> | Pedido misto, com vale-presente  | `npm run total -- A-1041 AURORA10` | Subtotal 18000, desconto 800, frete 1500, total 18700 |
+> | Três canecas, com arredondamento | `npm run total -- A-1042 AURORA10` | Subtotal 10005, desconto 1001, total 9004             |
+> | Só um vale de 10000, sem frete   | `npm test`                         | Desconto 0, total 10000                               |
+> | Pedido sem cupom                 | `npm run total -- A-1041`          | Desconto 0, total 19500                               |
+> | Código incorreto                 | `npm run total -- A-1041 AURORA11` | `Cupom inválido: AURORA11`, saída 1, sem exibir total |
+>
+> Vou delegar a implementação a um construtor. Depois, outro agente vai conferir o commit em uma cópia separada.
 
-**Mira**, 04:08:00 UTC
+**Mira**, 04:20:14 UTC
 
-> **Aprovado.** O cupom `AURORA10` foi implementado e verificado no commit `cce60c1`, na branch `t3/forge-cupom-aurora10`.
+> **AURORA10 implementado e aprovado** no commit `fdcc301`, na branch `t3/forge-cupom-aurora10`. O desconto de 10% exclui vale-presente e frete.
 >
-> **Recomendo integrar à `main`.** Aguardo sua autorização para isso.
+> **Recomendo integrar à `main`.** Aguardo seu sim para fazer o merge.
 >
-> ### Resultado da verificação
+> ### Verificação independente
 >
-> A equipe aprovou os cinco critérios. Também conferi pessoalmente o pedido misto e executei os testes.
+> A Quinn aprovou os cinco critérios. Também repeti os comandos no commit entregue. Os seis testes passaram.
 >
-> | Comando                            | Resultado obtido                    | Status |
-> | ---------------------------------- | ----------------------------------- | ------ |
-> | `npm run total -- A-1041 AURORA10` | Desconto R$ 8,00 · Total R$ 187,00  | ✅     |
-> | `npm run total -- A-1042 AURORA10` | Desconto R$ 10,01 · Total R$ 90,04  | ✅     |
-> | `npm test` — somente vale-presente | Desconto R$ 0,00 · Total R$ 100,00  | ✅     |
-> | `npm run total -- A-1041`          | Sem desconto · Total R$ 195,00      | ✅     |
-> | `npm run total -- A-1041 AURORA1O` | `Cupom inválido: AURORA1O`, saída 1 | ✅     |
+> | Comando                            | Resultado                                                    |
+> | ---------------------------------- | ------------------------------------------------------------ |
+> | `npm run total -- A-1041 AURORA10` | Desconto R$ 8,00, total R$ 187,00                            |
+> | `npm run total -- A-1042 AURORA10` | Desconto R$ 10,01, total R$ 90,04                            |
+> | `npm test`                         | Vale-presente isolado com desconto zero. 6/6 testes passaram |
+> | `npm run total -- A-1041`          | Sem desconto, total R$ 195,00                                |
+> | `npm run total -- A-1041 AURORA11` | `Cupom inválido: AURORA11`, saída 1, sem total               |
 >
-> **Testes automatizados:** 5 aprovados, 0 falhas. Nenhuma recusa durante a revisão.
+> Log completo da conferência
 >
-> ### Decisões tomadas
+> ### Escolhas e limites
 >
-> - Frete e vale-presente ficam fora do desconto.
-> - Arredondamento único, com meio centavo para cima.
-> - O código deve ser exatamente `AURORA10`.
-> - Apenas itens classificados como `product` recebem desconto. Novas categorias precisarão de definição.
->
-> Todos os critérios foram conferidos. Não houve integração, push ou publicação.
+> - Código exato, em maiúsculas.
+> - Arredondamento único sobre a soma dos produtos, com meio centavo para cima.
+> - Apenas itens classificados como `product` recebem desconto. Tipos futuros precisarão de revisão.
+> - O vale-presente isolado foi conferido por teste, pois não existe esse pedido nos dados da loja. Outras versões do Node não foram testadas.
 >
 > ### Consumo da equipe
 >
-> | Agente              |      Tokens |
-> | ------------------- | ----------: |
-> | Mira — gerência     |     185.818 |
-> | Forge — construção  |     190.282 |
-> | Quinn — verificação |     209.809 |
-> | **Total**           | **585.909** |
+> | Agente    |      Tokens |
+> | --------- | ----------: |
+> | Mira      |     174.883 |
+> | Forge     |     188.191 |
+> | Quinn     |     176.218 |
+> | **Total** | **539.292** |
 >
-> Custo estimado parcial de US$ 0,0974, segundo `mn_tree_usage`. Os agentes Codex aparecem com custo zero.
+> Estimativa parcial de **US$ 0,094**. O modelo usado por Mira e Forge apareceu sem preço no `mn_tree_usage`.
 >
-> **Posso integrar o commit `cce60c1` à `main`?**
+> Nenhum merge ou push foi realizado.

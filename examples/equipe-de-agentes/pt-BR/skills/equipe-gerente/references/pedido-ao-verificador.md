@@ -13,7 +13,7 @@ CRITÉRIOS DE ACEITE
 2. ...
 
 ENTREGA
-Commit <hash>. Vá até ele com: git switch --detach <hash>
+Esta cópia do projeto é só sua. Commit <hash>. Vá até ele com: git switch --detach <hash>
 Compare com: git diff <commit de partida> <hash>
 
 LIMITES

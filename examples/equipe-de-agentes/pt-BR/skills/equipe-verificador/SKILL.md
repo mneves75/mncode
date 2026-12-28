@@ -13,24 +13,19 @@ Leia o pedido e os critérios. Para cada um, escreva o valor que você espera, c
 
 ## 2. Vá até a entrega
 
-Veja primeiro onde você está:
-
-```sh
-git rev-parse --path-format=absolute --git-dir --git-common-dir
-```
-
-**Duas linhas diferentes:** esta é uma cópia só sua. Vá até o commit nela:
+**O pedido diz que esta cópia é só sua:** vá até o commit nela.
 
 ```sh
 git switch --detach <commit>
 ```
 
-**Duas linhas iguais:** esta é a pasta do projeto, e alguém pode estar trabalhando nela. Não troque de commit nem de branch aqui. Confira em um clone temporário e apague-o no fim. Faça o mesmo se o ambiente não deixar o Git trocar de commit:
+**O pedido não diz isso, ou o Git não deixa trocar de commit:** alguém pode estar trabalhando nesta pasta. Não troque de commit nem de branch aqui. Confira em um clone temporário e apague-o no fim.
 
 ```sh
+projeto="$(git rev-parse --show-toplevel)"
 copia="$(mktemp -d)/entrega"
-git clone -q . "$copia"
-git -C "$copia" fetch -q "$(pwd)" <commit>
+git clone -q "$projeto" "$copia"
+git -C "$copia" fetch -q "$projeto" <commit>
 git -C "$copia" switch -q --detach <commit>
 ```
 

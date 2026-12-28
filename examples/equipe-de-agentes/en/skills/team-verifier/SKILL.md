@@ -13,24 +13,19 @@ Read the request and the criteria. For each one, write down the value you expect
 
 ## 2. Go to the delivery
 
-First see where you are:
-
-```sh
-git rev-parse --path-format=absolute --git-dir --git-common-dir
-```
-
-**Two different lines:** this is a copy of your own. Go to the commit in it:
+**The request says this copy is yours alone:** go to the commit in it.
 
 ```sh
 git switch --detach <commit>
 ```
 
-**Two equal lines:** this is the project's folder, and somebody may be working in it. Do not switch commits or branches here. Check in a temporary clone and delete it at the end. Do the same if the environment does not let Git switch commits:
+**The request does not say so, or Git does not let you switch commits:** somebody may be working in this folder. Do not switch commits or branches here. Check in a temporary clone and delete it at the end.
 
 ```sh
+project="$(git rev-parse --show-toplevel)"
 copy="$(mktemp -d)/delivery"
-git clone -q . "$copy"
-git -C "$copy" fetch -q "$(pwd)" <commit>
+git clone -q "$project" "$copy"
+git -C "$copy" fetch -q "$project" <commit>
 git -C "$copy" switch -q --detach <commit>
 ```
 

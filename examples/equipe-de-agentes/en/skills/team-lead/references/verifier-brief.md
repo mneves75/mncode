@@ -13,7 +13,7 @@ ACCEPTANCE CRITERIA
 2. ...
 
 DELIVERY
-Commit <hash>. Go to it with: git switch --detach <hash>
+This copy of the project is yours alone. Commit <hash>. Go to it with: git switch --detach <hash>
 Compare with: git diff <starting commit> <hash>
 
 LIMITS
