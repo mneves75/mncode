@@ -24,7 +24,7 @@ Create two bots in mncode from the pack at <PATH>/en.
 
 After your "yes", approve each bot **while the agent is still working**:
 
-1. Open **Settings → Control plane → Inbox**.
+1. Open **Settings → Control plane → Inbox**. The list does not update on its own: if it is empty, click **Refresh**.
 2. Click **Review request** and check the name, the project and the permission. The role is cut off there. To read it in full, open the bot afterwards and click **Edit**.
 3. Click **Approve & Execute**. Repeat for the second bot.
 
