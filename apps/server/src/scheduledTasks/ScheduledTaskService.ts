@@ -351,7 +351,10 @@ export class ScheduledTaskService extends Context.Service<
     readonly delete: (
       input: ScheduledTaskDeleteInput,
     ) => Effect.Effect<ScheduledTaskDeleteResult, ScheduledTaskError>;
-    /** Deletes only tasks that still target this thread, including their webhook deliveries. */
+    /**
+     * Deletes only tasks that still target this thread, including their webhook deliveries, and
+     * ends the unfinished run of a task that opened it.
+     */
     readonly deleteForThread: (threadId: ThreadId) => Effect.Effect<void, ScheduledTaskError>;
     /** Points tasks bound to these threads at the project the threads moved to. */
     readonly moveThreadTasks: (input: {
@@ -3084,7 +3087,22 @@ export const layer = Layer.effect(
           yield* forgetWebhookTask(task_id);
         }
       }
-      if (removed.length > 0) yield* notifyChanged;
+      // A task whose run opened this thread stays, but its outcome watch cannot read a
+      // deleted thread. The deletion cancelled the run, so record that here.
+      const cancelled = yield* sql`
+        UPDATE scheduled_tasks
+        SET last_run_error = CASE last_run_status
+              WHEN 'succeeded' THEN ${UNSUCCESSFUL_RUN_ERRORS.cancelled} ELSE last_run_error END,
+            last_run_status = 'failed', last_run_queued = 0,
+            pending_outcome_thread_id = NULL, pending_outcome_message_id = NULL
+        WHERE pending_outcome_thread_id = ${threadId}
+        RETURNING task_id
+      `.pipe(
+        Effect.mapError((cause) =>
+          taskError("Could not delete thread's schedule tasks.", { cause }),
+        ),
+      );
+      if (removed.length > 0 || cancelled.length > 0) yield* notifyChanged;
     });
 
     const moveThreadTasks: ScheduledTaskService["Service"]["moveThreadTasks"] = Effect.fn(

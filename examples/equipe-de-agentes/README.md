@@ -30,21 +30,28 @@ Você precisa do mncode aberto, do projeto em um repositório Git e de pelo meno
 
 > **Versão do mncode.** Use a 0.1.18-pr.16076.106 ou mais nova. É o primeiro app em que um bot leva o papel dele para todas as conversas. Em um app mais antigo, comece o primeiro pedido com `Siga a skill equipe-gerente.`
 
-**Comece pela loja fictícia do pacote.** O teste do passo 3 e os exemplos usam os pedidos dela. Você precisa do Node 22 ou mais novo. Troque `CAMINHO` pela pasta onde você abriu este pacote:
+**Comece pela loja fictícia do pacote.** O teste do passo 3 e os exemplos usam os pedidos dela. Você precisa do Node 22 ou mais novo e do Git com o seu nome e e-mail configurados. Troque `CAMINHO` pelo caminho completo da pasta deste pacote (o que o `pwd` mostra dentro dela). Entre aspas, o `~` não funciona:
 
 ```sh
-cp -R CAMINHO/exemplo/loja-aurora ~/loja-aurora && cd ~/loja-aurora
-git init -b main && git add -A && git commit -m "Loja Aurora"
+cd "CAMINHO/exemplo/loja-aurora" &&
+mkdir ~/loja-aurora &&
+cp -R . ~/loja-aurora &&
+cd ~/loja-aurora &&
+git init -b main &&
+git add -A &&
+git commit -m "Loja Aurora"
 ```
+
+Cada comando só roda se o anterior deu certo. Se `~/loja-aurora` já existir, nenhum arquivo muda.
 
 Abra essa pasta como projeto no mncode e siga os passos nela. Para usar a equipe no seu projeto, repita o passo 1 nele. Depois abra cada bot em `/bots`, clique em **Editar** e marque o projeto em **Assigned projects**.
 
 **1. Copie as skills para o projeto.** Rode na raiz dele:
 
 ```sh
-mkdir -p .agents/skills .claude/skills
-cp -R CAMINHO/pt-BR/skills/* .agents/skills/
-cp -R CAMINHO/pt-BR/skills/* .claude/skills/
+mkdir -p .agents/skills .claude/skills &&
+cp -R "CAMINHO/pt-BR/skills/"* .agents/skills/ &&
+cp -R "CAMINHO/pt-BR/skills/"* .claude/skills/
 ```
 
 O Codex lê `.agents/skills`, o Claude Code lê `.claude/skills`, e o OpenCode lê as duas.
@@ -52,8 +59,8 @@ O Codex lê `.agents/skills`, o Claude Code lê `.claude/skills`, e o OpenCode l
 Depois, faça um commit. O Forge e a Quinn trabalham em cópias criadas a partir do último commit. Sem isso, eles não veem as skills.
 
 ```sh
-git add .agents/skills .claude/skills
-git commit -m "Adiciona as skills da equipe"
+git add {.agents,.claude}/skills/equipe-{construtor,gerente,verificador} &&
+git commit -m "Adiciona as skills da equipe" -- {.agents,.claude}/skills/equipe-{construtor,gerente,verificador}
 ```
 
 **2. Crie a Mira e a Quinn** com [prompts/1-criar-a-equipe.md](pt-BR/prompts/1-criar-a-equipe.md).
@@ -81,7 +88,7 @@ A qualquer momento, [prompts/7-acompanhar-e-retomar.md](pt-BR/prompts/7-acompanh
 | `exemplo/`         | Você        | Uma loja fictícia para treinar e, fora dela, uma entrega certa e uma com erro plantado |
 | `provas/`          | Quem duvida | Pedidos, respostas, testes e consumo de uma execução real                              |
 
-O Forge não precisa virar bot. A Mira chama um construtor novo a cada mudança, com o contexto limpo. O papel dele está em `bots/forge.md` caso você queira um bot construtor para conversar.
+O Forge não precisa virar bot. A Mira chama um construtor novo a cada mudança, com o contexto limpo. O papel dele está em `pt-BR/bots/forge.md` caso você queira um bot construtor para conversar.
 
 ## Se algo não funcionar
 
@@ -98,8 +105,8 @@ O Forge não precisa virar bot. A Mira chama um construtor novo a cada mudança,
 ## Desfazer
 
 ```sh
-git rm -r .agents/skills/equipe-* .claude/skills/equipe-*
-git commit -m "Remove as skills da equipe"
+git rm -r {.agents,.claude}/skills/equipe-{construtor,gerente,verificador} &&
+git commit -m "Remove as skills da equipe" -- {.agents,.claude}/skills/equipe-{construtor,gerente,verificador}
 ```
 
 Para apagar um bot, abra-o em `/bots`, clique em **Editar** e depois em **Excluir** e confirme em **Confirm delete**. As cópias do projeto criadas pelos agentes aparecem em `git worktree list`. Confira cada uma antes de remover com `git worktree remove`.

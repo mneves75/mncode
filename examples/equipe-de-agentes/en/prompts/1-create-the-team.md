@@ -24,7 +24,7 @@ Create two bots in mncode from the pack at <PATH>/en.
 
 After your "yes", approve each bot **while the agent is still working**:
 
-1. Open **Settings → Control plane → Inbox**.
+1. Open **Settings → Control plane → Inbox**. The list does not update on its own: if it is empty, click **Refresh**.
 2. Click **Review request** and check the name, the project and the permission. The role is cut off there. To read it in full, open the bot afterwards and click **Edit**.
 3. Click **Approve & Execute**. Repeat for the second bot.
 
@@ -34,13 +34,13 @@ If the agent has already finished, the approval fails and no bot is created. Ask
 
 This needs no approval. Click the robot at the bottom of the sidebar (**Switch to Bot Mode**) and then **New Bot**. Fill it in like this, once for each:
 
-| Field                    | Mira                       | Quinn                       |
-| ------------------------ | -------------------------- | --------------------------- |
-| **Name**                 | `Mira`                     | `Quinn`                     |
-| **Handle**               | `mira`                     | `quinn`                     |
-| **Role prompt**          | the text of `bots/mira.md` | the text of `bots/quinn.md` |
-| **Default runtime mode** | **Approval required**      | **Approval required**       |
-| **Assigned projects**    | your project               | your project                |
+| Field                    | Mira                          | Quinn                          |
+| ------------------------ | ----------------------------- | ------------------------------ |
+| **Name**                 | `Mira`                        | `Quinn`                        |
+| **Handle**               | `mira`                        | `quinn`                        |
+| **Role prompt**          | the text of `en/bots/mira.md` | the text of `en/bots/quinn.md` |
+| **Default runtime mode** | **Approval required**         | **Approval required**          |
+| **Assigned projects**    | your project                  | your project                   |
 
 Click **Create Bot**. The bot's main conversation opens next. In Mira's, click **Permissions**, next to the model in the message box, and choose **Auto**. In a narrow window, the permission is under the button for more controls.
 

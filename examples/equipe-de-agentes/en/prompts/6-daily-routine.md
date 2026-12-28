@@ -8,11 +8,11 @@ Use the screen, because a bot in **Auto** is not allowed to create its own routi
 
 **1. Save the playbook.** In the **Playbooks** tab, click **New playbook**:
 
-| Field                     | Value                                                                  |
-| ------------------------- | ---------------------------------------------------------------------- |
-| **Playbook title**        | `Daily review`                                                         |
-| **slug-name**             | `daily-review`                                                         |
-| **Markdown instructions** | delete what is there and paste the text of `playbooks/daily-review.md` |
+| Field                     | Value                                                                     |
+| ------------------------- | ------------------------------------------------------------------------- |
+| **Playbook title**        | `Daily review`                                                            |
+| **slug-name**             | `daily-review`                                                            |
+| **Markdown instructions** | delete what is there and paste the text of `en/playbooks/daily-review.md` |
 
 **2. Create the routine.** In the **Routines** tab, click **New routine**:
 

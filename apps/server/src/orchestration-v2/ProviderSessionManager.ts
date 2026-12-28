@@ -657,6 +657,7 @@ export const layerWithOptions = (
             settings.projectSettingsOverrides[thread.projectId]?.mcpServers ?? {},
           ).flatMap(([name, config]) => (config.transport ? [name] : [])),
         ),
+        toolOverrides: thread.toolOverrides,
       });
       const agentAccessSettings = Effect.fn("ProviderSessionManagerV2.agentAccessSettings")(
         function* (threadId: ThreadId) {
@@ -2259,6 +2260,8 @@ export const layerWithOptions = (
               }),
             ),
           ),
+          // The session has left the live map, so nothing else would finish an interrupted release.
+          Effect.uninterruptible,
         );
 
       const releaseIfStillIdle = Effect.fn("ProviderSessionManager.releaseIfStillIdle")(
@@ -2370,8 +2373,6 @@ export const layerWithOptions = (
                 cause,
               }),
             ),
-            // The session has left the live map, so a Stop here would leave its process running.
-            Effect.uninterruptible,
           );
         },
       );
@@ -2853,6 +2854,15 @@ export const layerWithOptions = (
             runStatuses: [],
             includeLatestRun: true,
           });
+          // The task record of a child from a linked environment is there, and its result is read
+          // from the projection here, so only its own work decides.
+          if (thread.delegatedFrom != null) {
+            const status = runs.at(-1)?.status;
+            return status === undefined ||
+              (status !== "queued" && !WORKING_RUN_STATUSES.includes(status))
+              ? "ready"
+              : undefined;
+          }
           // Follow-up tasks name their run; the initial task is the node the child forked from.
           const taskId =
             runs.at(-1)?.delegatedTaskId ??
@@ -4625,10 +4635,11 @@ export const layerWithOptions = (
             let detachedProviderThreads: ReadonlyArray<OrchestrationV2ProviderThread> = [];
             if (currentEntry?.supportsMultipleProviderThreads === true) {
               const projection = yield* Effect.option(
-                projectionStore.getThreadRecords(input.threadId, [
-                  "providerThreads",
-                  "providerTurns",
-                ]),
+                projectionStore.getThreadRecords(
+                  input.threadId,
+                  ["providerThreads", "providerTurns"],
+                  { runningProviderTurnsOnly: true },
+                ),
               );
               if (Option.isSome(projection)) {
                 const providerThreads = new Map(
@@ -4644,17 +4655,26 @@ export const layerWithOptions = (
                 );
                 if (deleted) {
                   const { runtime } = currentEntry;
-                  // Turns are read in ordinal order, so each provider thread keeps its latest.
-                  const latestTurns = new Map(
-                    providerTurns.map((turn) => [turn.providerThreadId, turn] as const),
+                  const runningProviderThreadIds = new Set(
+                    activeTurns.map((turn) => turn.providerThreadId),
                   );
                   for (const providerThread of detachedProviderThreads) {
-                    const turn = latestTurns.get(providerThread.id);
                     if (
-                      turn === undefined ||
-                      turn.status === "running" ||
-                      providerThread.appThreadId !== input.threadId
+                      providerThread.appThreadId !== input.threadId ||
+                      runningProviderThreadIds.has(providerThread.id)
                     ) {
+                      continue;
+                    }
+                    const latestProjection = yield* Effect.option(
+                      projectionStore.getThreadRecords(input.threadId, ["providerTurns"], {
+                        latestProviderTurnOnly: true,
+                        providerTurnThreadIds: [providerThread.id],
+                      }),
+                    );
+                    const turn = Option.isSome(latestProjection)
+                      ? latestProjection.value.providerTurns[0]
+                      : undefined;
+                    if (turn === undefined || turn.status === "running") {
                       continue;
                     }
                     // The deletion recorded a running turn as cancelled. A turn that ended before

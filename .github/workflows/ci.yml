@@ -748,6 +748,8 @@ jobs:
       matrix:
         shard: ${{ fromJSON(needs.changes.outputs.server_shards) }}
     steps:
+      # Server tests read no source from the apps excluded here. Their manifests and vendored
+      # deps stay: ci-changes and the lockfile check need every workspace package.
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -772,7 +774,6 @@ jobs:
 
       - name: Restore Chromium
         id: chromium_cache
-        if: steps.changes.outputs.test_server != 'false'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
@@ -801,7 +802,6 @@ jobs:
           restore-keys: vitest-modules-server-${{ matrix.shard }}-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
 
       - name: Restore fork test results
-        if: steps.changes.outputs.test_server != 'false'
         uses: ./.github/actions/fork-test-results
         with:
           mode: restore
@@ -822,7 +822,6 @@ jobs:
           --verify-hits 1 apps/server
 
       - name: Save fork test results
-        if: steps.changes.outputs.test_server != 'false'
         uses: ./.github/actions/fork-test-results
         with:
           mode: save
@@ -1051,9 +1050,11 @@ jobs:
       - name: Exercise release-only workflow steps
         run: node scripts/release-smoke.ts
 
-  # Branch protection requires this job by its name, `Check`. It fails when any
-  # other job fails, is cancelled, or is skipped without a reason, so splitting
+  # The `main` ruleset requires only this job, by its name, `Check`. It fails when
+  # any other job fails, is cancelled, or is skipped without a reason, so splitting
   # or resharding jobs needs no ruleset change. Add every new job to `needs`.
+  # Never require a matrix job there: when its `if` skips it, GitHub reports one
+  # check with the unexpanded name, and the PR waits forever for the numbered ones.
   # `always()` rather than `!cancelled()`: a skipped job reports success to
   # branch protection, so a cancelled run must still produce a failing check.
   check:
@@ -1119,9 +1120,19 @@ jobs:
               gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/$1.zip" &&
               unzip -tq "$RUNNER_TEMP/$1.zip"
           }
+          # Wait for each PID: a bare `wait` succeeds even when a check failed.
+          pids=()
           for name in "${required[@]}"; do
-            readable "$name" || { sleep 2 && readable "$name"; } || { sleep 5 && readable "$name"; } || {
-              echo "::error::Measurement artifact $name is missing or unreadable."
-              exit 1
-            }
+            (
+              readable "$name" || { sleep 2 && readable "$name"; } || { sleep 5 && readable "$name"; } || {
+                echo "::error::Measurement artifact $name is missing or unreadable."
+                exit 1
+              }
+            ) &
+            pids+=("$!")
           done
+          failed=0
+          for pid in "${pids[@]}"; do
+            wait "$pid" || failed=1
+          done
+          exit "$failed"

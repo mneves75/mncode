@@ -65,7 +65,7 @@ OpenConnect splits control-plane and environment origins:
   Ed25519. Servers can also verify relay tokens signed with ML-DSA-65
   ([`relayJwt.ts`](../../packages/shared/src/relayJwt.ts)). Updating these algorithms would require
   compatible clients and servers.
-- **Connect sessions never renew on the host.** They last an hour and every new one is minted
+- **Connect sessions never renew on the host.** They last at most an hour and every new one is minted
   through the relay, so unlinking or account changes cut a device off without the host learning
   about them. A device that wants a route independent of the relay pairs directly instead: over its
   Connect session it asks for a pairing code bound to that session's DPoP key (`bindToSessionKey`),
