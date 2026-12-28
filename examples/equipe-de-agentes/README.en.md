@@ -89,7 +89,7 @@ Forge does not need to be a bot. Mira calls a new builder for each change, with 
 | ---------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | You approved, but the bot did not appear | The agent finished before the approval  | Ask it to try again and approve while it works                                                         |
 | Mira writes the code herself             | The skills are not in the project       | Repeat steps 1 and 2                                                                                   |
-| Forge says it cannot find the skill      | It has not been committed yet           | Step 2                                                                                                 |
+| Forge says it cannot find the skill      | It has not been committed yet           | Make the commit from step 1                                                                            |
 | Quinn checks an old version              | She did not go to the delivered commit  | Ask for the output of her `git log -1`                                                                 |
 | The task stops at an approval            | Mira's permission asks for confirmation | Approve it, or click **Permissions**, next to the model, and choose **Auto**                           |
 | The 9:00 routine does not answer         | Quinn is not in **Auto**                | [Change the permission](en/prompts/1-create-the-team.md#on-screen), open the routine and save it again |

@@ -89,7 +89,7 @@ O Forge não precisa virar bot. A Mira chama um construtor novo a cada mudança,
 | ------------------------------------ | ------------------------------------ | ---------------------------------------------------------------------------------------------- |
 | Você aprovou, mas o bot não apareceu | O agente encerrou antes da aprovação | Peça para tentar de novo e aprove enquanto ele trabalha                                        |
 | A Mira escreve o código ela mesma    | As skills não estão no projeto       | Repita os passos 1 e 2                                                                         |
-| O Forge diz que não acha a skill     | Ela ainda não teve commit            | Passo 2                                                                                        |
+| O Forge diz que não acha a skill     | Ela ainda não teve commit            | Faça o commit do passo 1                                                                       |
 | A Quinn verifica uma versão antiga   | Ela não foi até o commit entregue    | Peça o resultado de `git log -1` dela                                                          |
 | A tarefa para em uma aprovação       | A permissão da Mira pede confirmação | Aprove, ou clique em **Permissões**, ao lado do modelo, e escolha **Auto**                     |
 | A rotina das 9h não responde         | A Quinn não está em **Auto**         | [Mude a permissão](pt-BR/prompts/1-criar-a-equipe.md#pela-tela), abra a rotina e salve de novo |
