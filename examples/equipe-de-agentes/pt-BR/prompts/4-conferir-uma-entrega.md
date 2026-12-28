@@ -2,6 +2,8 @@
 
 Use quando a mudança veio de um colega, de outro agente ou de você mesmo, e os testes já passam. É aqui que a equipe mais ajuda: ela confere, corrige se for preciso e confere de novo, sem você levar recado.
 
+> **A branch veio de alguém que você não conhece?** Conferir roda o código dela no seu computador. Antes, leia o que ela muda em `package.json`, scripts e dependências.
+
 Para treinar, crie na loja de exemplo uma branch com o erro escondido. Troque `CAMINHO` pela pasta do pacote:
 
 ```sh
@@ -14,9 +16,21 @@ git switch main
 Abra a página da Mira. Em **Launch thread**, escolha o projeto, cole o texto e clique no botão azul. No treino, a branch é `cupom-aurora10` e o pedido é o do cupom:
 
 ```
-Chegou pronta a branch <nome>, com os testes passando.
-O pedido era: "<as palavras exatas do pedido>"
-Posso juntar ao main? Use a equipe para conferir e, se for preciso, corrigir.
+Use a equipe. Chegou pronta a branch <nome>, com os testes passando.
+
+PEDIDO QUE ELA DEVERIA CUMPRIR
+"<as palavras exatas do pedido>"
+
+ATÉ ONDE IR
+Confira e, se for preciso, corrija e confira de novo, sem me perguntar a cada passo.
+Pare com o commit aprovado e me diga se devo juntar ao main. Sem push.
+```
+
+Quer só o veredito? Troque a última parte:
+
+```
+ATÉ ONDE IR
+Só confira. Não corrija nada. Diga se está certa e mostre como repetir o que falhou.
 ```
 
 ## O que esperar

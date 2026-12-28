@@ -2,6 +2,8 @@
 
 Use this when the change came from a colleague, another agent or yourself, and the tests already pass. This is where the team helps the most: it checks, fixes if needed and checks again, without you carrying messages.
 
+> **Did the branch come from someone you do not know?** Checking it runs their code on your computer. First read what it changes in `package.json`, scripts and dependencies.
+
 To practice, create a branch in the example shop with the hidden bug. Replace `PATH` with the pack's folder:
 
 ```sh
@@ -14,9 +16,21 @@ git switch main
 Open Mira's page. Under **Launch thread**, choose the project, paste the text and click the blue button. For practice, the branch is `aurora10-coupon` and the request is the coupon's:
 
 ```
-The branch <name> arrived finished, with its tests passing.
-The request was: "<the exact words of the request>"
-Can I merge it into main? Use the team to check it and, if needed, fix it.
+Use the team. The branch <name> arrived finished, with its tests passing.
+
+THE REQUEST IT SHOULD MEET
+"<the exact words of the request>"
+
+HOW FAR TO GO
+Check it and, if needed, fix it and check again, without asking me at each step.
+Stop at the approved commit and tell me whether to merge it into main. No push.
+```
+
+Want only the verdict? Change the last part:
+
+```
+HOW FAR TO GO
+Only check. Do not fix anything. Say whether it is right and show how to repeat what failed.
 ```
 
 ## What to expect
