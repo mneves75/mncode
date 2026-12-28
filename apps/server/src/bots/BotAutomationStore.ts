@@ -196,7 +196,7 @@ export class BotAutomationStore extends Context.Service<
       readonly nowIso: string;
     }) => Effect.Effect<void, BotAutomationStoreError>;
     /**
-     * Claims a delivery that failed before it reached a thread, so its sender can try it again.
+     * Claims a delivery that failed before it reached a thread, so its sender can try again.
      * False when it reached one, failed with `keepErrorMessage`, or another retry claimed it.
      */
     readonly reopenUnsentDelivery: (input: {

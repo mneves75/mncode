@@ -32,7 +32,6 @@ import * as TelegramChannelService from "./channels/TelegramChannelAdapter.ts";
 const makeLayer = (stateDir: string, options?: { readonly useDefaultTransport?: boolean }) => {
   const secrets = new Map<string, Uint8Array>();
   const launched: Array<string> = [];
-  const outage = { launch: false };
   const sqlite = NodeSqliteClient.layer({ filename: ":memory:" });
   const configLayer = Layer.succeed(ServerConfig.ServerConfig, {
     stateDir,
@@ -71,7 +70,6 @@ const makeLayer = (stateDir: string, options?: { readonly useDefaultTransport?: 
       launch: (
         input: Parameters<ThreadLaunchService.ThreadLaunchService["Service"]["launch"]>[0],
       ) => {
-        if (outage.launch) return Effect.fail(new Error("Provider is not ready.") as never);
         launched.push(input.initialMessage?.text ?? "");
         return Effect.succeed({ threadId: ThreadId.make(`tg-thread-${launched.length}`) } as never);
       },
@@ -132,7 +130,6 @@ const makeLayer = (stateDir: string, options?: { readonly useDefaultTransport?: 
     layer: telegramLayer,
     launched,
     dispatched,
-    outage,
     sentMessages,
     setFailNextSend: (next: boolean) => {
       failNextSend = next;
@@ -478,66 +475,6 @@ describe("TelegramChannelService & BotProposalsService (Phase 2 vertical slice)"
           }).pipe(Effect.provide(layer));
         }),
       ).pipe(Effect.provide(NodeServices.layer)),
-  );
-
-  it.effect("delivers messages that could not start when Telegram sends them again", () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "bot-tg-outage-" });
-        const { layer, launched, dispatched, outage, sentMessages } = makeLayer(dir);
-
-        yield* Effect.gen(function* () {
-          yield* runMncodeMigrations();
-          const botService = yield* BotService.BotService;
-          const tg = yield* TelegramChannelService.TelegramChannelService;
-          const bot = yield* botService.create({
-            name: "Outage Bot",
-            handle: "outage-bot",
-            rolePrompt: "Answers on Telegram.",
-            assignedProjectIds: [ProjectId.make("proj-1")],
-          });
-          yield* tg.configure({
-            botId: bot.id,
-            webhookSecret: "tg-secret-outage",
-            botToken: "777777:OUTAGE-TOKEN",
-          });
-          const update = (updateId: number, text: string) => {
-            const parsedBody = {
-              update_id: updateId,
-              message: { text, from: { id: 42, username: "dana" }, chat: privateChat(77) },
-            };
-            return tg.handleWebhook({
-              botId: bot.id,
-              secretHeader: "tg-secret-outage",
-              rawBody: new TextEncoder().encode(JSON.stringify(parsedBody)),
-              parsedBody,
-            });
-          };
-          yield* update(1, "Hi");
-          yield* tg.approvePairing({
-            bindingId: (yield* tg.listBindings(bot.id)).bindings[0]!.id,
-            pairingCode: /([A-F0-9]{8})/.exec(sentMessages[0]!.text)![1]!,
-          });
-
-          outage.launch = true;
-          assert.isTrue(Exit.isFailure(yield* Effect.exit(update(2, "First question"))));
-          assert.isTrue(Exit.isFailure(yield* Effect.exit(update(3, "Second question"))));
-          outage.launch = false;
-
-          // The first one opens the chat's thread, so the second is routed differently this time.
-          assert.equal((yield* update(2, "First question")).status, "accepted");
-          assert.equal((yield* update(3, "Second question")).status, "accepted");
-          assert.equal((yield* update(2, "First question")).status, "deduplicated");
-          assert.equal(launched.length, 1);
-          assert.include(launched[0]!, "First question");
-          assert.deepEqual(
-            dispatched.map((entry) => entry.text),
-            ["Second question"],
-          );
-        }).pipe(Effect.provide(layer));
-      }),
-    ).pipe(Effect.provide(NodeServices.layer)),
   );
 
   it.effect(

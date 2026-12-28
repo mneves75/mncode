@@ -94,7 +94,7 @@ const botSendCommand = Command.make("send", {
   ),
   id: Flag.String("id").pipe(
     Flag.withDescription(
-      "Idempotency key. The same key and message are sent once; a message that never reached the bot is sent again.",
+      "Idempotency key. The same key and message are sent once. If it never reached the bot's conversation, it is sent again; with --new-thread, use a new key.",
     ),
     Flag.optional,
   ),

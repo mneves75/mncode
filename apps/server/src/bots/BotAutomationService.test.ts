@@ -11,6 +11,7 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ServerConfig from "../config.ts";
@@ -29,10 +30,9 @@ import * as BotStore from "./BotStore.ts";
 const makeTestLayer = (stateDir: string) => {
   const dispatchedMessages: Array<{ readonly threadId: ThreadId; readonly text: string }> = [];
   const launchedMessages: Array<{ readonly text: string }> = [];
-  const outage = { launch: false, launchReply: false, dispatch: false };
+  const outage = { launch: false, dispatch: false };
   const hooks: { beforeDispatch: Effect.Effect<void> } = { beforeDispatch: Effect.void };
   const rejectedCommandIds = new Set<string>();
-  const launchedThreads = new Map<string, ThreadId>();
   const sqlite = NodeSqliteClient.layer({ filename: ":memory:" });
   const configLayer = Layer.succeed(ServerConfig.ServerConfig, {
     stateDir,
@@ -59,18 +59,13 @@ const makeTestLayer = (stateDir: string) => {
         input: Parameters<ThreadLaunchService.ThreadLaunchService["Service"]["launch"]>[0],
       ) => {
         if (outage.launch) return Effect.fail(new Error("Provider is not ready.") as never);
-        // A launch that did go out answers its command id with the same thread from then on.
-        let threadId = launchedThreads.get(input.commandId);
-        if (threadId === undefined) {
-          threadSeq += 1;
-          threadId = ThreadId.make(`thread-auto-${threadSeq}`);
-          launchedThreads.set(input.commandId, threadId);
-          if (input.initialMessage !== undefined) {
-            launchedMessages.push({ text: input.initialMessage.text });
-          }
+        threadSeq += 1;
+        if (input.initialMessage !== undefined) {
+          launchedMessages.push({ text: input.initialMessage.text });
         }
-        if (outage.launchReply) return Effect.fail(new Error("Could not read it back.") as never);
-        return Effect.succeed({ threadId } as never);
+        return Effect.succeed({
+          threadId: ThreadId.make(`thread-auto-${threadSeq}`),
+        } as never);
       },
     } as unknown as ThreadLaunchService.ThreadLaunchService["Service"]),
   );
@@ -283,18 +278,20 @@ describe("BotAutomationService (Phase 0 vertical slice)", () => {
           assert.isTrue((yield* send).deduplicated);
           assert.equal(dispatchedMessages.length, 1);
 
-          // The new thread got the message, but the launch failed before it could say so.
+          // A launch can fail after its thread already has the message.
           const sendToNewThread = automation.sendDelivery({
             botHandleOrId: "ops",
             idempotencyKey: "req-new-thread",
             message: "Start here.",
             threadMode: "new",
           });
-          outage.launchReply = true;
+          outage.launch = true;
           assert.isTrue(Exit.isFailure(yield* Effect.exit(sendToNewThread)));
-          outage.launchReply = false;
-          assert.equal((yield* sendToNewThread).delivery.status, "queued");
-          assert.equal(launchedMessages.length, 1);
+          outage.launch = false;
+          const launchedOnce = yield* sendToNewThread;
+          assert.isTrue(launchedOnce.deduplicated);
+          assert.equal(launchedOnce.delivery.status, "failed");
+          assert.equal(launchedMessages.length, 0);
         }).pipe(Effect.provide(layer));
       }),
     ).pipe(Effect.provide(NodeServices.layer)),
@@ -324,17 +321,18 @@ describe("BotAutomationService (Phase 0 vertical slice)", () => {
           });
           const sending = yield* Deferred.make<void>();
           const release = yield* Deferred.make<void>();
+          // Some steps of a send can be interrupted even when their caller cannot.
           hooks.beforeDispatch = Effect.andThen(
             Deferred.succeed(sending, undefined),
-            Deferred.await(release),
+            Effect.interruptible(Deferred.await(release)),
           );
+          const changes = yield* (yield* BotStore.BotStore).subscribeChanges;
 
           const sender = yield* Effect.forkChild(send);
           yield* Deferred.await(sending);
-          const disconnect = yield* Effect.forkChild(Fiber.interrupt(sender));
-          yield* Effect.yieldNow;
+          yield* Fiber.interrupt(sender);
           yield* Deferred.succeed(release, undefined);
-          yield* Fiber.join(disconnect);
+          yield* changes.pipe(Stream.take(1), Stream.runDrain);
 
           const again = yield* send;
           assert.isTrue(again.deduplicated);
