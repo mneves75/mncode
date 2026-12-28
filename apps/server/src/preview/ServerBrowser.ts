@@ -3149,8 +3149,6 @@ const make = Effect.gen(function* () {
     const input = request.input;
     switch (request.operation) {
       case "status": {
-        const tabId =
-          request.tabId ?? (await defaultTabId(request.threadId, request.agentSessionId));
         const sessions = await serverSessions(request.threadId);
         // The tool icon only needs the URL. A busy renderer can hold up title and viewport reads.
         if ((input as { urlOnly?: boolean } | undefined)?.urlOnly === true) {
@@ -3166,6 +3164,16 @@ const make = Effect.gen(function* () {
           tab?.control.assertOpen();
           return { url: tab ? statusUrlOf(tab) : null };
         }
+        // An implicit tabId is the broker's remembered pick, which the user may have closed since.
+        const requestedKnown =
+          request.tabId !== undefined &&
+          (tabs.has(tabKey(request.threadId, request.tabId)) ||
+            sessions.some((candidate) => candidate.tabId === request.tabId));
+        const tabId = requestedKnown
+          ? request.tabId
+          : request.tabIdExplicit
+            ? request.tabId
+            : await defaultTabId(request.threadId, request.agentSessionId);
         // Listed, so the agent can still name one of them.
         if (tabId === undefined && sessions.length > 0)
           return {
