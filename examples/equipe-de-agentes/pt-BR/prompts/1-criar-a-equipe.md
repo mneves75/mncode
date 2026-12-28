@@ -24,7 +24,7 @@ Crie dois bots no mncode com o pacote em <CAMINHO>/pt-BR.
 
 Depois do seu "sim", aprove cada bot **enquanto o agente ainda está trabalhando**:
 
-1. Abra **Configurações → Controle → Caixa de entrada**.
+1. Abra **Configurações → Controle → Caixa de entrada**. A lista não se atualiza sozinha: se estiver vazia, clique em **Atualizar**.
 2. Clique em **Revisar solicitação** e confira o nome, o projeto e a permissão. O papel aparece cortado ali. Para ler inteiro, abra o bot depois e clique em **Editar**.
 3. Clique em **Aprovar e executar**. Repita para o segundo bot.
 
