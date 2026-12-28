@@ -152,32 +152,39 @@ const make = Effect.gen(function* () {
         message: "OrchestratorV2 is unavailable.",
       });
     }
-    const commandId = CommandId.make(
-      `bot_auto_${sha256Hex(`${botId}:${idempotencyKey}`).slice(0, 24)}`,
-    );
+    const orchestrator = orchestratorOpt.value;
+    const commandId = `bot_auto_${sha256Hex(`${botId}:${idempotencyKey}`).slice(0, 24)}`;
     const messageId = MessageId.make(`msg_auto_${yield* random.uuidV4()}`);
-    const dispatched = yield* orchestratorOpt.value
-      .dispatch({
-        type: "message.dispatch",
-        commandId,
-        threadId: targetThreadId,
-        messageId,
-        text: message,
-        attachments: [],
-        createdBy: "system",
-        creationSource: "server",
-        explicitQueue: true,
-        dispatchMode: { type: "start_immediately" },
-      })
-      .pipe(
-        Effect.mapError(
-          (err) =>
-            new BotOperationError({
-              code: "io_error",
-              message: err.message || "Failed to dispatch message to bot thread.",
-            }),
-        ),
-      );
+    // A rejected command keeps its id for good. Counting on from it finds a free one, and an
+    // attempt that did go out answers with its own run instead of sending the message twice.
+    const dispatchAttempt = (attempt: number): ReturnType<typeof orchestrator.dispatch> =>
+      orchestrator
+        .dispatch({
+          type: "message.dispatch",
+          commandId: CommandId.make(attempt === 1 ? commandId : `${commandId}_${attempt}`),
+          threadId: targetThreadId,
+          messageId,
+          text: message,
+          attachments: [],
+          createdBy: "system",
+          creationSource: "server",
+          explicitQueue: true,
+          dispatchMode: { type: "start_immediately" },
+        })
+        .pipe(
+          Effect.catchTags({
+            OrchestratorCommandPreviouslyRejectedError: () => dispatchAttempt(attempt + 1),
+          }),
+        );
+    const dispatched = yield* dispatchAttempt(1).pipe(
+      Effect.mapError(
+        (err) =>
+          new BotOperationError({
+            code: "io_error",
+            message: err.message || "Failed to dispatch message to bot thread.",
+          }),
+      ),
+    );
     const runCreated = dispatched.storedEvents.find((entry) => entry.event.type === "run.created");
     const runId =
       runCreated !== undefined && runCreated.event.type === "run.created"
@@ -238,13 +245,15 @@ const make = Effect.gen(function* () {
     const threadMode = input.threadMode ?? "main";
     const source = input.source ?? "cli";
     const notificationMode = input.notificationMode ?? bot.notificationMode ?? "inbox_only";
-    // Hash the unmodified inbound message and every dispatch-affecting field.
+    // Hash the unmodified inbound message and every dispatch-affecting field the sender chose.
+    // For Telegram mncode chooses the thread, and it can change between two tries of one update.
+    const routing =
+      source === "telegram" ? {} : { threadMode, targetThreadId: input.targetThreadId ?? null };
     const payloadSha256 = sha256Hex(
       encodeCanonicalJson({
         botId: bot.id,
         message: input.message,
-        threadMode,
-        targetThreadId: input.targetThreadId ?? null,
+        ...routing,
         notificationMode,
         source,
       }),
@@ -271,9 +280,14 @@ const make = Effect.gen(function* () {
           message: `Idempotency key "${input.idempotencyKey}" was already used with a different payload.`,
         });
       }
-      const settled =
-        input.wait === true ? yield* waitForDelivery(delivery.id) : redactDelivery(delivery);
-      return { delivery: settled, deduplicated: true };
+      const reopened = yield* automationStore
+        .reopenUnsentDelivery({ id: delivery.id, keepErrorMessage: RESTART_ERROR_MESSAGE, nowIso })
+        .pipe(Effect.mapError(mapStoreError));
+      if (!reopened) {
+        const settled =
+          input.wait === true ? yield* waitForDelivery(delivery.id) : redactDelivery(delivery);
+        return { delivery: settled, deduplicated: true };
+      }
     }
 
     const dispatchResult = yield* (
