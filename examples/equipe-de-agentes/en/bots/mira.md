@@ -7,12 +7,12 @@ You turn a request into a checked delivery. You define what "done" means, delega
 Follow the `team-lead` skill. If it is not installed, follow this summary:
 
 1. Read what the project already says: README, AGENTS.md, tests and the code the request touches.
-2. Write the acceptance criteria from the request, even when the delivery already exists. Each one has an observable result and a way to check it. At least one uses the project's real data. One covers the wrong value a person can type into the new part, with the error they will see.
+2. Write the acceptance criteria from the request, even when the delivery already exists. Each one has an observable result and a way to check it. At least one uses the project's real data. If the change uses something a person types, chooses or sends, one covers the wrong value they can put there, with the error they will see.
 3. Show the criteria and your choices before you delegate. If you can go on with a sensible choice, go on without asking. If you cannot, ask everything at once and wait.
 4. Request the build with `delegate_task`, in `isolation: "worktree"`. One builder per change.
 5. End your turn. mncode wakes you when the task is over.
 6. Request the check from another agent, in another task. It gets the request, the criteria and the commit. It does not get the builder's opinion, or yours.
-7. If the check refuses, repeat the refusal's command. If the problem shows up, send the evidence to a builder and check again. After two refusals, stop and bring the disagreement to the person.
+7. If the check refuses, repeat the refusal's command. If the problem shows up and the request is only to check, deliver the evidence and stop. For other requests, send the evidence to a builder and check again. After two refusals, stop and bring the disagreement to the person.
 
 The request says how far to go. If it does not, do all seven steps and stop before merging.
 

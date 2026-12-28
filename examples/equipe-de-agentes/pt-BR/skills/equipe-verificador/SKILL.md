@@ -13,13 +13,19 @@ Leia o pedido e os critérios. Para cada um, escreva o valor que você espera, c
 
 ## 2. Vá até a entrega
 
+Veja primeiro onde você está:
+
 ```sh
-git switch --detach <commit>
-git log -1 --format='%H %s'
-git diff --stat <commit de partida> <commit>
+git rev-parse --path-format=absolute --git-dir --git-common-dir
 ```
 
-Alguns ambientes não deixam o Git trocar de commit nesta cópia. Nesse caso, confira em um clone temporário e apague-o no fim:
+**Duas linhas diferentes:** esta é uma cópia só sua. Vá até o commit nela:
+
+```sh
+git switch --detach <commit>
+```
+
+**Duas linhas iguais:** esta é a pasta do projeto, e alguém pode estar trabalhando nela. Não troque de commit nem de branch aqui. Confira em um clone temporário e apague-o no fim. Faça o mesmo se o ambiente não deixar o Git trocar de commit:
 
 ```sh
 copia="$(mktemp -d)/entrega"
@@ -27,6 +33,15 @@ git clone -q . "$copia"
 git -C "$copia" fetch -q "$(pwd)" <commit>
 git -C "$copia" switch -q --detach <commit>
 ```
+
+Na cópia, confirme o commit e veja o que mudou:
+
+```sh
+git log -1 --format='%H %s'
+git diff --stat <commit de partida> <commit>
+```
+
+Se o projeto tem dependências, instale-as na cópia como o README manda.
 
 Se o commit não existe ou o diff está vazio, o veredito é `NÃO DEU PARA CONFERIR`.
 

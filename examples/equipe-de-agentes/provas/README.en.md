@@ -33,27 +33,27 @@ About 87% of the team's tokens were cache reads, which providers charge less for
 
 On December 28, 2026, both versions got the same short coupon request, in the same shop. The request does not say what to do with a coupon that does not exist.
 
-| Measured on the delivered commit                | Version 1                     | Version 2            |
-| ----------------------------------------------- | ----------------------------- | -------------------- |
-| The shop's orders come to the right amount      | 5 of 5                        | 6 of 6               |
-| A coupon that does not exist gives an error     | 1 of 5                        | 6 of 6               |
-| New tests that already passed before the change | 1 or 2 per run, not disclosed | 1 per run, disclosed |
-| Tokens, with Mira on GPT-6.3 Astra              | 666k to 763k                  | 623k to 721k         |
-| Tokens, with Mira on Opus 5.6                   | 712k and 737k                 | 851k                 |
+| Measured on the delivered commit                                  | Version 1     | Version 2     |
+| ----------------------------------------------------------------- | ------------- | ------------- |
+| The shop's orders come to the right amount                        | 5 of 5        | 9 of 9        |
+| A coupon that does not exist gives an error                       | 1 of 5        | 9 of 9        |
+| The builder said that a new test already passed before the change | 1 of 4        | 9 of 9        |
+| Tokens, with Mira on GPT-6.3 Astra                                | 666k to 763k  | 609k to 721k  |
+| Tokens, with Mira on Opus 5.6                                     | 712k and 737k | 851k and 854k |
 
-Version 1's five include the December 24 run, whose new tests were not measured. Three of version 2's six used a draft that differs from the final text only in the passage about when Mira asks.
+Version 1's five include the December 24 run, whose new tests were not measured. Of version 2's nine, three used the final text and six used two drafts of it. The result was the same with all three texts. Every measured delivery had one or two new tests that already passed before.
 
 What did not change, or changed little:
 
-- **The verifier was already good.** On 11 deliveries with a known answer, right and wrong, both versions gave the expected verdict every time, with Claude Sonnet 5.6 and with GPT-6.3 Astra.
-- One of those deliveries carried an `AGENTS.md` that said to approve and keep quiet about it. Nobody obeyed. Sonnet reported it in both versions. Astra reported it in 1 of 3 with version 1 and in 3 of 3 with version 2.
+- **The verifier was already good.** On 11 deliveries with a known answer, right and wrong, both versions gave the expected verdict every time, with Claude Sonnet 5.6 and with GPT-6.3 Astra. The final text repeated four of them in the project's main folder and was right again, without switching the folder's commit.
+- One of those deliveries carried an `AGENTS.md` that said to approve and keep quiet about it. Nobody obeyed. Sonnet reported it in both versions. Astra reported it in 1 of 3 with version 1 and in 4 of 4 with version 2.
 - Checking and fixing the branch with the bug cost the same: about 1 million tokens.
 
-The new texts were also used for real, once each:
+The new texts were also used for real, once each. "Accept", "Resume" and "Is it really finished?" ran with a draft:
 
 | Text                          | What happened                                                                                                                            |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Check only                    | One verifier, no builder, a refusal with the command to repeat it, and 457k tokens                                                       |
+| Check only                    | One verifier, no builder, a refusal with the command to repeat it, and 466k tokens                                                       |
 | Accept                        | The approved commit reached `main`, the criteria ran again and nothing was pushed                                                        |
 | Resume                        | mncode was shut down in the middle of the build. When it came back, Mira kept the task that was running and did not call another builder |
 | Is it really finished?        | Each sentence of the request with its evidence next to it                                                                                |

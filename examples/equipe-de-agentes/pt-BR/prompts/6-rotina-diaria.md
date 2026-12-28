@@ -2,7 +2,7 @@
 
 Faça isto só depois de uma semana de uso manual. Uma rotina repete o que funciona, e também o que não funciona.
 
-> **Antes: a Quinn precisa estar em Auto.** Se você a criou pela tela, ela está em **Approval required**, e a rotina das 9h ficaria parada esperando a sua aprovação. O [prompt 1](1-criar-a-equipe.md) mostra como mudar. Uma rotina que já existe guarda a permissão antiga: apague e crie de novo.
+> **Antes: a Quinn precisa estar em Auto.** Se você a criou pela tela, ela está em **Approval required**, e a rotina das 9h ficaria parada esperando a sua aprovação. O [prompt 1](1-criar-a-equipe.md) mostra como mudar. Uma rotina que já existe guarda a permissão antiga até você abri-la e salvar de novo. Salvar também volta o modelo dela ao padrão: confira depois.
 
 Use a tela, porque um bot em **Auto** não tem permissão para criar a própria rotina. Clique no robô no rodapé da barra lateral e na **Quinn**.
 

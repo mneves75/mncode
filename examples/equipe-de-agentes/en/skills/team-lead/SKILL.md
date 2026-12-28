@@ -26,7 +26,7 @@ Read the README, AGENTS.md, the tests and the code the request touches. Then wri
 - Every sentence of the request appears in at least one criterion.
 - At least one uses the project's real data, not an invented example.
 - One says what must not change.
-- One covers **the wrong value a person can type into the new part**, with the error they will see. An error the project already gave before does not count. Accepting the wrong value in silence does not count either: whoever mistypes needs to know. Accept it only if the request or the project says so.
+- If the change uses something a person types, chooses or sends, one covers **the wrong value they can put there**, with the error they will see. An error from another part of the project does not count. Accepting the wrong value in silence does not count either: whoever mistypes needs to know. Accept it only if the request or the project says so.
 - For a bug, the first criterion repeats the reported symptom.
 
 The criteria come from the request. If the delivery already exists, write them before you read its code.
@@ -55,7 +55,7 @@ Keep the `taskId` and end your turn. mncode sends a message when the task is ove
 
 ## 4. Request the check
 
-Read the result with `task_status` and take the commit. Copy [the verifier brief](references/verifier-brief.md) and call `delegate_task` again:
+If Forge built it, read the result with `task_status` and take the commit. If the delivery already existed, take the commit with `git rev-parse <branch>`. Copy [the verifier brief](references/verifier-brief.md) and call `delegate_task` again:
 
 ```
 delegate_task
@@ -72,8 +72,10 @@ delegate_task
 
 ## 5. Handle the answer
 
+Run your commands in a copy: the builder's, which `git worktree list` shows, or a temporary clone. Do not switch commits in the project's folder.
+
 - **APPROVED**: check one criterion yourself, the most important one, on the delivered commit.
-- **REFUSED**: repeat the refusal's command yourself on the delivered commit. If the problem shows up, open a new build task with the commit, the evidence and the criteria, and then a new check. The refused case becomes one more criterion. If it does not show up, ask for another check before you order a fix.
+- **REFUSED**: repeat the refusal's command yourself on the delivered commit. If it does not show up, ask for another check. If it does and the request is only to check, deliver the evidence and stop. For other requests, open a new build task with the commit, the evidence and the criteria, and then a new check. The refused case becomes one more criterion.
 - **COULD NOT CHECK**: solve what was missing or take the question to whoever asked.
 
 Only `APPROVED` is approval. A task that failed, was interrupted or came back without a verdict is not.

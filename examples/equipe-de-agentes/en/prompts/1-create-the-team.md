@@ -4,7 +4,9 @@ There are two bots: Mira, the one you talk to, and Quinn, for the daily review. 
 
 ## With a prompt
 
-This is the recommended way, because it creates both bots with the **Auto** permission from the start. Quinn's daily routine depends on it. Paste it into an ordinary thread of the project:
+This is the recommended way, because it creates both bots with the **Auto** permission from the start. Quinn's daily routine depends on it.
+
+Open an ordinary thread of the project in **Full access**, because mncode only lets such a thread change bots. Even there, each change waits for your approval. Paste:
 
 ```
 Create two bots in mncode from the pack at <PATH>/en.
@@ -12,7 +14,8 @@ Create two bots in mncode from the pack at <PATH>/en.
 1. Read bots/mira.md and bots/quinn.md in full.
 2. Show what you will create in a table: name, handle, project and permission. Wait for my "yes".
 3. Call bot_create once per bot, with the exact text of the file as rolePrompt.
-   Handles "mira" and "quinn", permission "auto", this project only.
+   Handles "mira" and "quinn", defaultRuntimeMode "auto", assignedProjectIds with this
+   project only and, after my "yes", approvedByUser true.
 4. mncode will hold each creation until I approve it. Tell me you are waiting for me and
    do NOT end your turn: check with bot_list every 20 seconds, for up to 10 minutes.
    Do not call bot_create again for the same bot.
@@ -41,7 +44,7 @@ This needs no approval. Click the robot at the bottom of the sidebar (**Switch t
 
 Click **Create Bot**. The bot's main conversation opens next. In Mira's, click **Permissions**, next to the model in the message box, and choose **Auto**. In a narrow window, the permission is under the button for more controls.
 
-That changes only that conversation. The screen does not offer **Auto** as a bot's default, and without it Quinn's routine stops at the first approval. To change the default, paste this into an ordinary thread of the project:
+That changes only that conversation. The screen does not offer **Auto** as a bot's default, and without it Quinn's routine stops at the first approval. To change the default, paste this into an ordinary thread of the project, in **Full access**:
 
 ```
 Change the default permission of the bot "quinn" to "auto". I approve this change.
@@ -57,6 +60,6 @@ Approve it in the inbox, as above, while the agent works.
 
 ## Why Auto
 
-Whoever Mira calls never gets more permission than she has. In **Supervised** (**Approval required** on the bot screen), you would approve every command from the builder and the verifier. In **Full access**, nobody asks anything. In **Auto**, the provider itself approves the routine actions and asks about the risky ones.
+Whoever Mira calls never gets more permission than she has. In **Supervised** (**Approval required** on the bot screen), you would approve every command from the builder and the verifier. In **Full access**, nobody asks anything. In **Auto**, the provider itself approves the routine actions and asks about the risky ones. We tested it with Claude and Codex. Other providers may keep asking: check before you schedule the routine.
 
 **Inherit environment default**, the option already selected on screen, means **Full access** today.

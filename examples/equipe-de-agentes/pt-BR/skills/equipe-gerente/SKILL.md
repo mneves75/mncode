@@ -26,7 +26,7 @@ Leia o README, o AGENTS.md, os testes e o código ligado ao pedido. Depois escre
 - Cada frase do pedido aparece em pelo menos um critério.
 - Pelo menos um usa dados reais do projeto, não um exemplo inventado.
 - Um diz o que não pode mudar.
-- Um cobre **o valor errado que a pessoa pode digitar na parte nova**, com o erro que ela vai ver. Um erro que o projeto já dava antes não conta. Aceitar o valor errado em silêncio também não: quem digita errado precisa saber. Só aceite se o pedido ou o projeto disserem isso.
+- Se a mudança usa algo que a pessoa digita, escolhe ou envia, um cobre **o valor errado que ela pode pôr ali**, com o erro que ela vai ver. O erro de outra parte do projeto não conta. Aceitar o valor errado em silêncio também não: quem digita errado precisa saber. Só aceite se o pedido ou o projeto disserem isso.
 - Em um defeito, o primeiro critério repete o sintoma relatado.
 
 Os critérios saem do pedido. Se a entrega já existe, escreva-os antes de ler o código dela.
@@ -55,7 +55,7 @@ Guarde o `taskId` e termine o turno. O mncode manda uma mensagem quando a tarefa
 
 ## 4. Peça a verificação
 
-Leia o resultado com `task_status` e pegue o commit. Copie [o modelo do verificador](references/pedido-ao-verificador.md) e chame `delegate_task` de novo:
+Se o Forge construiu, leia o resultado com `task_status` e pegue o commit. Se a entrega já existia, pegue o commit com `git rev-parse <branch>`. Copie [o modelo do verificador](references/pedido-ao-verificador.md) e chame `delegate_task` de novo:
 
 ```
 delegate_task
@@ -72,8 +72,10 @@ delegate_task
 
 ## 5. Trate a resposta
 
+Rode os seus comandos em uma cópia: a do construtor, que aparece em `git worktree list`, ou um clone temporário. Não troque de commit na pasta do projeto.
+
 - **APROVADO**: confira você mesma um critério, o mais importante, no commit entregue.
-- **RECUSADO**: repita você mesma o comando da recusa no commit entregue. Se o problema aparecer, abra uma tarefa nova de construção com o commit, a prova e os critérios, e depois uma verificação nova. O caso recusado vira mais um critério. Se não aparecer, peça outra verificação antes de mandar corrigir.
+- **RECUSADO**: repita você mesma o comando da recusa no commit entregue. Se não aparecer, peça outra verificação. Se aparecer e o pedido for só conferir, entregue a prova e pare. Nos outros pedidos, abra uma tarefa nova de construção com o commit, a prova e os critérios, e depois uma verificação nova. O caso recusado vira mais um critério.
 - **NÃO DEU PARA CONFERIR**: resolva o que faltou ou leve a questão a quem pediu.
 
 Só `APROVADO` é aprovação. Uma tarefa que falhou, foi interrompida ou voltou sem veredito não é.

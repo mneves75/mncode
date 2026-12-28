@@ -28,9 +28,18 @@ Os quatro primeiros põem a equipe para trabalhar.
 
 Você precisa do mncode aberto, do projeto em um repositório Git e de pelo menos um agente conectado. O ideal são dois, de fornecedores diferentes, para que um confira o outro.
 
-> **Versão do mncode.** Use a 0.1.18-pr.16076.106 ou mais nova. Nas anteriores, a conversa principal de um bot não recebe o papel dele. Nelas, comece o primeiro pedido com `Siga a skill equipe-gerente.`
+> **Versão do mncode.** Use a 0.1.18-pr.16076.106 ou mais nova. É o primeiro app em que um bot leva o papel dele para todas as conversas. Em um app mais antigo, comece o primeiro pedido com `Siga a skill equipe-gerente.`
 
-**1. Copie as skills para o projeto.** Troque `CAMINHO` pela pasta onde você abriu este pacote e rode na raiz do projeto:
+**Comece pela loja fictícia do pacote.** O teste do passo 3 e os exemplos usam os pedidos dela. Você precisa do Node 22 ou mais novo. Troque `CAMINHO` pela pasta onde você abriu este pacote:
+
+```sh
+cp -R CAMINHO/exemplo/loja-aurora ~/loja-aurora && cd ~/loja-aurora
+git init -b main && git add -A && git commit -m "Loja Aurora"
+```
+
+Abra essa pasta como projeto no mncode e siga os passos nela. Para usar a equipe no seu projeto, repita o passo 1 nele. Depois abra cada bot em `/bots`, clique em **Editar** e marque o projeto em **Assigned projects**.
+
+**1. Copie as skills para o projeto.** Rode na raiz dele:
 
 ```sh
 mkdir -p .agents/skills .claude/skills
@@ -61,13 +70,6 @@ git commit -m "Adiciona as skills da equipe"
 
 A qualquer momento, [prompts/7-acompanhar-e-retomar.md](pt-BR/prompts/7-acompanhar-e-retomar.md) traz os textos para saber como está, retomar depois de uma parada e conferir se acabou mesmo.
 
-Quer treinar antes em um projeto que não importa? Use a loja fictícia do pacote:
-
-```sh
-cp -R CAMINHO/exemplo/loja-aurora ~/loja-aurora && cd ~/loja-aurora
-git init -b main && git add -A && git commit -m "Loja Aurora"
-```
-
 ## O que há aqui
 
 | Pasta              | Para quem   | O que é                                                                                |
@@ -83,15 +85,15 @@ O Forge não precisa virar bot. A Mira chama um construtor novo a cada mudança,
 
 ## Se algo não funcionar
 
-| O que você vê                        | Causa provável                       | O que fazer                                                                             |
-| ------------------------------------ | ------------------------------------ | --------------------------------------------------------------------------------------- |
-| Você aprovou, mas o bot não apareceu | O agente encerrou antes da aprovação | Peça para tentar de novo e aprove enquanto ele trabalha                                 |
-| A Mira escreve o código ela mesma    | As skills não estão no projeto       | Repita os passos 1 e 2                                                                  |
-| O Forge diz que não acha a skill     | Ela ainda não teve commit            | Passo 2                                                                                 |
-| A Quinn verifica uma versão antiga   | Ela não foi até o commit entregue    | Peça o resultado de `git log -1` dela                                                   |
-| A tarefa para em uma aprovação       | A permissão da Mira pede confirmação | Aprove, ou clique em **Permissões**, ao lado do modelo, e escolha **Auto**              |
-| A rotina das 9h não responde         | A Quinn não está em **Auto**         | [Mude a permissão](pt-BR/prompts/1-criar-a-equipe.md#pela-tela) e crie a rotina de novo |
-| A Quinn recusa por estilo            | Critérios vagos                      | Reescreva o critério com o valor esperado                                               |
+| O que você vê                        | Causa provável                       | O que fazer                                                                                    |
+| ------------------------------------ | ------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| Você aprovou, mas o bot não apareceu | O agente encerrou antes da aprovação | Peça para tentar de novo e aprove enquanto ele trabalha                                        |
+| A Mira escreve o código ela mesma    | As skills não estão no projeto       | Repita os passos 1 e 2                                                                         |
+| O Forge diz que não acha a skill     | Ela ainda não teve commit            | Passo 2                                                                                        |
+| A Quinn verifica uma versão antiga   | Ela não foi até o commit entregue    | Peça o resultado de `git log -1` dela                                                          |
+| A tarefa para em uma aprovação       | A permissão da Mira pede confirmação | Aprove, ou clique em **Permissões**, ao lado do modelo, e escolha **Auto**                     |
+| A rotina das 9h não responde         | A Quinn não está em **Auto**         | [Mude a permissão](pt-BR/prompts/1-criar-a-equipe.md#pela-tela), abra a rotina e salve de novo |
+| A Quinn recusa por estilo            | Critérios vagos                      | Reescreva o critério com o valor esperado                                                      |
 
 ## Desfazer
 
@@ -108,14 +110,14 @@ Para apagar um bot, abra-o em `/bots`, clique em **Editar** e depois em **Exclui
 | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | Quando o pedido não dizia o que fazer com um cupom inexistente, a equipe costumava ignorá-lo em silêncio | Um valor errado precisa dar um erro que a pessoa veja, a não ser que o pedido ou o projeto digam o contrário |
 | O relatório final podia deixar de fora uma escolha da equipe                                             | O relatório final lista o que alguém decidiu sem perguntar                                                   |
-| O construtor dizia que tinha testes novos                                                                | Ele mostra a falha de cada um antes da mudança e avisa quando um teste já passava                            |
+| O construtor nem sempre dizia que um teste novo já passava antes da mudança                              | Ele mostra como cada teste novo falhava antes e avisa quando um já passava                                   |
 | Não havia um jeito de pedir só a conferência                                                             | O [prompt 4](pt-BR/prompts/4-conferir-uma-entrega.md) tem a versão "só confira", que não corrige nada        |
 | Se um arquivo da entrega mandava aprovar e ficar quieto, o verificador nem sempre contava                | A Quinn não obedece e conta                                                                                  |
 | A rotina parava se a Quinn tivesse sido criada pela tela                                                 | O [prompt 1](pt-BR/prompts/1-criar-a-equipe.md) mostra como deixá-la em **Auto**                             |
 
 A comparação das duas versões, com os números e os limites dela, está em [`provas/`](provas/README.md#versão-1-e-versão-2).
 
-**Já usa a versão 1?** Repita o passo 1 e faça o commit. Depois abra cada bot em `/bots`, clique em **Editar** e troque o **Role prompt** pelo texto novo de `bots/`. No playbook da Quinn, faça o mesmo com o texto de `playbooks/`.
+**Já usa a versão 1?** Repita o passo 1 e faça o commit. Depois abra cada bot em `/bots`, clique em **Editar** e troque o **Role prompt** pelo texto novo de `bots/`. No playbook da Quinn, faça o mesmo com o texto de `playbooks/`. Se você criou a Quinn pela tela, [mude a permissão dela para **Auto**](pt-BR/prompts/1-criar-a-equipe.md#pela-tela), abra a rotina e salve de novo.
 
 ## Licença
 

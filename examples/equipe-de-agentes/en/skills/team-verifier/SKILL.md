@@ -13,13 +13,19 @@ Read the request and the criteria. For each one, write down the value you expect
 
 ## 2. Go to the delivery
 
+First see where you are:
+
 ```sh
-git switch --detach <commit>
-git log -1 --format='%H %s'
-git diff --stat <starting commit> <commit>
+git rev-parse --path-format=absolute --git-dir --git-common-dir
 ```
 
-Some environments do not let Git switch commits in this copy. In that case, check in a temporary clone and delete it at the end:
+**Two different lines:** this is a copy of your own. Go to the commit in it:
+
+```sh
+git switch --detach <commit>
+```
+
+**Two equal lines:** this is the project's folder, and somebody may be working in it. Do not switch commits or branches here. Check in a temporary clone and delete it at the end. Do the same if the environment does not let Git switch commits:
 
 ```sh
 copy="$(mktemp -d)/delivery"
@@ -27,6 +33,15 @@ git clone -q . "$copy"
 git -C "$copy" fetch -q "$(pwd)" <commit>
 git -C "$copy" switch -q --detach <commit>
 ```
+
+In the copy, confirm the commit and see what changed:
+
+```sh
+git log -1 --format='%H %s'
+git diff --stat <starting commit> <commit>
+```
+
+If the project has dependencies, install them in the copy as the README says.
 
 If the commit does not exist or the diff is empty, the verdict is `COULD NOT CHECK`.
 

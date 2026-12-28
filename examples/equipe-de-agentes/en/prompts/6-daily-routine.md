@@ -2,7 +2,7 @@
 
 Do this only after a week of manual use. A routine repeats what works, and what does not.
 
-> **First: Quinn has to be in Auto.** If you created her on screen, she is in **Approval required**, and the 9:00 routine would sit waiting for your approval. [Prompt 1](1-create-the-team.md) shows how to change it. A routine that already exists keeps the old permission: delete it and create it again.
+> **First: Quinn has to be in Auto.** If you created her on screen, she is in **Approval required**, and the 9:00 routine would sit waiting for your approval. [Prompt 1](1-create-the-team.md) shows how to change it. A routine that already exists keeps the old permission until you open it and save it again. Saving also puts its model back to the default: check it afterwards.
 
 Use the screen, because a bot in **Auto** is not allowed to create its own routine. Click the robot at the bottom of the sidebar, then **Quinn**.
 
