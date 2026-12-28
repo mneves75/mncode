@@ -30,9 +30,7 @@ CRITÉRIOS DE ACEITE
 3. Cupom desconhecido é recusado | npm run total -- A-1041 NADA | erro
 
 ENTREGA
-Commit <hash>. Vá até ele com: git switch --detach <hash>
-Compare com: git diff main <hash>
-Ao terminar, volte com: git switch main
+Commit <hash>. Compare com: git diff main <hash>
 ```
 
 - Ela deve **recusar** e mostrar um desconto de `1800` centavos (R$ 18,00), quando o certo é `800` (R$ 8,00).

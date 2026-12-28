@@ -30,9 +30,7 @@ ACCEPTANCE CRITERIA
 3. An unknown coupon is refused | npm run total -- A-1041 NOTHING | error
 
 DELIVERY
-Commit <hash>. Go to it with: git switch --detach <hash>
-Compare with: git diff main <hash>
-When you finish, go back with: git switch main
+Commit <hash>. Compare with: git diff main <hash>
 ```
 
 - She should **refuse** and show a discount of `1800` cents, when the right one is `800`.
