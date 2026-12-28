@@ -34,13 +34,13 @@ If the agent has already finished, the approval fails and no bot is created. Ask
 
 This needs no approval. Click the robot at the bottom of the sidebar (**Switch to Bot Mode**) and then **New Bot**. Fill it in like this, once for each:
 
-| Field                    | Mira                       | Quinn                       |
-| ------------------------ | -------------------------- | --------------------------- |
-| **Name**                 | `Mira`                     | `Quinn`                     |
-| **Handle**               | `mira`                     | `quinn`                     |
-| **Role prompt**          | the text of `bots/mira.md` | the text of `bots/quinn.md` |
-| **Default runtime mode** | **Approval required**      | **Approval required**       |
-| **Assigned projects**    | your project               | your project                |
+| Field                    | Mira                          | Quinn                          |
+| ------------------------ | ----------------------------- | ------------------------------ |
+| **Name**                 | `Mira`                        | `Quinn`                        |
+| **Handle**               | `mira`                        | `quinn`                        |
+| **Role prompt**          | the text of `en/bots/mira.md` | the text of `en/bots/quinn.md` |
+| **Default runtime mode** | **Approval required**         | **Approval required**          |
+| **Assigned projects**    | your project                  | your project                   |
 
 Click **Create Bot**. The bot's main conversation opens next. In Mira's, click **Permissions**, next to the model in the message box, and choose **Auto**. In a narrow window, the permission is under the button for more controls.
 

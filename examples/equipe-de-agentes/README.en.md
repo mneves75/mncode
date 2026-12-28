@@ -30,21 +30,28 @@ You need mncode open, your project in a Git repository and at least one connecte
 
 > **mncode version.** Use 0.1.18-pr.16076.106 or newer. It is the first app in which a bot carries its role into every conversation. In an older app, start your first request with `Follow the team-lead skill.`
 
-**Start with the pack's fictional shop.** The test in step 3 and the examples use its orders. Its product names and messages are in Portuguese. You need Node 22 or newer. Replace `PATH` with the folder where you opened this pack:
+**Start with the pack's fictional shop.** The test in step 3 and the examples use its orders. Its product names and messages are in Portuguese. You need Node 22 or newer, and Git with your name and email set up. Replace `PATH` with the full path of this pack's folder (what `pwd` shows inside it). Inside quotes, `~` does not work:
 
 ```sh
-cp -R PATH/exemplo/loja-aurora ~/loja-aurora && cd ~/loja-aurora
-git init -b main && git add -A && git commit -m "Aurora shop"
+cd "PATH/exemplo/loja-aurora" &&
+mkdir ~/loja-aurora &&
+cp -R . ~/loja-aurora &&
+cd ~/loja-aurora &&
+git init -b main &&
+git add -A &&
+git commit -m "Aurora shop"
 ```
+
+Each command runs only if the one before it worked. If `~/loja-aurora` already exists, nothing changes.
 
 Open that folder as a project in mncode and follow the steps in it. To use the team in your own project, repeat step 1 there. Then open each bot in `/bots`, click **Edit** and tick the project under **Assigned projects**.
 
 **1. Copy the skills into the project.** Run this at its root:
 
 ```sh
-mkdir -p .agents/skills .claude/skills
-cp -R PATH/en/skills/* .agents/skills/
-cp -R PATH/en/skills/* .claude/skills/
+mkdir -p .agents/skills .claude/skills &&
+cp -R "PATH/en/skills/"* .agents/skills/ &&
+cp -R "PATH/en/skills/"* .claude/skills/
 ```
 
 Codex reads `.agents/skills`, Claude Code reads `.claude/skills`, and OpenCode reads both.
@@ -52,8 +59,8 @@ Codex reads `.agents/skills`, Claude Code reads `.claude/skills`, and OpenCode r
 Then commit them. Forge and Quinn work in copies made from the last commit. Without this, they do not see the skills.
 
 ```sh
-git add .agents/skills .claude/skills
-git commit -m "Add the team's skills"
+git add {.agents,.claude}/skills/team-{builder,lead,verifier} &&
+git commit -m "Add the team's skills" -- {.agents,.claude}/skills/team-{builder,lead,verifier}
 ```
 
 **2. Create Mira and Quinn** with [prompts/1-create-the-team.md](en/prompts/1-create-the-team.md).
@@ -81,7 +88,7 @@ At any time, [prompts/7-follow-and-resume.md](en/prompts/7-follow-and-resume.md)
 | `exemplo/`      | You        | A fictional shop to practice on and, outside it, one right delivery and one with a planted bug |
 | `provas/`       | Skeptics   | Requests, answers, tests and consumption from a real run                                       |
 
-Forge does not need to be a bot. Mira calls a new builder for each change, with a clean context. Its role is in `bots/forge.md` in case you want a builder bot to talk to.
+Forge does not need to be a bot. Mira calls a new builder for each change, with a clean context. Its role is in `en/bots/forge.md` in case you want a builder bot to talk to.
 
 ## If something does not work
 
@@ -98,8 +105,8 @@ Forge does not need to be a bot. Mira calls a new builder for each change, with 
 ## Undo
 
 ```sh
-git rm -r .agents/skills/team-* .claude/skills/team-*
-git commit -m "Remove the team's skills"
+git rm -r {.agents,.claude}/skills/team-{builder,lead,verifier} &&
+git commit -m "Remove the team's skills" -- {.agents,.claude}/skills/team-{builder,lead,verifier}
 ```
 
 To delete a bot, open it in `/bots`, click **Edit** and then **Delete** and confirm with **Confirm delete**. The project copies the agents created are listed by `git worktree list`. Check each one before removing it with `git worktree remove`.
