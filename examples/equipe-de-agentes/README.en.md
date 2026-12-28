@@ -42,7 +42,7 @@ git add -A &&
 git commit -m "Aurora shop"
 ```
 
-Each command runs only if the one before it worked. If `~/loja-aurora` already exists, nothing changes.
+Each command runs only if the one before it worked. If `~/loja-aurora` already exists, no files change.
 
 Open that folder as a project in mncode and follow the steps in it. To use the team in your own project, repeat step 1 there. Then open each bot in `/bots`, click **Edit** and tick the project under **Assigned projects**.
 
