@@ -6,21 +6,22 @@ Tudo na mesma thread em que a **Mira** trouxe o resultado.
 
 ```
 Mostre o pior caso que a verificação testou e a saída exata.
+O que alguém decidiu sem me perguntar?
 O que ninguém conferiu?
-Quanto esta mudança custou, somando todos os agentes?
 ```
 
 **Aceitar**
 
 ```
-Aceito. Junte o commit aprovado ao main, rode os testes de novo e mostre a saída.
-Não faça push.
+Aceito. Junte o commit aprovado ao main, rode os testes e os critérios de novo e mostre a saída.
+Diga como desfazer. Não faça push.
 ```
 
 **Pedir ajuste**
 
 ```
 Falta <o que falta>. Acrescente isso aos critérios e faça mais uma volta.
+O resto continua valendo.
 ```
 
 **Descartar**
@@ -30,13 +31,15 @@ Descarte esta mudança. Diga quais cópias do projeto e branches ela criou,
 com o comando para remover cada uma. Não remova nada ainda.
 ```
 
-**Ensinar algo que deve valer sempre**
+**Evitar que um erro se repita**
 
-Cole em uma thread normal do projeto. No `AGENTS.md`, a regra chega aos três agentes:
+Cole em uma thread normal do projeto. Um teste avisa sozinho. Uma regra escrita depende de alguém ler:
 
 ```
-Acrescente ao AGENTS.md deste projeto a regra: <a regra, em uma frase>.
-Mostre a diferença e faça um commit só com ela.
+Este erro se repetiu: <o que aconteceu, em uma frase>.
+Se der para impedir com um teste, escreva o teste e mostre-o falhando com o erro de volta.
+Se não der, acrescente uma regra de uma frase ao AGENTS.md.
+Mostre a diferença e faça um commit só com isso.
 ```
 
-O bot também tem uma memória própria, na aba **Memória**. Ela só chega a ele, não ao Forge nem à Quinn, e ele só grava nela em **Acesso total**.
+No `AGENTS.md`, a regra chega aos três agentes. O bot também tem uma memória própria, na aba **Memória**. Ela só chega a ele, não ao Forge nem à Quinn, e ele só grava nela em **Acesso total**.

@@ -4,7 +4,7 @@ São dois bots: a Mira, com quem você conversa, e a Quinn, para a revisão diá
 
 ## Por prompt
 
-É o único jeito que já cria os bots com a permissão **Automático**. Cole em uma thread normal do projeto:
+É o jeito recomendado, porque já cria os dois bots com a permissão **Auto**. A rotina diária da Quinn depende disso. Cole em uma thread normal do projeto:
 
 ```
 Crie dois bots no mncode com o pacote em <CAMINHO>/pt-BR.
@@ -29,20 +29,34 @@ Se o agente já tiver encerrado, a aprovação falha e nenhum bot é criado. Pe�
 
 ## Pela tela
 
-Não precisa de aprovação. Clique no robô no rodapé da barra lateral (**Switch to Bot Mode**) e em **New Bot**. Essa tela ainda está em inglês. Preencha assim, uma vez para cada um:
+Não precisa de aprovação. Clique no robô no rodapé da barra lateral (**Switch to Bot Mode**) e em **New Bot**. Parte dessa tela ainda está em inglês. Preencha assim, uma vez para cada um:
 
 | Campo                    | Mira                      | Quinn                      |
 | ------------------------ | ------------------------- | -------------------------- |
-| **Name**                 | `Mira`                    | `Quinn`                    |
+| **Nome**                 | `Mira`                    | `Quinn`                    |
 | **Handle**               | `mira`                    | `quinn`                    |
 | **Role prompt**          | o texto de `bots/mira.md` | o texto de `bots/quinn.md` |
 | **Default runtime mode** | **Approval required**     | **Approval required**      |
 | **Assigned projects**    | o seu projeto             | o seu projeto              |
 
-Clique em **Create Bot**. Depois abra a conversa principal da Mira e clique no nome do modelo, na caixa de mensagem. No rodapé desse menu está a permissão: troque para **Automático**, o ícone do escudo com um visto.
+Clique em **Create Bot**. A conversa principal do bot abre em seguida. Na da Mira, clique em **Permissões**, ao lado do modelo na caixa de mensagem, e escolha **Auto**. Em uma janela estreita, a permissão fica no botão de mais controles.
 
-## Por que Automático
+Isso muda só aquela conversa. A tela não oferece **Auto** como padrão do bot, e sem ele a rotina da Quinn para na primeira aprovação. Para mudar o padrão, cole em uma thread normal do projeto:
 
-Quem a Mira chama nunca recebe uma permissão maior que a dela. Em **Supervisionado** (**Approval required** na tela dos bots), você aprovaria cada comando do construtor e do verificador. Em **Acesso total** (**Full access**), ninguém pergunta nada. Em **Automático**, o próprio fornecedor aprova o rotineiro e pergunta sobre o arriscado.
+```
+Mude a permissão padrão do bot "quinn" para "auto". Eu aprovo esta mudança.
+
+1. Chame bot_update uma vez, com defaultRuntimeMode "auto" e approvedByUser true.
+2. O mncode vai segurar a mudança até eu aprovar na tela. Avise que está esperando por mim e
+   NÃO encerre o turno: confira com bot_list a cada 20 segundos, por até 10 minutos.
+   Não chame bot_update de novo.
+3. Quando mudar, diga o que ficou salvo.
+```
+
+Aprove na caixa de entrada, como acima, enquanto o agente trabalha.
+
+## Por que Auto
+
+Quem a Mira chama nunca recebe uma permissão maior que a dela. Em **Supervisionado** (**Approval required** na tela dos bots), você aprovaria cada comando do construtor e do verificador. Em **Acesso total** (**Full access**), ninguém pergunta nada. Em **Auto**, o próprio fornecedor aprova o rotineiro e pergunta sobre o arriscado.
 
 **Inherit environment default**, a opção que já vem marcada na tela, hoje significa **Acesso total**.

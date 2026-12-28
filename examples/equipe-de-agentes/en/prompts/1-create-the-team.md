@@ -4,7 +4,7 @@ There are two bots: Mira, the one you talk to, and Quinn, for the daily review. 
 
 ## With a prompt
 
-This is the only way that creates the bots with the **Auto** permission from the start. Paste it into an ordinary thread of the project:
+This is the recommended way, because it creates both bots with the **Auto** permission from the start. Quinn's daily routine depends on it. Paste it into an ordinary thread of the project:
 
 ```
 Create two bots in mncode from the pack at <PATH>/en.
@@ -39,7 +39,21 @@ This needs no approval. Click the robot at the bottom of the sidebar (**Switch t
 | **Default runtime mode** | **Approval required**      | **Approval required**       |
 | **Assigned projects**    | your project               | your project                |
 
-Click **Create Bot**. Then open Mira's main conversation and click the model name in the message box. The permission is at the bottom of that menu: switch it to **Auto**, the shield icon with a check mark.
+Click **Create Bot**. The bot's main conversation opens next. In Mira's, click **Permissions**, next to the model in the message box, and choose **Auto**. In a narrow window, the permission is under the button for more controls.
+
+That changes only that conversation. The screen does not offer **Auto** as a bot's default, and without it Quinn's routine stops at the first approval. To change the default, paste this into an ordinary thread of the project:
+
+```
+Change the default permission of the bot "quinn" to "auto". I approve this change.
+
+1. Call bot_update once, with defaultRuntimeMode "auto" and approvedByUser true.
+2. mncode will hold the change until I approve it on screen. Tell me you are waiting for me and
+   do NOT end your turn: check with bot_list every 20 seconds, for up to 10 minutes.
+   Do not call bot_update again.
+3. When it changes, say what was saved.
+```
+
+Approve it in the inbox, as above, while the agent works.
 
 ## Why Auto
 

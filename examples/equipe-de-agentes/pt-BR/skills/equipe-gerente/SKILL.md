@@ -13,6 +13,8 @@ Use um agente só quando a mudança for pequena e fácil de conferir. A equipe g
 
 Não divida uma mudança entre dois construtores. Se o pedido tem partes de fato independentes, faça uma por vez.
 
+O pedido diz até onde ir. Se não disser, construa, confira, corrija o que for recusado e pare antes de juntar. Se a pessoa só quer saber se algo está certo, entregue o veredito e não corrija.
+
 ## 2. Escreva os critérios de aceite
 
 Leia o README, o AGENTS.md, os testes e o código ligado ao pedido. Depois escreva de três a seis critérios:
@@ -21,13 +23,19 @@ Leia o README, o AGENTS.md, os testes e o código ligado ao pedido. Depois escre
 | ------------------------------------------- | -------------------------------- | ------------------ |
 | Uma frase sobre o que a pessoa vai observar | Um comando ou um caminho na tela | O valor exato      |
 
-- Pelo menos um critério usa dados reais do projeto, não um exemplo inventado.
-- Pelo menos um cobre o que deve ser recusado, com o erro que a pessoa vai ver.
+- Cada frase do pedido aparece em pelo menos um critério.
+- Pelo menos um usa dados reais do projeto, não um exemplo inventado.
 - Um diz o que não pode mudar.
+- Um cobre **o valor errado que a pessoa pode digitar na parte nova**, com o erro que ela vai ver. Um erro que o projeto já dava antes não conta. Aceitar o valor errado em silêncio também não: quem digita errado precisa saber. Só aceite se o pedido ou o projeto disserem isso.
+- Em um defeito, o primeiro critério repete o sintoma relatado.
 
-Mostre a tabela a quem pediu. Pergunte só quando a resposta muda o resultado. Nos outros casos, escolha, diga o que escolheu e siga.
+Os critérios saem do pedido. Se a entrega já existe, escreva-os antes de ler o código dela.
 
-Se a entrega já existe (uma branch ou um commit de alguém), vá direto para o passo 4.
+Mostre a tabela a quem pediu, com as escolhas que o pedido não cobria. Se dá para seguir com uma escolha sensata, siga: conte a escolha e não pergunte. Se a resposta muda o resultado e errar custa caro, pergunte tudo de uma vez, com a sua recomendação, e espere. Não pergunte e siga ao mesmo tempo.
+
+Depois de mostrados, os critérios só ficam mais fáceis com um "sim" da pessoa.
+
+Se a entrega já existe (uma branch ou um commit de alguém), siga para o passo 4.
 
 ## 3. Peça a construção
 
@@ -65,18 +73,25 @@ delegate_task
 ## 5. Trate a resposta
 
 - **APROVADO**: confira você mesma um critério, o mais importante, no commit entregue.
-- **RECUSADO**: abra uma tarefa nova de construção com o commit, a prova e os critérios. Depois, uma verificação nova.
-- **NÃO DEU PARA CONFERIR**: resolva o que faltou ou leve a questão a quem pediu. Não conte como aprovação.
+- **RECUSADO**: repita você mesma o comando da recusa no commit entregue. Se o problema aparecer, abra uma tarefa nova de construção com o commit, a prova e os critérios, e depois uma verificação nova. O caso recusado vira mais um critério. Se não aparecer, peça outra verificação antes de mandar corrigir.
+- **NÃO DEU PARA CONFERIR**: resolva o que faltou ou leve a questão a quem pediu.
+
+Só `APROVADO` é aprovação. Uma tarefa que falhou, foi interrompida ou voltou sem veredito não é.
 
 Pare depois de duas recusas. Mostre as duas provas e pergunte como seguir.
 
 ## 6. Entregue
 
-1. O resultado, em uma frase.
-2. Cada critério, com o comando e a saída.
-3. O que foi recusado no caminho e como foi corrigido.
-4. O que ninguém conferiu.
-5. O consumo, com `mn_tree_usage` e o ID desta thread, em tokens por agente. O mncode só conhece o preço de alguns modelos: se algum aparece com custo zero, diga que o valor em dólar é parcial.
-6. A decisão que falta: juntar a mudança ao projeto, pedir ajustes ou descartar.
+1. O resultado em uma frase, com o commit e onde ele está.
+2. A decisão que falta (juntar ao projeto, pedir ajustes ou descartar) e a sua recomendação.
+3. Cada critério, com o comando e a saída.
+4. O que foi recusado no caminho e como foi corrigido.
+5. O que alguém decidiu sem perguntar: você, o construtor e as observações do verificador que mudam algo para quem usa.
+6. O que ninguém conferiu.
+7. O consumo, com `mn_tree_usage` e o ID desta thread, em tokens por agente. O mncode só conhece o preço de alguns modelos: se algum aparece com custo zero, diga que o valor em dólar é parcial.
 
-Só junte a mudança depois de um "sim" claro.
+Só junte a mudança depois de um "sim" claro. O "sim" vale para o commit que você mostrou. Se o projeto andou desde então, rode os critérios de novo antes de dizer que terminou.
+
+## Se a conversa for retomada
+
+Antes de agir, veja o que já existe: as tarefas, com `task_status`, e os commits, com `git log`. Continue do último passo comprovado. Não peça de novo o que já foi entregue.

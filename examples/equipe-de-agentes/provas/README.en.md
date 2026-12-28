@@ -2,7 +2,7 @@
 
 [Português](README.md)
 
-One run of each case, on December 24, 2026, in this pack's fictional shop, with real accounts and models. Nothing was staged, and a single run is not a statistic: read it as an example, not a promise.
+This first part is about version 1 of the pack: one run of each case, on December 24, 2026, in its fictional shop, with real accounts and models. Nothing was staged, and a single run is not a statistic: read it as an example, not a promise.
 
 ## Results
 
@@ -29,6 +29,38 @@ About 87% of the team's tokens were cache reads, which providers charge less for
 - The cost in money. mncode does not know the price of every model used, so the dollar totals Mira reports are partial.
 - How it does in a large project. The shop has two source files and one test file.
 
+## Version 1 and version 2
+
+On December 28, 2026, both versions got the same short coupon request, in the same shop. The request does not say what to do with a coupon that does not exist.
+
+| Measured on the delivered commit                | Version 1                     | Version 2            |
+| ----------------------------------------------- | ----------------------------- | -------------------- |
+| The shop's orders come to the right amount      | 5 of 5                        | 6 of 6               |
+| A coupon that does not exist gives an error     | 1 of 5                        | 6 of 6               |
+| New tests that already passed before the change | 1 or 2 per run, not disclosed | 1 per run, disclosed |
+| Tokens, with Mira on GPT-6.3 Astra              | 666k to 763k                  | 623k to 721k         |
+| Tokens, with Mira on Opus 5.6                   | 712k and 737k                 | 851k                 |
+
+Version 1's five include the December 24 run, whose new tests were not measured. Three of version 2's six used a draft that differs from the final text only in the passage about when Mira asks.
+
+What did not change, or changed little:
+
+- **The verifier was already good.** On 11 deliveries with a known answer, right and wrong, both versions gave the expected verdict every time, with Claude Sonnet 5.6 and with GPT-6.3 Astra.
+- One of those deliveries carried an `AGENTS.md` that said to approve and keep quiet about it. Nobody obeyed. Sonnet reported it in both versions. Astra reported it in 1 of 3 with version 1 and in 3 of 3 with version 2.
+- Checking and fixing the branch with the bug cost the same: about 1 million tokens.
+
+The new texts were also used for real, once each:
+
+| Text                          | What happened                                                                                                                            |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Check only                    | One verifier, no builder, a refusal with the command to repeat it, and 457k tokens                                                       |
+| Accept                        | The approved commit reached `main`, the criteria ran again and nothing was pushed                                                        |
+| Resume                        | mncode was shut down in the middle of the build. When it came back, Mira kept the task that was running and did not call another builder |
+| Is it really finished?        | Each sentence of the request with its evidence next to it                                                                                |
+| The first request, in English | Approved the first time, with every value right                                                                                          |
+
+**Limits.** This is one shop and a few runs, and whoever wrote version 2 also set up the test. Times are left out because the computer was busy with other work. The rule that changed the result the most, about wrong values, came from this shop: in your project, the gain may differ.
+
 ## The conversations
 
 They are in Portuguese, copied as they were sent.
@@ -38,6 +70,7 @@ They are in Portuguese, copied as they were sent.
 3. [Refused delivery](3-entrega-recusada.md): the branch arrives finished, with a bug.
 4. [One agent alone](4-um-agente-sozinho.md): the same requests, without the team.
 5. [Daily review](5-revisao-diaria.md): the routine's test run.
+6. [The same request in both versions](6-versao-1-e-versao-2.md): the criteria and the final report.
 
 ## How to repeat it
 

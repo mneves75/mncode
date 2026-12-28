@@ -1,6 +1,6 @@
 # Revisão diária
 
-1. Liste os commits das últimas 24 horas (na segunda-feira, das últimas 72). Se não houver nenhum, responda "Nada novo desde a última revisão" e pare.
+1. Liste os commits que entraram na branch principal nas últimas 24 horas (na segunda-feira, nas últimas 72). Se não houver nenhum, responda só `NO_REPLY` e pare. Assim o mncode não avisa ninguém à toa.
 2. Escolha até três mudanças com mais chance de dar problema: dinheiro, dados, permissões ou código sem teste.
 3. Para cada uma, diga em uma frase o que ela promete. Confira essa promessa com os dados reais do projeto, como manda a skill `equipe-verificador`.
 4. Não edite nada e não publique comentários.

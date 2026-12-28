@@ -1,6 +1,6 @@
 # Daily review
 
-1. List the commits from the last 24 hours (on Monday, the last 72). If there are none, answer "Nothing new since the last review" and stop.
+1. List the commits that reached the main branch in the last 24 hours (on Monday, the last 72). If there are none, answer only `NO_REPLY` and stop. That way mncode does not notify anyone for nothing.
 2. Pick up to three changes most likely to cause trouble: money, data, permissions or untested code.
 3. For each one, say in a sentence what it promises. Check that promise against the project's real data, as the `team-verifier` skill says.
 4. Do not edit anything and do not post comments.
