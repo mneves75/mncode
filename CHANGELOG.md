@@ -2,6 +2,12 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.18-pr.16076.107] - 2026-12-28
+
+- **From T3 Code** (536 changes, through `ed42e797543`): faster chat rendering while tools run in the background, SQLite migrations 188–190 (multi-line inline code search, subagent indexes, launch notices), Antigravity usage cache compaction and subagent/inbox reliability fixes, Command Palette search and keyboard fixes, RTF/EPUB/UTF-16 preview and Git review fixes, cleaner `t3 update` / `t3 uninstall` refusal messages, and provider session release / restart continuation fixes.
+- **Agent team v2 ([`examples/equipe-de-agentes`](examples/equipe-de-agentes/README.en.md)):** second version of the example agent team with side-by-side comparison to v1 (PR #43).
+- **Fork safeguards preserved:** OpenConnect with zero Clerk, zero telemetry by default, Bitbucket Data Center `providers:manage` enforcement, token-safe server self-update error handling, Windows command-path guard, guarded `json_valid` `CASE` expressions in migration 188, and upstream repository guards on the mobile showcase Blacksmith jobs.
+
 ## [0.1.18-pr.16076.106] - 2026-12-27
 
 - **Cancelling a handoff no longer leaves a bot waiting:** when a bot has finished and waits only for a handoff you cancel, its own result now goes to the bot that asked it. Before, that bot heard nothing until the one in the middle ran again.
