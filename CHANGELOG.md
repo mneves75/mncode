@@ -2,6 +2,12 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.18-pr.16076.107] - 2026-12-28
+
+- **Telegram messages are no longer lost when a bot could not start:** if a message arrived while no provider was ready, Telegram sent it again, but mncode counted that second try as a repeat and dropped it. It now reaches the bot, once.
+- **`mn bot send --id` tells you when a message did not arrive:** sending again with the same id used to print "deduplicated" and succeed, even when the first try had failed. A message that never reached the bot is now sent again. If the bot received it and its run failed, the command says so and exits with an error.
+- **Second version of the agent team to copy:** [`examples/equipe-de-agentes`](examples/equipe-de-agentes/README.en.md) now rejects wrong values nobody mentioned, lists what was decided without asking, and has prompts to resume work or confirm that it is finished. The evidence compares both versions on the same request.
+
 ## [0.1.18-pr.16076.106] - 2026-12-27
 
 - **Cancelling a handoff no longer leaves a bot waiting:** when a bot has finished and waits only for a handoff you cancel, its own result now goes to the bot that asked it. Before, that bot heard nothing until the one in the middle ran again.
