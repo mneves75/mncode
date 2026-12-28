@@ -225,7 +225,6 @@ interface ActiveTurn {
   interrupted: boolean;
   interruptAttempts: number;
   interruptConfirmed: boolean;
-  readonly ended: Deferred.Deferred<void>;
   /** Never decreases, unlike `interruptAttempts`: a Stop that found nothing running still counts. */
   stopRequests: number;
   /** Set while a user's Stop ends this turn: the shells and scripts it already tried to stop. */
@@ -374,8 +373,6 @@ interface ThreadState {
     }
   >;
   readonly stoppedChildren: Set<string>;
-  /** Stops what a stopped turn left behind; the next turn waits for it. */
-  stopping?: Fiber.Fiber<void> | undefined;
   readonly strandedSteers: Set<string>;
   /** Prompts other clients queued while no T3 turn ran, shown once delivered; `leads` the next wake if no report preceded it. */
   readonly externalPrompts: Map<string, { readonly text: string; leads: boolean }>;
@@ -2203,7 +2200,6 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (
       interrupted: false,
       interruptAttempts: 0,
       interruptConfirmed: false,
-      ended: Deferred.makeUnsafe<void>(),
       stopRequests: 0,
       stoppedJobs: undefined,
       unsent: false,
@@ -3193,7 +3189,6 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (
         };
       }
       state.active = undefined;
-      yield* Deferred.succeed(turn.ended, undefined);
       yield* stopSteerReconciliation(turn);
       for (const [inboxID, steer] of turn.steers) {
         state.strandedSteers.add(inboxID);
@@ -6305,7 +6300,6 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (
       nativeId: string,
       awaitingStart: boolean,
     ) {
-      if (state.stopping !== undefined) yield* Fiber.await(state.stopping);
       const startedAt = yield* DateTime.now;
       const nativeTurnId = `${state.sessionId}:attempt:${turnInput.attemptId}`;
       const providerTurn: OrchestrationV2ProviderTurn = {
@@ -7320,20 +7314,6 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (
           }
           if (reply.value.interrupted) {
             turn.interruptConfirmed = true;
-          }
-          // The turn could still start a background command after the first pass.
-          if (
-            interruptInput.requestRuntimeRestart === true &&
-            state.stopping === undefined &&
-            (state.active === undefined || state.active === turn)
-          ) {
-            state.stopping = yield* (
-              state.active === turn ? Deferred.await(turn.ended) : Effect.void
-            ).pipe(
-              Effect.andThen(stopBackground(state, undefined)),
-              Effect.ensuring(Effect.sync(() => (state.stopping = undefined))),
-              Effect.forkIn(sessionScope),
-            );
           }
           // Recovery may hold the terminal event behind a blocked history read.
           if (reply.value.interrupted && streamFailure !== undefined) {

@@ -102,7 +102,8 @@ it.effect("waits longer between passes that reach the page limit, until one does
     };
     yield* Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      // The compaction loop and the reclaim loop.
+      // The compaction loop, the reclaim loop, and the command search backfill.
+      yield* Queue.take(waiting);
       yield* Queue.take(waiting);
       yield* Queue.take(waiting);
       const leaveFreePages = Effect.gen(function* () {

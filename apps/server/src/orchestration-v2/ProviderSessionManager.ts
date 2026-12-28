@@ -4655,17 +4655,26 @@ export const layerWithOptions = (
                 );
                 if (deleted) {
                   const { runtime } = currentEntry;
-                  // Turns are read in ordinal order, so each provider thread keeps its latest.
-                  const latestTurns = new Map(
-                    providerTurns.map((turn) => [turn.providerThreadId, turn] as const),
+                  const runningProviderThreadIds = new Set(
+                    activeTurns.map((turn) => turn.providerThreadId),
                   );
                   for (const providerThread of detachedProviderThreads) {
-                    const turn = latestTurns.get(providerThread.id);
                     if (
-                      turn === undefined ||
-                      turn.status === "running" ||
-                      providerThread.appThreadId !== input.threadId
+                      providerThread.appThreadId !== input.threadId ||
+                      runningProviderThreadIds.has(providerThread.id)
                     ) {
+                      continue;
+                    }
+                    const latestProjection = yield* Effect.option(
+                      projectionStore.getThreadRecords(input.threadId, ["providerTurns"], {
+                        latestProviderTurnOnly: true,
+                        providerTurnThreadIds: [providerThread.id],
+                      }),
+                    );
+                    const turn = Option.isSome(latestProjection)
+                      ? latestProjection.value.providerTurns[0]
+                      : undefined;
+                    if (turn === undefined || turn.status === "running") {
                       continue;
                     }
                     // The deletion recorded a running turn as cancelled. A turn that ended before
