@@ -161,6 +161,8 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   triggerClassName?: string;
   triggerLabel?: string;
   triggerAriaLabel?: string;
+  /** The setting this model is for; screen readers hear it before the model. */
+  settingLabel?: string;
   onOpenChange?: (open: boolean) => void;
   onOpenProviderSetup?: (instanceId: ProviderInstanceId) => void;
   /** Shows a + under the provider rail; the picker closes before this runs. */
@@ -356,11 +358,8 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   const allModelNames = selectedEntries
     ? selectedEntries.map((selection) => selection.fullLabel).join(", ") || gt`Choose models`
     : undefined;
-  const triggerTooltipContent = [
-    props.triggerLabel ?? allModelNames ?? triggerLabel,
-    props.triggerDetail,
-    shortcutLabel,
-  ]
+  const chosenLabel = props.triggerLabel ?? allModelNames ?? triggerLabel;
+  const triggerTooltipContent = [chosenLabel, props.triggerDetail, shortcutLabel]
     .filter(Boolean)
     .join(" · ");
 
@@ -448,7 +447,9 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
           <ComposerControl
             ref={triggerRef}
             aria-label={[
-              props.triggerAriaLabel ?? props.triggerLabel ?? allModelNames ?? triggerLabel,
+              props.settingLabel
+                ? gt`${{ label: props.settingLabel }}: ${{ value: chosenLabel }}`
+                : (props.triggerAriaLabel ?? props.triggerLabel ?? allModelNames ?? chosenLabel),
               localPlace && !selectedEntries ? gt`runs on ${{ place: localPlace }}` : undefined,
               props.triggerDetail,
             ]
