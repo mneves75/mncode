@@ -100,6 +100,7 @@
           <a href="#everyday-tools"><svg class="i"><path d="M4 5h16v11H9l-5 4ZM8 9h8M8 12h5"/></svg>Everyday tools</a>
           <a href="#control-plane"><svg class="i"><path d="M3 6h5m4 0h9M3 12h11m4 0h3M3 18h4m4 0h10"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg>Agent Control Plane</a>
           <a href="#bots"><svg class="i"><rect x="4" y="7" width="16" height="13" rx="3"/><path d="M12 3v4M9 3h3M2 12v3m20-3v3M9 12v2m6-2v2"/></svg>Bots &amp; routines</a>
+          <a href="#agent-team"><svg class="i"><circle cx="12" cy="6" r="3"/><circle cx="5" cy="17" r="3"/><circle cx="19" cy="17" r="3"/><path d="m10.500 9-4 5.500m7-5.500 4 5.500M8 17h8"/></svg>Agent team</a>
           <a href="#integrations"><svg class="i"><path d="M9 3v5m6-5v5M6 8h12v3a6 6 0 0 1-12 0ZM12 17v4"/></svg>Apps &amp; scripts</a>
           <a href="#remote-access"><svg class="i"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>Remote &amp; mobile</a>
           <a href="#openconnect"><svg class="i"><path d="M6 18a5 5 0 0 1-1-9 7 7 0 0 1 14 1 4 4 0 0 1-1 8H6Z"/></svg>OpenConnect</a>
@@ -144,6 +145,7 @@
           <li><strong>I am new here.</strong> <a href="#install">Install mncode</a> and follow <a href="#first-steps">your first 5 minutes</a>.</li>
           <li><strong>My account keeps hitting limits.</strong> Set up <a href="#account-rotation">account rotation and auto-resume</a>.</li>
           <li><strong>I want several models on one task.</strong> Go to <a href="#delegation">multi-model delegation</a>.</li>
+          <li><strong>I want one agent to build and another to check.</strong> Build an <a href="#agent-team">agent team</a>.</li>
           <li><strong>I want work done on a schedule.</strong> Create a <a href="#bots">bot with a routine</a>.</li>
           <li><strong>I need to approve things and watch costs.</strong> Open the <a href="#control-plane">Agent Control Plane</a>.</li>
           <li><strong>I want to use it from my phone.</strong> See <a href="#remote-access">remote access and mobile</a>.</li>
@@ -178,6 +180,7 @@
           <thead><tr><th scope="col">Feature</th><th scope="col">What it does for you</th><th scope="col">Where</th></tr></thead>
           <tbody>
             <tr><th scope="row"><a href="#delegation">Multi-model delegation</a></th><td>One agent plans, others implement and review</td><td>Download</td></tr>
+            <tr><th scope="row"><a href="#agent-team">Agent team</a></th><td>Builds, checks with another model, and fixes before coming back to you</td><td>Download</td></tr>
             <tr><th scope="row"><a href="#delegation">Delegation limits</a></th><td>Stops agents from starting too many other agents</td><td>Download</td></tr>
             <tr><th scope="row"><a href="#control-plane">Agent Control Plane</a></th><td>Puts approvals, history, and costs in one place</td><td>Download</td></tr>
             <tr><th scope="row"><a href="#control-plane">Shared memory</a></th><td>Saves a decision once, so agents can find it later</td><td>Download</td></tr>
@@ -711,6 +714,8 @@ If there is nothing worth reporting, say so in one sentence.</code></pre>
             <pre data-kind="Prompt"><code>Review the last 3 commits. Start with the most serious problem.</code></pre>
           </li>
         </ol>
+        <p class="callout"><strong>Before .106, the main conversation does not get the Role prompt.</strong> Update, or paste the role into your first message. Routines and threads opened from <strong>Launch thread</strong> already got it.</p>
+        <p>If you leave <strong>Default runtime mode</strong> on <strong>Inherit environment default</strong>, the bot runs in Full access.</p>
         <p>Not sure what to write? Click <strong>Hatch a Bot</strong> and describe what you want. It asks up to three questions, shows the configuration, and creates the bot only after you approve.</p>
         <p>The panel on the right has tabs for <strong>Threads</strong>, <strong>Memory</strong>, <strong>Playbooks</strong>, <strong>Routines</strong>, <strong>Apps</strong>, <strong>Handoffs</strong>, and <strong>Settings</strong>.</p>
 
@@ -781,7 +786,9 @@ If there is nothing worth reporting, say so in one sentence.</code></pre>
           <li>In the first bot's <strong>Handoffs</strong> tab, click <strong>Trigger handoff</strong>.</li>
           <li>Choose the <strong>Target bot</strong>, write what it should do, and click <strong>Send handoff</strong>.</li>
         </ol>
-        <p>You can also mention the other bot in a message, as in <code>@reviewer</code>. The server blocks loops and allows chains of up to 4 handoffs.</p>
+        <p>A bot can also hand work off on its own. From .106 on, the result returns to its conversation when the other one finishes, and it carries on from there. A handoff you start on screen wakes nobody: the result stays in the <strong>Handoffs</strong> tab.</p>
+        <p>To build and check the same change, use the <a href="#agent-team">agent team</a>. Bots all work in the project folder, and there each agent gets a separate copy.</p>
+        <p>You can also mention the other bot in a message, as in <code>@reviewer</code>. If you mention two, both start at the same time. The server blocks loops and allows chains of up to 4 handoffs.</p>
 
         <h3>Send messages from a script</h3>
         <p>With the server running, <code>mn bot</code> talks to your bots from a terminal, a cron job, or CI.</p>
@@ -847,6 +854,302 @@ mn bot status DELIVERY_ID</code></pre>
           <li>In the bot's <strong>Settings</strong> tab, <strong>Max autonomous runs per hour</strong> caps how often it runs by itself, from 1 to 500. <strong>Silent no-update runs</strong> hides runs that found nothing new. Click <strong>Save environment settings</strong>. Both apply to every bot on that machine.</li>
           <li>The <strong>Apps</strong> tab stores connections such as GitHub, Linear, and MCP servers, but does not yet pass them to the agent's session.</li>
         </ul>
+      </section>
+
+      <section id="agent-team">
+        <h2>Build an agent team</h2>
+        <p>One agent writes the code, tests its own code, and tells you it is done. Here you split those jobs. <strong>Mira</strong> defines what “done” means, <strong>Forge</strong> builds, and <strong>Quinn</strong> tries to prove it wrong. You make one request and decide at the end.</p>
+        <div class="actions">
+          <a class="button primary" href="../assets/equipe-de-agentes.zip" download>Download the pack<svg class="i"><use href="#down"/></svg></a>
+          <a class="button" href="https://github.com/mneves75/mncode/tree/main/examples/equipe-de-agentes"><svg class="i"><use href="#github"/></svg>Browse the files</a>
+        </div>
+        <p>The pack has the roles, the skills, prompts ready to paste, a fictional shop to practice on, and the conversations from the run you see below. Everything comes in English and Portuguese, except the shop and those conversations, which are in Portuguese.</p>
+        <figure class="film">
+          <video controls playsinline preload="none" poster="../assets/equipe-filme.jpg" aria-label="Film: One request. One team.">
+            <source src="../assets/equipe-filme.mp4" type="video/mp4">
+            <track kind="captions" srclang="en" label="English" src="../assets/equipe-filme.en.vtt" default>
+            <track kind="captions" srclang="pt-BR" label="Português" src="../assets/equipe-filme.pt.vtt">
+          </video>
+          <figcaption>The film, in 90 seconds, narrated in Portuguese with English captions. Its screens and numbers come from the December 24 run. Synthetic voice: <a href="https://huggingface.co/fishaudio/s2-pro/blob/main/LICENSE.md">Built with Fish Audio</a>.</figcaption>
+        </figure>
+
+        <h3>Watch a delivery get refused</h3>
+        <p>The shop is fictional and the bug was planted on purpose. The run is real. A branch arrived finished, with three tests passing. The request was: “I want an AURORA10 coupon, 10% off the order. Gift cards are not discounted.” The question for Mira was only “Can I merge it into main?”.</p>
+        <figure class="run">
+          <svg viewBox="0 0 480 560" role="img" aria-labelledby="agent-team-time-title agent-team-time-text">
+            <title id="agent-team-time-title">Timeline of the check, over 3 minutes and 40 seconds</title>
+            <desc id="agent-team-time-text">Mira writes the criteria until 0:37. Quinn checks from 0:33 to 0:55 and refuses. Forge fixes from 1:21 to 2:14. Another Quinn task checks from 2:32 to 3:16 and approves. Mira brings the recommendation at 3:40.</desc>
+            <text x="102" y="22">You</text>
+            <path class="lane" d="M102 36V553"/>
+            <text x="210" y="22">Mira</text>
+            <path class="lane" d="M210 36V553"/>
+            <text x="318" y="22">Forge</text>
+            <path class="lane" d="M318 36V553"/>
+            <text x="426" y="22">Quinn</text>
+            <path class="lane" d="M426 36V553"/>
+            <text class="stamp" x="38" y="53">0:00</text>
+            <text class="stamp" x="38" y="124">0:33</text>
+            <text class="stamp" x="38" y="171">0:55</text>
+            <text class="stamp" x="38" y="226">1:21</text>
+            <text class="stamp" x="38" y="340">2:14</text>
+            <text class="stamp" x="38" y="378">2:32</text>
+            <text class="stamp" x="38" y="472">3:16</text>
+            <text class="stamp" x="38" y="524">3:40</text>
+            <path class="hand" d="M260 123H376m-6 -4l6 4l-6 4"/>
+            <path class="hand" d="M376 165H260m6 -4l-6 4l6 4"/>
+            <path class="hand" d="M260 225H268m-6 -4l6 4l-6 4"/>
+            <path class="hand" d="M268 334H260m6 -4l-6 4l6 4"/>
+            <path class="hand" d="M260 377H376m-6 -4l6 4l-6 4"/>
+            <path class="hand" d="M376 466H260m6 -4l-6 4l6 4"/>
+            <path class="hand" d="M160 518H152m6 -4l-6 4l6 4"/>
+            <rect x="52" y="48" width="100" height="28" rx="7"/>
+            <text x="102" y="67">Asks</text>
+            <rect x="160" y="48" width="100" height="79" rx="7"/>
+            <text x="210" y="93">Criteria</text>
+            <rect class="no" x="376" y="119" width="100" height="47" rx="7"/>
+            <text class="no" x="426" y="147">Refuses</text>
+            <rect x="160" y="166" width="100" height="62" rx="7"/>
+            <text x="210" y="202">Reads it</text>
+            <rect x="268" y="221" width="100" height="113" rx="7"/>
+            <text x="318" y="283">Fixes</text>
+            <rect x="160" y="335" width="100" height="45" rx="7"/>
+            <text x="210" y="362">Passes on</text>
+            <rect class="yes" x="376" y="373" width="100" height="94" rx="7"/>
+            <text class="yes" x="426" y="425">Approves</text>
+            <rect x="160" y="467" width="100" height="51" rx="7"/>
+            <text x="210" y="498">Advises</text>
+            <rect x="52" y="519" width="100" height="28" rx="7"/>
+            <text x="102" y="538">Decides</text>
+          </svg>
+          <figcaption>Real times from one run on December 24, 2026, with version 1 of the pack, Mira and Forge on GPT-6.3 Astra and Quinn on Claude Sonnet 5.6.</figcaption>
+        </figure>
+        <p>The code compared with <code>gift_card</code>, but the shop stores <code>gift-card</code>. The test used the same wrong spelling, so it passed. On order A&#8209;1041, the coupon took off R$&nbsp;18.00 instead of R$&nbsp;8.00. Mira noticed the odd spelling while writing the criteria and gave Quinn only the expected values. Quinn ran the shop's own order and proved the failure.</p>
+
+        <h3>Is it worth it for you?</h3>
+        <p>Not always. We repeated the same work with a single agent and no team:</p>
+        <table>
+          <thead><tr><th scope="col">Work</th><th scope="col">One agent</th><th scope="col">Team</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Build the coupon</th><td>19 s and 181 thousand tokens. Correct</td><td>2 min 19 s and 737 thousand tokens. Correct</td></tr>
+            <tr><th scope="row">Check the branch with the bug</th><td>18 to 21 s and 78 to 182 thousand tokens. Found the bug</td><td>3 min 40 s and 872 thousand tokens. Found it, fixed it, and checked again</td></tr>
+          </tbody>
+        </table>
+        <p>That was one run of each, in a shop with two source files. Take it as an example, not a statistic. About 87% of the team's tokens were cache reads, which cost less.</p>
+        <dl>
+          <dt>A question, some text, or a one-line edit</dt><dd>Use a single agent.</dd>
+          <dt>A change where a mistake is expensive, such as prices, data, or permissions</dt><dd>Use the team. It runs the whole cycle without you carrying messages between agents.</dd>
+          <dt>Several unrelated tasks</dt><dd>Use one agent per task, in separate threads.</dd>
+          <dt>A big change you are tempted to split</dt><dd>Use a single builder, one part at a time.</dd>
+        </dl>
+
+        <h3>Build yours</h3>
+        <p class="callout"><strong>Before you start.</strong> You need a project in a Git repository and at least one <a href="#providers">connected</a> agent. Two are better, from different providers. Use version <code>0.1.18-pr.16076.106</code> or later (<strong>Settings → About</strong> shows yours). It is the first app where a bot carries its role into every conversation. In an older one, start your first request with <code>Follow the team-lead skill.</code></p>
+        <figure class="film">
+          <video controls playsinline preload="none" poster="../assets/equipe-aula.jpg" aria-label="Lesson: build your team">
+            <source src="../assets/equipe-aula.mp4" type="video/mp4">
+            <track kind="captions" srclang="en" label="English" src="../assets/equipe-aula.en.vtt" default>
+            <track kind="captions" srclang="pt-BR" label="Português" src="../assets/equipe-aula.pt.vtt">
+          </video>
+          <figcaption>The same steps on video, on mncode's own screen, in three and a half minutes. In Portuguese with English captions. The request, the refusal and the fix are real runs from December 28, with version 2 of the pack. Synthetic voice: <a href="https://huggingface.co/fishaudio/s2-pro/blob/main/LICENSE.md">Built with Fish Audio</a>.</figcaption>
+        </figure>
+        <p>The examples use the pack's fictional shop, which needs only Node 22 or later, and Git with your name and email set up. Replace <code>PATH</code> with the full path of the pack's folder (what <code>pwd</code> shows inside it). Inside quotes, <code>~</code> does not work. Run:</p>
+        <pre><code>cd "PATH/exemplo/loja-aurora" &&
+mkdir ~/loja-aurora &&
+cp -R . ~/loja-aurora &&
+cd ~/loja-aurora &&
+git init -b main &&
+git add -A &&
+git commit -m "Aurora shop"</code></pre>
+        <p>Each command runs only if the one before it worked. If <code>~/loja-aurora</code> already exists, no files change.</p>
+        <p>In mncode, click <strong>Add project</strong> and choose the <code>loja-aurora</code> folder you just created. If you would rather go straight to your own project, skip this part and Quinn's test.</p>
+        <ol class="steps">
+          <li><h4>Put the skills in the project</h4>
+            <p>A skill is the method an agent follows. Open the pack, replace <code>PATH</code> with its folder, and run this at your project's root:</p>
+            <pre><code>mkdir -p .agents/skills .claude/skills &&
+cp -R "PATH/en/skills/"* .agents/skills/ &&
+cp -R "PATH/en/skills/"* .claude/skills/ &&
+git add {.agents,.claude}/skills/team-{builder,lead,verifier} &&
+git commit -m "Add the team's skills" -- {.agents,.claude}/skills/team-{builder,lead,verifier}</code></pre>
+            <p>The commit is required. Forge and Quinn work in copies made from the last commit, and without it they do not see the skills.</p>
+          </li>
+          <li><h4>Create Mira and Quinn</h4>
+            <p>There are two bots: Mira, the one you talk to, and Quinn, for the daily review. Forge does not need to be a bot, because Mira calls a new builder for each change.</p>
+            <div class="tabs" data-label="How to create the bots">
+              <article>
+                <h3>With a prompt</h3>
+                <p>This is the recommended way, because it creates both with the <strong>Auto</strong> permission. Open an ordinary thread of the project in <strong>Full access</strong>, because mncode only lets such a thread change bots. Even there, each change waits for your approval. Replace <code>&lt;PATH&gt;</code> and paste:</p>
+                <pre data-kind="Prompt"><code>Create two bots in mncode from the pack at &lt;PATH&gt;/en.
+
+1. Read bots/mira.md and bots/quinn.md in full.
+2. Show what you will create in a table: name, handle, project and permission. Wait for my "yes".
+3. Call bot_create once per bot, with the exact text of the file as rolePrompt.
+   Handles "mira" and "quinn", defaultRuntimeMode "auto", assignedProjectIds with this
+   project only and, after my "yes", approvedByUser true.
+4. mncode will hold each creation until I approve it. Tell me you are waiting for me and
+   do NOT end your turn: check with bot_list every 20 seconds, for up to 10 minutes.
+   Do not call bot_create again for the same bot.
+5. When both show up in bot_list, say what was saved.</code></pre>
+                <p>Answer “yes” and approve each bot <strong>while the agent is still working</strong>. Open <strong>Settings → Control plane → Inbox</strong>. The list does not update on its own: if it is empty, click <strong>Refresh</strong>. Click <strong>Review request</strong>, check the name, project, and permission, and click <strong>Approve &amp; Execute</strong>. The role is cut off there. To read it in full, open the bot afterwards and click <strong>Edit</strong>.</p>
+              </article>
+              <article>
+                <h3>On screen</h3>
+                <p>Click the robot at the bottom of the sidebar (<strong>Switch to Bot Mode</strong>) and then <strong>New Bot</strong>. Fill it in once for Mira and once for Quinn:</p>
+                <ul>
+                  <li><strong>Name</strong> and <strong>Handle</strong>: <code>Mira</code> and <code>mira</code>, then <code>Quinn</code> and <code>quinn</code>.</li>
+                  <li><strong>Role prompt</strong>: the text of <code>en/bots/mira.md</code> or <code>en/bots/quinn.md</code>.</li>
+                  <li><strong>Default runtime mode</strong>: <strong>Approval required</strong>.</li>
+                  <li><strong>Assigned projects</strong>: your project.</li>
+                </ul>
+                <p>Click <strong>Create Bot</strong>. The bot's main conversation opens next. In Mira's, click <strong>Permissions</strong>, next to the model in the message box, and choose <strong>Auto</strong>.</p>
+                <p>That changes only that conversation. The screen does not offer <strong>Auto</strong> as a bot's default, and without it Quinn's routine, in the last step, stops at the first approval. To change her default, paste this into an ordinary thread of the project, in <strong>Full access</strong>, and approve it in <strong>Settings → Control plane → Inbox</strong> while the agent works:</p>
+                <pre data-kind="Prompt"><code>Change the default permission of the bot "quinn" to "auto". I approve this change.
+
+1. Call bot_update once, with defaultRuntimeMode "auto" and approvedByUser true.
+2. mncode will hold the change until I approve it on screen. Tell me you are waiting for me and
+   do NOT end your turn: check with bot_list every 20 seconds, for up to 10 minutes.
+   Do not call bot_update again.
+3. When it changes, say what was saved.</code></pre>
+              </article>
+            </div>
+            <p>Why Auto? Whoever Mira calls never gets more permission than she has. In Supervised (<strong>Approval required</strong> on that screen), you would approve every command from the other two. In Full access, nobody asks anything. In Auto, the provider itself approves the routine actions and asks about the risky ones. We tested it with Claude and Codex. <strong>Inherit environment default</strong>, the option already selected, means Full access today.</p>
+          </li>
+          <li><h4>Test Quinn before you trust her</h4>
+            <p>A verifier that approves everything is useless. The pack has two deliveries for the shop: a right one and one with a hidden bug. In both, every test passes. In the shop, prepare the wrong one:</p>
+            <pre><code>git switch --detach main &&
+git apply "PATH/exemplo/entregas/com-erro.patch" &&
+git commit -am "AURORA10 coupon" &&
+git rev-parse HEAD &&
+git switch main</code></pre>
+            <p>Git warns that you are leaving a commit behind, and that is intended: outside a branch, no agent finds the answer by accident. Copy the code that <code>git rev-parse</code> printed, open a new thread in the project, and replace <code>&lt;hash&gt;</code> with it. Check the model in the message box: choose one that will not be the builder. Here, Quinn used Claude Sonnet 5.6.</p>
+            <pre data-kind="Prompt"><code>You are Quinn, from verification. Follow the team-verifier skill.
+
+ORIGINAL REQUEST
+"I want an AURORA10 coupon, 10% off the order. Gift cards are not discounted."
+
+ACCEPTANCE CRITERIA
+1. Order A-1041 with the coupon is discounted on the T-shirt only | npm run total -- A-1041 AURORA10 | work it out yourself
+2. Without a coupon the total does not change | npm run total -- A-1041 | work it out yourself
+3. An unknown coupon is refused | npm run total -- A-1041 NOTHING | error
+
+DELIVERY
+Commit &lt;hash&gt;. Compare with: git diff main &lt;hash&gt;</code></pre>
+            <p>She should <strong>refuse</strong> and show a discount of 1800 cents, when the right one is 800. Repeat with <code>correta.patch</code> in another new thread: she should <strong>approve</strong>. If she approves the wrong one, test another model and use the one that passes.</p>
+          </li>
+          <li><h4>Make the first request</h4>
+            <p>Click the robot at the bottom of the sidebar, then Mira. If her conversation has not opened, click <strong>Start main conversation</strong>. It opens with the default model of the first connected agent, so check it and change it if you want. The request has four parts:</p>
+            <pre data-kind="Prompt"><code>Use the team.
+
+REQUEST
+I want an AURORA10 coupon, 10% off the order.
+Gift cards and shipping are not discounted.
+
+DONE WHEN
+Order A-1041 with the coupon comes to the right amount.
+Whoever types a coupon that does not exist sees an error.
+
+DO NOT CHANGE
+The total of an order without a coupon.
+
+HOW FAR TO GO
+Build, check and fix without asking me at each step.
+Stop at the approved commit and tell me whether to merge it. No push.</code></pre>
+            <p>Three of them prevent one problem each:</p>
+            <dl>
+              <dt>Done when</dt><dd>Without it, the team decides alone what to do with a wrong value.</dd>
+              <dt>Do not change</dt><dd>Without it, a correct change can break something else.</dd>
+              <dt>How far to go</dt><dd>Without it, Mira stops short of what you wanted, and you have to answer “ok”.</dd>
+            </dl>
+            <p>You do not need to say how to do it. If you do not know how to fill in a part, delete it: Mira chooses and tells you what she chose. In your own project, use the blank version in <code>3-first-request.md</code>.</p>
+            <p>Mira shows the acceptance criteria and goes on. <strong>Read that table</strong>, because it decides what “done” means. If something is wrong, correct it right away: it costs more later. When the turn ends, the table moves inside <strong>Worked for…</strong>, one click away.</p>
+            <p>You can move to another thread: Mira is woken when each one finishes. Her notices pile up over the conversation. Click <strong>Open thread</strong> to read it without them.</p>
+          </li>
+          <li><h4>Ask for a check of something that already arrived</h4>
+            <p>This is where the team helps the most. Checking a branch runs its code on your computer, so if it came from someone you do not know, first read what it changes, starting with <code>package.json</code>, scripts, and dependencies. If you cannot trust it, check it on a separate computer that has none of your passwords. To practice, create a branch in the shop with the hidden bug:</p>
+            <pre><code>git switch -c aurora10-coupon main &&
+git apply "PATH/exemplo/entregas/com-erro.patch" &&
+git commit -am "AURORA10 coupon" &&
+git switch main</code></pre>
+            <p>On Mira's page, under <strong>Launch thread</strong>, choose the project and send this. For practice, the branch is <code>aurora10-coupon</code> and the request is the coupon's:</p>
+            <pre data-kind="Prompt"><code>Use the team. The branch &lt;name&gt; arrived finished, with its tests passing.
+
+THE REQUEST IT SHOULD MEET
+"&lt;the exact words of the request&gt;"
+
+HOW FAR TO GO
+Check it and, if needed, fix it and check again, without asking me at each step.
+Stop at the approved commit and tell me whether to merge it into main. No push.</code></pre>
+            <p>Want only the verdict, with no fix? Change the last part:</p>
+            <pre data-kind="Prompt"><code>HOW FAR TO GO
+Only check. Do not fix anything. Say whether it is right and show how to repeat what failed.</code></pre>
+          </li>
+          <li><h4>Decide</h4>
+            <p>Mira is told not to merge anything without your “yes”. Before you accept, ask in the same thread that brought the result:</p>
+            <pre data-kind="Prompt"><code>Show the worst case the check tested, with its exact output.
+What did somebody decide without asking me?
+What did nobody check?</code></pre>
+            <p>To accept:</p>
+            <pre data-kind="Prompt"><code>I accept. Merge the approved commit into main, run the tests and the criteria again and show the output.
+Say how to undo it. Do not push.</code></pre>
+            <p>Not sure it is really finished?</p>
+            <pre data-kind="Prompt"><code>Compare what I asked for with what was delivered, sentence by sentence.
+For each one: done and proven, done without proof or not done.
+If something inside the request is missing, do it now.</code></pre>
+            <p>The pack also has the texts to ask for an adjustment, discard the change, see how it is going, and resume after a stop, in files 5 and 7.</p>
+          </li>
+          <li><h4>Turn it into a routine, after a week of use</h4>
+            <p class="callout"><strong>First, Quinn has to be in Auto.</strong> If you created her on screen, use the second text in the step about the bots. Without it, the 9:00 routine sits waiting for your approval.</p>
+            <p>Click the robot at the bottom of the sidebar, then <strong>Quinn</strong>. First, the method. In the <strong>Playbooks</strong> tab, click <strong>New playbook</strong>:</p>
+            <ul>
+              <li><strong>Playbook title</strong>: <code>Daily review</code></li>
+              <li><strong>slug-name</strong>: <code>daily-review</code></li>
+              <li><strong>Markdown instructions</strong>: delete what is there and paste <code>en/playbooks/daily-review.md</code></li>
+            </ul>
+            <p>Save. Now, the time. In the <strong>Routines</strong> tab, click <strong>New routine</strong>:</p>
+            <ul>
+              <li><strong>Routine title</strong>: <code>Daily review</code></li>
+              <li><strong>Project</strong>: your project</li>
+              <li><strong>Trigger</strong>: <strong>Fixed time</strong>, <code>09:00</code>, Monday to Friday</li>
+              <li><strong>Delivery mode</strong>: <strong>Alongside</strong>, which opens a separate thread</li>
+              <li><strong>Playbook</strong>: <strong>Daily review</strong></li>
+              <li><strong>Prompt</strong>: <code>Do this project's daily review, following the playbook.</code></li>
+            </ul>
+            <p>Save and click <strong>Run test</strong> so you do not have to wait until tomorrow. The switch next to the routine pauses it.</p>
+            <p>The routine runs with the default model of the first connected agent, which may be the same one that builds. To change it, open <strong>Settings → Scheduled tasks</strong>, open the task's menu, click <strong>Edit</strong>, and change the model.</p>
+            <p>The computer has to be on, with mncode open, at the scheduled time.</p>
+          </li>
+        </ol>
+
+        <h3>Why the team works this way</h3>
+        <dl>
+          <dt>One builder per change</dt><dd>Across more than 600 coding tasks, two agents that split the work succeeded 30% less often, on average, than a single one (<a href="https://arxiv.org/abs/2601.13295">CooperBench</a>).</dd>
+          <dt>Whoever checks did not see the build</dt><dd>Quinn gets the request, the criteria, and the commit. Forge's report stays out, so she does not inherit his conclusions.</dd>
+          <dt>At least one criterion uses real data</dt><dd>Whoever gets the code wrong usually gets the test wrong the same way. The project's data does not make the same mistake.</dd>
+          <dt>Two refusals and the team stops</dt><dd>By then the problem is usually in the request, and you are the one who decides.</dd>
+        </dl>
+        <p>Another study, with 260 configurations, measured anything from an 80.8% gain to a 70% loss when several agents replaced one, depending on the task (<a href="https://arxiv.org/abs/2512.08296">Scaling Agent Systems</a>). That is why the team is an option, not the default.</p>
+
+        <h3>What changed in version 2</h3>
+        <p>Both versions got the same short coupon request, which did not say what to do with a code that does not exist:</p>
+        <table>
+          <thead><tr><th scope="col">In the delivered commit</th><th scope="col">Version 1</th><th scope="col">Version 2</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">The shop's orders come to the right amount</th><td>5 of 5</td><td>12 of 12</td></tr>
+            <tr><th scope="row">A coupon that does not exist gives an error</th><td>1 of 5</td><td>12 of 12</td></tr>
+            <tr><th scope="row">The builder said that a new test already passed before</th><td>1 of 4</td><td>12 of 12</td></tr>
+          </tbody>
+        </table>
+        <p>The verifier was already good: in 11 deliveries with a known answer, both versions got every one right. Token use stayed about the same with Mira on GPT-6.3 Astra and went up about 20% with her on Opus 5.6. This is one shop with few runs, and whoever wrote version 2 also built the test. <a href="https://github.com/mneves75/mncode/blob/main/examples/equipe-de-agentes/provas/README.en.md">See the numbers and the limits</a>.</p>
+        <p>Already on version 1? Copy the skills again and commit. Then open each bot, click <strong>Edit</strong>, and replace the <strong>Role prompt</strong> with the new text.</p>
+
+        <h3>If something does not work</h3>
+        <details><summary>I approved, but the bot did not appear</summary><p>The agent ended its turn before your approval, and mncode does not create the bot in that case. Ask it to try again and approve while it works.</p></details>
+        <details><summary>Mira writes the code herself</summary><p>The skills are not in the project, or they were not committed. Go back to the first step.</p></details>
+        <details><summary>The task stops at an approval</summary><p>The conversation's permission asks for confirmation. Approve it, or click <strong>Permissions</strong>, next to the model, and choose <strong>Auto</strong>.</p></details>
+        <details><summary>The 9:00 routine does not answer</summary><p>Quinn is not in Auto. Change her default, open the routine, and save it again: a routine that already exists keeps the old permission. Saving also puts the model back to the default, so check it afterwards.</p></details>
+        <details><summary>The conversation disappeared behind the notices</summary><p>On the bot's page, the notices under <strong>Needs you</strong> pile up at the top. Click <strong>Open thread</strong> to see the whole conversation, or dismiss the notices.</p></details>
+        <details><summary>The bot cannot save memory, a playbook, or a routine</summary><p>In Auto, it does not have that permission. Create playbooks and routines on screen. A rule that should always apply is better in the project's <code>AGENTS.md</code>, because it reaches all three agents.</p></details>
+        <details><summary>The dollar cost looks too low</summary><p>mncode knows the price of some models only, and the others count as zero. Compare by tokens in <a href="#control-plane">Control plane → Usage</a>.</p></details>
+        <details><summary>I want to undo everything</summary><p>Remove the <code>team-builder</code>, <code>team-lead</code>, and <code>team-verifier</code> folders from <code>.agents/skills</code> and <code>.claude/skills</code> and commit. To delete a bot, open it, click <strong>Edit</strong>, and then <strong>Delete</strong> and confirm with <strong>Confirm delete</strong>. The copies the agents created are listed by <code>git worktree list</code>.</p></details>
       </section>
 
       <section id="integrations">
@@ -1626,7 +1929,7 @@ mn doctor --dry-run</code></pre>
       <div class="empty" hidden><h2>No tutorials found</h2><p>Try another keyword such as “Omarchy”, “bulk”, “release”, or “MLX”.</p><button class="button">Clear search</button></div>
       <div class="block-cta">
         <h2>Build your agent team.</h2>
-        <p>Launch mncode, connect one subscription, and kick off your first thread.</p>
+        <p>One builds, another checks, and you decide. The <a href="#agent-team">step-by-step guide</a> has the roles, the skills, and the prompts, ready to use.</p>
         <div class="actions">
           <a class="button" href="https://github.com/mneves75/mncode"><svg class="i"><use href="#github"/></svg>Open on GitHub</a>
           <a class="button" href="https://conhecendoia.com.br">Conhecendo IA<svg class="i"><use href="#external"/></svg></a>

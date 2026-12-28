@@ -1,0 +1,179 @@
+WEBVTT
+
+00:00:00.820 --> 00:00:04.470
+Nesta aula, você monta uma equipe de três agentes,
+
+00:00:04.470 --> 00:00:07.813
+faz um pedido e vê uma entrega ser recusada.
+
+00:00:08.133 --> 00:00:11.746
+Tudo o que você vai copiar está no pacote desta página.
+
+00:00:12.116 --> 00:00:16.026
+A Mira define o que é pronto. O Forge constrói.
+
+00:00:16.026 --> 00:00:19.026
+A Quinn tenta provar que está errado.
+
+00:00:20.096 --> 00:00:21.776
+Passo um. Baixe o pacote
+
+00:00:21.776 --> 00:00:24.731
+e copie as skills para o seu projeto.
+
+00:00:25.101 --> 00:00:28.017
+Uma skill é o método que o agente segue.
+
+00:00:28.437 --> 00:00:30.447
+Depois, faça o commit.
+
+00:00:30.447 --> 00:00:34.307
+O Forge e a Quinn trabalham em cópias do último commit.
+
+00:00:34.307 --> 00:00:36.787
+Sem ele, não enxergam as skills.
+
+00:00:37.757 --> 00:00:41.067
+Passo dois. Crie a Mira e a Quinn.
+
+00:00:41.067 --> 00:00:43.867
+Abra uma conversa do projeto em Acesso total,
+
+00:00:43.867 --> 00:00:46.478
+e cole o prompt do pacote.
+
+00:00:46.748 --> 00:00:50.268
+O agente mostra o que vai criar e espera o seu sim.
+
+00:00:50.738 --> 00:00:52.748
+Agora, aprove cada bot.
+
+00:00:52.748 --> 00:00:57.028
+Vá em Configurações, Controle, Caixa de entrada,
+
+00:00:57.028 --> 00:00:59.785
+e abra Revisar solicitação.
+
+00:01:00.355 --> 00:01:03.825
+Confira e aprove enquanto o agente ainda trabalha.
+
+00:01:03.825 --> 00:01:06.986
+Se ele terminar antes, o bot não é criado.
+
+00:01:07.556 --> 00:01:09.696
+O Forge não precisa virar bot.
+
+00:01:09.696 --> 00:01:13.491
+A Mira chama um construtor novo a cada mudança.
+
+00:01:14.461 --> 00:01:18.678
+Passo três. Teste a Quinn antes de confiar nela.
+
+00:01:18.998 --> 00:01:22.268
+O pacote traz duas entregas. Uma está certa.
+
+00:01:22.268 --> 00:01:24.788
+A outra tem um erro escondido.
+
+00:01:24.788 --> 00:01:28.091
+Nas duas, todos os testes passam.
+
+00:01:28.511 --> 00:01:32.221
+A Quinn precisa aprovar a certa e recusar a errada.
+
+00:01:32.221 --> 00:01:35.096
+Se ela aprovar as duas, troque o modelo.
+
+00:01:36.066 --> 00:01:39.476
+Passo quatro. Faça o primeiro pedido.
+
+00:01:39.476 --> 00:01:41.816
+Diga o que você quer, quando está pronto,
+
+00:01:41.816 --> 00:01:44.741
+o que não pode mudar, e até onde ir.
+
+00:01:46.611 --> 00:01:49.921
+A Mira mostra os critérios de aceite e segue.
+
+00:01:49.921 --> 00:01:52.321
+Leia essa tabela com atenção.
+
+00:01:52.321 --> 00:01:55.008
+É ela que diz o que pronto quer dizer.
+
+00:01:55.978 --> 00:01:59.868
+Passo cinco. Peça para conferir uma branch que já chegou.
+
+00:01:59.868 --> 00:02:02.888
+Esta veio com três testes passando.
+
+00:02:03.408 --> 00:02:06.538
+A Quinn rodou um pedido da loja e recusou.
+
+00:02:06.538 --> 00:02:10.597
+O cupom tirou dezoito reais. O certo eram oito.
+
+00:02:11.067 --> 00:02:13.657
+A Mira mandou a prova para o Forge.
+
+00:02:13.657 --> 00:02:16.816
+Ele criou um teste que falhava, e corrigiu.
+
+00:02:17.236 --> 00:02:21.360
+Depois, outra Quinn conferiu tudo do zero, e aprovou.
+
+00:02:21.930 --> 00:02:24.940
+Enquanto isso, você pode fazer outra coisa.
+
+00:02:24.940 --> 00:02:27.818
+A Mira é avisada quando cada um termina.
+
+00:02:28.788 --> 00:02:31.558
+Passo seis. Decida.
+
+00:02:31.558 --> 00:02:34.558
+Antes de aceitar, pergunte qual foi o pior caso,
+
+00:02:34.558 --> 00:02:38.578
+o que foi decidido sem você, e o que ninguém conferiu.
+
+00:02:38.998 --> 00:02:41.914
+A Mira só deve juntar depois do seu sim.
+
+00:02:42.884 --> 00:02:46.584
+Passo sete. Transforme em rotina. Abra a Quinn,
+
+00:02:46.584 --> 00:02:51.141
+salve a revisão diária como playbook e marque o horário.
+
+00:02:51.911 --> 00:02:55.617
+Clique em Run test, para não esperar até amanhã.
+
+00:02:58.087 --> 00:03:00.350
+Vale sempre a pena? Não.
+
+00:03:00.720 --> 00:03:06.010
+Nesta loja, um agente sozinho achou o mesmo erro em vinte segundos.
+
+00:03:06.010 --> 00:03:09.880
+A equipe levou três minutos e quarenta, e gastou bem mais.
+
+00:03:09.880 --> 00:03:13.481
+Mas também corrigiu, e conferiu de novo.
+
+00:03:14.151 --> 00:03:17.041
+Para uma pergunta, use um agente.
+
+00:03:17.041 --> 00:03:20.841
+Para várias tarefas soltas, um agente em cada uma.
+
+00:03:20.841 --> 00:03:23.662
+Quando o erro custa caro, chame a equipe.
+
+00:03:24.632 --> 00:03:28.272
+O pacote, os prompts e o passo a passo por escrito
+
+00:03:28.272 --> 00:03:31.264
+estão nesta página. Monte a sua.
+

@@ -263,6 +263,16 @@ figure text { fill: var(--ink); font-weight: 600; text-anchor: middle }
 figure .minor { font: 14px Inter, sans-serif; fill: var(--muted) }
 figure .mono { font: 15px var(--mono); fill: var(--highlight) }
 figcaption { text-align: center; max-width: 67ch; margin: 15px auto 0; font-size: .93em; color: var(--muted) }
+.run text { font-size: 14px }
+.run .stamp { font: 13px var(--mono); fill: var(--muted); text-anchor: end }
+.run .lane { stroke: var(--line); stroke-width: 1 }
+.run .hand { stroke: var(--muted); stroke-width: 1.5 }
+.run rect.no { fill: var(--accent); stroke: var(--accent-bright) }
+.run rect.yes { fill: #14694a; stroke: #2f9a72 }
+.run text:is(.no, .yes) { fill: #fff }
+.film { padding: 0; overflow: hidden }
+.film video { display: block; width: 100%; height: auto; aspect-ratio: 16/9; background: #000 }
+.film figcaption { padding: 0 20px 18px }
 table { border-collapse: collapse; table-layout: fixed; width: 100%; font-size: 15px }
 caption { color: var(--muted); text-align: left; margin-block: 14px }
 th, td { text-align: left; vertical-align: top; padding: 14px; border-bottom: 1px solid var(--line) }
@@ -368,6 +378,8 @@ footer p { max-width: none }
   figure { padding: 15px 5px }
   figure text { font-size: 17px }
   figure .minor, figure .mono { font-size: 16px }
+  .run text { font-size: 15px }
+  .run .stamp { font-size: 14px }
   figcaption { padding-inline: 8px; font-size: 14px }
   th, td { padding: 10px 6px; line-height: 1.55; font-size: 13px; hyphens: auto }
   th:first-child { width: 27% }

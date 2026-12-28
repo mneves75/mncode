@@ -1,0 +1,179 @@
+WEBVTT
+
+00:00:00.820 --> 00:00:04.470
+In this lesson you build a team of three agents,
+
+00:00:04.470 --> 00:00:07.813
+make a request and see a delivery get refused.
+
+00:00:08.133 --> 00:00:11.746
+Everything you will copy is in this page's pack.
+
+00:00:12.116 --> 00:00:16.026
+Mira defines what done means. Forge builds.
+
+00:00:16.026 --> 00:00:19.026
+Quinn tries to prove it is wrong.
+
+00:00:20.096 --> 00:00:21.776
+Step one. Download the pack
+
+00:00:21.776 --> 00:00:24.731
+and copy the skills into your project.
+
+00:00:25.101 --> 00:00:28.017
+A skill is the method the agent follows.
+
+00:00:28.437 --> 00:00:30.447
+Then commit.
+
+00:00:30.447 --> 00:00:34.307
+Forge and Quinn work in copies of the last commit.
+
+00:00:34.307 --> 00:00:36.787
+Without it, they can't see the skills.
+
+00:00:37.757 --> 00:00:41.067
+Step two. Create Mira and Quinn.
+
+00:00:41.067 --> 00:00:43.867
+Open a project thread in Full access,
+
+00:00:43.867 --> 00:00:46.478
+and paste the pack's prompt.
+
+00:00:46.748 --> 00:00:50.268
+The agent shows what it will create and waits for your yes.
+
+00:00:50.738 --> 00:00:52.748
+Now approve each bot.
+
+00:00:52.748 --> 00:00:57.028
+Go to Settings, Control plane, Inbox,
+
+00:00:57.028 --> 00:00:59.785
+and open Review request.
+
+00:01:00.355 --> 00:01:03.825
+Check it and approve while the agent is still working.
+
+00:01:03.825 --> 00:01:06.986
+If it finishes first, the bot is not created.
+
+00:01:07.556 --> 00:01:09.696
+Forge doesn't need to be a bot.
+
+00:01:09.696 --> 00:01:13.491
+Mira calls a new builder for each change.
+
+00:01:14.461 --> 00:01:18.678
+Step three. Test Quinn before you trust her.
+
+00:01:18.998 --> 00:01:22.268
+The pack has two deliveries. One is right.
+
+00:01:22.268 --> 00:01:24.788
+The other has a hidden mistake.
+
+00:01:24.788 --> 00:01:28.091
+In both, every test passes.
+
+00:01:28.511 --> 00:01:32.221
+Quinn must approve the right one and refuse the wrong one.
+
+00:01:32.221 --> 00:01:35.096
+If she approves both, change the model.
+
+00:01:36.066 --> 00:01:39.476
+Step four. Make the first request.
+
+00:01:39.476 --> 00:01:41.816
+Say what you want, when it is done,
+
+00:01:41.816 --> 00:01:44.741
+what must not change, and how far to go.
+
+00:01:46.611 --> 00:01:49.921
+Mira shows the acceptance criteria and carries on.
+
+00:01:49.921 --> 00:01:52.321
+Read that table carefully.
+
+00:01:52.321 --> 00:01:55.008
+It says what done means.
+
+00:01:55.978 --> 00:01:59.868
+Step five. Ask her to check a branch that already arrived.
+
+00:01:59.868 --> 00:02:02.888
+This one came with three passing tests.
+
+00:02:03.408 --> 00:02:06.538
+Quinn ran one of the shop's orders and refused it.
+
+00:02:06.538 --> 00:02:10.597
+The coupon took off R$ 18. It should have been R$ 8.
+
+00:02:11.067 --> 00:02:13.657
+Mira sent the proof to Forge.
+
+00:02:13.657 --> 00:02:16.816
+He wrote a failing test, then fixed it.
+
+00:02:17.236 --> 00:02:21.360
+Then another Quinn checked it all from scratch, and approved.
+
+00:02:21.930 --> 00:02:24.940
+Meanwhile, you can do something else.
+
+00:02:24.940 --> 00:02:27.818
+Mira is told when each one finishes.
+
+00:02:28.788 --> 00:02:31.558
+Step six. Decide.
+
+00:02:31.558 --> 00:02:34.558
+Before you accept, ask for the worst case,
+
+00:02:34.558 --> 00:02:38.578
+what was decided without you, and what nobody checked.
+
+00:02:38.998 --> 00:02:41.914
+Mira should only merge after your yes.
+
+00:02:42.884 --> 00:02:46.584
+Step seven. Make it a routine. Open Quinn,
+
+00:02:46.584 --> 00:02:51.141
+save the daily review as a playbook and set the time.
+
+00:02:51.911 --> 00:02:55.617
+Click Run test, so you don't wait until tomorrow.
+
+00:02:58.087 --> 00:03:00.350
+Is it always worth it? No.
+
+00:03:00.720 --> 00:03:06.010
+In this shop, one agent alone found the same bug in twenty seconds.
+
+00:03:06.010 --> 00:03:09.880
+The team took three minutes forty, and used a lot more.
+
+00:03:09.880 --> 00:03:13.481
+But it also fixed it, and checked again.
+
+00:03:14.151 --> 00:03:17.041
+For a question, use one agent.
+
+00:03:17.041 --> 00:03:20.841
+For several separate tasks, one agent on each.
+
+00:03:20.841 --> 00:03:23.662
+When a mistake is expensive, call the team.
+
+00:03:24.632 --> 00:03:28.272
+The pack, the prompts and the written steps
+
+00:03:28.272 --> 00:03:31.264
+are on this page. Build yours.
+

@@ -14,6 +14,7 @@ const SECTION_NAMES = [
   ["ferramentas", "everyday-tools"],
   ["controle", "control-plane"],
   ["bots", "bots"],
+  ["equipe", "agent-team"],
   ["integracoes", "integrations"],
   ["acesso-remoto", "remote-access"],
   ["openconnect", "openconnect"],
