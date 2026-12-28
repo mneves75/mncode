@@ -1,4 +1,4 @@
-import { BotId, CommandId, MessageId, RunId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { BotId, MessageId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
   BotAutomationDelivery,
   BotAutomationSendInput,
@@ -155,28 +155,20 @@ const make = Effect.gen(function* () {
     const orchestrator = orchestratorOpt.value;
     const commandId = `bot_auto_${sha256Hex(`${botId}:${idempotencyKey}`).slice(0, 24)}`;
     const messageId = MessageId.make(`msg_auto_${yield* random.uuidV4()}`);
-    // A rejected command keeps its id for good. Counting on from it finds a free one, and an
-    // attempt that did go out answers with its own run instead of sending the message twice.
-    const dispatchAttempt = (attempt: number): ReturnType<typeof orchestrator.dispatch> =>
-      orchestrator
-        .dispatch({
-          type: "message.dispatch",
-          commandId: CommandId.make(attempt === 1 ? commandId : `${commandId}_${attempt}`),
-          threadId: targetThreadId,
-          messageId,
-          text: message,
-          attachments: [],
-          createdBy: "system",
-          creationSource: "server",
-          explicitQueue: true,
-          dispatchMode: { type: "start_immediately" },
-        })
-        .pipe(
-          Effect.catchTags({
-            OrchestratorCommandPreviouslyRejectedError: () => dispatchAttempt(attempt + 1),
-          }),
-        );
-    const dispatched = yield* dispatchAttempt(1).pipe(
+    const dispatched = yield* BotService.dispatchPastRejections(commandId, (attemptId) =>
+      orchestrator.dispatch({
+        type: "message.dispatch",
+        commandId: attemptId,
+        threadId: targetThreadId,
+        messageId,
+        text: message,
+        attachments: [],
+        createdBy: "system",
+        creationSource: "server",
+        explicitQueue: true,
+        dispatchMode: { type: "start_immediately" },
+      }),
+    ).pipe(
       Effect.mapError(
         (err) =>
           new BotOperationError({
@@ -238,22 +230,21 @@ const make = Effect.gen(function* () {
     return Option.isSome(settled) ? settled.value : yield* getDelivery(deliveryId);
   });
 
-  const sendDelivery: BotAutomationService["Service"]["sendDelivery"] = Effect.fn(
-    "BotAutomationService.sendDelivery",
-  )(function* (input) {
+  // Uninterruptible: a sender that goes away halfway would leave a claimed delivery nobody sends.
+  const claimAndDispatch = Effect.fn("BotAutomationService.claimAndDispatch")(function* (
+    input: BotAutomationSendInput,
+  ) {
     const bot = yield* resolveBot(input.botHandleOrId);
     const threadMode = input.threadMode ?? "main";
     const source = input.source ?? "cli";
     const notificationMode = input.notificationMode ?? bot.notificationMode ?? "inbox_only";
-    // Hash the unmodified inbound message and every dispatch-affecting field the sender chose.
-    // For Telegram mncode chooses the thread, and it can change between two tries of one update.
-    const routing =
-      source === "telegram" ? {} : { threadMode, targetThreadId: input.targetThreadId ?? null };
+    // Hash the unmodified inbound message and every dispatch-affecting field.
     const payloadSha256 = sha256Hex(
       encodeCanonicalJson({
         botId: bot.id,
         message: input.message,
-        ...routing,
+        threadMode,
+        targetThreadId: input.targetThreadId ?? null,
         notificationMode,
         source,
       }),
@@ -274,7 +265,9 @@ const make = Effect.gen(function* () {
       .pipe(Effect.mapError(mapStoreError));
 
     if (!inserted) {
-      if (delivery.payloadSha256 !== payloadSha256) {
+      // Telegram numbers its updates, and mncode picks their thread and notification mode, which
+      // can change between two tries of one update.
+      if (source !== "telegram" && delivery.payloadSha256 !== payloadSha256) {
         return yield* new BotOperationError({
           code: "conflict",
           message: `Idempotency key "${input.idempotencyKey}" was already used with a different payload.`,
@@ -283,11 +276,8 @@ const make = Effect.gen(function* () {
       const reopened = yield* automationStore
         .reopenUnsentDelivery({ id: delivery.id, keepErrorMessage: RESTART_ERROR_MESSAGE, nowIso })
         .pipe(Effect.mapError(mapStoreError));
-      if (!reopened) {
-        const settled =
-          input.wait === true ? yield* waitForDelivery(delivery.id) : redactDelivery(delivery);
-        return { delivery: settled, deduplicated: true };
-      }
+      // Read again: another retry may have reopened it first.
+      if (!reopened) return { delivery: yield* getDelivery(delivery.id), deduplicated: true };
     }
 
     const dispatchResult = yield* (
@@ -314,7 +304,11 @@ const make = Effect.gen(function* () {
           ? botService
               .launchThread(
                 { botId: bot.id, kind: "managed", prompt: input.message },
-                { createdBy: "system" },
+                {
+                  createdBy: "system",
+                  threadId: ThreadId.make(`thread_${delivery.id}`),
+                  commandId: `bot_thread_${delivery.id}`,
+                },
               )
               .pipe(Effect.map((launched) => ({ threadId: launched.threadId, runId: null })))
           : dispatchToMainThread(bot.id, input.message, input.idempotencyKey)
@@ -371,17 +365,16 @@ const make = Effect.gen(function* () {
     }
     yield* botStore.notifyChanged();
 
-    const refreshed = yield* automationStore
-      .getDelivery(delivery.id)
-      .pipe(Effect.mapError(mapStoreError));
-    const finalDelivery =
-      input.wait === true
-        ? yield* waitForDelivery(delivery.id)
-        : redactDelivery(refreshed ?? delivery);
-    return {
-      delivery: finalDelivery,
-      deduplicated: false,
-    };
+    return { delivery: yield* getDelivery(delivery.id), deduplicated: false };
+  }, Effect.uninterruptible);
+
+  const sendDelivery: BotAutomationService["Service"]["sendDelivery"] = Effect.fn(
+    "BotAutomationService.sendDelivery",
+  )(function* (input) {
+    const sent = yield* claimAndDispatch(input);
+    return input.wait === true
+      ? { ...sent, delivery: yield* waitForDelivery(sent.delivery.id) }
+      : sent;
   });
 
   const recordRunTerminal: BotAutomationService["Service"]["recordRunTerminal"] = Effect.fn(

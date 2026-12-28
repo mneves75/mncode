@@ -48,11 +48,13 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
+import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
@@ -94,9 +96,33 @@ export interface BotLaunchThreadOptions {
   readonly autonomousSource?: "routine" | "handoff" | undefined;
   readonly skipRateLimit?: boolean | undefined;
   readonly threadId?: ThreadId | undefined;
+  /** With `threadId`, repeating a launch that did go out answers with its thread. */
+  readonly commandId?: string | undefined;
   /** "system" marks a prompt from a channel, so its run cannot change bots. */
   readonly createdBy?: "agent" | "system" | undefined;
 }
+
+const MAX_COMMAND_ATTEMPTS = 100;
+const isRejectedCommand = Schema.is(Orchestrator.OrchestratorCommandPreviouslyRejectedError);
+const isLaunchError = Schema.is(ThreadLaunchService.ThreadLaunchError);
+
+/**
+ * Runs a command under an id its sender can repeat. A rejected command keeps its id for good, so
+ * this counts on to a free one; one that did go out answers again instead of running twice.
+ */
+export const dispatchPastRejections = <A, E, R>(
+  commandId: string,
+  dispatch: (commandId: CommandId) => Effect.Effect<A, E, R>,
+  attempt = 1,
+): Effect.Effect<A, E, R> =>
+  dispatch(CommandId.make(attempt === 1 ? commandId : `${commandId}_${attempt}`)).pipe(
+    Effect.catchIf(
+      (error) =>
+        attempt < MAX_COMMAND_ATTEMPTS &&
+        isRejectedCommand(isLaunchError(error) ? error.cause : error),
+      () => dispatchPastRejections(commandId, dispatch, attempt + 1),
+    ),
+  );
 
 export class BotService extends Context.Service<
   BotService,
@@ -1312,31 +1338,34 @@ const make = Effect.gen(function* () {
       }
       yield* store.linkThread(preLink).pipe(Effect.mapError(mapStoreError));
 
-      const launched = yield* threadLaunchOpt.value
-        .launch({
-          commandId: CommandId.make(`bot_thread_${yield* random.uuidV4()}`),
-          threadId: candidateThreadId,
-          projectId,
-          title: input.title ?? `${record.name} task`,
-          titleRenamed: input.title !== undefined,
-          modelSelection,
-          runtimeMode: record.defaultRuntimeMode ?? DEFAULT_RUNTIME_MODE,
-          interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
-          workspaceStrategy: { type: "root" },
-          ...(promptText === undefined
-            ? {}
-            : {
-                initialMessage: { text: formatUntrustedTaskPrompt(promptText), attachments: [] },
-              }),
-          createdBy: options?.createdBy ?? "agent",
-          creationSource: "server",
-        })
-        .pipe(
-          Effect.tapError(() => store.unlinkThread(candidateThreadId).pipe(Effect.ignore)),
-          Effect.mapError(
-            (err) => new BotOperationError({ code: "internal_error", message: err.message }),
-          ),
-        );
+      const threadLaunch = threadLaunchOpt.value;
+      const launched = yield* dispatchPastRejections(
+        options?.commandId ?? `bot_thread_${yield* random.uuidV4()}`,
+        (commandId) =>
+          threadLaunch.launch({
+            commandId,
+            threadId: candidateThreadId,
+            projectId,
+            title: input.title ?? `${record.name} task`,
+            titleRenamed: input.title !== undefined,
+            modelSelection,
+            runtimeMode: record.defaultRuntimeMode ?? DEFAULT_RUNTIME_MODE,
+            interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
+            workspaceStrategy: { type: "root" },
+            ...(promptText === undefined
+              ? {}
+              : {
+                  initialMessage: { text: formatUntrustedTaskPrompt(promptText), attachments: [] },
+                }),
+            createdBy: options?.createdBy ?? "agent",
+            creationSource: "server",
+          }),
+      ).pipe(
+        Effect.tapError(() => store.unlinkThread(candidateThreadId).pipe(Effect.ignore)),
+        Effect.mapError(
+          (err) => new BotOperationError({ code: "internal_error", message: err.message }),
+        ),
+      );
 
       const threadId = launched.threadId;
       let link = preLink;

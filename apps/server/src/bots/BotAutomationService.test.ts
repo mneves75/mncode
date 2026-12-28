@@ -5,8 +5,10 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -27,8 +29,10 @@ import * as BotStore from "./BotStore.ts";
 const makeTestLayer = (stateDir: string) => {
   const dispatchedMessages: Array<{ readonly threadId: ThreadId; readonly text: string }> = [];
   const launchedMessages: Array<{ readonly text: string }> = [];
-  const outage = { launch: false, dispatch: false };
+  const outage = { launch: false, launchReply: false, dispatch: false };
+  const hooks: { beforeDispatch: Effect.Effect<void> } = { beforeDispatch: Effect.void };
   const rejectedCommandIds = new Set<string>();
+  const launchedThreads = new Map<string, ThreadId>();
   const sqlite = NodeSqliteClient.layer({ filename: ":memory:" });
   const configLayer = Layer.succeed(ServerConfig.ServerConfig, {
     stateDir,
@@ -55,13 +59,18 @@ const makeTestLayer = (stateDir: string) => {
         input: Parameters<ThreadLaunchService.ThreadLaunchService["Service"]["launch"]>[0],
       ) => {
         if (outage.launch) return Effect.fail(new Error("Provider is not ready.") as never);
-        threadSeq += 1;
-        if (input.initialMessage !== undefined) {
-          launchedMessages.push({ text: input.initialMessage.text });
+        // A launch that did go out answers its command id with the same thread from then on.
+        let threadId = launchedThreads.get(input.commandId);
+        if (threadId === undefined) {
+          threadSeq += 1;
+          threadId = ThreadId.make(`thread-auto-${threadSeq}`);
+          launchedThreads.set(input.commandId, threadId);
+          if (input.initialMessage !== undefined) {
+            launchedMessages.push({ text: input.initialMessage.text });
+          }
         }
-        return Effect.succeed({
-          threadId: ThreadId.make(`thread-auto-${threadSeq}`),
-        } as never);
+        if (outage.launchReply) return Effect.fail(new Error("Could not read it back.") as never);
+        return Effect.succeed({ threadId } as never);
       },
     } as unknown as ThreadLaunchService.ThreadLaunchService["Service"]),
   );
@@ -86,7 +95,7 @@ const makeTestLayer = (stateDir: string) => {
         if (command.type === "message.dispatch") {
           dispatchedMessages.push({ threadId: command.threadId, text: command.text });
         }
-        return Effect.succeed({
+        return Effect.as(hooks.beforeDispatch, {
           storedEvents: [
             {
               event: {
@@ -119,7 +128,7 @@ const makeTestLayer = (stateDir: string) => {
     BotProposalsService.layer,
   ).pipe(Layer.provideMerge(Layer.mergeAll(botServiceLayer, orchestratorLayer)));
 
-  return { layer: automationLayer, dispatchedMessages, launchedMessages, outage };
+  return { layer: automationLayer, dispatchedMessages, launchedMessages, outage, hooks };
 };
 
 describe("BotAutomationService (Phase 0 vertical slice)", () => {
@@ -223,7 +232,7 @@ describe("BotAutomationService (Phase 0 vertical slice)", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "bot-auto-retry-" });
-        const { layer, dispatchedMessages, outage } = makeTestLayer(dir);
+        const { layer, dispatchedMessages, launchedMessages, outage } = makeTestLayer(dir);
 
         yield* Effect.gen(function* () {
           yield* runMncodeMigrations();
@@ -273,6 +282,63 @@ describe("BotAutomationService (Phase 0 vertical slice)", () => {
           yield* automation.reconcileStaleDeliveries();
           assert.isTrue((yield* send).deduplicated);
           assert.equal(dispatchedMessages.length, 1);
+
+          // The new thread got the message, but the launch failed before it could say so.
+          const sendToNewThread = automation.sendDelivery({
+            botHandleOrId: "ops",
+            idempotencyKey: "req-new-thread",
+            message: "Start here.",
+            threadMode: "new",
+          });
+          outage.launchReply = true;
+          assert.isTrue(Exit.isFailure(yield* Effect.exit(sendToNewThread)));
+          outage.launchReply = false;
+          assert.equal((yield* sendToNewThread).delivery.status, "queued");
+          assert.equal(launchedMessages.length, 1);
+        }).pipe(Effect.provide(layer));
+      }),
+    ).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("finishes sending when the sender disconnects halfway", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "bot-auto-disconnect-" });
+        const { layer, hooks } = makeTestLayer(dir);
+
+        yield* Effect.gen(function* () {
+          yield* runMncodeMigrations();
+          const botService = yield* BotService.BotService;
+          const automation = yield* BotAutomationService.BotAutomationService;
+          yield* botService.create({
+            name: "Ops Assistant",
+            handle: "ops",
+            rolePrompt: "Assist with ops.",
+            assignedProjectIds: [ProjectId.make("proj-1")],
+          });
+          const send = automation.sendDelivery({
+            botHandleOrId: "ops",
+            idempotencyKey: "req-disconnect",
+            message: "Are you there?",
+          });
+          const sending = yield* Deferred.make<void>();
+          const release = yield* Deferred.make<void>();
+          hooks.beforeDispatch = Effect.andThen(
+            Deferred.succeed(sending, undefined),
+            Deferred.await(release),
+          );
+
+          const sender = yield* Effect.forkChild(send);
+          yield* Deferred.await(sending);
+          const disconnect = yield* Effect.forkChild(Fiber.interrupt(sender));
+          yield* Effect.yieldNow;
+          yield* Deferred.succeed(release, undefined);
+          yield* Fiber.join(disconnect);
+
+          const again = yield* send;
+          assert.isTrue(again.deduplicated);
+          assert.equal(again.delivery.status, "queued");
         }).pipe(Effect.provide(layer));
       }),
     ).pipe(Effect.provide(NodeServices.layer)),
