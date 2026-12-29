@@ -13,10 +13,12 @@ import { quietThreadShellList } from "@t3tools/client-runtime/state/threads";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
+  archivedSnapshotEnvironmentIds,
   archivedSnapshotThreads,
   claimThreadOpen,
   filterSearchableThreads,
   leadFor,
+  mergeArchivedSearchThreads,
   nextShownOrder,
   resolveThreadSearchStatus,
   sortArchivedThreadsForSearch,
@@ -386,10 +388,26 @@ function OpenCommandPaletteContent() {
   );
 
   const isActionsOnly = query.startsWith(">");
-  const browseArchived = !isActionsOnly && statusFilter === "archived" && query.trim().length < 2;
-  const archivedSnapshots = useArchivedThreadSnapshots(
-    browseArchived ? searchEnvironmentIds : EMPTY_ENVIRONMENT_IDS,
+  const serverConfigs = useAtomValue(environmentPresentations.serverConfigsAtom);
+  const archivedSnapshotEnvIds = useMemo(
+    () =>
+      isActionsOnly
+        ? EMPTY_ENVIRONMENT_IDS
+        : archivedSnapshotEnvironmentIds(
+            searchEnvironmentIds,
+            query,
+            statusFilter,
+            (environmentId) => serverConfigs.get(environmentId)?.archivedThreadSearch === true,
+          ),
+    [isActionsOnly, query, searchEnvironmentIds, serverConfigs, statusFilter],
   );
+  const browseArchived = !isActionsOnly && statusFilter === "archived" && query.trim().length < 2;
+  const hasLegacyArchivedSearch =
+    !isActionsOnly &&
+    statusFilter === "archived" &&
+    query.trim().length >= 2 &&
+    archivedSnapshotEnvIds.length > 0;
+  const archivedSnapshots = useArchivedThreadSnapshots(archivedSnapshotEnvIds);
   const search = useThreadSearch(searchEnvironmentIds, isActionsOnly ? "" : query, {
     includeArchived: statusFilter === "all" || statusFilter === "archived",
     ...(statusFilter === "all" ? {} : { status: statusFilter }),
@@ -770,11 +788,18 @@ function OpenCommandPaletteContent() {
 
   const archivedItems = useMemo((): CommandPaletteResult[] => {
     if (isActionsOnly) return [];
-    const sourceThreads = browseArchived
-      ? sortArchivedThreadsForSearch(archivedSnapshotThreads(archivedSnapshots.snapshots))
-      : query.trim()
-        ? search.archivedThreads
+    const serverArchived = query.trim() ? search.archivedThreads : [];
+    const serverArchivedKeys = new Set(
+      serverArchived.map((thread) => scopedKey(thread.environmentId, thread.id)),
+    );
+    const snapshotArchived =
+      archivedSnapshotEnvIds.length > 0
+        ? sortArchivedThreadsForSearch(archivedSnapshotThreads(archivedSnapshots.snapshots))
         : [];
+    const sourceThreads =
+      archivedSnapshotEnvIds.length > 0
+        ? mergeArchivedSearchThreads(browseArchived ? [] : serverArchived, snapshotArchived)
+        : serverArchived;
     if (sourceThreads.length === 0) return [];
     const activeKeys = new Set(
       items.filter((item) => item.kind === "thread").map((item) => item.key),
@@ -810,7 +835,13 @@ function OpenCommandPaletteContent() {
                 .map((label) => `\u2068${label}\u2069`)
                 .join(" · "),
           searchTerms: [],
+          threadSearch: threadSearchSubject(
+            thread,
+            project?.isScratch ? null : project?.title,
+            presentations.length > 1 ? environment : null,
+          ),
           archived: true,
+          ...(!browseArchived && serverArchivedKeys.has(key) ? { serverMatched: true } : {}),
           ...(match ? { fromMessages: true } : {}),
           run: () =>
             openAppLink({
@@ -823,12 +854,14 @@ function OpenCommandPaletteContent() {
       ];
     });
   }, [
+    archivedSnapshotEnvIds.length,
     archivedSnapshots.snapshots,
     browseArchived,
     isActionsOnly,
     items,
     labelByEnvironmentId,
     m,
+    presentations.length,
     projects,
     query,
     search.archivedMatches,
@@ -1006,13 +1039,15 @@ function OpenCommandPaletteContent() {
         key: "empty",
         data: {
           text:
-            browseArchived && archivedSnapshots.isLoading
+            archivedSnapshotEnvIds.length > 0 && archivedSnapshots.isLoading && !search.isPending
               ? m(msg("Loading archived threads…"))
-              : browseArchived && archivedSnapshots.error !== null
+              : archivedSnapshotEnvIds.length > 0 &&
+                  archivedSnapshots.error !== null &&
+                  (browseArchived || search.archivedThreads.length === 0)
                 ? m(msg("Couldn't load archived threads"))
                 : search.isPending
                   ? m(msg("Searching…"))
-                  : search.failed
+                  : search.failed && archivedSnapshotEnvIds.length === 0
                     ? m(msg("Couldn't search messages"))
                     : statusFilter === "active"
                       ? m(msg("No active threads"))
@@ -1024,6 +1059,16 @@ function OpenCommandPaletteContent() {
           footer: false,
         },
       });
+      if (hasLegacyArchivedSearch) {
+        rows.push({
+          type: "status",
+          key: "legacy-archived",
+          data: {
+            text: m(msg("Archived message search requires a newer server. Matching titles only.")),
+            footer: true,
+          },
+        });
+      }
     } else {
       results.forEach((item, index) => {
         if (item.fromMessages && !item.leads && !results[index - 1]?.fromMessages) {
@@ -1056,21 +1101,26 @@ function OpenCommandPaletteContent() {
           ? m(msg("Searching messages…"))
           : remainder === "narrow"
             ? m(msg("Too many results to show them all. Add a word to narrow the search."))
-            : null;
+            : hasLegacyArchivedSearch
+              ? m(msg("Archived message search requires a newer server. Matching titles only."))
+              : null;
       if (footer !== null) {
         rows.push({ type: "status", key: "footer", data: { text: footer, footer: true } });
       }
     }
     return rows;
   }, [
+    archivedSnapshotEnvIds.length,
     archivedSnapshots.error,
     archivedSnapshots.isLoading,
     browseArchived,
     contentMatchByKey,
+    hasLegacyArchivedSearch,
     m,
     query,
     remainder,
     results,
+    search.archivedThreads.length,
     search.failed,
     search.isPending,
     selectedIndex,

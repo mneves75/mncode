@@ -14562,5 +14562,6 @@
   "6d7f7e9d1c304fbf": "Échec du guide de revue",
   "3c0251c48f1b09b1": "Ouvrir le guide",
   "f105ebba00bd4f07": "Impossible de démarrer un guide de revue",
-  "6c14b6f2efbf820c": "Vérifiez le modèle du guide de revue dans Paramètres → Gestion de versions et tickets."
+  "6c14b6f2efbf820c": "Vérifiez le modèle du guide de revue dans Paramètres → Gestion de versions et tickets.",
+  "a4a14325335b95e2": "La recherche dans les messages archivés nécessite un serveur plus récent. Recherche dans les titres uniquement."
 }

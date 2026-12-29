@@ -143,5 +143,39 @@ describe("commandPaletteItems & hardwareKeyboardCommands & triageTarget", () => 
         "archived",
       ).map((entry) => entry.key),
     ).toEqual(["archived:title", "archived:msg"]);
+    const archivedBranch = {
+      key: "archived:branch",
+      kind: "thread" as const,
+      status: "archived" as const,
+      archived: true,
+      title: "Release prep",
+      threadSearch: { title: "Release prep", branch: "feat/search-status", activityAt: 0 },
+      searchTerms: [],
+      run: noop,
+    };
+    const archivedServer = {
+      key: "archived:server",
+      kind: "thread" as const,
+      status: "archived" as const,
+      archived: true,
+      serverMatched: true,
+      title: "Opaque title",
+      searchTerms: [],
+      run: noop,
+    };
+    const branchResults = filterCommandPaletteItems(
+      statusItems,
+      "search-status",
+      [],
+      0,
+      undefined,
+      null,
+      [archivedBranch, archivedServer, archivedTitle],
+      20,
+      undefined,
+      "archived",
+    );
+    expect(branchResults.map((entry) => entry.key)).toEqual(["archived:branch", "archived:server"]);
+    expect(branchResults[0]?.matchHint?.field).toBe("branch");
   });
 });

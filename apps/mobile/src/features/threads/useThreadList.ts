@@ -285,7 +285,10 @@ export function useThreadList(input: {
     scopes,
     expanded: input.settledShelfExpanded,
     // A search lists only matches, so the shelf would page forever; loaded pages stay.
-    visibleCount: input.searchQuery.trim().length === 0 ? input.settledLimit : 0,
+    visibleCount:
+      input.searchQuery.trim().length === 0 && (input.searchStatusFilter ?? "all") === "all"
+        ? input.settledLimit
+        : 0,
   });
   const { isListed, unloadedCount } = olderSettledShelf;
   const layout = useMemo(
@@ -370,6 +373,9 @@ export function useThreadList(input: {
   );
   const contentOnlyThreadKeys = useKeySet([...layout.contentOnlyThreadKeys].sort().join("\n"));
   const pendingTasks = useMemo(() => {
+    if (input.searchStatusFilter === "settled" || input.searchStatusFilter === "archived") {
+      return [];
+    }
     const scopedProjectKeys =
       input.projectRefs == null
         ? null
@@ -386,7 +392,13 @@ export function useThreadList(input: {
           )) &&
         (searchQuery.length === 0 || foldSearchText(pendingTask.title).includes(searchQuery)),
     );
-  }, [input.projectRefs, input.searchQuery, input.pendingTasks, input.environmentId]);
+  }, [
+    input.projectRefs,
+    input.searchQuery,
+    input.searchStatusFilter,
+    input.pendingTasks,
+    input.environmentId,
+  ]);
   const visibleReorderMask = visibleReorderSupportMask(
     layout.items,
     input.pinReorderEnvironmentIds,

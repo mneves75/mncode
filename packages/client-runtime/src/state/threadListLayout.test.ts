@@ -528,6 +528,7 @@ describe("buildThreadListItems searchStatusFilter", () => {
       now: NOW,
     });
     expect(activeLayout.items.map((item) => item.thread.id)).toEqual(["active-t"]);
+    expect(activeLayout.listedSettledThreads).toEqual([]);
     expect(activeLayout.archivedSectionHeaderIndex).toBeNull();
 
     const settledLayout = buildThreadListItems({
@@ -539,6 +540,7 @@ describe("buildThreadListItems searchStatusFilter", () => {
       now: NOW,
     });
     expect(settledLayout.items.map((item) => item.thread.id)).toEqual(["settled-t"]);
+    expect(settledLayout.listedSettledThreads).toEqual([]);
 
     const archivedLayout = buildThreadListItems({
       threads: [activeThread, settledThread],

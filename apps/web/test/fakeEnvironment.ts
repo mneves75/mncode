@@ -145,11 +145,14 @@ const makeServerConfig = (
   keybindings: DEFAULT_RESOLVED_KEYBINDINGS,
 });
 let baseServerConfig = makeServerConfig([CODEX_PROVIDER]);
+let archivedThreadSearchOverride: boolean | undefined;
 // A server only leaves threads out of the shell when it serves their families.
 const serverConfig = (): ServerConfig => ({
   ...baseServerConfig,
   ...(threads.some((thread) => thread.olderSettled) ? { shellThreadFamilies: true } : {}),
-  ...(threads.some((thread) => thread.archived) ? { archivedThreadSearch: true } : {}),
+  ...((archivedThreadSearchOverride ?? threads.some((thread) => thread.archived))
+    ? { archivedThreadSearch: true }
+    : {}),
 });
 
 const project: OrchestrationProjectShell = {
@@ -663,9 +666,11 @@ export function installFakeEnvironment(
     readonly scratchWorkspaceRoot?: string;
     /** Groups the project with its copy on another machine. */
     readonly repositoryIdentity?: OrchestrationProjectShell["repositoryIdentity"];
+    readonly archivedThreadSearch?: boolean;
   },
 ): Disposable {
   threads = fixtures;
+  archivedThreadSearchOverride = options?.archivedThreadSearch;
   baseServerConfig = {
     ...makeServerConfig(
       options?.providers ?? [CODEX_PROVIDER],

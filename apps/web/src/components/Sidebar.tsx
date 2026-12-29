@@ -59,11 +59,13 @@ import {
   threadGroupPinTargets,
 } from "@t3tools/client-runtime/state/thread-groups";
 import {
+  archivedSnapshotEnvironmentIds,
   archivedSnapshotThreads,
   filterSearchableThreads,
   filterThreadsBySearchStatus,
   groupProjectIdsByEnvironment,
   leadFor,
+  mergeArchivedSearchThreads,
   nextShownOrder,
   sortArchivedThreadsForSearch,
   threadSearchMatchKey,
@@ -443,7 +445,6 @@ function SidebarSortableContext({
 const EMPTY_PROVIDER_ENTRIES: ReadonlyMap<string, SidebarProviderEntry> = new Map();
 const EMPTY_THREADS: readonly EnvironmentThreadShell[] = [];
 const EMPTY_DRAFT_IDS: readonly DraftId[] = [];
-const EMPTY_ENVIRONMENT_IDS: readonly EnvironmentId[] = [];
 
 const REVEAL_ROW_CLASS_NAME =
   "flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground aria-disabled:cursor-default";
@@ -1475,11 +1476,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           }),
         )
       : undefined;
+  const archivedSnapshotEnvIds = archivedSnapshotEnvironmentIds(
+    connectedEnvironmentIds,
+    threadSearchQuery,
+    threadSearchStatus,
+    (environmentId) => selectionBarServerConfigs.get(environmentId)?.archivedThreadSearch === true,
+  );
   const browsingArchivedThreads =
     threadSearchStatus === "archived" && threadSearchQuery.trim().length < 2;
-  const archivedSnapshots = useArchivedThreadSnapshots(
-    browsingArchivedThreads ? connectedEnvironmentIds : EMPTY_ENVIRONMENT_IDS,
-  );
+  const hasLegacyArchivedSearch =
+    threadSearchStatus === "archived" &&
+    threadSearchQuery.trim().length >= 2 &&
+    archivedSnapshotEnvIds.length > 0;
+  const archivedSnapshots = useArchivedThreadSnapshots(archivedSnapshotEnvIds);
   const threadSearch = useThreadSearch(
     connectedEnvironmentIds,
     hasThreadSearchQuery ? threadSearchQuery : "",
@@ -1832,9 +1841,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
     ),
   );
-  const archivedSourceThreads = browsingArchivedThreads
-    ? archivedSnapshotThreads(archivedSnapshots.snapshots)
-    : threadSearch.archivedThreads;
+  const archivedSourceThreads =
+    archivedSnapshotEnvIds.length > 0
+      ? mergeArchivedSearchThreads(
+          browsingArchivedThreads ? [] : threadSearch.archivedThreads,
+          archivedSnapshotThreads(archivedSnapshots.snapshots),
+        )
+      : threadSearch.archivedThreads;
   const archivedCandidates =
     isSearchingThreads && (threadSearchStatus === "all" || threadSearchStatus === "archived")
       ? archivedSourceThreads.filter((thread) => {
@@ -4549,13 +4562,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   role="status"
                   className="px-2 py-6 text-center text-xs text-sidebar-muted-foreground"
                 >
-                  {browsingArchivedThreads && archivedSnapshots.isLoading
+                  {archivedSnapshotEnvIds.length > 0 &&
+                  archivedSnapshots.isLoading &&
+                  !threadSearch.isPending
                     ? gt`Loading archived threads…`
-                    : browsingArchivedThreads && archivedSnapshots.error !== null
+                    : archivedSnapshotEnvIds.length > 0 &&
+                        archivedSnapshots.error !== null &&
+                        (browsingArchivedThreads || threadSearch.archivedThreads.length === 0)
                       ? gt`Couldn't load archived threads`
                       : threadSearch.isPending
                         ? gt`Searching thread messages…`
-                        : threadSearch.failed
+                        : threadSearch.failed && archivedSnapshotEnvIds.length === 0
                           ? gt`Couldn't search thread messages`
                           : threadSearchStatus === "active"
                             ? gt`No active threads found`
@@ -4566,6 +4583,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 : gt`No threads found`}
                 </p>
               )
+            ) : null}
+            {hasLegacyArchivedSearch ? (
+              <p role="status" className="px-2.5 py-2 text-xs text-sidebar-muted-foreground">
+                <T>Archived message search requires a newer server. Matching titles only.</T>
+              </p>
             ) : null}
             {searchRemainder === "narrow" ? (
               <p role="status" className="px-2.5 py-2 text-xs text-sidebar-muted-foreground">

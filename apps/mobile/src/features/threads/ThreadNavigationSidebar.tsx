@@ -1,4 +1,3 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import {
@@ -25,7 +24,9 @@ import type {
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
 import {
+  archivedSnapshotEnvironmentIds,
   archivedSnapshotThreads,
+  mergeArchivedSearchThreads,
   threadSearchMatchKey,
   threadSearchMatchThread,
   type ThreadSearchStatusFilter,
@@ -63,6 +64,7 @@ import { useThreadListShelfPreferences } from "./use-thread-list-shelf-preferenc
 import { useThreadListNow } from "./use-thread-list-now";
 import { usePendingThreadOrder } from "../../state/thread-order";
 import { threadListEnvironmentsAtom } from "../../state/presentation";
+import { environmentServerConfigsAtom } from "../../state/server";
 import { threadRowPermissionsAtom } from "../../state/thread-row-permissions-atom";
 import { DEFAULT_THREAD_ROW_PERMISSIONS } from "../../state/thread-row-permissions";
 import {
@@ -135,8 +137,6 @@ import { RecentSearchList } from "../home/RecentSearchList";
 import { useRememberThreadSearch } from "../home/useThreadSearchHistory";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { useThreadListSelection } from "./ThreadListSelectionBar";
-
-const EMPTY_ENVIRONMENT_IDS: ReadonlyArray<EnvironmentId> = [];
 
 type SidebarListItem =
   | ThreadListRowItem
@@ -300,9 +300,18 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     [projects, projectScopes],
   );
   const selectedProjectScope = resolveHomeProjectFilterScope(projectScopes, projects, options);
-  const archivedSnapshots = useArchivedThreadSnapshots(
-    browseArchived ? searchEnvironmentIds : EMPTY_ENVIRONMENT_IDS,
+  const serverConfigs = useAtomValue(environmentServerConfigsAtom);
+  const archivedSnapshotEnvIds = archivedSnapshotEnvironmentIds(
+    searchEnvironmentIds,
+    props.searchQuery,
+    searchStatusFilter,
+    (environmentId) => serverConfigs.get(environmentId)?.archivedThreadSearch === true,
   );
+  const hasLegacyArchivedSearch =
+    searchStatusFilter === "archived" &&
+    props.searchQuery.trim().length >= 2 &&
+    archivedSnapshotEnvIds.length > 0;
+  const archivedSnapshots = useArchivedThreadSnapshots(archivedSnapshotEnvIds);
   // This map reaches LegendList's extraData, which re-renders every row whenever it changes
   // identity; the hook keeps it stable.
   const {
@@ -324,10 +333,16 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     selectedThreadKey,
     statusFilter: searchStatusFilter,
   });
+  const hasArchivedSnapshotEnvs = archivedSnapshotEnvIds.length > 0;
   const archivedThreadsForList = useMemo(
     () =>
-      browseArchived ? archivedSnapshotThreads(archivedSnapshots.snapshots) : archivedSearchThreads,
-    [archivedSearchThreads, archivedSnapshots.snapshots, browseArchived],
+      hasArchivedSnapshotEnvs
+        ? mergeArchivedSearchThreads(
+            browseArchived ? [] : archivedSearchThreads,
+            archivedSnapshotThreads(archivedSnapshots.snapshots),
+          )
+        : archivedSearchThreads,
+    [archivedSearchThreads, archivedSnapshots.snapshots, browseArchived, hasArchivedSnapshotEnvs],
   );
   const selectedProjectKey = selectedProjectScope?.key ?? null;
   const projectByKey = useMemo(() => {
@@ -463,7 +478,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     toggledGroupKeys,
   });
   const visibleThreads = threadListItems.flatMap((item) =>
-    item.type === "list-thread" ? [item.item.thread] : [],
+    item.type === "list-thread" && item.item.thread.archivedAt === null ? [item.item.thread] : [],
   );
   const { selectionMode, selectedThreadKeys, startSelection, toggleSelection, selectionBar } =
     useThreadListSelection({
@@ -686,10 +701,10 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
           <ThreadListRow
             threadSwipes={threadSwipes}
             rowLayout={rowLayout}
-            selectionMode={selectionMode}
-            multiSelected={selectedThreadKeys.has(threadKey)}
-            onStartMultiSelect={startSelection}
-            onToggleMultiSelect={toggleSelection}
+            selectionMode={selectionMode && !item.item.archived}
+            multiSelected={!item.item.archived && selectedThreadKeys.has(threadKey)}
+            onStartMultiSelect={item.item.archived ? undefined : startSelection}
+            onToggleMultiSelect={item.item.archived ? undefined : toggleSelection}
             onNewThreadOnBranch={props.onNewThreadOnBranch}
             thread={thread}
             variant={item.item.variant}
@@ -903,14 +918,18 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
           ? gt`Loading threads…`
           : showAddEnvironment
             ? gt`No environments connected`
-            : browseArchived && archivedSnapshots.isLoading
+            : archivedSnapshotEnvIds.length > 0 &&
+                archivedSnapshots.isLoading &&
+                !threadSearch.isPending
               ? gt`Loading archived threads…`
-              : browseArchived && archivedSnapshots.error !== null
+              : archivedSnapshotEnvIds.length > 0 &&
+                  archivedSnapshots.error !== null &&
+                  (browseArchived || archivedSearchThreads.length === 0)
                 ? gt`Couldn't load archived threads`
                 : props.searchQuery.trim().length > 0
                   ? threadSearch.isPending
                     ? gt`Searching thread messages…`
-                    : threadSearch.failed
+                    : threadSearch.failed && archivedSnapshotEnvIds.length === 0
                       ? gt`Couldn't search thread messages`
                       : searchStatusFilter === "active"
                         ? gt`No active matching threads`
@@ -943,19 +962,46 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     </View>
   );
 
+  const legacyArchivedNotice = hasLegacyArchivedSearch ? (
+    <Text
+      className={
+        Platform.OS === "android"
+          ? "px-4 py-2 text-center text-xs text-drawer-foreground-muted"
+          : "px-2 py-2 text-xs text-drawer-foreground-muted"
+      }
+    >
+      {gt`Archived message search requires a newer server. Matching titles only.`}
+    </Text>
+  ) : null;
+
   const searchFooter =
-    searching && searchRemainder !== null && threadListItems.length > 0 ? (
-      <ThreadListSearchRemainderRow
-        pane="sidebar"
-        remainder={searchRemainder}
-        onShowMore={threadSearch.showMore}
-      />
+    (searching && searchRemainder !== null && threadListItems.length > 0) ||
+    hasLegacyArchivedSearch ? (
+      <>
+        {searching && searchRemainder !== null && threadListItems.length > 0 ? (
+          <ThreadListSearchRemainderRow
+            pane="sidebar"
+            remainder={searchRemainder}
+            onShowMore={threadSearch.showMore}
+          />
+        ) : null}
+        {legacyArchivedNotice}
+      </>
     ) : null;
 
   const recentSearchesOverlay = (
     <RecentSearchList
       active={searchActive && !searching && searchStatusFilter === "all"}
       onSelect={props.onSearchQueryChange}
+      header={
+        Platform.OS === "ios" && showSearchStatusFilter ? (
+          <ThreadSearchStatusBar
+            value={searchStatusFilter}
+            onChange={setSearchStatusFilter}
+            className="px-2 pb-2"
+          />
+        ) : undefined
+      }
       surface="drawer"
       contentInsetAdjustmentBehavior={Platform.OS === "ios" ? "automatic" : "never"}
       contentContainerStyle={{
@@ -1054,55 +1100,51 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             className="px-3 pt-3"
           />
         ) : null}
-        {listItems.length === 0 ? (
-          <View className="flex-1 items-center justify-center">{listEmpty}</View>
-        ) : (
-          <SwipeableScrollGateProvider enabled={swipeEnabled}>
-            <GestureDetector gesture={sidebarScrollGesture}>
-              {/* oxlint-disable-next-line t3code/require-registered-list-scroll -- The Android sidebar has no native header to register with. */}
-              <AnimatedLegendList
-                ref={listRef}
-                onLayout={shelfAnchor.sync}
-                onLoad={shelfAnchor.sync}
-                itemLayoutAnimation={THREAD_LIST_ROW_LAYOUT}
-                data={listItems}
-                drawDistance={500}
-                estimatedItemSize={64}
-                maintainVisibleContentPosition={maintainVisibleContentPosition}
-                extraData={listExtraData}
-                getItemType={(item) =>
-                  item.type === "list-thread" ? `list-thread:${item.item.variant}` : item.type
-                }
-                itemsAreEqual={sidebarItemsAreEqual}
-                keyExtractor={(item) => item.key}
-                renderItem={renderListItem}
-                contentContainerStyle={{
-                  paddingBottom: androidListPaddingBottom,
-                  paddingTop: 6,
-                }}
-                keyboardDismissMode="on-drag"
-                keyboardShouldPersistTaps="handled"
-                {...scrollGateHandlers}
-                recycleItems
-                scrollEventThrottle={16}
-                showsVerticalScrollIndicator={false}
-                style={styles.threadList}
-                ListHeaderComponent={
-                  showSearchStatusFilter ? (
-                    <ThreadSearchStatusBar
-                      value={searchStatusFilter}
-                      onChange={setSearchStatusFilter}
-                      className="pb-2"
-                    />
-                  ) : undefined
-                }
-                ListEmptyComponent={listEmpty}
-                ListFooterComponent={searchFooter}
-              />
-            </GestureDetector>
-          </SwipeableScrollGateProvider>
-        )}
-        {recentSearchesOverlay}
+        <View className="flex-1">
+          {listItems.length === 0 ? (
+            <View className="flex-1 items-center justify-center">
+              {listEmpty}
+              {legacyArchivedNotice}
+            </View>
+          ) : (
+            <SwipeableScrollGateProvider enabled={swipeEnabled}>
+              <GestureDetector gesture={sidebarScrollGesture}>
+                {/* oxlint-disable-next-line t3code/require-registered-list-scroll -- The Android sidebar has no native header to register with. */}
+                <AnimatedLegendList
+                  ref={listRef}
+                  onLayout={shelfAnchor.sync}
+                  onLoad={shelfAnchor.sync}
+                  itemLayoutAnimation={THREAD_LIST_ROW_LAYOUT}
+                  data={listItems}
+                  drawDistance={500}
+                  estimatedItemSize={64}
+                  maintainVisibleContentPosition={maintainVisibleContentPosition}
+                  extraData={listExtraData}
+                  getItemType={(item) =>
+                    item.type === "list-thread" ? `list-thread:${item.item.variant}` : item.type
+                  }
+                  itemsAreEqual={sidebarItemsAreEqual}
+                  keyExtractor={(item) => item.key}
+                  renderItem={renderListItem}
+                  contentContainerStyle={{
+                    paddingBottom: androidListPaddingBottom,
+                    paddingTop: 6,
+                  }}
+                  keyboardDismissMode="on-drag"
+                  keyboardShouldPersistTaps="handled"
+                  {...scrollGateHandlers}
+                  recycleItems
+                  scrollEventThrottle={16}
+                  showsVerticalScrollIndicator={false}
+                  style={styles.threadList}
+                  ListEmptyComponent={listEmpty}
+                  ListFooterComponent={searchFooter}
+                />
+              </GestureDetector>
+            </SwipeableScrollGateProvider>
+          )}
+          {recentSearchesOverlay}
+        </View>
       </View>
       {header}
       <ThreadUndoNotice

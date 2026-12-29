@@ -253,3 +253,40 @@ it("filters sidebar search results across All, Active, Settled, and Archived and
     .element(statusGroup.getByRole("button", { name: "All" }))
     .toHaveAttribute("aria-pressed", "true");
 });
+
+it("keeps archived snapshot title matches on legacy servers without archived message search", async () => {
+  const activeThread = threadWithHistory("legacy-active", 1);
+  const archivedThread = { ...threadWithHistory("legacy-archived", 1), archived: true as const };
+  await using stack = new AsyncDisposableStack();
+  useSearchQueryHistoryStore.getState().clear();
+  stack.use(
+    installFakeEnvironment([activeThread, archivedThread], { archivedThreadSearch: false }),
+  );
+  stack.use(
+    vi
+      .spyOn(primaryAuth, "resolveInitialServerAuthGateState")
+      .mockResolvedValue({ status: "authenticated" }),
+  );
+  await page.viewport(1400, 900);
+  const screen = stack.use(await openApp(`/${ENVIRONMENT_ID}/${activeThread.id}`));
+  await vi.waitFor(() => {
+    expect(screen.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${activeThread.id}`);
+  });
+
+  const search = screen.getByRole("combobox", { name: "Search threads" });
+  const results = screen.getByRole("listbox", { name: "Thread search results" });
+  const statusGroup = screen.getByRole("group", { name: "Filter chats by status" });
+
+  await search.click();
+  await statusGroup.getByRole("button", { name: "Archived" }).click();
+  await userEvent.fill(search, "legacy-archived");
+  await expect.element(results.getByRole("option")).toHaveLength(1);
+  await expect
+    .element(results.getByRole("option", { name: new RegExp(archivedThread.title) }))
+    .toBeVisible();
+  await expect
+    .element(
+      screen.getByText("Archived message search requires a newer server. Matching titles only."),
+    )
+    .toBeVisible();
+});

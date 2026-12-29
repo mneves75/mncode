@@ -43,10 +43,12 @@ import {
   type ThreadSelectionState,
 } from "@t3tools/client-runtime/state/thread-selection";
 import {
+  archivedSnapshotEnvironmentIds,
   archivedSnapshotThreads,
   filterSearchableThreads,
   groupProjectIdsByEnvironment,
   leadFor,
+  mergeArchivedSearchThreads,
   nextShownOrder,
   threadSearchMatchKey,
   threadSearchMatchThread,
@@ -105,6 +107,7 @@ import {
   type ListDataSourceConfig,
   type ListItem,
   type ListRenderers,
+  Text,
   type ViewRef,
   View,
 } from "nitro-ui-renderer";
@@ -135,6 +138,7 @@ import {
   useOlderSettledShelfGrowth,
 } from "../../state/olderSettledShelf.ts";
 import type { Preferences } from "../../state/preferences.logic.ts";
+import { environmentPresentations } from "../../state/environments.ts";
 import { preferencesAtom, readPreferences, savePreferences } from "../../state/preferences.ts";
 import {
   environmentOperateScopesAtom,
@@ -286,6 +290,10 @@ type Rows = {
     readonly label: string;
     readonly sidebarPane: boolean;
   };
+  searchNotice: {
+    readonly text: string;
+    readonly sidebarPane: boolean;
+  };
   empty: { readonly title: string; readonly detail: string };
 };
 
@@ -340,6 +348,9 @@ const chatRenderers: ListRenderers<Rows> = {
   searchRemainder: ({ item }) => <SearchRemainderRow {...item.data} />,
   searchStatus: ({ item }) => <SearchStatusBar {...item.data} />,
   searchSection: ({ item }) => <SearchSectionHeader {...item.data} />,
+  searchNotice: ({ item }) => (
+    <SearchNoticeRow text={item.data.text} sidebarPane={item.data.sidebarPane} />
+  ),
   empty: ({ item }) => <ListEmptyCard title={item.data.title} detail={item.data.detail} />,
 };
 
@@ -478,6 +489,8 @@ const rowContent: NonNullable<ListDataSourceConfig<Rows>["isContentEqualByType"]
     left.data.value === right.data.value && left.data.inset === right.data.inset,
   searchSection: (left, right) =>
     left.data.label === right.data.label && left.data.sidebarPane === right.data.sidebarPane,
+  searchNotice: (left, right) =>
+    left.data.text === right.data.text && left.data.sidebarPane === right.data.sidebarPane,
   empty: (left, right) =>
     left.data.title === right.data.title && left.data.detail === right.data.detail,
 };
@@ -492,6 +505,23 @@ function sameListItem<Key extends keyof Rows & string>(
     previous.width === next.width &&
     previous.height === next.height &&
     rowContent[next.type]?.(previous, next) === true
+  );
+}
+
+const ignoreArchivedThread = (_thread: EnvironmentThreadShell) => {};
+
+function SearchNoticeRow(props: { readonly text: string; readonly sidebarPane: boolean }) {
+  const theme = useTheme();
+  return (
+    <View layout={{ paddingLeft: 16, paddingRight: 16, paddingTop: 8, paddingBottom: 8 }}>
+      <Text
+        fontSize={12}
+        color={props.sidebarPane ? theme.drawerForegroundMuted : theme.muted}
+        textAlign="center"
+      >
+        {props.text}
+      </Text>
+    </View>
   );
 }
 
@@ -941,8 +971,26 @@ function ChatsContent() {
   );
   const environmentCount = environments.length;
   const searchEnvironmentLabelById = environmentCount > 1 ? labelByEnvironmentId : undefined;
+  const serverConfigs = useAtomValueWhileVisible(
+    environmentPresentations.serverConfigsAtom,
+    focused,
+  );
+  const archivedSnapshotEnvIds = useMemo(
+    () =>
+      archivedSnapshotEnvironmentIds(
+        searchEnvironmentIds,
+        query,
+        searchStatusFilter,
+        (environmentId) => serverConfigs.get(environmentId)?.archivedThreadSearch === true,
+      ),
+    [query, searchEnvironmentIds, searchStatusFilter, serverConfigs],
+  );
+  const hasLegacyArchivedSearch =
+    searchStatusFilter === "archived" &&
+    query.trim().length >= 2 &&
+    archivedSnapshotEnvIds.length > 0;
   const archivedSnapshots = useArchivedThreadSnapshots(
-    focused && browseArchived ? searchEnvironmentIds : EMPTY_ENVIRONMENT_IDS,
+    focused && archivedSnapshotEnvIds.length > 0 ? archivedSnapshotEnvIds : EMPTY_ENVIRONMENT_IDS,
   );
   const {
     search: threadSearch,
@@ -961,8 +1009,18 @@ function ChatsContent() {
   });
   const archivedThreadsForList = useMemo(
     () =>
-      browseArchived ? archivedSnapshotThreads(archivedSnapshots.snapshots) : archivedSearchThreads,
-    [archivedSearchThreads, archivedSnapshots.snapshots, browseArchived],
+      archivedSnapshotEnvIds.length > 0
+        ? mergeArchivedSearchThreads(
+            browseArchived ? [] : archivedSearchThreads,
+            archivedSnapshotThreads(archivedSnapshots.snapshots),
+          )
+        : archivedSearchThreads,
+    [
+      archivedSearchThreads,
+      archivedSnapshotEnvIds.length,
+      archivedSnapshots.snapshots,
+      browseArchived,
+    ],
   );
 
   const [settledVisibleCount, setSettledVisibleCount] = useState(THREAD_LIST_SETTLED_INITIAL_COUNT);
@@ -1076,7 +1134,8 @@ function ChatsContent() {
     scopes: olderSettledScopes,
     expanded: settledShelfExpanded,
     // A search lists only matches, so the shelf would page forever; loaded pages stay.
-    visibleCount: searchQuery.length === 0 ? settledVisibleCount : 0,
+    visibleCount:
+      searchQuery.length === 0 && searchStatusFilter === "all" ? settledVisibleCount : 0,
   });
   const { isListed: isListedSettled, unloadedCount: countUnloadedSettled } = olderSettledShelf;
   const unloadedSettledCount = useMemo(
@@ -1155,6 +1214,9 @@ function ChatsContent() {
     layout.listedSettledThreads,
   );
   const pendingTasks = useMemo(() => {
+    if (searchStatusFilter === "settled" || searchStatusFilter === "archived") {
+      return [];
+    }
     const scopedProjectKeys =
       projectRefs === null
         ? null
@@ -1167,7 +1229,7 @@ function ChatsContent() {
           scopedProjectKeys.has(`${task.environmentId}:${task.projectId}`)) &&
         (foldedQuery === "" || foldSearchText(task.title).includes(foldedQuery)),
     );
-  }, [allPendingTasks, environmentFilter, projectRefs, searchQuery]);
+  }, [allPendingTasks, environmentFilter, projectRefs, searchQuery, searchStatusFilter]);
   const snoozeLabelNow = `${now.slice(0, 16)}:00.000Z`;
   const items = useMemo(
     () =>
@@ -1225,7 +1287,12 @@ function ChatsContent() {
   );
 
   const visibleThreads = useMemo(
-    () => items.flatMap((item) => (item.type === "list-thread" ? [item.item.thread] : [])),
+    () =>
+      items.flatMap((item) =>
+        item.type === "list-thread" && item.item.thread.archivedAt === null
+          ? [item.item.thread]
+          : [],
+      ),
     [items],
   );
   const visibleKeys = useMemo(() => visibleThreads.map(threadSelectionKey), [visibleThreads]);
@@ -1375,7 +1442,7 @@ function ChatsContent() {
   const syncingEnvironmentIds = useAtomValueWhileVisible(staleThreadRowEnvironmentIdsAtom, focused);
   const contextFor = useCallback(
     (item: ThreadListThreadRow): ThreadRowContext => {
-      const { thread, pinned } = item.item;
+      const { thread, pinned, archived } = item.item;
       const environmentId = thread.environmentId;
       const matchKey = threadSearchMatchKey({ environmentId, threadId: thread.id });
       // Only rows listed for their messages show one.
@@ -1415,10 +1482,11 @@ function ChatsContent() {
         titleQuery: searchQuery,
         rowLayout: threadRowLayout,
         selected: selectedThreadKey === `${environmentId}:${thread.id}`,
-        selectionMode,
-        multiSelected: selectedThreadKeys?.has(`${environmentId}:${thread.id}`) ?? false,
-        onStartMultiSelect: startMultiSelect,
-        onToggleMultiSelect: toggleMultiSelect,
+        selectionMode: selectionMode && !archived,
+        multiSelected:
+          !archived && (selectedThreadKeys?.has(`${environmentId}:${thread.id}`) ?? false),
+        onStartMultiSelect: archived ? ignoreArchivedThread : startMultiSelect,
+        onToggleMultiSelect: archived ? ignoreArchivedThread : toggleMultiSelect,
         sidebarPane: inSidebar,
         syncing: syncingEnvironmentIds.has(environmentId),
       };
@@ -1502,12 +1570,14 @@ function ChatsContent() {
   const selectedEnvironmentLabel =
     environmentFilter === "all" ? null : (labelByEnvironmentId.get(environmentFilter) ?? null);
   const listEmpty =
-    browseArchived && archivedSnapshots.isLoading
+    archivedSnapshotEnvIds.length > 0 && archivedSnapshots.isLoading && !threadSearch.isPending
       ? {
           title: m(msg("Loading archived threads…")),
           detail: m(msg("Fetching archived threads from connected environments.")),
         }
-      : browseArchived && archivedSnapshots.error !== null
+      : archivedSnapshotEnvIds.length > 0 &&
+          archivedSnapshots.error !== null &&
+          (browseArchived || archivedSearchThreads.length === 0)
         ? {
             title: m(msg("Couldn't load archived threads")),
             detail: archivedSnapshots.error,
@@ -1517,7 +1587,7 @@ function ChatsContent() {
               title: m(msg("Searching thread messages…")),
               detail: m(msg`Looking for "${{ query: searchQuery }}" in messages.`),
             }
-          : searchQuery !== "" && threadSearch.failed
+          : searchQuery !== "" && threadSearch.failed && archivedSnapshotEnvIds.length === 0
             ? {
                 title: m(msg("Search failed")),
                 detail: m(
@@ -1787,6 +1857,16 @@ function ChatsContent() {
         key: "empty",
         data: { title: emptyTitle, detail: emptyDetail },
       });
+    if (hasLegacyArchivedSearch) {
+      listRows.push({
+        type: "searchNotice",
+        key: "legacy-archived-search-notice",
+        data: {
+          text: m(msg("Archived message search requires a newer server. Matching titles only.")),
+          sidebarPane: inSidebar,
+        },
+      });
+    }
     if (settledShelfExpanded && hiddenSettledCount > 0) {
       listRows.push({
         type: "showMore",
@@ -1876,6 +1956,7 @@ function ChatsContent() {
     showMoreSearchResults,
     showSearchStatusFilter,
     searchStatusFilter,
+    hasLegacyArchivedSearch,
     rows,
     inSidebar,
     m,
@@ -2089,6 +2170,15 @@ function ChatsContent() {
           <ThreadSearchRecents
             searches={searchHistory}
             sidebarPane={inSidebar}
+            header={
+              showSearchStatusFilter ? (
+                <SearchStatusBar
+                  value={searchStatusFilter}
+                  onChange={setSearchStatusFilter}
+                  inset={inSidebar ? 12 : 16}
+                />
+              ) : undefined
+            }
             onSelect={searchField.setText}
             onClear={() => void savePreferences({ threadSearchHistory: [] })}
           />

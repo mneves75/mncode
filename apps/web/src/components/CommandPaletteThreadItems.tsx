@@ -1,9 +1,11 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { openThreadSearchMatch } from "./chat/threadFindStore";
 import {
+  archivedSnapshotEnvironmentIds,
   archivedSnapshotThreads,
   filterThreadsBySearchStatus,
   leadFor,
+  mergeArchivedSearchThreads,
   nextShownOrder,
   sortArchivedThreadsForSearch,
   threadSearchMatchThread,
@@ -20,6 +22,7 @@ import {
   PALETTE_THREAD_LIMIT,
   pickedQuery,
   rankMessageMatches,
+  scoreThreadSearch,
 } from "@t3tools/shared/paletteSearch";
 import * as Atom from "effect/reactivity/Atom";
 import { useAtomValue } from "@effect/atom-react";
@@ -64,8 +67,6 @@ import {
   ThreadSearchPullRequestNumber,
 } from "./ThreadStatusIndicators";
 import { threadOpens } from "~/state/threadOpens";
-
-const EMPTY_ENVIRONMENT_IDS: ReadonlyArray<EnvironmentId> = [];
 
 type PaletteProviderEntry = Pick<
   ProviderInstanceEntry,
@@ -268,10 +269,19 @@ export function useCommandPaletteThreadItems(input: {
   const connectedEnvironmentIds = environments
     .filter((environment) => environment.connection.phase === "connected")
     .map((environment) => environment.environmentId);
-  const browsingArchived = statusFilter === "archived" && threadSearchQuery.trim().length < 2;
-  const archivedSnapshots = useArchivedThreadSnapshots(
-    browsingArchived ? connectedEnvironmentIds : EMPTY_ENVIRONMENT_IDS,
+  const serverConfigs = useAtomValue(environmentPresentations.serverConfigsAtom);
+  const archivedSnapshotEnvIds = archivedSnapshotEnvironmentIds(
+    connectedEnvironmentIds,
+    threadSearchQuery,
+    statusFilter,
+    (environmentId) => serverConfigs.get(environmentId)?.archivedThreadSearch === true,
   );
+  const browsingArchived = statusFilter === "archived" && threadSearchQuery.trim().length < 2;
+  const hasLegacyArchivedSearch =
+    statusFilter === "archived" &&
+    threadSearchQuery.trim().length >= 2 &&
+    archivedSnapshotEnvIds.length > 0;
+  const archivedSnapshots = useArchivedThreadSnapshots(archivedSnapshotEnvIds);
   const { projectEnvironmentLocationById } = useEnvironmentLookups();
   const { projectByKey, projectIconFallbacksByKey } = useProjectLookups();
   const providerEntryByEnvironmentAndInstanceId = useAtomValue(
@@ -385,14 +395,37 @@ export function useCommandPaletteThreadItems(input: {
       match,
     ]),
   );
-  const archivedSourceThreads = browsingArchived
-    ? sortArchivedThreadsForSearch(archivedSnapshotThreads(archivedSnapshots.snapshots)).filter(
-        (thread) => {
-          const trimmed = foldSearchQuery(threadSearchQuery);
-          return trimmed.length === 0 || foldSearchQuery(thread.title).includes(trimmed);
-        },
-      )
-    : messageSearch.archivedThreads;
+  const normalizedArchivedQuery = foldSearchQuery(threadSearchQuery);
+  const snapshotArchivedThreads =
+    archivedSnapshotEnvIds.length > 0
+      ? sortArchivedThreadsForSearch(archivedSnapshotThreads(archivedSnapshots.snapshots)).filter(
+          (thread) => {
+            if (normalizedArchivedQuery.length === 0) return true;
+            const project = projectByKey.get(`${thread.environmentId}:${thread.projectId}`) ?? null;
+            const environmentLabel =
+              projectEnvironmentLocationById.get(thread.environmentId)?.label ??
+              gt({ context: "machine location" })`Remote`;
+            return (
+              scoreThreadSearch(
+                normalizedArchivedQuery,
+                threadSearchSubject(
+                  thread,
+                  project?.isScratch ? null : project?.title,
+                  environments.length > 1 ? environmentLabel : null,
+                ),
+                now,
+              ) !== null
+            );
+          },
+        )
+      : [];
+  const archivedSourceThreads =
+    archivedSnapshotEnvIds.length > 0
+      ? mergeArchivedSearchThreads(
+          browsingArchived ? [] : messageSearch.archivedThreads,
+          snapshotArchivedThreads,
+        )
+      : messageSearch.archivedThreads;
   const seenArchivedKeys = new Set<string>();
   const archivedItems: CommandPaletteActionItem[] =
     statusFilter === "active" || statusFilter === "settled"
@@ -512,7 +545,14 @@ export function useCommandPaletteThreadItems(input: {
     },
     leadingMessageValue: leadFor(order, threadSearchQuery),
     now,
-    isSearchPending: browsingArchived ? archivedSnapshots.isLoading : messageSearch.isPending,
-    isSearchFailed: browsingArchived ? archivedSnapshots.error !== null : messageSearch.failed,
+    hasLegacyArchivedSearch,
+    isSearchPending: browsingArchived
+      ? archivedSnapshots.isLoading
+      : messageSearch.isPending ||
+        (archivedSnapshotEnvIds.length > 0 && archivedSnapshots.isLoading),
+    isSearchFailed: browsingArchived
+      ? archivedSnapshots.error !== null
+      : messageSearch.failed &&
+        (archivedSnapshotEnvIds.length === 0 || archivedSnapshots.error !== null),
   };
 }

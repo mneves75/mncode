@@ -127,5 +127,39 @@ describe("filterCommandPaletteItems", () => {
         ),
       ),
     ).toEqual(["archived:title", "archived:msg"]);
+    const archivedBranch = {
+      key: "archived:branch",
+      kind: "thread" as const,
+      status: "archived" as const,
+      archived: true,
+      title: "Release prep",
+      threadSearch: { title: "Release prep", branch: "feat/search-status", activityAt: NOW },
+      searchTerms: [],
+      run: () => {},
+    };
+    const archivedServer = {
+      key: "archived:server",
+      kind: "thread" as const,
+      status: "archived" as const,
+      archived: true,
+      serverMatched: true,
+      title: "Opaque title",
+      searchTerms: [],
+      run: () => {},
+    };
+    const branchResults = filterCommandPaletteItems(
+      statusItems,
+      "search-status",
+      [],
+      NOW,
+      undefined,
+      null,
+      [archivedBranch, archivedServer, archivedTitle],
+      20,
+      undefined,
+      "archived",
+    );
+    expect(keys(branchResults)).toEqual(["archived:branch", "archived:server"]);
+    expect(branchResults[0]?.matchHint?.field).toBe("branch");
   });
 });

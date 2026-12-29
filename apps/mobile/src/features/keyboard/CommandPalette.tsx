@@ -3,9 +3,11 @@ import { useAtomValue } from "@effect/atom-react";
 import { uuidv4 } from "../../lib/uuid";
 import { useNavigation } from "@react-navigation/native";
 import {
+  archivedSnapshotEnvironmentIds,
   archivedSnapshotThreads,
   filterSearchableThreads,
   leadFor,
+  mergeArchivedSearchThreads,
   nextShownOrder,
   resolveThreadSearchStatus,
   sortArchivedThreadsForSearch,
@@ -331,17 +333,32 @@ export function CommandPalette(props: {
     [environments.length, savedConnectionsById, searchEnvironmentIds],
   );
   const isActionsOnly = query.startsWith(">");
-  const browseArchived = !isActionsOnly && statusFilter === "archived" && query.trim().length < 2;
-  const archivedSnapshots = useArchivedThreadSnapshots(
-    browseArchived ? searchEnvironmentIds : EMPTY_ENVIRONMENT_IDS,
+  // Without providers, so a provider status push leaves the palette alone.
+  const serverConfigs = useAtomValue(environmentPresentations.serverConfigsAtom);
+  const archivedSnapshotEnvIds = useMemo(
+    () =>
+      isActionsOnly
+        ? EMPTY_ENVIRONMENT_IDS
+        : archivedSnapshotEnvironmentIds(
+            searchEnvironmentIds,
+            query,
+            statusFilter,
+            (environmentId) => serverConfigs.get(environmentId)?.archivedThreadSearch === true,
+          ),
+    [isActionsOnly, query, searchEnvironmentIds, serverConfigs, statusFilter],
   );
+  const browseArchived = !isActionsOnly && statusFilter === "archived" && query.trim().length < 2;
+  const hasLegacyArchivedSearch =
+    !isActionsOnly &&
+    statusFilter === "archived" &&
+    query.trim().length >= 2 &&
+    archivedSnapshotEnvIds.length > 0;
+  const archivedSnapshots = useArchivedThreadSnapshots(archivedSnapshotEnvIds);
   const search = useThreadSearch(searchEnvironmentIds, isActionsOnly ? "" : query, {
     includeArchived: statusFilter === "all" || statusFilter === "archived",
     ...(statusFilter === "all" ? {} : { status: statusFilter }),
     ...(environmentLabels === undefined ? {} : { environmentLabels }),
   });
-  // Without providers, so a provider status push leaves the palette alone.
-  const serverConfigs = useAtomValue(environmentPresentations.serverConfigsAtom);
   const startTriage = useStartTriage();
   const draftEnvironmentId = useActiveNewTaskEnvironmentId();
   const triageEnvironmentId = pickTriageEnvironment({
@@ -706,11 +723,18 @@ export function CommandPalette(props: {
   );
   const archivedItems = useMemo((): CommandPaletteResult[] => {
     if (isActionsOnly) return [];
-    const sourceThreads = browseArchived
-      ? sortArchivedThreadsForSearch(archivedSnapshotThreads(archivedSnapshots.snapshots))
-      : query.trim()
-        ? search.archivedThreads
+    const serverArchived = query.trim() ? search.archivedThreads : [];
+    const serverArchivedKeys = new Set(
+      serverArchived.map((thread) => scopedThreadKey(thread.environmentId, thread.id)),
+    );
+    const snapshotArchived =
+      archivedSnapshotEnvIds.length > 0
+        ? sortArchivedThreadsForSearch(archivedSnapshotThreads(archivedSnapshots.snapshots))
         : [];
+    const sourceThreads =
+      archivedSnapshotEnvIds.length > 0
+        ? mergeArchivedSearchThreads(browseArchived ? [] : serverArchived, snapshotArchived)
+        : serverArchived;
     if (sourceThreads.length === 0) return [];
     const activeKeys = new Set(
       items.filter((item) => item.kind === "thread").map((item) => item.key),
@@ -746,7 +770,13 @@ export function CommandPalette(props: {
             .map((label) => `\u2068${label}\u2069`)
             .join(" · "),
           searchTerms: [],
+          threadSearch: threadOpens.subject(
+            thread,
+            project?.isScratch ? null : project?.title,
+            environments.length > 1 ? environment : null,
+          ),
           archived: true,
+          ...(!browseArchived && serverArchivedKeys.has(key) ? { serverMatched: true } : {}),
           ...(match ? { fromMessages: true } : {}),
           run: () =>
             selectDetail({
@@ -760,8 +790,10 @@ export function CommandPalette(props: {
       ];
     });
   }, [
+    archivedSnapshotEnvIds.length,
     archivedSnapshots.snapshots,
     browseArchived,
+    environments.length,
     gt,
     isActionsOnly,
     items,
@@ -1030,23 +1062,34 @@ export function CommandPalette(props: {
                 recycleItems
                 contentContainerStyle={{ paddingBottom: 8 }}
                 ListEmptyComponent={
-                  <Text className="p-5 text-center text-foreground-muted">
-                    {browseArchived && archivedSnapshots.isLoading
-                      ? gt`Loading archived threads…`
-                      : browseArchived && archivedSnapshots.error !== null
-                        ? gt`Couldn't load archived threads`
-                        : search.isPending
-                          ? gt`Searching…`
-                          : search.failed
-                            ? gt`Couldn't search messages`
-                            : statusFilter === "active"
-                              ? gt`No active threads`
-                              : statusFilter === "settled"
-                                ? gt`No settled threads`
-                                : statusFilter === "archived"
-                                  ? gt`No archived threads`
-                                  : gt`No results`}
-                  </Text>
+                  <>
+                    <Text className="p-5 text-center text-foreground-muted">
+                      {archivedSnapshotEnvIds.length > 0 &&
+                      archivedSnapshots.isLoading &&
+                      !search.isPending
+                        ? gt`Loading archived threads…`
+                        : archivedSnapshotEnvIds.length > 0 &&
+                            archivedSnapshots.error !== null &&
+                            (browseArchived || search.archivedThreads.length === 0)
+                          ? gt`Couldn't load archived threads`
+                          : search.isPending
+                            ? gt`Searching…`
+                            : search.failed && archivedSnapshotEnvIds.length === 0
+                              ? gt`Couldn't search messages`
+                              : statusFilter === "active"
+                                ? gt`No active threads`
+                                : statusFilter === "settled"
+                                  ? gt`No settled threads`
+                                  : statusFilter === "archived"
+                                    ? gt`No archived threads`
+                                    : gt`No results`}
+                    </Text>
+                    {hasLegacyArchivedSearch ? (
+                      <Text className="px-5 pb-3 text-center text-xs text-foreground-muted">
+                        {gt`Archived message search requires a newer server. Matching titles only.`}
+                      </Text>
+                    ) : null}
+                  </>
                 }
                 // Message results from slower environments may still arrive below.
                 ListFooterComponent={
@@ -1058,6 +1101,10 @@ export function CommandPalette(props: {
                     ) : remainder === "narrow" ? (
                       <Text className="px-5 pt-2 text-xs text-foreground-muted">
                         <T>Too many results to show them all. Add a word to narrow the search.</T>
+                      </Text>
+                    ) : hasLegacyArchivedSearch ? (
+                      <Text className="px-5 pt-2 text-xs text-foreground-muted">
+                        {gt`Archived message search requires a newer server. Matching titles only.`}
                       </Text>
                     ) : undefined
                   ) : undefined

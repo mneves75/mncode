@@ -46,6 +46,8 @@ export interface CommandPaletteResult extends CommandPaletteItem {
   readonly contextOnly?: boolean;
   /** Archived thread result, shown after active matches. */
   readonly archived?: boolean;
+  /** Returned directly by server archived search, so preserve even if local subject scoring differs. */
+  readonly serverMatched?: boolean;
   /** Title ranges the query matched, for highlighting. */
   readonly titleRanges?: ReadonlyArray<SearchRange>;
   /** Shown in place of the detail when the match is not in the title. */
@@ -78,20 +80,37 @@ export function filterCommandPaletteItems(
     if (!normalizedQuery) return [...archived, ...last];
     const ranked = rankSearchGroups(
       [{ group: "thread" as const, items: archived }],
-      (item, options) =>
-        scoreSearchTerms(
-          normalizedQuery,
-          [item.title, item.detail ?? "", ...item.searchTerms],
-          options,
-        ),
+      (
+        item,
+        options,
+      ):
+        | (SearchTermsMatch & {
+            explain?: () => SearchMatchHint | undefined;
+          })
+        | null =>
+        item.threadSearch
+          ? scoreThreadSearch(normalizedQuery, item.threadSearch, now, options)
+          : scoreSearchTerms(
+              normalizedQuery,
+              [item.title, item.detail ?? "", ...item.searchTerms],
+              options,
+            ),
     ).flatMap(({ ranked: entries }) =>
-      entries.map(({ item, match }) => ({ ...item, titleRanges: match.ranges })),
+      entries.map(({ item, match }) => {
+        const matchHint = match.explain?.();
+        return {
+          ...item,
+          titleRanges: match.ranges,
+          ...(matchHint ? { matchHint } : {}),
+        };
+      }),
     );
     const listedKeys = new Set(ranked.map((item) => item.key));
-    const messageOnly = archived.filter(
-      (item) => item.fromMessages === true && !listedKeys.has(item.key),
+    const preserved = archived.filter(
+      (item) =>
+        (item.fromMessages === true || item.serverMatched === true) && !listedKeys.has(item.key),
     );
-    return [...ranked, ...messageOnly, ...last];
+    return [...ranked, ...preserved, ...last];
   }
   const candidates = actionsOnly
     ? items.filter((item) => item.kind === "action")

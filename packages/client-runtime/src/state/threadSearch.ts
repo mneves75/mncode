@@ -282,11 +282,46 @@ export function sortArchivedThreadsForSearch<
 export function archivedSnapshotThreads(
   snapshots: ReadonlyArray<ArchivedSnapshotEntry>,
 ): EnvironmentThreadShell[] {
-  return snapshots.flatMap((entry) =>
-    entry.snapshot.threads
-      .filter((thread) => thread.archivedAt !== null)
-      .map((thread) => presentThreadShell(entry.environmentId, thread)),
+  const threads = snapshots.flatMap((entry) =>
+    entry.snapshot.threads.map((thread) => presentThreadShell(entry.environmentId, thread)),
   );
+  return filterWithoutMovedCopies(
+    threads,
+    (thread) =>
+      thread.archivedAt !== null &&
+      thread.delegatedFrom == null &&
+      isListedThreadLineage(thread.lineage),
+  );
+}
+
+export function archivedSnapshotEnvironmentIds(
+  environmentIds: ReadonlyArray<EnvironmentId>,
+  query: string,
+  statusFilter: ThreadSearchStatusFilter,
+  supportsArchivedSearch: (environmentId: EnvironmentId) => boolean,
+): EnvironmentId[] {
+  if (statusFilter !== "archived" || environmentIds.length === 0) return [];
+  if (query.trim().length < 2) return [...environmentIds];
+  return environmentIds.filter((id) => !supportsArchivedSearch(id));
+}
+
+export function mergeArchivedSearchThreads(
+  serverThreads: ReadonlyArray<EnvironmentThreadShell>,
+  snapshotThreads: ReadonlyArray<EnvironmentThreadShell>,
+): EnvironmentThreadShell[] {
+  if (snapshotThreads.length === 0) return [...serverThreads];
+  if (serverThreads.length === 0) return [...snapshotThreads];
+  const seen = new Set(
+    serverThreads.map((thread) => scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))),
+  );
+  const merged = [...serverThreads];
+  for (const thread of snapshotThreads) {
+    const key = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(thread);
+  }
+  return merged;
 }
 
 /**

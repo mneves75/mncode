@@ -1150,6 +1150,7 @@ function OpenCommandPaletteDialog(props: {
     remainder: threadSearchRemainder,
     leadingMessageValue,
     now: searchNow,
+    hasLegacyArchivedSearch,
     isSearchPending: isThreadSearchPending,
     isSearchFailed: isThreadSearchFailed,
   } = useCommandPaletteThreadItems({
@@ -3680,6 +3681,10 @@ function OpenCommandPaletteDialog(props: {
     // still arrive below it.
     <span className="text-muted-foreground text-xs">
       <T>Searching messages…</T>
+    </span>
+  ) : hasLegacyArchivedSearch && !isLinkedThreadSearch && !isBrowsing ? (
+    <span className="text-muted-foreground text-xs">
+      <T>Archived message search requires a newer server. Matching titles only.</T>
     </span>
   ) : null;
 
