@@ -30,7 +30,7 @@ export function prepareTurnRouting(
   )
     return;
   const match =
-    /^\[auto-model (?:(?<instance>[\w.-]{1,100}):)?(?<model>[\w./-]{1,160})\][ \t]*\r?\n/u.exec(
+    /^\[auto-model (?:(?<instance>[\w.-]{1,100}):)?(?<model>[\w./-]{1,160})\](?:[ \t]*\r?\n|[ \t]+)/u.exec(
       message.text,
     );
   const target = match?.groups?.model;

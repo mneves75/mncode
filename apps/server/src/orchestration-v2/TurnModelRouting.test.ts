@@ -8,6 +8,16 @@ it("only a direct request can opt a turn into a model change", () => {
     text: "Fix the tests",
     target: "expert",
   });
+  assert.deepEqual(
+    prepareTurnRouting({ ...request, text: "[auto-model expert] Fix the tests" }, true, "local"),
+    {
+      text: "Fix the tests",
+      target: "expert",
+    },
+  );
+  assert.isUndefined(
+    prepareTurnRouting({ ...request, text: "[auto-model expert]" }, true, "local"),
+  );
   assert.equal(
     prepareTurnRouting({ ...request, creationSource: "provider" }, true, "local"),
     undefined,
