@@ -4,6 +4,7 @@ const isEn = document.documentElement.lang.toLowerCase().startsWith("en");
 
 const SECTION_NAMES = [
   ["visao-geral", "overview"],
+  ["aurora", "aurora"],
   ["novidades", "whats-new"],
   ["instalacao", "install"],
   ["primeiros-passos", "first-steps"],
