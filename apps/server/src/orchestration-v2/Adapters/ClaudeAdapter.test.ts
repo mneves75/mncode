@@ -5766,6 +5766,39 @@ describe("ClaudeAdapter skills, steering & model/selection updates", () => {
     );
   });
 
+  it.effect("restores a temporary Claude model when the turn ends before the check passes", () =>
+    Effect.gen(function* () {
+      const h = yield* makeClaudeHarness({
+        modelSelection: {
+          instanceId: ClaudeAdapter.CLAUDE_DEFAULT_INSTANCE_ID,
+          model: "claude-sonnet-4-6",
+        },
+      });
+      const input = yield* h.buildTurnInput("Repair");
+      yield* h.runtime.startTurn({ ...input, temporaryModel: "claude-opus-5-5" });
+      const usage = {
+        input_tokens: 100,
+        output_tokens: 10,
+        cache_creation_input_tokens: 0,
+        cache_read_input_tokens: 50,
+      };
+      yield* h.claude.emitAndWait(F.assistantText("Working.", { usage }));
+      for (const id of ["first", "retry"]) {
+        yield* h.claude.emitAndWait(
+          F.assistantToolUse({ id, name: "Bash", input: { command: "pnpm test" } }),
+        );
+        yield* h.claude.emitAndWait(
+          F.toolResult({ toolUseId: id, content: "Failed.", isError: true }),
+        );
+      }
+      assert.deepInclude(h.claude.selectionWrites(), { model: "claude-opus-5-5" });
+      yield* h.finishTurn();
+      yield* h.startTurn("Next");
+      assert.deepInclude(h.claude.selectionWrites(), { model: "claude-sonnet-4-6" });
+      yield* h.finishTurn();
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
   // regression: #34549 #45785 model changes sent with a steer or during a turn before a wake
   it.effect("applies a model change on a steer and before a following wake turn", () =>
     Effect.gen(function* () {

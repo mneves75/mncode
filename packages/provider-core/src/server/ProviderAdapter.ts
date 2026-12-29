@@ -680,6 +680,7 @@ export interface ProviderAdapterEnsureThreadInput {
 }
 
 export interface ProviderAdapterTurnInput {
+  readonly temporaryModel?: string;
   readonly agentFeedback?: AgentFeedbackMode;
   readonly agentRules?: AgentRulesSettings | undefined;
   readonly appThread: OrchestrationV2AppThread;
@@ -917,6 +918,7 @@ export type ProviderAdapterSubagentOutcome = {
 };
 
 export interface ProviderAdapterSessionRuntime {
+  readonly supportsTurnModelRouting?: () => boolean;
   readonly instanceId: ProviderInstanceId;
   readonly driver: ProviderDriverKind;
   readonly providerSessionId: ProviderSessionId;

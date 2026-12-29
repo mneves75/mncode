@@ -21,6 +21,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as InferenceServerRegistry from "../inference/InferenceServerRegistry.ts";
 import * as TaskFolders from "../workspace/TaskFolders.ts";
 import * as DelegateLaunches from "./DelegateLaunches.ts";
+import { prepareTurnRouting } from "./TurnModelRouting.ts";
 import * as EventSink from "./EventSink.ts";
 import * as BackgroundCompactionService from "./BackgroundCompactionService.ts";
 import * as ProviderUsageAnalytics from "../telemetry/ProviderUsageAnalytics.ts";
@@ -3735,7 +3736,18 @@ export const layer: Layer.Layer<
           const prompted = pendingContext !== "" || missedAttachments.length > 0;
           // A resume that must be prompted still needs a request, or the agent has nothing to do.
           // A resume has no text of its own; any other start may have steers joined to it.
-          const ownText = turnInput.resume ? userText : turnInput.message.text;
+          const routing =
+            compact ||
+            turnInput.resume ||
+            slashCommand ||
+            turnInput.message.text !== providerMessage.text
+              ? undefined
+              : prepareTurnRouting(
+                  turnInput.message,
+                  session.supportsTurnModelRouting?.() === true,
+                  session.instanceId,
+                );
+          const ownText = turnInput.resume ? userText : (routing?.text ?? turnInput.message.text);
           const requestText =
             turnInput.resume && prompted && ownText === "" ? RESUME_PROMPT : ownText;
           // Standing context rides on a prompt. Alone it never turns a native resume into one.
@@ -3809,6 +3821,7 @@ export const layer: Layer.Layer<
                 ))
               : start({
                   ...(prompted ? contextInput : startInput),
+                  ...(routing?.target === undefined ? {} : { temporaryModel: routing.target }),
                   message: {
                     ...turnInput.message,
                     text,

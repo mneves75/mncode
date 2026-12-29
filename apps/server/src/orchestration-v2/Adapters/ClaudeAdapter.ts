@@ -282,11 +282,18 @@ import {
   BUNDLED_CLAUDE_MODEL_CATALOG,
   type ClaudeModelCatalog,
   getClaudeCatalogModelCapabilities,
+  resolveClaudeCatalogModel,
   resolveClaudeCatalogContextWindowTokens,
   resolveClaudeModelSlug,
   resolveClaudeReportedModelSlug,
   scopeClaudeModelCatalog,
 } from "../../provider/ClaudeModelCatalog.ts";
+import {
+  KEEP_CACHE,
+  KEEP_CACHE_NOTICE,
+  stepModelNotice,
+  TurnModelRouter,
+} from "../TurnModelRouting.ts";
 import {
   boundProviderEventForLogging,
   shouldPersistProviderEvent,
@@ -6564,6 +6571,9 @@ function formatClaudeUsageLimitWait(waitMs: number): string {
 }
 
 interface ActiveClaudeTurnContext {
+  readonly router?: TurnModelRouter;
+  routingOriginal?: CompiledClaudeModelSelection;
+  routingCacheTokens?: number;
   retryBudgetFailure?: OrchestrationV2ProviderFailure;
   // Set when the prompt starts or a request goes out; cleared by the turn's next frame.
   unansweredRequestSince?: DateTime.Utc | undefined;
@@ -8675,6 +8685,14 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 );
           if ("inputTokens" in tokenUsage) {
             if (tokenUsage.inputTokens <= 0) return;
+            if (context.router && typeof usage !== "number") {
+              const sample =
+                usage.iterations?.findLast((iteration) => iteration.type === "message") ?? usage;
+              if (sample.cache_read_input_tokens == null) delete context.routingCacheTokens;
+              else
+                context.routingCacheTokens =
+                  tokenUsage.cachedInputTokens + (sample.cache_creation_input_tokens ?? 0);
+            }
             context.compactionTokens = undefined;
             // The adopted summary and its replayed tail can already exceed the trigger.
             // Count growth against the remaining space, starting at Claude's first measurement.
@@ -12883,7 +12901,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             runningTurnSkills.delete(providerThreadId);
           }
           const live = yield* Ref.get(queryContext);
-          const pendingSelection = live?.pendingSelection;
+          const pendingSelection =
+            live?.pendingSelection ??
+            (live?.lastTurn === input.context ? input.context.routingOriginal : undefined);
           if (
             live !== null &&
             pendingSelection !== undefined &&
@@ -15624,6 +15644,33 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               completedAt: yield* DateTime.now,
             });
             if (
+              context.router &&
+              input.replayed !== true &&
+              toolCall.toolName === "Bash" &&
+              parentToolUseId === null &&
+              claudeToolNonExecutionKind(message, toolResult.tool_use_id) === undefined
+            ) {
+              const command = inputRecordValue(toolCall.input, "command");
+              if (typeof command === "string") {
+                const next = context.router.observe(
+                  {
+                    id: toolResult.tool_use_id,
+                    command,
+                    failed: isClaudeToolResultError(toolResult),
+                  },
+                  context.routingCacheTokens,
+                );
+                if (next === KEEP_CACHE) {
+                  yield* emitSystemNotice(
+                    context,
+                    `step-model:${context.nativeTurnId}:cache`,
+                    KEEP_CACHE_NOTICE,
+                    { level: "info" },
+                  );
+                } else if (next) yield* requestStepModel(context, liveQuery, next);
+              }
+            }
+            if (
               toolCall.toolName === "Skill" &&
               parentToolUseId === null &&
               !isClaudeToolResultError(toolResult)
@@ -17197,6 +17244,61 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           selection: CompiledClaudeModelSelection,
         ) => selectionApplyLock.withPermits(1)(applySelectionLiveUnlocked(live, selection));
 
+        const requestStepModel = Effect.fn("ClaudeAdapter.requestStepModel")(function* (
+          context: ActiveClaudeTurnContext,
+          live: ClaudeLiveQueryContext,
+          model: string,
+        ) {
+          yield* awaitSelectionApply;
+          if (
+            live.stopping ||
+            live.pendingSelection !== undefined ||
+            live.openedPermissionMode !== live.queryPolicy.permissionMode ||
+            (yield* Ref.get(queryContext)) !== live ||
+            (yield* Ref.get(activeTurn)) !== context ||
+            (yield* Ref.get(interruptedTurns)).has(context.providerTurnId) ||
+            !context.router?.wants(model)
+          )
+            return;
+          const selection =
+            context.routingOriginal ??
+            compileClaudeModelSelection(
+              { ...context.input.modelSelection, model },
+              context.modelCatalog,
+            );
+          const noticeId = `step-model:${context.nativeTurnId}:${model}`;
+          if (
+            (!context.routingOriginal && !resolveClaudeCatalogModel(context.modelCatalog, model)) ||
+            !canApplyClaudeSelectionLive(live.selection, selection) ||
+            !canApplyClaudeSelectionLive(selection, live.selection)
+          ) {
+            context.router.stop();
+            return yield* emitSystemNotice(
+              context,
+              noticeId,
+              `Claude cannot switch to ${model} in this session.`,
+              { level: "warning" },
+            );
+          }
+          // Claude's setModel changes the live query, including future turns and wake-ups.
+          context.routingOriginal ??= live.selection;
+          yield* applySelectionBeforeWake(live, selection);
+          const accepted = live.selection.queryIdentity === selection.queryIdentity;
+          if (!accepted) context.router.stop();
+          if (accepted && selection === context.routingOriginal) delete context.routingOriginal;
+          if ((yield* Ref.get(activeTurn)) === context) {
+            yield* emitSystemNotice(context, noticeId, stepModelNotice(model, accepted), {
+              level: accepted ? "info" : "warning",
+            });
+          }
+          yield* Effect.logInfo("orchestration-v2.claude-step-model-request", {
+            turnId: context.nativeTurnId,
+            model,
+            accepted,
+            cachedInputTokens: context.routingCacheTokens,
+          });
+        });
+
         // Runs while a wake may be in flight; a failed or unanswered apply must not cost it.
         // The cleared identity makes the next turn retry.
         const applySelectionBeforeWake = (
@@ -18181,6 +18283,14 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               querySession.launchArgSettings,
             );
             const context: ActiveClaudeTurnContext = {
+              ...(turnInput.temporaryModel && !turnInput.resume
+                ? {
+                    router: new TurnModelRouter(
+                      turnInput.modelSelection.model,
+                      turnInput.temporaryModel,
+                    ),
+                  }
+                : {}),
               input:
                 querySession.nativeThreadId === nativeThreadId
                   ? turnInput
@@ -18841,6 +18951,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               if (direct) passClaudeBlockedCalls(currentTurn);
             };
             if (liveSteerSelection !== undefined) {
+              currentTurn.router?.stop();
+              delete currentTurn.routingOriginal;
               yield* applySelectionLive(existing, liveSteerSelection);
             }
             const messageId = turnInput.message.messageId;
@@ -19580,6 +19692,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         );
 
         const runtime: ProviderAdapter.ProviderAdapterSessionRuntime = {
+          supportsTurnModelRouting: () => true,
           instanceId: adapterOptions.instanceId,
           driver: CLAUDE_PROVIDER,
           providerSessionId: input.providerSessionId,
@@ -19892,6 +20005,10 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               yield* liveQueryForThread(providerThread).pipe(Effect.option),
             );
             if (live === undefined) return;
+            if (live.lastTurn?.router) {
+              live.lastTurn.router.stop();
+              delete live.lastTurn.routingOriginal;
+            }
             const selection = compileClaudeModelSelection(
               modelSelection,
               yield* routedCatalogFor(live),
