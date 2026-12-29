@@ -93,6 +93,37 @@ export declare class T3Platform extends HybridObject {
   /** ES256 over `signingInput`, as the raw 64-byte `r‖s` pair. */
   signDpop(privateKey: ArrayBuffer, signingInput: ArrayBuffer): ArrayBuffer;
 
+  /** Computes raw 32-byte P-256 ECDH shared secret from 32-byte private key and 65-byte uncompressed peer point. */
+  p256Ecdh(privateKey: ArrayBuffer, peerPublicKey: ArrayBuffer): ArrayBuffer;
+
+  /** Derives `length` bytes using RFC 5869 HKDF-SHA256. */
+  hkdfSha256(ikm: ArrayBuffer, salt: ArrayBuffer, info: ArrayBuffer, length: number): ArrayBuffer;
+
+  /** Encrypts with AES-256-GCM; returns `ciphertext || 16-byte tag`. */
+  aes256GcmEncrypt(
+    key: ArrayBuffer,
+    nonce: ArrayBuffer,
+    aad: ArrayBuffer,
+    plaintext: ArrayBuffer,
+  ): ArrayBuffer;
+
+  /** Decrypts AES-256-GCM `ciphertext || 16-byte tag` and returns plaintext. */
+  aes256GcmDecrypt(
+    key: ArrayBuffer,
+    nonce: ArrayBuffer,
+    aad: ArrayBuffer,
+    ciphertextWithTag: ArrayBuffer,
+  ): ArrayBuffer;
+
+  /** Verifies an Ed25519 signature over `message` using a DER SPKI public key. */
+  verifyEd25519Spki(spkiDer: ArrayBuffer, signature: ArrayBuffer, message: ArrayBuffer): boolean;
+
+  /** Compresses `data` with raw RFC 1951 deflate. */
+  deflateRaw(data: ArrayBuffer): ArrayBuffer;
+
+  /** Decompresses raw RFC 1951 deflate bytes up to `maxOutputBytes`. */
+  inflateRaw(data: ArrayBuffer, maxOutputBytes: number): ArrayBuffer;
+
   /**
    * The text of the cache file at `path` (relative to the app's cache directory), decompressed if
    * needed, or `undefined`. Off the main thread.

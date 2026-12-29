@@ -25,7 +25,7 @@ const TEST_NOW_ISO = "2026-11-29T12:00:00.000Z";
 const TEST_NOW_MS = Date.parse(TEST_NOW_ISO);
 const TEST_NOW_SEC = Math.floor(TEST_NOW_MS / 1_000);
 
-import { sha256Base64Url, signEd25519Jwt, verifyJwksJwt } from "./crypto.ts";
+import { sha256Base64Url, sha256Hex, signEd25519Jwt, verifyJwksJwt } from "./crypto.ts";
 import {
   EnvironmentEdgeCore,
   EnvironmentEdgeDO,
@@ -38,7 +38,10 @@ import {
   type VaultStateLike,
 } from "./do/UserVaultDO.ts";
 import { createOpenConnectFetchHandler, pruneExpiredD1Transactions } from "./worker.ts";
+import { AuthCore } from "./identity/AuthCore.ts";
 import type { OpenConnectEnv } from "./types.ts";
+import { hostKeyThumbprint } from "../../../packages/shared/src/hostRequest.ts";
+import { derivePushKeyId, sealPushPayload } from "../../../packages/shared/src/pushSeal.ts";
 
 function toPem(label: string, der: ArrayBuffer): string {
   const bytes = new Uint8Array(der);
@@ -203,7 +206,11 @@ async function createTestHarness() {
     NodePath.resolve(import.meta.dirname, "../migrations/d1/0002_environment_link_revisions.sql"),
     "utf8",
   );
-  const indexDb = new MemoryD1(migrationSql + revisionsSql);
+  const hostReqSql = NodeFS.readFileSync(
+    NodePath.resolve(import.meta.dirname, "../migrations/d1/0003_host_requests_index.sql"),
+    "utf8",
+  );
+  const indexDb = new MemoryD1(migrationSql + revisionsSql + hostReqSql);
   const vaults = new Map<
     string,
     {
@@ -3112,7 +3119,7 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
     let vault = new UserVaultStore(makeVaultState(), fakeEnv);
     expect(
       Number(vaultSql.exec(`SELECT version FROM schema_meta WHERE id = 1`).toArray()[0]?.version),
-    ).toBe(3);
+    ).toBe(4);
     const vaultIndexes = vaultSql
       .exec(`SELECT name FROM sqlite_master WHERE type = 'index'`)
       .toArray()
@@ -4973,5 +4980,487 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
     } finally {
       env.ENV_EDGE.get = origGetF1;
     }
+  });
+
+  it("delivers E2EE sealed APNs pushes, Live Activities, dismissal watermarks, 410 pruning, hooks/wake, and host-requests", async () => {
+    const { env, indexDb } = await createTestHarness();
+    const apnsCalls: Array<{
+      readonly url: string;
+      readonly headers: Record<string, string>;
+      readonly body: Record<string, unknown>;
+    }> = [];
+    let apnsStatus = 200;
+    let apnsReason: string | null = null;
+    const handler = createOpenConnectFetchHandler({
+      fetchImpl: async (input, init) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const headers: Record<string, string> = {};
+        new Headers(init?.headers).forEach((v, k) => {
+          headers[k.toLowerCase()] = v;
+        });
+        const body =
+          typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : {};
+        apnsCalls.push({ url, headers, body });
+        return new Response(apnsReason ? JSON.stringify({ reason: apnsReason }) : "{}", {
+          status: apnsStatus,
+          headers: { "apns-id": "apns-test-1", "content-type": "application/json" },
+        });
+      },
+    });
+
+    const userId = "usr_push_test";
+    const email = "owner@example.com";
+    const emailHash = await sha256Hex(email);
+    await indexDb
+      .prepare(
+        `INSERT INTO users_by_email (email_hash, email, user_id, created_at) VALUES (?, ?, ?, ?)`,
+      )
+      .bind(emailHash, email, userId, TEST_NOW_ISO)
+      .run();
+
+    const issuer = env.OPENCONNECT_RELAY_ORIGIN;
+    const vaultStub = env.USER_VAULT.get(env.USER_VAULT.idFromName(userId));
+    await vaultStub.fetch("https://vault.internal/internal/profile/ensure", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ userId, email, displayName: "Owner" }),
+    });
+    const { token: bearerToken } = await new AuthCore(env).mintAccessToken({
+      userId,
+      clientId: "t3-mobile",
+      scopes: ["openid", "environment:connect", "environment:status", "mobile:registration"],
+    });
+
+    // Exchange for DPoP token and register two iOS devices + one Live Activity token.
+    const dpopKp = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+      "sign",
+      "verify",
+    ])) as CryptoKeyPair;
+    const dpopUrl = `${issuer}/v1/client/dpop-token`;
+    const exRes = await handler(
+      new Request(dpopUrl, {
+        method: "POST",
+        headers: {
+          "content-type": "application/x-www-form-urlencoded",
+          dpop: await makeDpopHeader(dpopKp, "POST", dpopUrl),
+        },
+        body: new URLSearchParams({
+          subject_token: bearerToken,
+          client_id: "t3-mobile",
+          scope: "environment:connect environment:status mobile:registration",
+        }).toString(),
+      }),
+      env,
+    );
+    expect(exRes.status).toBe(200);
+    const { access_token: dpopToken } = (await exRes.json()) as { access_token: string };
+    const authDpop = async (method: string, url: string) => ({
+      authorization: `DPoP ${dpopToken}`,
+      dpop: await makeDpopHeader(dpopKp, method, url, dpopToken),
+      "content-type": "application/json",
+    });
+
+    for (const [devId, pushTok] of [
+      ["ios-a", "tok-a"],
+      ["ios-b", "tok-b"],
+    ] as const) {
+      const regUrl = `${issuer}/v1/mobile/devices`;
+      const regRes = await handler(
+        new Request(regUrl, {
+          method: "POST",
+          headers: await authDpop("POST", regUrl),
+          body: JSON.stringify({
+            deviceId: devId,
+            label: devId,
+            platform: "ios",
+            iosMajorVersion: 26,
+            bundleId: "app.mncode.mobile",
+            apsEnvironment: "sandbox",
+            pushToken: pushTok,
+            preferences: {
+              notificationsEnabled: true,
+              notifyOnApproval: true,
+              notifyOnInput: true,
+              notifyOnCompletion: true,
+              notifyOnFailure: true,
+              liveActivitiesEnabled: true,
+            },
+          }),
+        }),
+        env,
+      );
+      expect(regRes.status).toBe(200);
+    }
+
+    const laUrl = `${issuer}/v1/mobile/live-activities`;
+    expect(
+      (
+        await handler(
+          new Request(laUrl, {
+            method: "POST",
+            headers: await authDpop("POST", laUrl),
+            body: JSON.stringify({ deviceId: "ios-a", activityPushToken: "la-tok-a" }),
+          }),
+          env,
+        )
+      ).status,
+    ).toBe(200);
+
+    // Host enrollment flow: create -> list -> approve (bad thumbprint fails, right succeeds) -> poll -> link -> second link conflicts.
+    const hostKeys = await makeEd25519Pair();
+    const envId = "env-host-req-1";
+    const thumbprint = hostKeyThumbprint(hostKeys.publicKeyPem)!;
+    const createProof = await signEd25519Jwt({
+      privateKeyPem: hostKeys.privateKeyPem,
+      typ: "t3-env-host-request+jwt",
+      payload: {
+        iss: `t3-env:${envId}`,
+        aud: issuer,
+        sub: envId,
+        jti: "jti-hr-1",
+        iat: TEST_NOW_SEC,
+        exp: TEST_NOW_SEC + 300,
+        environmentId: envId,
+        environmentPublicKey: hostKeys.publicKeyPem,
+        action: "create",
+        address: email,
+        managedTunnelsEnabled: true,
+        reported: { hostName: "mac-studio", platform: "darwin", arch: "arm64", version: "0.1.18" },
+      },
+    });
+    const hrCreateRes = await handler(
+      new Request(`${issuer}/v1/host-requests`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ proof: createProof }),
+      }),
+      env,
+    );
+    expect(hrCreateRes.status).toBe(200);
+    const { requestId } = (await hrCreateRes.json()) as { requestId: string };
+
+    const hrListRes = await handler(
+      new Request(`${issuer}/v1/client/host-requests`, {
+        headers: { authorization: `Bearer ${bearerToken}` },
+      }),
+      env,
+    );
+    expect(hrListRes.status).toBe(200);
+    expect(((await hrListRes.json()) as { requests: unknown[] }).requests).toHaveLength(1);
+
+    const badApprove = await handler(
+      new Request(`${issuer}/v1/client/host-requests/${requestId}/approve`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${bearerToken}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ hostKeyThumbprint: "wrong-thumbprint" }),
+      }),
+      env,
+    );
+    expect(badApprove.status).toBe(400);
+
+    const goodApprove = await handler(
+      new Request(`${issuer}/v1/client/host-requests/${requestId}/approve`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${bearerToken}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ hostKeyThumbprint: thumbprint }),
+      }),
+      env,
+    );
+    expect(goodApprove.status).toBe(200);
+
+    const pollProof = await signEd25519Jwt({
+      privateKeyPem: hostKeys.privateKeyPem,
+      typ: "t3-env-host-request+jwt",
+      payload: {
+        iss: `t3-env:${envId}`,
+        aud: issuer,
+        sub: envId,
+        jti: "jti-hr-poll",
+        iat: TEST_NOW_SEC,
+        exp: TEST_NOW_SEC + 300,
+        environmentId: envId,
+        environmentPublicKey: hostKeys.publicKeyPem,
+        action: "poll",
+        requestId,
+      },
+    });
+    const pollRes = await handler(
+      new Request(`${issuer}/v1/host-requests/${requestId}/poll`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ proof: pollProof }),
+      }),
+      env,
+    );
+    expect(pollRes.status).toBe(200);
+    const { challenge } = (await pollRes.json()) as { challenge: string };
+    expect(typeof challenge).toBe("string");
+
+    const linkProof = await signEd25519Jwt({
+      privateKeyPem: hostKeys.privateKeyPem,
+      typ: "t3-env-link+jwt",
+      payload: {
+        iss: `t3-env:${envId}`,
+        aud: issuer,
+        sub: envId,
+        jti: "jti-hr-link",
+        iat: TEST_NOW_SEC,
+        exp: TEST_NOW_SEC + 300,
+        environmentId: envId,
+        environmentPublicKey: hostKeys.publicKeyPem,
+        challenge,
+        scopes: ["agent_activity_notifications", "managed_tunnels"],
+        descriptor: { environmentId: envId, label: "Mac Studio" },
+      },
+    });
+    const linkRes = await handler(
+      new Request(`${issuer}/v1/host-requests/${requestId}/link`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ proof: linkProof }),
+      }),
+      env,
+    );
+    expect(linkRes.status).toBe(200);
+    const { environmentCredential } = (await linkRes.json()) as { environmentCredential: string };
+
+    const secondLink = await handler(
+      new Request(`${issuer}/v1/host-requests/${requestId}/link`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ proof: linkProof }),
+      }),
+      env,
+    );
+    expect(secondLink.status).toBe(409);
+
+    // Environment server routes: link-preferences, live-activity-preference, mint-key-readiness, hooks/wake.
+    expect(
+      (
+        await handler(
+          new Request(`${issuer}/v1/environments/${envId}/link-preferences`, {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${environmentCredential}`,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({ holdWebhooksWhileOffline: true }),
+          }),
+          env,
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await handler(
+          new Request(`${issuer}/v1/environments/${envId}/mint-key-readiness`, {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${environmentCredential}`,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({ generation: 1, keys: ["k1", "k2"] }),
+          }),
+          env,
+        )
+      ).status,
+    ).toBe(200);
+    const wakeRes = await handler(
+      new Request(`${issuer}/v1/environments/${envId}/hooks/wake`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${environmentCredential}` },
+      }),
+      env,
+    );
+    expect(wakeRes.status).toBe(200);
+    expect(await wakeRes.json()).toEqual({ pending: false });
+
+    // Publish E2EE sealed agent activity -> triggers APNs alerts (mutable-content: 1) + Live Activity push.
+    const pushKey = crypto.getRandomValues(new Uint8Array(32));
+    const pushKeyId = await derivePushKeyId(pushKey);
+    const sealedPush = await sealPushPayload({
+      keyBytes: pushKey,
+      keyId: pushKeyId,
+      environmentId: envId,
+      payload: { headline: "Secret approval text", botHandle: "atlas" },
+    });
+    const activityState = {
+      environmentId: envId,
+      threadId: "thread-1",
+      projectTitle: "mncode",
+      threadTitle: "Deploy fix",
+      phase: "waiting_for_approval",
+      headline: "Approval needed",
+      modelTitle: "Claude",
+      updatedAt: TEST_NOW_ISO,
+      deepLink: `t3://thread/${envId}/thread-1`,
+      botHandle: "atlas",
+      notificationEpoch: 1,
+      notificationSeq: 1,
+    };
+    const actProof = await signEd25519Jwt({
+      privateKeyPem: hostKeys.privateKeyPem,
+      typ: "t3-env-activity+jwt",
+      payload: {
+        iss: `t3-env:${envId}`,
+        aud: issuer,
+        sub: envId,
+        jti: "jti-act-1",
+        iat: TEST_NOW_SEC,
+        exp: TEST_NOW_SEC + 300,
+        environmentId: envId,
+        threadId: "thread-1",
+        state: activityState,
+        sealedPush,
+      },
+    });
+    const pubRes = await handler(
+      new Request(`${issuer}/v1/environments/${envId}/threads/thread-1/agent-activity`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${environmentCredential}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ state: activityState, sealedPush, proof: actProof }),
+      }),
+      env,
+    );
+    expect(pubRes.status).toBe(200);
+    const pubBody = (await pubRes.json()) as { ok: boolean; deliveries: Array<{ ok: boolean }> };
+    expect(pubBody.ok).toBe(true);
+    expect(pubBody.deliveries.length).toBe(3); // 2 alert pushes + 1 live activity update
+    expect(apnsCalls.some((c) => c.headers["apns-push-type"] === "liveactivity")).toBe(true);
+    const alertCall = apnsCalls.find((c) => c.headers["apns-push-type"] === "alert")!;
+    expect((alertCall.body.aps as Record<string, unknown>)["mutable-content"]).toBe(1);
+    expect(alertCall.body.sealed).toEqual(sealedPush);
+
+    // Snapshot returns the waiting thread first.
+    const snapUrl = `${issuer}/v1/mobile/agent-activity`;
+    const snapRes = await handler(
+      new Request(snapUrl, { headers: await authDpop("GET", snapUrl) }),
+      env,
+    );
+    expect(snapRes.status).toBe(200);
+    const snapJson = (await snapRes.json()) as {
+      aggregate: { activeCount: number; activities: Array<{ threadId: string }> } | null;
+    };
+    expect(snapJson.aggregate?.activeCount).toBe(1);
+    expect(snapJson.aggregate?.activities[0]?.threadId).toBe("thread-1");
+
+    // Dismissal watermark triggers silent sibling dismissal and suppresses stale re-alert (seq <= 2).
+    apnsCalls.length = 0;
+    const dismissUrl = `${issuer}/v1/mobile/notifications/dismiss`;
+    const dismissRes = await handler(
+      new Request(dismissUrl, {
+        method: "POST",
+        headers: await authDpop("POST", dismissUrl),
+        body: JSON.stringify({
+          environmentId: envId,
+          notificationEpoch: 1,
+          notificationId: "thread-1",
+          notificationSeq: 2,
+          deviceId: "ios-a",
+        }),
+      }),
+      env,
+    );
+    expect(dismissRes.status).toBe(200);
+    expect(apnsCalls).toHaveLength(1);
+    expect(apnsCalls[0]!.url).toContain("tok-b");
+    expect(apnsCalls[0]!.headers["apns-push-type"]).toBe("background");
+
+    const dismissalsUrl = `${issuer}/v1/mobile/notifications/dismissals`;
+    const listDismissRes = await handler(
+      new Request(dismissalsUrl, { headers: await authDpop("GET", dismissalsUrl) }),
+      env,
+    );
+    expect(listDismissRes.status).toBe(200);
+    expect(
+      ((await listDismissRes.json()) as { dismissals: Array<{ notificationSeq: number }> })
+        .dismissals[0]?.notificationSeq,
+    ).toBe(2);
+
+    // APNs 410 prunes stale token on next publish with higher seq.
+    apnsCalls.length = 0;
+    apnsStatus = 410;
+    apnsReason = "Unregistered";
+    const nextState = {
+      ...activityState,
+      updatedAt: "2026-11-29T12:01:00.000Z",
+      notificationSeq: 3,
+    };
+    const actProof2 = await signEd25519Jwt({
+      privateKeyPem: hostKeys.privateKeyPem,
+      typ: "t3-env-activity+jwt",
+      payload: {
+        iss: `t3-env:${envId}`,
+        aud: issuer,
+        sub: envId,
+        jti: "jti-act-2",
+        iat: TEST_NOW_SEC,
+        exp: TEST_NOW_SEC + 300,
+        environmentId: envId,
+        threadId: "thread-1",
+        state: nextState,
+      },
+    });
+    const pubRes2 = await handler(
+      new Request(`${issuer}/v1/environments/${envId}/threads/thread-1/agent-activity`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${environmentCredential}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ state: nextState, proof: actProof2 }),
+      }),
+      env,
+    );
+    expect(pubRes2.status).toBe(200);
+
+    // Subsequent publish has zero APNs tokens left to call.
+    apnsCalls.length = 0;
+    const nextState3 = {
+      ...activityState,
+      updatedAt: "2026-11-29T12:02:00.000Z",
+      notificationSeq: 4,
+    };
+    const actProof3 = await signEd25519Jwt({
+      privateKeyPem: hostKeys.privateKeyPem,
+      typ: "t3-env-activity+jwt",
+      payload: {
+        iss: `t3-env:${envId}`,
+        aud: issuer,
+        sub: envId,
+        jti: "jti-act-3",
+        iat: TEST_NOW_SEC,
+        exp: TEST_NOW_SEC + 300,
+        environmentId: envId,
+        threadId: "thread-1",
+        state: nextState3,
+      },
+    });
+    expect(
+      (
+        await handler(
+          new Request(`${issuer}/v1/environments/${envId}/threads/thread-1/agent-activity`, {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${environmentCredential}`,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({ state: nextState3, proof: actProof3 }),
+          }),
+          env,
+        )
+      ).status,
+    ).toBe(200);
+    expect(apnsCalls).toHaveLength(0);
   });
 });

@@ -11,7 +11,9 @@ import {
   RelayAuthInvalidError,
   type RelayAgentActivityPublishProofPayload,
   type RelayAgentActivityState,
+  type RelaySealedPushEnvelope,
 } from "@t3tools/contracts/relay";
+import { derivePushKeyId, sealPushPayload } from "@t3tools/shared/pushSeal";
 import {
   type SubagentRequestAwareness,
   projectThreadAwarenessV2,
@@ -43,10 +45,12 @@ import {
   AGENT_ACTIVITY_PENDING_REMOVALS_SECRET,
   isAgentActivityPublishingEnabledValue,
   PUBLISH_AGENT_ACTIVITY_SECRET,
+  PUSH_SEAL_KEY_SECRET,
   RELAY_ENVIRONMENT_CREDENTIAL_SECRET,
   RELAY_ISSUER_SECRET,
   RELAY_URL_SECRET,
 } from "../cloud/config.ts";
+import * as LocalPushDispatcher from "./LocalPushDispatcher.ts";
 import { EnvironmentSigningKey } from "../cloud/environmentKeys.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
@@ -174,6 +178,8 @@ function agentAwarenessPublishIdentity(
 
 const CLEARED_PUBLISH_IDENTITY = agentAwarenessPublishIdentity(null);
 
+class PushSealError extends Schema.TaggedError<PushSealError>()("PushSealError", {}) {}
+
 // A published tombstone stays recorded so repeats are skipped, but it is not live state.
 function hasLivePublishedState(
   publishedStateByThread: ReadonlyMap<ThreadId, string>,
@@ -280,6 +286,7 @@ const makePublishProof = Effect.fn("makePublishProof")(function* (input: {
   readonly environmentId: string;
   readonly threadId: ThreadId;
   readonly state: RelayAgentActivityState | null;
+  readonly sealedPush?: RelaySealedPushEnvelope | undefined;
   readonly jti: string;
 }) {
   const now = yield* DateTime.now;
@@ -294,6 +301,7 @@ const makePublishProof = Effect.fn("makePublishProof")(function* (input: {
     environmentId: input.environmentId as RelayAgentActivityPublishProofPayload["environmentId"],
     threadId: input.threadId,
     state: input.state,
+    ...(input.sealedPush !== undefined ? { sealedPush: input.sealedPush } : {}),
   } satisfies RelayAgentActivityPublishProofPayload;
   const signingKey = yield* EnvironmentSigningKey;
   return yield* signingKey.sign({ typ: RELAY_ACTIVITY_PUBLISH_TYP, payload });
@@ -457,6 +465,12 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
   projects,
 }: AgentAwarenessSource) {
   const secrets = yield* ServerSecretStore.ServerSecretStore;
+  const localPushOpt = yield* Effect.serviceOption(LocalPushDispatcher.LocalPushDispatcher);
+  const localPush = Option.getOrElse(localPushOpt, () => ({
+    isConfigured: false,
+    alsoWhenLinked: false,
+    dispatch: () => Effect.void,
+  }));
   const serverEnvironment = yield* ServerEnvironment.ServerEnvironmentIdentity;
   const random = yield* SecureRandom.SecureRandom;
   const signingKey = yield* EnvironmentSigningKey;
@@ -628,54 +642,99 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
 
   const publishThreadUnsafe = Effect.fn("publishThreadUnsafe")(function* (threadId: ThreadId) {
     const publishAgentActivity = yield* readPublishAgentActivityEnabled;
-    if (!publishAgentActivity) {
-      yield* cancelPublishRetries;
-      yield* resetPublishedConnection;
-      yield* Effect.logDebug("agent activity publish skipped; publication disabled", {
+    const relayConfig = publishAgentActivity ? yield* readRelayConfig : null;
+    const relayReady =
+      publishAgentActivity &&
+      relayConfig !== null &&
+      relayConfig.environmentCredential !== rejectedEnvironmentCredential;
+
+    if (!relayReady && !localPush.isConfigured) {
+      if (!publishAgentActivity || relayConfig === null) {
+        yield* cancelPublishRetries;
+        yield* resetPublishedConnection;
+      } else {
+        yield* cancelPublishRetries;
+      }
+      yield* Effect.logDebug("agent activity publish skipped; no push destination active", {
         threadId,
       });
       return;
     }
-    const relayConfig = yield* readRelayConfig;
-    if (!relayConfig) {
-      yield* cancelPublishRetries;
-      yield* resetPublishedConnection;
-      yield* Effect.logDebug("agent activity publish skipped; relay link credentials unavailable", {
-        threadId,
-      });
-      return;
-    }
-    if (relayConfig.environmentCredential === rejectedEnvironmentCredential) {
-      yield* cancelPublishRetries;
-      yield* Effect.logDebug("agent activity publish skipped; relay rejected this link", {
-        threadId,
-      });
-      return;
-    }
+
     if (
-      publishedRelayConfig?.url !== relayConfig.url ||
-      publishedRelayConfig.issuer !== relayConfig.issuer ||
-      publishedRelayConfig.environmentCredential !== relayConfig.environmentCredential
+      relayReady &&
+      (publishedRelayConfig?.url !== relayConfig.url ||
+        publishedRelayConfig.issuer !== relayConfig.issuer ||
+        publishedRelayConfig.environmentCredential !== relayConfig.environmentCredential)
     ) {
       yield* resetPublishedConnection;
       publishedRelayConfig = relayConfig;
     }
     const environmentId = yield* serverEnvironment.getEnvironmentId;
 
+    const sealActivityPayload = Effect.fn("AgentAwarenessRelay.sealActivityPayload")(function* (
+      state: RelayAgentActivityState | null,
+    ) {
+      if (state === null) return undefined;
+      const keyOpt = yield* secrets
+        .get(PUSH_SEAL_KEY_SECRET)
+        .pipe(Effect.orElseSucceed(() => Option.none<Uint8Array>()));
+      if (Option.isNone(keyOpt) || keyOpt.value.byteLength !== 32) {
+        return undefined;
+      }
+      return yield* Effect.tryPromise({
+        try: async () => {
+          const keyId = await derivePushKeyId(keyOpt.value);
+          return sealPushPayload({
+            keyBytes: keyOpt.value,
+            keyId,
+            environmentId,
+            payload: {
+              environmentId,
+              threadId: state.threadId,
+              projectTitle: state.projectTitle,
+              threadTitle: state.threadTitle,
+              phase: state.phase,
+              headline: state.headline,
+              ...(state.detail !== undefined ? { detail: state.detail } : {}),
+              modelTitle: state.modelTitle,
+              deepLink: state.deepLink,
+              ...(state.botId !== undefined ? { botId: state.botId } : {}),
+              ...(state.botHandle !== undefined ? { botHandle: state.botHandle } : {}),
+              ...(state.botAvatarUrl !== undefined ? { botAvatarUrl: state.botAvatarUrl } : {}),
+            },
+          });
+        },
+        catch: () => new PushSealError(),
+      }).pipe(Effect.orElseSucceed(() => undefined));
+    });
+
     const publishState = Effect.fn("relay.agent_activity.publish")(function* (input: {
       readonly projectId: string | null;
       readonly state: RelayAgentActivityState | null;
       readonly reason: string;
     }) {
+      if (
+        localPush.isConfigured &&
+        input.state !== null &&
+        (!relayReady || localPush.alsoWhenLinked)
+      ) {
+        yield* localPush.dispatch(input.state);
+      }
+      if (!relayReady) {
+        return;
+      }
       if (cachedRelayClient === undefined) {
         cachedRelayClient = yield* makeRelayClient(relayConfig);
       }
       const relayClient = cachedRelayClient;
+      const sealedPush = yield* sealActivityPayload(input.state);
       const proof = yield* makePublishProof({
         relayIssuer: relayConfig.issuer,
         environmentId,
         threadId,
         state: input.state,
+        sealedPush,
         jti: yield* random.uuidV4(),
       }).pipe(Effect.provideService(EnvironmentSigningKey, signingKey));
 
@@ -685,6 +744,7 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
         projectId: input.projectId,
         statePhase: input.state?.phase ?? null,
         hasState: input.state !== null,
+        hasSealedPush: sealedPush !== undefined,
         reason: input.reason,
       });
 
@@ -696,6 +756,7 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
           },
           payload: {
             state: input.state,
+            ...(sealedPush !== undefined ? { sealedPush } : {}),
             proof,
           },
         })

@@ -47,6 +47,10 @@ export interface OpenConnectEnv {
   readonly APPLE_TEAM_ID?: string;
   readonly APPLE_KEY_ID?: string;
   readonly APPLE_PRIVATE_KEY_PEM?: string;
+  readonly APNS_DEFAULT_TOPIC?: string;
+  readonly FCM_PROJECT_ID?: string;
+  readonly FCM_CLIENT_EMAIL?: string;
+  readonly FCM_PRIVATE_KEY_PEM?: string;
   readonly OIDC_ISSUER?: string;
   readonly OIDC_CLIENT_ID?: string;
   readonly OIDC_CLIENT_SECRET?: string;

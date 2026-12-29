@@ -1,0 +1,30 @@
+[Unit]
+Description=mncode headless server
+After=network-online.target mncode-agents.slice
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=mncode
+Group=mncode
+WorkingDirectory=/var/lib/mncode
+Environment=T3CODE_HOME=/var/lib/mncode
+Environment=MNCODE_SUPERVISOR_MANAGED=1
+EnvironmentFile=-/etc/mncode/server.env
+ExecStart=/usr/local/bin/mn serve --host 127.0.0.1 --port 3773
+Restart=always
+RestartSec=5
+KillMode=mixed
+TimeoutStopSec=30
+Delegate=yes
+OOMPolicy=continue
+OOMScoreAdjust=-500
+MemoryLow=1536M
+CPUWeight=1000
+IOWeight=1000
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/mncode
+
+[Install]
+WantedBy=multi-user.target

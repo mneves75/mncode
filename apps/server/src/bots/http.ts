@@ -1,5 +1,5 @@
 import { AuthOrchestrationOperateScope, AuthOrchestrationReadScope } from "@t3tools/contracts/auth";
-import type { BotOperationError } from "@t3tools/contracts/bots";
+import { BotOperationError } from "@t3tools/contracts/bots";
 import {
   EnvironmentHttpInternalServerError,
   EnvironmentHttpUnauthorizedError,
@@ -22,7 +22,12 @@ import {
 } from "../auth/http.ts";
 import { traceLocalHandlerWork } from "../cloud/traceRelayRequest.ts";
 import * as BotAutomationService from "./BotAutomationService.ts";
+import * as BotEventRouter from "./BotEventRouter.ts";
+import * as BotMemoryService from "./BotMemoryService.ts";
+import * as BotProposalsService from "./BotProposalsService.ts";
 import * as BotService from "./BotService.ts";
+import * as BotStore from "./BotStore.ts";
+import * as BotTodayService from "./BotTodayService.ts";
 import * as TelegramChannelService from "./channels/TelegramChannelAdapter.ts";
 
 const traceId = "bot-http";
@@ -60,8 +65,37 @@ export const layer = HttpApiBuilder.group(
   "bots",
   Effect.fnUntraced(function* (handlers) {
     const botService = yield* BotService.BotService;
+    const botStore = yield* BotStore.BotStore;
+    const botEventRouter = yield* BotEventRouter.BotEventRouter;
+    const botToday = yield* BotTodayService.BotTodayService;
+    const botProposals = yield* BotProposalsService.BotProposalsService;
+    const botMemory = yield* BotMemoryService.BotMemoryService;
     const automation = yield* BotAutomationService.BotAutomationService;
     const telegram = yield* TelegramChannelService.TelegramChannelService;
+
+    const mapMemoryError = (cause: BotMemoryService.BotMemoryError) =>
+      new BotOperationError({
+        code:
+          cause._tag === "BotMemoryConflictError"
+            ? "conflict"
+            : cause._tag === "BotMemoryPathError" ||
+                cause._tag === "BotMemoryLimitError" ||
+                cause._tag === "BotMemorySecretRejectedError"
+              ? "invalid_request"
+              : "io_error",
+        message: cause.message,
+      });
+
+    const requireBot = (botId: Parameters<typeof botStore.getBot>[0]) =>
+      botStore.getBot(botId).pipe(
+        Effect.mapError(
+          (cause) => new BotOperationError({ code: "io_error", message: cause.message }),
+        ),
+        Effect.filterOrFail(
+          (bot): bot is NonNullable<typeof bot> => bot !== null,
+          () => new BotOperationError({ code: "not_found", message: "Bot not found." }),
+        ),
+      );
 
     return handlers
       .handle(
@@ -72,6 +106,238 @@ export const layer = HttpApiBuilder.group(
           return yield* botService.list({ includeArchived: false }).pipe(
             traceLocalHandlerWork,
             Effect.catch((cause) => failEnvironmentInternal("internal_error", cause)),
+          );
+        }),
+      )
+      .handle(
+        "create",
+        Effect.fn("environment.bots.create")(function* (args) {
+          yield* annotateEnvironmentRequest(args.endpoint.identifier);
+          yield* requireEnvironmentScope(AuthOrchestrationOperateScope);
+          return yield* botService.create(args.payload).pipe(
+            Effect.map((bot) => ({ bot })),
+            traceLocalHandlerWork,
+            Effect.catch(handleBotOperationError),
+          );
+        }),
+      )
+      .handle(
+        "update",
+        Effect.fn("environment.bots.update")(function* (args) {
+          yield* annotateEnvironmentRequest(args.endpoint.identifier);
+          yield* requireEnvironmentScope(AuthOrchestrationOperateScope);
+          return yield* botService.update(args.payload).pipe(
+            Effect.map((bot) => ({ bot })),
+            traceLocalHandlerWork,
+            Effect.catch(handleBotOperationError),
+          );
+        }),
+      )
+      .handle(
+        "delete",
+        Effect.fn("environment.bots.delete")(function* (args) {
+          yield* annotateEnvironmentRequest(args.endpoint.identifier);
+          yield* requireEnvironmentScope(AuthOrchestrationOperateScope);
+          return yield* botService.delete(args.payload.botId).pipe(
+            Effect.map((deleted) => ({ deleted })),
+            traceLocalHandlerWork,
+            Effect.catch(handleBotOperationError),
+          );
+        }),
+      )
+      .handle(
+        "today",
+        Effect.fn("environment.bots.today")(function* (args) {
+          yield* annotateEnvironmentRequest(args.endpoint.identifier);
+          yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+          return yield* botToday
+            .getDigest(args.payload)
+            .pipe(traceLocalHandlerWork, Effect.catch(handleBotOperationError));
+        }),
+      )
+      .handle(
+        "inboxList",
+        Effect.fn("environment.bots.inboxList")(function* (args) {
+          yield* annotateEnvironmentRequest(args.endpoint.identifier);
+          yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+          return yield* botStore
+            .listInboxItems({
+              botId: args.payload.botId,
+              status: args.payload.status,
+              limit: args.payload.limit,
+            })
+            .pipe(
+              Effect.mapError(
+                (cause) => new BotOperationError({ code: "io_error", message: cause.message }),
+              ),
+              Effect.map((items) => ({ items })),
+              traceLocalHandlerWork,
+              Effect.catch(handleBotOperationError),
+            );
+        }),
+      )
+      .handle(
+        "inboxRespond",
+        Effect.fn("environment.bots.inboxRespond")(function* (args) {
+          yield* annotateEnvironmentRequest(args.endpoint.identifier);
+          yield* requireEnvironmentScope(AuthOrchestrationOperateScope);
+          return yield* botEventRouter.respondToInboxItem(args.payload).pipe(
+            Effect.map((item) => ({ item })),
+            traceLocalHandlerWork,
+            Effect.catch(handleBotOperationError),
+          );
+        }),
+      )
+      .handle(
+        "inboxDismiss",
+        Effect.fn("environment.bots.inboxDismiss")(function* (args) {
+          yield* annotateEnvironmentRequest(args.endpoint.identifier);
+          yield* requireEnvironmentScope(AuthOrchestrationOperateScope);
+          return yield* botEventRouter.dismissInboxItem(args.payload).pipe(
+            Effect.map((item) => ({ item })),
+            traceLocalHandlerWork,
+            Effect.catch(handleBotOperationError),
+          );
+        }),
+      )
+      .handle(
+        "proposalsList",
+        Effect.fn("environment.bots.proposalsList")(function* (args) {
+          yield* annotateEnvironmentRequest(args.endpoint.identifier);
+          yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+          return yield* botProposals.list(args.payload).pipe(
+            Effect.map((proposals) => ({ proposals })),
+            traceLocalHandlerWork,
+            Effect.catch(handleBotOperationError),
+          );
+        }),
+      )
+      .handle(
+        "proposalsResolve",
+        Effect.fn("environment.bots.proposalsResolve")(function* (args) {
+          yield* annotateEnvironmentRequest(args.endpoint.identifier);
+          yield* requireEnvironmentScope(AuthOrchestrationOperateScope);
+          return yield* botProposals.resolve(args.payload).pipe(
+            Effect.map((proposal) => ({ proposal })),
+            traceLocalHandlerWork,
+            Effect.catch(handleBotOperationError),
+          );
+        }),
+      )
+      .handle(
+        "routinesList",
+        Effect.fn("environment.bots.routinesList")(function* (args) {
+          yield* annotateEnvironmentRequest(args.endpoint.identifier);
+          yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+          return yield* botService.listRoutines(args.payload.botId).pipe(
+            Effect.map((routines) => ({ routines })),
+            traceLocalHandlerWork,
+            Effect.catch(handleBotOperationError),
+          );
+        }),
+      )
+      .handle(
+        "routineRunTest",
+        Effect.fn("environment.bots.routineRunTest")(function* (args) {
+          yield* annotateEnvironmentRequest(args.endpoint.identifier);
+          yield* requireEnvironmentScope(AuthOrchestrationOperateScope);
+          return yield* botService
+            .runRoutineTest(args.payload)
+            .pipe(traceLocalHandlerWork, Effect.catch(handleBotOperationError));
+        }),
+      )
+      .handle(
+        "memoryList",
+        Effect.fn("environment.bots.memoryList")(function* (args) {
+          yield* annotateEnvironmentRequest(args.endpoint.identifier);
+          yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+          return yield* requireBot(args.payload.botId).pipe(
+            Effect.flatMap((bot) => botMemory.listFiles(bot).pipe(Effect.mapError(mapMemoryError))),
+            Effect.map((files) => ({ files })),
+            traceLocalHandlerWork,
+            Effect.catch(handleBotOperationError),
+          );
+        }),
+      )
+      .handle(
+        "memoryRead",
+        Effect.fn("environment.bots.memoryRead")(function* (args) {
+          yield* annotateEnvironmentRequest(args.endpoint.identifier);
+          yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+          return yield* requireBot(args.payload.botId).pipe(
+            Effect.flatMap((bot) =>
+              botMemory
+                .readFile(bot, args.payload.relativePath)
+                .pipe(Effect.mapError(mapMemoryError)),
+            ),
+            Effect.map((file) => ({ file })),
+            traceLocalHandlerWork,
+            Effect.catch(handleBotOperationError),
+          );
+        }),
+      )
+      .handle(
+        "memoryWrite",
+        Effect.fn("environment.bots.memoryWrite")(function* (args) {
+          yield* annotateEnvironmentRequest(args.endpoint.identifier);
+          yield* requireEnvironmentScope(AuthOrchestrationOperateScope);
+          return yield* requireBot(args.payload.botId).pipe(
+            Effect.flatMap((bot) =>
+              botMemory
+                .writeFile(bot, {
+                  relativePath: args.payload.relativePath,
+                  content: args.payload.content,
+                  expectedSha256: args.payload.expectedSha256,
+                })
+                .pipe(Effect.mapError(mapMemoryError)),
+            ),
+            Effect.map((file) => ({ file })),
+            traceLocalHandlerWork,
+            Effect.catch(handleBotOperationError),
+          );
+        }),
+      )
+      .handle(
+        "channelsList",
+        Effect.fn("environment.bots.channelsList")(function* (args) {
+          yield* annotateEnvironmentRequest(args.endpoint.identifier);
+          yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+          return yield* telegram
+            .listBindings(args.payload.botId)
+            .pipe(traceLocalHandlerWork, Effect.catch(handleBotOperationError));
+        }),
+      )
+      .handle(
+        "channelsUpsert",
+        Effect.fn("environment.bots.channelsUpsert")(function* (args) {
+          yield* annotateEnvironmentRequest(args.endpoint.identifier);
+          yield* requireEnvironmentScope(AuthOrchestrationOperateScope);
+          return yield* telegram
+            .configure(args.payload)
+            .pipe(traceLocalHandlerWork, Effect.catch(handleBotOperationError));
+        }),
+      )
+      .handle(
+        "channelsApprovePairing",
+        Effect.fn("environment.bots.channelsApprovePairing")(function* (args) {
+          yield* annotateEnvironmentRequest(args.endpoint.identifier);
+          yield* requireEnvironmentScope(AuthOrchestrationOperateScope);
+          return yield* telegram.approvePairing(args.payload).pipe(
+            Effect.map((binding) => ({ binding })),
+            traceLocalHandlerWork,
+            Effect.catch(handleBotOperationError),
+          );
+        }),
+      )
+      .handle(
+        "channelsRevoke",
+        Effect.fn("environment.bots.channelsRevoke")(function* (args) {
+          yield* annotateEnvironmentRequest(args.endpoint.identifier);
+          yield* requireEnvironmentScope(AuthOrchestrationOperateScope);
+          return yield* telegram.revokeBinding(args.payload.bindingId).pipe(
+            Effect.map((binding) => ({ binding })),
+            traceLocalHandlerWork,
+            Effect.catch(handleBotOperationError),
           );
         }),
       )

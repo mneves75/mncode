@@ -4,8 +4,16 @@ import type {
   OpenConnectUserProfile,
 } from "@t3tools/contracts/openconnect";
 import type {
+  RelayAgentActivityAggregateRow,
+  RelayAgentActivityAggregateState,
+  RelayAgentActivityState,
   RelayClientDeviceRecord,
   RelayClientEnvironmentRecord,
+  RelayHostRequest,
+  RelayHostRequestReported,
+  RelayHostRequestStatus,
+  RelayPushDismissalRecord,
+  RelaySealedPushEnvelope,
 } from "@t3tools/contracts/relay";
 
 import { getEnvEdgeStub, indexDbPrimary, type OpenConnectEnv } from "../types.ts";
@@ -58,10 +66,53 @@ export interface VaultEnvironmentLinkRow {
   readonly updatedAt: string;
 }
 
-const VAULT_SCHEMA_VERSION = 3;
+const VAULT_SCHEMA_VERSION = 4;
 const DPOP_PRUNE_ALARM_DELAY_MS = 10 * 60 * 1_000;
 const DELETION_RETRY_DELAY_MS = 60 * 1_000;
+const DISMISSAL_TTL_MS = 24 * 60 * 60 * 1_000;
 const MAX_CACHED_DPOP_JTIS = 2_048;
+
+const PHASE_PRIORITY: Readonly<Record<string, number>> = {
+  waiting_for_approval: 0,
+  waiting_for_input: 1,
+  failed: 2,
+  starting: 3,
+  running: 4,
+  completed: 5,
+  stale: 6,
+};
+
+const PHASE_STATUS_LABELS: Readonly<Record<string, string>> = {
+  waiting_for_approval: "Approval needed",
+  waiting_for_input: "Input needed",
+  failed: "Failed",
+  starting: "Starting",
+  running: "Working",
+  completed: "Completed",
+  stale: "Stale",
+};
+
+interface VaultPushDeviceRow {
+  readonly deviceId: string;
+  readonly platform: "ios" | "android";
+  readonly bundleId: string | null;
+  readonly apsEnvironment: "sandbox" | "production" | null;
+  readonly pushToken: string | null;
+  readonly liveActivityTokens: ReadonlyArray<string>;
+  readonly notificationsEnabled: boolean;
+  readonly notifyOnApproval: boolean;
+  readonly notifyOnInput: boolean;
+  readonly notifyOnCompletion: boolean;
+  readonly notifyOnFailure: boolean;
+  readonly liveActivitiesEnabled: boolean;
+}
+
+const TERMINAL_HOST_REQUEST_STATUSES = new Set<RelayHostRequestStatus>([
+  "linked",
+  "rejected",
+  "cancelled",
+  "expired",
+]);
 
 /**
  * Per-user SQLite Durable Object (`UserVaultDO`).
@@ -236,6 +287,56 @@ export class UserVaultStore {
       CREATE INDEX IF NOT EXISTS idx_deletion_outbox_pending
         ON deletion_outbox(created_at)
         WHERE completed_at IS NULL;
+
+      CREATE TABLE IF NOT EXISTS agent_activities (
+        environment_id TEXT NOT NULL,
+        thread_id TEXT NOT NULL,
+        state_json TEXT NOT NULL,
+        sealed_push_json TEXT,
+        phase TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        notification_epoch INTEGER NOT NULL DEFAULT 1,
+        notification_seq INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (environment_id, thread_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS push_dismissed_events (
+        environment_id TEXT NOT NULL,
+        notification_epoch INTEGER NOT NULL,
+        notification_id TEXT NOT NULL,
+        notification_seq INTEGER NOT NULL,
+        dismissed_at_ms INTEGER NOT NULL,
+        expires_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (environment_id, notification_epoch, notification_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_push_dismissed_expires
+        ON push_dismissed_events(expires_at_ms);
+
+      CREATE TABLE IF NOT EXISTS host_requests (
+        request_id TEXT PRIMARY KEY,
+        environment_id TEXT NOT NULL,
+        environment_public_key TEXT NOT NULL,
+        host_key_thumbprint TEXT NOT NULL,
+        managed_tunnels_enabled INTEGER NOT NULL,
+        reported_json TEXT NOT NULL,
+        observed_json TEXT,
+        status TEXT NOT NULL,
+        challenge_jwt TEXT,
+        created_at TEXT NOT NULL,
+        last_seen_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        decided_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_host_requests_exp
+        ON host_requests(expires_at);
+
+      CREATE TABLE IF NOT EXISTS env_preferences (
+        environment_id TEXT PRIMARY KEY,
+        hold_webhooks_while_offline INTEGER NOT NULL DEFAULT 0,
+        live_activities_enabled INTEGER NOT NULL DEFAULT 1,
+        mint_key_readiness_json TEXT,
+        updated_at TEXT NOT NULL
+      );
     `);
     const passkeyColumns = this.sql.exec(`PRAGMA table_info(passkey_credentials)`).toArray();
     if (!passkeyColumns.some((col) => col.name === "backup_eligible")) {
@@ -1100,6 +1201,532 @@ export class UserVaultStore {
     this.sql.exec(`DELETE FROM mobile_devices WHERE device_id = ?`, deviceId);
   }
 
+  prunePushToken(input: {
+    readonly deviceId: string;
+    readonly token: string;
+    readonly tokenKind: "push" | "live_activity";
+  }): void {
+    if (input.tokenKind === "live_activity") {
+      this.sql.exec(
+        `DELETE FROM live_activity_tokens WHERE device_id = ? AND activity_push_token = ?`,
+        input.deviceId,
+        input.token,
+      );
+      return;
+    }
+    this.sql.exec(
+      `UPDATE mobile_devices SET push_token = NULL WHERE device_id = ? AND push_token = ?`,
+      input.deviceId,
+      input.token,
+    );
+  }
+
+  private listPushTargets(): ReadonlyArray<VaultPushDeviceRow> {
+    const tokenRows = this.sql
+      .exec(`SELECT device_id, activity_push_token FROM live_activity_tokens`)
+      .toArray();
+    const tokensByDevice = new Map<string, Array<string>>();
+    for (const row of tokenRows) {
+      const id = String(row.device_id);
+      const list = tokensByDevice.get(id) ?? [];
+      list.push(String(row.activity_push_token));
+      tokensByDevice.set(id, list);
+    }
+    return this.sql
+      .exec(`SELECT * FROM mobile_devices`)
+      .toArray()
+      .map((row) => {
+        const deviceId = String(row.device_id);
+        const prefs = JSON.parse(String(row.preferences_json)) as {
+          readonly notificationsEnabled?: boolean;
+          readonly notifyOnApproval?: boolean;
+          readonly notifyOnInput?: boolean;
+          readonly notifyOnCompletion?: boolean;
+          readonly notifyOnFailure?: boolean;
+          readonly liveActivitiesEnabled?: boolean;
+        };
+        return {
+          deviceId,
+          platform: row.platform === "android" ? "android" : "ios",
+          bundleId: typeof row.bundle_id === "string" ? row.bundle_id : null,
+          apsEnvironment:
+            row.aps_environment === "sandbox" || row.aps_environment === "production"
+              ? row.aps_environment
+              : null,
+          pushToken: typeof row.push_token === "string" ? row.push_token : null,
+          liveActivityTokens: tokensByDevice.get(deviceId) ?? [],
+          notificationsEnabled: prefs.notificationsEnabled !== false,
+          notifyOnApproval: prefs.notifyOnApproval !== false,
+          notifyOnInput: prefs.notifyOnInput !== false,
+          notifyOnCompletion: prefs.notifyOnCompletion !== false,
+          notifyOnFailure: prefs.notifyOnFailure !== false,
+          liveActivitiesEnabled: prefs.liveActivitiesEnabled === true,
+        };
+      });
+  }
+
+  private pruneExpiredDismissals(nowMs: number): void {
+    this.sql.exec(`DELETE FROM push_dismissed_events WHERE expires_at_ms <= ?`, nowMs);
+  }
+
+  private isDismissedByWatermark(
+    environmentId: string,
+    notificationEpoch: number,
+    notificationId: string,
+    notificationSeq: number,
+    nowMs: number,
+  ): boolean {
+    this.pruneExpiredDismissals(nowMs);
+    const row = this.sql
+      .exec(
+        `SELECT notification_seq FROM push_dismissed_events
+         WHERE environment_id = ? AND notification_epoch = ? AND notification_id = ?
+         LIMIT 1`,
+        environmentId,
+        notificationEpoch,
+        notificationId,
+      )
+      .toArray()[0];
+    return row !== undefined && notificationSeq <= Number(row.notification_seq);
+  }
+
+  recordPushDismissal(input: {
+    readonly environmentId: string;
+    readonly notificationEpoch: number;
+    readonly notificationId: string;
+    readonly notificationSeq: number;
+    readonly senderDeviceId?: string;
+    readonly nowMs: number;
+  }): { readonly siblingDevices: ReadonlyArray<VaultPushDeviceRow> } {
+    this.assertNotDeleted();
+    this.pruneExpiredDismissals(input.nowMs);
+    const expiresAtMs = input.nowMs + DISMISSAL_TTL_MS;
+    this.sql.exec(
+      `INSERT INTO push_dismissed_events (
+        environment_id, notification_epoch, notification_id, notification_seq, dismissed_at_ms, expires_at_ms
+      ) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(environment_id, notification_epoch, notification_id) DO UPDATE SET
+        notification_seq = MAX(push_dismissed_events.notification_seq, excluded.notification_seq),
+        dismissed_at_ms = excluded.dismissed_at_ms,
+        expires_at_ms = excluded.expires_at_ms`,
+      input.environmentId,
+      input.notificationEpoch,
+      input.notificationId,
+      input.notificationSeq,
+      input.nowMs,
+      expiresAtMs,
+    );
+    const siblingDevices = this.listPushTargets().filter(
+      (d) => d.pushToken !== null && d.deviceId !== input.senderDeviceId,
+    );
+    return { siblingDevices };
+  }
+
+  listPushDismissals(nowMs: number): ReadonlyArray<RelayPushDismissalRecord> {
+    this.pruneExpiredDismissals(nowMs);
+    return this.sql
+      .exec(`SELECT * FROM push_dismissed_events ORDER BY dismissed_at_ms DESC`)
+      .toArray()
+      .map((row) => ({
+        environmentId: String(row.environment_id) as RelayPushDismissalRecord["environmentId"],
+        notificationEpoch: Number(row.notification_epoch),
+        notificationId: String(row.notification_id),
+        notificationSeq: Number(row.notification_seq),
+        dismissedAt: new Date(Number(row.dismissed_at_ms)).toISOString(),
+      }));
+  }
+
+  buildActivityAggregate(nowIso: string): RelayAgentActivityAggregateState | null {
+    const rows = this.sql.exec(`SELECT state_json FROM agent_activities`).toArray();
+    if (rows.length === 0) return null;
+    const states = rows.map((row) => JSON.parse(String(row.state_json)) as RelayAgentActivityState);
+    states.sort((a, b) => {
+      const pa = PHASE_PRIORITY[a.phase] ?? 99;
+      const pb = PHASE_PRIORITY[b.phase] ?? 99;
+      if (pa !== pb) return pa - pb;
+      return b.updatedAt.localeCompare(a.updatedAt);
+    });
+    const activities: ReadonlyArray<RelayAgentActivityAggregateRow> = states.map((s) => ({
+      environmentId: s.environmentId,
+      threadId: s.threadId,
+      projectTitle: s.projectTitle,
+      threadTitle: s.threadTitle,
+      modelTitle: s.modelTitle,
+      phase: s.phase,
+      status: PHASE_STATUS_LABELS[s.phase] ?? s.phase,
+      updatedAt: s.updatedAt,
+      deepLink: s.deepLink,
+      ...(s.botId !== undefined ? { botId: s.botId } : {}),
+      ...(s.botHandle !== undefined ? { botHandle: s.botHandle } : {}),
+      ...(s.botAvatarUrl !== undefined ? { botAvatarUrl: s.botAvatarUrl } : {}),
+      ...(s.notificationEpoch !== undefined ? { notificationEpoch: s.notificationEpoch } : {}),
+      ...(s.notificationSeq !== undefined ? { notificationSeq: s.notificationSeq } : {}),
+    }));
+    const activeCount = states.filter(
+      (s) =>
+        s.phase === "starting" ||
+        s.phase === "running" ||
+        s.phase === "waiting_for_approval" ||
+        s.phase === "waiting_for_input",
+    ).length;
+    const lead = states[0]!;
+    return {
+      title: lead.threadTitle,
+      subtitle: lead.headline,
+      activeCount,
+      updatedAt: nowIso,
+      activities,
+    };
+  }
+
+  publishAgentActivity(input: {
+    readonly environmentId: string;
+    readonly threadId: string;
+    readonly state: RelayAgentActivityState | null;
+    readonly sealedPush: RelaySealedPushEnvelope | null;
+    readonly nowIso: string;
+    readonly nowMs: number;
+  }): {
+    readonly aggregate: RelayAgentActivityAggregateState | null;
+    readonly devices: ReadonlyArray<VaultPushDeviceRow>;
+    readonly shouldNotify: boolean;
+    readonly notificationEpoch: number;
+    readonly notificationSeq: number;
+  } {
+    this.assertNotDeleted();
+    const prev = this.sql
+      .exec(
+        `SELECT phase, updated_at, notification_epoch, notification_seq FROM agent_activities
+         WHERE environment_id = ? AND thread_id = ? LIMIT 1`,
+        input.environmentId,
+        input.threadId,
+      )
+      .toArray()[0];
+
+    const link = this.getActiveEnvironmentLink(input.environmentId);
+    const envPref = this.sql
+      .exec(
+        `SELECT live_activities_enabled FROM env_preferences WHERE environment_id = ? LIMIT 1`,
+        input.environmentId,
+      )
+      .toArray()[0];
+    const envLiveActivitiesEnabled =
+      envPref !== undefined
+        ? Number(envPref.live_activities_enabled) === 1
+        : (link?.liveActivitiesEnabled ?? true);
+
+    if (input.state === null) {
+      this.sql.exec(
+        `DELETE FROM agent_activities WHERE environment_id = ? AND thread_id = ?`,
+        input.environmentId,
+        input.threadId,
+      );
+      const aggregate = this.buildActivityAggregate(input.nowIso);
+      const devices = this.listPushTargets().map((d) => ({
+        ...d,
+        liveActivitiesEnabled: d.liveActivitiesEnabled && envLiveActivitiesEnabled,
+      }));
+      return {
+        aggregate,
+        devices,
+        shouldNotify: false,
+        notificationEpoch: Number(prev?.notification_epoch ?? 1),
+        notificationSeq: Number(prev?.notification_seq ?? 0),
+      };
+    }
+
+    const epoch = input.state.notificationEpoch ?? Number(prev?.notification_epoch ?? 1);
+    const seq =
+      input.state.notificationSeq !== undefined
+        ? input.state.notificationSeq
+        : Number(prev?.notification_seq ?? 0) + 1;
+
+    this.sql.exec(
+      `INSERT INTO agent_activities (
+        environment_id, thread_id, state_json, sealed_push_json, phase, updated_at, notification_epoch, notification_seq
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(environment_id, thread_id) DO UPDATE SET
+        state_json = excluded.state_json,
+        sealed_push_json = excluded.sealed_push_json,
+        phase = excluded.phase,
+        updated_at = excluded.updated_at,
+        notification_epoch = excluded.notification_epoch,
+        notification_seq = excluded.notification_seq`,
+      input.environmentId,
+      input.threadId,
+      JSON.stringify({ ...input.state, notificationEpoch: epoch, notificationSeq: seq }),
+      input.sealedPush ? JSON.stringify(input.sealedPush) : null,
+      input.state.phase,
+      input.state.updatedAt,
+      epoch,
+      seq,
+    );
+
+    const actionPhase =
+      input.state.phase === "waiting_for_approval" ||
+      input.state.phase === "waiting_for_input" ||
+      input.state.phase === "failed" ||
+      input.state.phase === "completed";
+    const changed =
+      prev === undefined ||
+      String(prev.phase) !== input.state.phase ||
+      String(prev.updated_at) !== input.state.updatedAt;
+    const dismissed = this.isDismissedByWatermark(
+      input.environmentId,
+      epoch,
+      input.threadId,
+      seq,
+      input.nowMs,
+    );
+    const shouldNotify =
+      actionPhase && changed && !dismissed && (link?.notificationsEnabled ?? true);
+    const aggregate = this.buildActivityAggregate(input.nowIso);
+    const devices = this.listPushTargets().map((d) => ({
+      ...d,
+      liveActivitiesEnabled: d.liveActivitiesEnabled && envLiveActivitiesEnabled,
+    }));
+    return { aggregate, devices, shouldNotify, notificationEpoch: epoch, notificationSeq: seq };
+  }
+
+  updateEnvPreferences(input: {
+    readonly environmentId: string;
+    readonly holdWebhooksWhileOffline?: boolean;
+    readonly liveActivitiesEnabled?: boolean;
+    readonly mintKeyReadinessJson?: string;
+    readonly nowIso: string;
+  }): { readonly holdWebhooksWhileOffline: boolean } {
+    this.assertNotDeleted();
+    const existing = this.sql
+      .exec(`SELECT * FROM env_preferences WHERE environment_id = ? LIMIT 1`, input.environmentId)
+      .toArray()[0];
+    const hold =
+      input.holdWebhooksWhileOffline !== undefined
+        ? input.holdWebhooksWhileOffline
+        : existing !== undefined
+          ? Number(existing.hold_webhooks_while_offline) === 1
+          : false;
+    const live =
+      input.liveActivitiesEnabled !== undefined
+        ? input.liveActivitiesEnabled
+        : existing !== undefined
+          ? Number(existing.live_activities_enabled) === 1
+          : true;
+    const readiness =
+      input.mintKeyReadinessJson !== undefined
+        ? input.mintKeyReadinessJson
+        : typeof existing?.mint_key_readiness_json === "string"
+          ? existing.mint_key_readiness_json
+          : null;
+    this.sql.exec(
+      `INSERT INTO env_preferences (
+        environment_id, hold_webhooks_while_offline, live_activities_enabled, mint_key_readiness_json, updated_at
+      ) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(environment_id) DO UPDATE SET
+        hold_webhooks_while_offline = excluded.hold_webhooks_while_offline,
+        live_activities_enabled = excluded.live_activities_enabled,
+        mint_key_readiness_json = excluded.mint_key_readiness_json,
+        updated_at = excluded.updated_at`,
+      input.environmentId,
+      hold ? 1 : 0,
+      live ? 1 : 0,
+      readiness,
+      input.nowIso,
+    );
+    if (input.holdWebhooksWhileOffline !== undefined) {
+      this.sql.exec(
+        `UPDATE environment_links SET hold_webhooks_while_offline = ?, updated_at = ? WHERE environment_id = ?`,
+        hold ? 1 : 0,
+        input.nowIso,
+        input.environmentId,
+      );
+      this.cachedActiveLinks = null;
+    }
+    if (input.liveActivitiesEnabled !== undefined) {
+      this.sql.exec(
+        `UPDATE environment_links SET live_activities_enabled = ?, updated_at = ? WHERE environment_id = ?`,
+        live ? 1 : 0,
+        input.nowIso,
+        input.environmentId,
+      );
+      this.cachedActiveLinks = null;
+    }
+    return { holdWebhooksWhileOffline: hold };
+  }
+
+  private mapHostRequestRow(row: Record<string, unknown>, nowIso: string): RelayHostRequest {
+    const expiresAt = String(row.expires_at);
+    const storedStatus = String(row.status) as RelayHostRequestStatus;
+    const status: RelayHostRequestStatus =
+      !TERMINAL_HOST_REQUEST_STATUSES.has(storedStatus) && expiresAt <= nowIso
+        ? "expired"
+        : storedStatus;
+    return {
+      requestId: String(row.request_id) as RelayHostRequest["requestId"],
+      status,
+      environmentId: String(row.environment_id) as RelayHostRequest["environmentId"],
+      environmentPublicKey: String(row.environment_public_key),
+      hostKeyThumbprint: String(row.host_key_thumbprint),
+      managedTunnelsEnabled: Number(row.managed_tunnels_enabled) === 1,
+      reported: JSON.parse(String(row.reported_json)) as RelayHostRequestReported,
+      observed:
+        typeof row.observed_json === "string"
+          ? (JSON.parse(row.observed_json) as RelayHostRequest["observed"])
+          : null,
+      createdAt: String(row.created_at),
+      lastSeenAt: String(row.last_seen_at),
+      expiresAt,
+      decidedAt: typeof row.decided_at === "string" ? row.decided_at : null,
+    };
+  }
+
+  createHostRequest(input: {
+    readonly requestId: string;
+    readonly environmentId: string;
+    readonly environmentPublicKey: string;
+    readonly hostKeyThumbprint: string;
+    readonly managedTunnelsEnabled: boolean;
+    readonly reported: RelayHostRequestReported;
+    readonly observed: RelayHostRequest["observed"];
+    readonly expiresAt: string;
+    readonly nowIso: string;
+  }): RelayHostRequest {
+    this.assertNotDeleted();
+    this.sql.exec(
+      `INSERT INTO host_requests (
+        request_id, environment_id, environment_public_key, host_key_thumbprint,
+        managed_tunnels_enabled, reported_json, observed_json, status, challenge_jwt,
+        created_at, last_seen_at, expires_at, decided_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', NULL, ?, ?, ?, NULL)`,
+      input.requestId,
+      input.environmentId,
+      input.environmentPublicKey,
+      input.hostKeyThumbprint,
+      input.managedTunnelsEnabled ? 1 : 0,
+      JSON.stringify(input.reported),
+      input.observed ? JSON.stringify(input.observed) : null,
+      input.nowIso,
+      input.nowIso,
+      input.expiresAt,
+    );
+    return this.getHostRequest(input.requestId, input.nowIso)!;
+  }
+
+  private getHostRequest(requestId: string, nowIso: string): RelayHostRequest | null {
+    const row = this.sql
+      .exec(`SELECT * FROM host_requests WHERE request_id = ? LIMIT 1`, requestId)
+      .toArray()[0];
+    return row ? this.mapHostRequestRow(row, nowIso) : null;
+  }
+
+  listHostRequests(nowIso: string): ReadonlyArray<RelayHostRequest> {
+    return this.sql
+      .exec(`SELECT * FROM host_requests ORDER BY created_at DESC LIMIT 50`)
+      .toArray()
+      .map((row) => this.mapHostRequestRow(row, nowIso))
+      .filter((r) => r.status === "pending" || r.status === "approved");
+  }
+
+  pollHostRequest(input: {
+    readonly requestId: string;
+    readonly environmentId: string;
+    readonly environmentPublicKey: string;
+    readonly nowIso: string;
+  }):
+    | { readonly ok: true; readonly request: RelayHostRequest; readonly challenge: string | null }
+    | { readonly ok: false; readonly reason: "not_found" | "key_mismatch" } {
+    const row = this.sql
+      .exec(`SELECT * FROM host_requests WHERE request_id = ? LIMIT 1`, input.requestId)
+      .toArray()[0];
+    if (!row) return { ok: false, reason: "not_found" };
+    if (
+      String(row.environment_id) !== input.environmentId ||
+      String(row.environment_public_key) !== input.environmentPublicKey
+    ) {
+      return { ok: false, reason: "key_mismatch" };
+    }
+    this.sql.exec(
+      `UPDATE host_requests SET last_seen_at = ? WHERE request_id = ?`,
+      input.nowIso,
+      input.requestId,
+    );
+    const req = this.mapHostRequestRow(row, input.nowIso);
+    const challenge =
+      req.status === "approved" && typeof row.challenge_jwt === "string" ? row.challenge_jwt : null;
+    return { ok: true, request: req, challenge };
+  }
+
+  approveHostRequest(input: {
+    readonly requestId: string;
+    readonly hostKeyThumbprint: string;
+    readonly challengeJwt: string;
+    readonly nowIso: string;
+  }):
+    | { readonly ok: true; readonly request: RelayHostRequest }
+    | {
+        readonly ok: false;
+        readonly reason: "not_found" | "key_mismatch" | "conflict";
+        readonly status?: RelayHostRequestStatus;
+      } {
+    this.assertNotDeleted();
+    const existing = this.getHostRequest(input.requestId, input.nowIso);
+    if (!existing) return { ok: false, reason: "not_found" };
+    if (existing.status !== "pending") {
+      return { ok: false, reason: "conflict", status: existing.status };
+    }
+    if (existing.hostKeyThumbprint !== input.hostKeyThumbprint) {
+      return { ok: false, reason: "key_mismatch" };
+    }
+    this.sql.exec(
+      `UPDATE host_requests SET status = 'approved', challenge_jwt = ?, decided_at = ?
+       WHERE request_id = ? AND status = 'pending'`,
+      input.challengeJwt,
+      input.nowIso,
+      input.requestId,
+    );
+    return { ok: true, request: this.getHostRequest(input.requestId, input.nowIso)! };
+  }
+
+  decideHostRequestTerminal(input: {
+    readonly requestId: string;
+    readonly nextStatus: "rejected" | "cancelled" | "linked";
+    readonly environmentId?: string;
+    readonly environmentPublicKey?: string;
+    readonly nowIso: string;
+  }):
+    | { readonly ok: true; readonly request: RelayHostRequest }
+    | {
+        readonly ok: false;
+        readonly reason: "not_found" | "key_mismatch" | "conflict";
+        readonly status?: RelayHostRequestStatus;
+      } {
+    this.assertNotDeleted();
+    const existing = this.getHostRequest(input.requestId, input.nowIso);
+    if (!existing) return { ok: false, reason: "not_found" };
+    if (
+      input.environmentId !== undefined &&
+      (existing.environmentId !== input.environmentId ||
+        existing.environmentPublicKey !== input.environmentPublicKey)
+    ) {
+      return { ok: false, reason: "key_mismatch" };
+    }
+    const allowed =
+      input.nextStatus === "linked"
+        ? existing.status === "approved"
+        : existing.status === "pending" ||
+          (input.nextStatus === "cancelled" && existing.status === "approved");
+    if (!allowed) {
+      return { ok: false, reason: "conflict", status: existing.status };
+    }
+    this.sql.exec(
+      `UPDATE host_requests SET status = ?, challenge_jwt = NULL, decided_at = COALESCE(decided_at, ?)
+       WHERE request_id = ?`,
+      input.nextStatus,
+      input.nowIso,
+      input.requestId,
+    );
+    return { ok: true, request: this.getHostRequest(input.requestId, input.nowIso)! };
+  }
+
   /**
    * Authoritative tombstone + durable outbox for cross-DO/D1 account deletion.
    * Preserves `(environmentId, environmentPublicKey)` last-link checks inside each EnvironmentEdgeDO.
@@ -1510,6 +2137,123 @@ export class UserVaultDO implements DurableObject {
         case "/internal/devices/delete":
           this.store.deleteMobileDevice(String(body.deviceId));
           return Response.json({ ok: true });
+        case "/internal/devices/prune-token":
+          this.store.prunePushToken({
+            deviceId: String(body.deviceId),
+            token: String(body.token),
+            tokenKind: body.tokenKind === "live_activity" ? "live_activity" : "push",
+          });
+          return Response.json({ ok: true });
+        case "/internal/activity/publish":
+          return Response.json(
+            this.store.publishAgentActivity({
+              environmentId: String(body.environmentId),
+              threadId: String(body.threadId),
+              state: (body.state ?? null) as RelayAgentActivityState | null,
+              sealedPush: (body.sealedPush ?? null) as RelaySealedPushEnvelope | null,
+              nowIso,
+              nowMs,
+            }),
+          );
+        case "/internal/activity/snapshot":
+          return Response.json({ aggregate: this.store.buildActivityAggregate(nowIso) });
+        case "/internal/notifications/dismiss":
+          return Response.json(
+            this.store.recordPushDismissal({
+              environmentId: String(body.environmentId),
+              notificationEpoch: Number(body.notificationEpoch ?? 1),
+              notificationId: String(body.notificationId),
+              notificationSeq: Number(body.notificationSeq ?? 0),
+              ...(typeof body.senderDeviceId === "string"
+                ? { senderDeviceId: body.senderDeviceId }
+                : {}),
+              nowMs,
+            }),
+          );
+        case "/internal/notifications/dismissals":
+          return Response.json({ dismissals: this.store.listPushDismissals(nowMs) });
+        case "/internal/env-preferences/update":
+          return Response.json(
+            this.store.updateEnvPreferences({
+              environmentId: String(body.environmentId),
+              ...(typeof body.holdWebhooksWhileOffline === "boolean"
+                ? { holdWebhooksWhileOffline: body.holdWebhooksWhileOffline }
+                : {}),
+              ...(typeof body.liveActivitiesEnabled === "boolean"
+                ? { liveActivitiesEnabled: body.liveActivitiesEnabled }
+                : {}),
+              ...(typeof body.mintKeyReadinessJson === "string"
+                ? { mintKeyReadinessJson: body.mintKeyReadinessJson }
+                : {}),
+              nowIso,
+            }),
+          );
+        case "/internal/host-requests/create":
+          return Response.json(
+            this.store.createHostRequest({
+              requestId: String(body.requestId),
+              environmentId: String(body.environmentId),
+              environmentPublicKey: String(body.environmentPublicKey),
+              hostKeyThumbprint: String(body.hostKeyThumbprint),
+              managedTunnelsEnabled: Boolean(body.managedTunnelsEnabled),
+              reported: body.reported as RelayHostRequestReported,
+              observed: (body.observed ?? null) as RelayHostRequest["observed"],
+              expiresAt: String(body.expiresAt),
+              nowIso,
+            }),
+          );
+        case "/internal/host-requests/list":
+          return Response.json({ requests: this.store.listHostRequests(nowIso) });
+        case "/internal/host-requests/poll": {
+          const polled = this.store.pollHostRequest({
+            requestId: String(body.requestId),
+            environmentId: String(body.environmentId),
+            environmentPublicKey: String(body.environmentPublicKey),
+            nowIso,
+          });
+          if (!polled.ok) {
+            return Response.json(
+              { reason: polled.reason },
+              { status: polled.reason === "not_found" ? 404 : 400 },
+            );
+          }
+          return Response.json(polled);
+        }
+        case "/internal/host-requests/approve": {
+          const approved = this.store.approveHostRequest({
+            requestId: String(body.requestId),
+            hostKeyThumbprint: String(body.hostKeyThumbprint),
+            challengeJwt: String(body.challengeJwt),
+            nowIso,
+          });
+          if (!approved.ok) {
+            return Response.json(approved, {
+              status:
+                approved.reason === "not_found" ? 404 : approved.reason === "conflict" ? 409 : 400,
+            });
+          }
+          return Response.json(approved.request);
+        }
+        case "/internal/host-requests/decide": {
+          const decided = this.store.decideHostRequestTerminal({
+            requestId: String(body.requestId),
+            nextStatus: body.nextStatus as "rejected" | "cancelled" | "linked",
+            ...(typeof body.environmentId === "string"
+              ? { environmentId: body.environmentId }
+              : {}),
+            ...(typeof body.environmentPublicKey === "string"
+              ? { environmentPublicKey: body.environmentPublicKey }
+              : {}),
+            nowIso,
+          });
+          if (!decided.ok) {
+            return Response.json(decided, {
+              status:
+                decided.reason === "not_found" ? 404 : decided.reason === "conflict" ? 409 : 400,
+            });
+          }
+          return Response.json(decided.request);
+        }
         case "/internal/account/delete":
           await this.store.requestAccountDeletion(String(body.userId), nowIso, nowMs);
           return Response.json({ ok: true });

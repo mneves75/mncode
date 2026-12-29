@@ -1,0 +1,27 @@
+services:
+  mncode:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    container_name: mncode
+    restart: unless-stopped
+    stop_grace_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      T3CODE_HOME: /data
+      MNCODE_SUPERVISOR_MANAGED: "1"
+      # Optional LAN / Tailscale push fallback:
+      # MNCODE_NTFY_URL: https://ntfy.example.com
+      # MNCODE_NTFY_TOPIC: mncode-alerts
+      # MNCODE_NTFY_TOKEN: ""
+      # MNCODE_PUSH_WEBHOOK_URL: ""
+      # MNCODE_PUSH_WEBHOOK_SECRET: ""
+      # MNCODE_LOCAL_PUSH_ALSO_WHEN_LINKED: "false"
+    ports:
+      - "3773:3773"
+    volumes:
+      - mncode-data:/data
+
+volumes:
+  mncode-data:
