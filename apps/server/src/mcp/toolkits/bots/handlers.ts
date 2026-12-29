@@ -897,12 +897,40 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
   ),
   bot_work_spawn: McpToolAccess.writesEnvironment((input) =>
     Effect.gen(function* () {
+      const ctx = yield* resolveBotCallerContext;
+      yield* assertUserStarted(ctx.origin, "spawn worktree workers");
+      if (ctx.callerBotId !== undefined && input.botId !== ctx.callerBotId) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: "A bot may only spawn worktree workers for itself.",
+        });
+      }
+      if (ctx.callerBotId !== undefined) {
+        const store = yield* BotStore.BotStore;
+        const [callerBot, botSettings] = yield* Effect.all([
+          store.getBot(ctx.callerBotId).pipe(Effect.mapError(mapStoreError)),
+          store.getGlobalSettings().pipe(Effect.mapError(mapStoreError)),
+        ]);
+        if (
+          callerBot !== null &&
+          !resolveBotExecutionControls(callerBot, botSettings).useWorkerAgents
+        ) {
+          return yield* new OrchestratorMcpFailure({
+            code: "capability_denied",
+            message:
+              "Worker agent delegation is disabled for this bot. Complete the work directly in this conversation.",
+          });
+        }
+      }
       const workOpt = yield* Effect.serviceOption(BotWorkService.BotWorkService);
       if (Option.isNone(workOpt)) {
         return yield* invalidBot("BotWorkService is unavailable.");
       }
       const item = yield* workOpt.value
-        .spawnWorktreeWorker(input)
+        .spawnWorktreeWorker({
+          ...input,
+          parentThreadId: ctx.scope.thread?.threadId ?? input.parentThreadId,
+        })
         .pipe(Effect.mapError(mapBotError));
       return { item };
     }),
@@ -919,6 +947,14 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
   ),
   bot_room_create: McpToolAccess.writesEnvironment((input) =>
     Effect.gen(function* () {
+      const ctx = yield* resolveBotCallerContext;
+      yield* assertUserStarted(ctx.origin, "create bot rooms");
+      if (ctx.callerBotId !== undefined && input.leadBotId !== ctx.callerBotId) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: "A bot may only create rooms where it is the lead bot.",
+        });
+      }
       const roomsOpt = yield* Effect.serviceOption(BotRoomService.BotRoomService);
       if (Option.isNone(roomsOpt)) {
         return yield* invalidBot("BotRoomService is unavailable.");

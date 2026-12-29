@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { shouldRequireBiometricUnlock } from "@t3tools/client-runtime/state/biometric-lock";
 import { msg } from "gt-i18n";
 import { useEffect, useRef, useState } from "react";
+import { Platform } from "nitro-ui-core";
 import { Text, View } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
@@ -16,7 +17,7 @@ export function BiometricLockGate() {
   const m = useMessages();
   const theme = useTheme();
   const preferences = useAtomValue(preferencesAtom);
-  const enabled = preferences.biometricAppLockEnabled;
+  const enabled = Platform.OS === "ios" && preferences.biometricAppLockEnabled;
   const graceSeconds = preferences.biometricLockGraceSeconds;
 
   const backgroundedUptimeRef = useRef<number | null>(null);

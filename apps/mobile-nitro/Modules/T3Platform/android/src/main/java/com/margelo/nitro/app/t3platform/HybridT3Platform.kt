@@ -805,12 +805,12 @@ class HybridT3Platform : HybridT3PlatformSpec() {
 
   override fun monotonicUptimeMs(): Double = SystemClock.elapsedRealtime().toDouble()
 
-  override fun authenticateBiometrics(reason: String): Promise<Boolean> = Promise.resolved(true)
+  override fun authenticateBiometrics(reason: String): Promise<Boolean> = Promise.resolved(false)
 
   override fun setPushSealKey(environmentId: String, base64Key: String?) {
-    val prefs = AndroidHost.context.getSharedPreferences(PUSH_PREFS, Context.MODE_PRIVATE)
-    if (base64Key.isNullOrEmpty()) prefs.edit().remove("key.$environmentId").apply()
-    else prefs.edit().putString("key.$environmentId", base64Key).apply()
+    val keyName = "t3.push.sealKey.$environmentId"
+    if (base64Key.isNullOrEmpty()) removeSecureItem(keyName)
+    else setSecureItem(keyName, base64Key)
   }
 
   override fun readPushDismissalLedgerJson(): String {

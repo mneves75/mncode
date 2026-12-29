@@ -1,0 +1,16 @@
+.git
+.scratch
+**/.scratch
+.t3
+.env
+.env.*
+.dev.vars
+**/wrangler.local.jsonc
+node_modules
+**/node_modules
+.turbo
+.nitro
+apps/mobile-nitro/android/app/build
+apps/mobile/ios/build
+*.log
+.DS_Store

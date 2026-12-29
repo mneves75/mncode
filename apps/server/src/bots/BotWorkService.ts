@@ -83,19 +83,22 @@ const make = Effect.gen(function* () {
         message: "Bot not found or archived.",
       });
     }
-    const launched = yield* botService.launchThread({
-      botId: bot.id,
-      projectId: input.projectId as ProjectId,
-      kind: "managed",
-      parentThreadId: input.parentThreadId,
-      title: input.title,
-      prompt: input.prompt,
-      workspaceStrategy: {
-        type: "worktree",
-        baseRef: (input.baseRef ?? "HEAD") as typeof GitRefName.Type,
-        ...(input.branch !== undefined ? { branch: input.branch as typeof GitRefName.Type } : {}),
+    const launched = yield* botService.launchThread(
+      {
+        botId: bot.id,
+        projectId: input.projectId as ProjectId,
+        kind: "managed",
+        parentThreadId: input.parentThreadId,
+        title: input.title,
+        prompt: input.prompt,
+        workspaceStrategy: {
+          type: "worktree",
+          baseRef: (input.baseRef ?? "HEAD") as typeof GitRefName.Type,
+          ...(input.branch !== undefined ? { branch: input.branch as typeof GitRefName.Type } : {}),
+        },
       },
-    });
+      { enforceRateLimit: true, autonomousSource: "routine" },
+    );
     const shell = Option.isSome(orchestratorOpt)
       ? yield* orchestratorOpt.value
           .getThreadShell(launched.threadId)
