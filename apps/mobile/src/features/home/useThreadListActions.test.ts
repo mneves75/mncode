@@ -453,10 +453,17 @@ describe("thread action undo", () => {
   });
 
   // regression: #21401 restore archive and thread action undo
-  it("expires undo after five seconds", async () => {
+  it("expires undo five seconds after both pointer and focus leave", async () => {
     vi.useFakeTimers();
     await useThreadListActions().unpinThread(makeThread());
-    const undo = readThreadUndoNotice()!.undo;
+    const { undo, hold } = readThreadUndoNotice()!;
+    hold("focus", true);
+    hold("pointer", true);
+    vi.advanceTimersByTime(5_000);
+    hold("pointer", false);
+    vi.advanceTimersByTime(5_000);
+    expect(readThreadUndoNotice()?.undo).toBe(undo);
+    hold("focus", false);
     vi.advanceTimersByTime(5_000);
     expect(readThreadUndoNotice()).toBeNull();
     await undo();

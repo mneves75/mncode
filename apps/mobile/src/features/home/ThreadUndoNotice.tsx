@@ -1,5 +1,5 @@
 import { useAndroidFloatingTabs } from "../settings/appearance/AppearancePreferencesProvider";
-import { type ReactNode, use, useRef, useState } from "react";
+import { type ReactNode, use, useEffect, useRef, useState } from "react";
 import { useKeyboardState } from "react-native-keyboard-controller";
 import { Platform, View } from "react-native";
 import { part, plural, useGT } from "gt-react-native";
@@ -67,8 +67,17 @@ export function ThreadUndoNotice(props: {
   // Kept while the undo notice stands in for the pill; cleared once the slot is empty.
   const pillHeight = useRef<number | null>(null);
   if (instance.notice !== notice) setInstance({ notice, key: instance.key + 1 });
-  if (!props.visible) return null;
   const hasSelectionBar = props.selectionBar !== undefined && props.selectionBar !== null;
+  const visibleNotice = props.visible && !hasSelectionBar ? notice : null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- native focus and pointer events can end without a leave when the slot disappears
+  useEffect(
+    () => () => {
+      visibleNotice?.hold("pointer", false);
+      visibleNotice?.hold("focus", false);
+    },
+    [visibleNotice],
+  );
+  if (!props.visible) return null;
   const foldedResting =
     rootMetrics?.hasHinge &&
     rootMetrics.horizontalSizeClass === "compact" &&
@@ -146,6 +155,11 @@ export function ThreadUndoNotice(props: {
       className="absolute z-[100]"
       style={{ bottom, ...horizontalInsets }}
       pointerEvents="box-none"
+      onPointerEnter={() => visibleNotice?.hold("pointer", true)}
+      onPointerLeave={() => visibleNotice?.hold("pointer", false)}
+      onPointerCancel={() => visibleNotice?.hold("pointer", false)}
+      onFocus={() => visibleNotice?.hold("focus", true)}
+      onBlur={() => visibleNotice?.hold("focus", false)}
       // Also fires when the slot moves, such as above the keyboard, so the clearance follows it.
       onLayout={(event) => {
         const height = event.nativeEvent.layout.height;

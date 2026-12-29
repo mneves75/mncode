@@ -627,7 +627,11 @@ describe("mobile task permissions", () => {
     await requests.onRespondToApproval(RuntimeRequestId.make("approval"), "accept");
     expect(state.approve).not.toHaveBeenCalled();
     state.grantedEnvironments.add("secondary");
-    await requests.onRespondToApproval(RuntimeRequestId.make("approval"), "accept");
+    await Promise.all([
+      requests.onRespondToApproval(RuntimeRequestId.make("approval"), "accept"),
+      requests.onRespondToApproval(RuntimeRequestId.make("approval"), "decline"),
+    ]);
+    expect(state.approve).toHaveBeenCalledTimes(1);
     expect(state.approve).toHaveBeenCalledWith({
       environmentId: "secondary",
       input: { threadId: "thread", requestId: "approval", decision: "accept" },
