@@ -251,7 +251,7 @@ export function BotSettingsTab({
               return (
                 <label
                   key={project.id}
-                  className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent/50"
+                  className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent/50 [@media(pointer:coarse)]:min-h-11"
                 >
                   <Checkbox
                     checked={checked}

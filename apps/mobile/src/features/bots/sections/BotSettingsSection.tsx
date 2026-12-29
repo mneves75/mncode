@@ -282,7 +282,7 @@ export function BotSettingsSection(props: {
               {gt`When off, blocks mncode delegation and handoffs so this bot replies directly.`}
             </Text>
           </View>
-          <Text textRole="footnote" className="font-t3-medium text-primary">
+          <Text textRole="footnote" className="shrink-0 font-t3-medium text-primary">
             {modeLabel(botWorkersMode, serverSettings?.defaultUseWorkerAgents ?? true)}
           </Text>
         </Pressable>
@@ -302,7 +302,7 @@ export function BotSettingsSection(props: {
               {gt`When off, skips completed-run inbox tracking and asks for inline replies.`}
             </Text>
           </View>
-          <Text textRole="footnote" className="font-t3-medium text-primary">
+          <Text textRole="footnote" className="shrink-0 font-t3-medium text-primary">
             {modeLabel(botTrackTasksMode, serverSettings?.defaultTrackTasksAndQuestions ?? true)}
           </Text>
         </Pressable>
@@ -328,6 +328,7 @@ export function BotSettingsSection(props: {
               onChangeText={setMaxRunsInput}
               editable={canUpdateSettings && !saving}
               keyboardType="number-pad"
+              style={{ fontVariant: ["tabular-nums"] }}
               className="rounded-xl border border-border bg-screen px-3.5 py-2.5 text-base text-foreground"
             />
           </View>

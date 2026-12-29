@@ -549,11 +549,13 @@ function SendIssueToBot(props: { readonly detail: IssueDetail }) {
           }}
         />
       </View>
-      {errorText !== null ? (
-        <Text fontSize={12} color={theme.danger}>
-          {errorText}
-        </Text>
-      ) : null}
+      <View layout={{ minHeight: 16 }}>
+        {errorText !== null ? (
+          <Text fontSize={12} color={theme.danger}>
+            {errorText}
+          </Text>
+        ) : null}
+      </View>
     </View>
   );
 }

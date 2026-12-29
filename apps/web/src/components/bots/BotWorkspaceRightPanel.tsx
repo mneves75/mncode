@@ -63,7 +63,7 @@ export function BotWorkspaceRightPanel({
       <div
         role="tablist"
         aria-label={gt`Bot sections`}
-        className="flex shrink-0 items-center gap-0.5 overflow-x-auto border-b px-2 py-1.5"
+        className="flex shrink-0 items-center gap-0.5 overflow-x-auto border-b px-2 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         onKeyDown={(event) => {
           if (
             event.altKey ||
