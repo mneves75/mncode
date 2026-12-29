@@ -1010,7 +1010,6 @@ describe("BotService end-to-end lifecycle, Hatch, multi-project, nested threads 
               projectId: projA,
             });
             assert.isNotNull(initialCtx);
-            assert.include(initialCtx!.revision, ":w1:t1");
             assert.notInclude(initialCtx!.text, "<bot_execution_policy>");
 
             yield* bots.updateSettings({
@@ -1022,23 +1021,44 @@ describe("BotService end-to-end lifecycle, Hatch, multi-project, nested threads 
               projectId: projA,
             });
             assert.isNotNull(inheritedOffCtx);
-            assert.include(inheritedOffCtx!.revision, ":w0:t0");
+            assert.notEqual(inheritedOffCtx!.revision, initialCtx!.revision);
             assert.include(inheritedOffCtx!.text, "Direct execution mode");
             assert.include(inheritedOffCtx!.text, "Direct reply mode");
 
             yield* bots.update({
               botId: bot.id,
               useWorkerAgents: true,
-              trackTasksAndQuestions: null,
+              trackTasksAndQuestions: false,
             });
+            const reloadedOverride = yield* bots.get(bot.id);
+            assert.equal(reloadedOverride.useWorkerAgents, true);
+            assert.equal(reloadedOverride.trackTasksAndQuestions, false);
             const overrideCtx = yield* turnContext.resolve({
               threadId: main.threadId,
               projectId: projA,
             });
             assert.isNotNull(overrideCtx);
-            assert.include(overrideCtx!.revision, ":w1:t0");
+            assert.notEqual(overrideCtx!.revision, inheritedOffCtx!.revision);
             assert.notInclude(overrideCtx!.text, "Direct execution mode");
             assert.include(overrideCtx!.text, "Direct reply mode");
+
+            // Resetting explicit true/false overrides back to null must clear persisted values and re-inherit defaults.
+            yield* bots.update({
+              botId: bot.id,
+              useWorkerAgents: null,
+              trackTasksAndQuestions: null,
+            });
+            const reloadedReset = yield* bots.get(bot.id);
+            assert.isNull(reloadedReset.useWorkerAgents ?? null);
+            assert.isNull(reloadedReset.trackTasksAndQuestions ?? null);
+            const resetCtx = yield* turnContext.resolve({
+              threadId: main.threadId,
+              projectId: projA,
+            });
+            assert.isNotNull(resetCtx);
+            assert.notEqual(resetCtx!.revision, overrideCtx!.revision);
+            assert.include(resetCtx!.text, "Direct execution mode");
+            assert.include(resetCtx!.text, "Direct reply mode");
           }).pipe(Effect.provide(makeLayer(tmpDir, {})));
         }),
       ).pipe(Effect.provide(NodeServices.layer)),

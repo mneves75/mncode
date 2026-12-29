@@ -2,7 +2,7 @@ import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { issueEventSentence } from "@t3tools/client-runtime/issue-presentation";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
-import { formatIssueForBotPrompt } from "@t3tools/client-runtime/state/bots";
+import { buildIssueBotLaunchInput, filterBotsForIssue } from "@t3tools/client-runtime/state/bots";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { createIssueCommentPager } from "@t3tools/client-runtime/state/issues";
 import type { BotSummary } from "@t3tools/contracts/bots";
@@ -250,8 +250,9 @@ function SendIssueToBot(props: {
   const openThread = useOpenThread();
   const { environmentId, input: targetInput } = issueTarget(props.params);
   const canLaunch = useAtomValue(botEnvironment.threadsLaunch.permissionAtom(environmentId));
-  const activeBots = useEnvironmentBots(environmentId, { includeArchived: false }).filter(
-    (bot) => bot.archivedAt === null,
+  const activeBots = filterBotsForIssue(
+    useEnvironmentBots(environmentId, { includeArchived: false }),
+    targetInput.projectId,
   );
   const launchBotThread = useAtomCommand(botEnvironment.threadsLaunch, { reportFailure: false });
   const [sending, setSending] = useState(false);
@@ -261,26 +262,20 @@ function SendIssueToBot(props: {
   const sendToBot = async (bot: BotSummary) => {
     if (sending) return;
     setSending(true);
-    const projectAllowed =
-      targetInput.projectId !== undefined &&
-      (bot.assignedProjectIds.length === 0 ||
-        bot.assignedProjectIds.includes(targetInput.projectId));
     const result = await launchBotThread({
       environmentId,
-      input: {
-        botId: bot.id,
-        ...(projectAllowed ? { projectId: targetInput.projectId } : {}),
-        title: `${props.issue.displayKey}: ${props.issue.title}`.slice(0, 120),
-        prompt: formatIssueForBotPrompt({
+      input: buildIssueBotLaunchInput({
+        bot,
+        projectId: targetInput.projectId,
+        issue: {
           displayKey: props.issue.displayKey,
           title: props.issue.title,
           url: props.issue.url,
           state: props.issue.state.name,
           labels: props.issue.labels,
           body: props.issue.body,
-        }),
-        ...(bot.mainThreadId !== null ? { parentThreadId: bot.mainThreadId } : {}),
-      },
+        },
+      }),
     });
     setSending(false);
     if (AsyncResult.isFailure(result)) {

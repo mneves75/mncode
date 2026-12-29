@@ -20,6 +20,7 @@ import {
   BotId,
   EnvironmentId,
   IsoDateTime,
+  ProjectId,
   ThreadId,
 } from "@t3tools/contracts/baseSchemas";
 import type { BotListResult, BotManagedThreadLink, BotSummary } from "@t3tools/contracts/bots";
@@ -32,8 +33,10 @@ import { EnvironmentRegistry } from "../connection/registry.ts";
 import { EnvironmentSupervisor } from "../connection/supervisor.ts";
 import type { RpcSession } from "../rpc/session.ts";
 import {
+  buildIssueBotLaunchInput,
   collectBotOwnedThreadIds,
   createBotEnvironmentAtoms,
+  filterBotsForIssue,
   filterOutBotOwnedSidebarThreads,
   formatComposerBotMention,
   groupBotNestedThreads,
@@ -753,4 +756,59 @@ describe("createBotEnvironmentAtoms reactive streams, permissions & commands", (
         expect(calls.some((c) => c.method === WS_METHODS.botsConnectedAppsConfigure)).toBe(true);
       }),
   );
+
+  it("filters issue recipients to compatible active bots and omits disallowed projectId", () => {
+    const projA = ProjectId.make("proj-a");
+    const projB = ProjectId.make("proj-b");
+    const scratchBot = makeBotSummary({
+      id: "b-scratch",
+      handle: "scratch",
+      name: "Scratch",
+      assignedProjectIds: [],
+      mainThreadId: ThreadId.make("t-scratch"),
+    });
+    const projABot = makeBotSummary({
+      id: "b-a",
+      handle: "alpha",
+      name: "Alpha",
+      assignedProjectIds: [projA],
+    });
+    const projBBot = makeBotSummary({
+      id: "b-b",
+      handle: "beta",
+      name: "Beta",
+      assignedProjectIds: [projB],
+    });
+    const archivedABot = makeBotSummary({
+      id: "b-arch",
+      handle: "old",
+      name: "Old",
+      assignedProjectIds: [projA],
+      archivedAt: IsoDateTime.make("2026-12-01T00:00:00.000Z"),
+    });
+    const allBots = [scratchBot, projABot, projBBot, archivedABot];
+
+    expect(filterBotsForIssue(allBots, projA).map((bot) => bot.id)).toEqual([
+      scratchBot.id,
+      projABot.id,
+    ]);
+    expect(filterBotsForIssue(allBots, undefined).map((bot) => bot.id)).toEqual([scratchBot.id]);
+
+    const issue = {
+      displayKey: "#42",
+      title: "Fix reset",
+      url: "https://example.com/42",
+      state: "open",
+      labels: [{ name: "bug" }],
+      body: "Details",
+    };
+    const matched = buildIssueBotLaunchInput({ bot: scratchBot, issue, projectId: projA });
+    expect(matched.projectId).toBe(projA);
+    expect(matched.parentThreadId).toBe(scratchBot.mainThreadId);
+    expect(matched.title).toBe("#42: Fix reset");
+    expect(matched.prompt).toContain("Issue #42: Fix reset");
+
+    const crossProject = buildIssueBotLaunchInput({ bot: projBBot, issue, projectId: projA });
+    expect("projectId" in crossProject).toBe(false);
+  });
 });

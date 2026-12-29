@@ -1139,22 +1139,33 @@ const make = Effect.gen(function* () {
       );
     }
     const baseIdentityText = (identity?.content ?? bot.rolePrompt).trim();
-    const identityText =
+    const policyBlock =
       policyLines.length === 0
-        ? baseIdentityText
-        : [
-            baseIdentityText,
-            `<bot_execution_policy>\n${policyLines.join("\n")}\n</bot_execution_policy>`,
-          ]
-            .filter((part) => part.length > 0)
-            .join("\n\n");
-    if (identityText.length > 0 && remainingBudget > 0) {
-      const identitySection = wrapBoundedTrustSection(
-        '<bot_identity trust="trusted">',
-        identityText,
-        "</bot_identity>",
-        remainingBudget,
-      );
+        ? ""
+        : `<bot_execution_policy>\n${policyLines.join("\n")}\n</bot_execution_policy>`;
+    if ((baseIdentityText.length > 0 || policyBlock.length > 0) && remainingBudget > 0) {
+      const openTag = '<bot_identity trust="trusted">';
+      const closeTag = "</bot_identity>";
+      let identitySection: string;
+      if (policyBlock.length === 0) {
+        identitySection = wrapBoundedTrustSection(
+          openTag,
+          baseIdentityText,
+          closeTag,
+          remainingBudget,
+        );
+      } else {
+        const escapedBase = escapeTrustBoundaryTags(baseIdentityText);
+        const separator = escapedBase.length > 0 ? "\n\n" : "";
+        const reservedBytes = textEncoder.encode(
+          `${openTag}\n${separator}${policyBlock}\n${closeTag}`,
+        ).byteLength;
+        const availableBaseBytes = Math.max(0, remainingBudget - reservedBytes);
+        const boundedBase =
+          escapedBase.length > 0 ? truncateUtf8Safe(escapedBase, availableBaseBytes) : "";
+        const body = boundedBase.length > 0 ? `${boundedBase}\n\n${policyBlock}` : policyBlock;
+        identitySection = `${openTag}\n${body}\n${closeTag}`;
+      }
       sections.push(identitySection);
       remainingBudget = Math.max(
         0,

@@ -772,8 +772,13 @@ const make = Effect.gen(function* () {
               ? existing.identityHash
               : yield* memory.hashContent(nextRolePrompt);
 
+          const {
+            useWorkerAgents: existingUseWorkerAgents,
+            trackTasksAndQuestions: existingTrackTasksAndQuestions,
+            ...existingWithoutExecutionControls
+          } = existing;
           const updated: BotRecord = {
-            ...existing,
+            ...existingWithoutExecutionControls,
             name: input.name ?? existing.name,
             handle: nextHandle,
             ...(input.title === undefined
@@ -847,16 +852,17 @@ const make = Effect.gen(function* () {
                 : { freezePromptPrefix: existing.freezePromptPrefix }
               : { freezePromptPrefix: input.freezePromptPrefix }),
             ...(input.useWorkerAgents === undefined
-              ? existing.useWorkerAgents === undefined
+              ? existingUseWorkerAgents === undefined || existingUseWorkerAgents === null
                 ? {}
-                : { useWorkerAgents: existing.useWorkerAgents }
+                : { useWorkerAgents: existingUseWorkerAgents }
               : input.useWorkerAgents === null
                 ? {}
                 : { useWorkerAgents: input.useWorkerAgents }),
             ...(input.trackTasksAndQuestions === undefined
-              ? existing.trackTasksAndQuestions === undefined
+              ? existingTrackTasksAndQuestions === undefined ||
+                existingTrackTasksAndQuestions === null
                 ? {}
-                : { trackTasksAndQuestions: existing.trackTasksAndQuestions }
+                : { trackTasksAndQuestions: existingTrackTasksAndQuestions }
               : input.trackTasksAndQuestions === null
                 ? {}
                 : { trackTasksAndQuestions: input.trackTasksAndQuestions }),

@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
+  cycleExecutionControlMode,
   executionControlModeFromValue,
   executionControlValueFromMode,
   formatNotificationModeLabel,
@@ -9,7 +10,8 @@ import {
   normalizeTelegramPairingCode,
   type BotExecutionControlMode,
 } from "@t3tools/client-runtime/state/bots";
-import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { BotSummary } from "@t3tools/contracts/bots";
 import { msg } from "gt-i18n";
 import { useState } from "react";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
@@ -574,144 +576,170 @@ export function BotDetailScreen() {
         </GroupedSection>
       ) : null}
 
-      {section === "settings"
-        ? (() => {
-            const serverSettings = settingsQuery.data?.settings ?? null;
-            const defaultWorkers = serverSettings?.defaultUseWorkerAgents ?? true;
-            const defaultTrackTasks = serverSettings?.defaultTrackTasksAndQuestions ?? true;
-            const workersMode = executionControlModeFromValue(bot.useWorkerAgents);
-            const trackMode = executionControlModeFromValue(bot.trackTasksAndQuestions);
-            const cycleMode = (mode: BotExecutionControlMode): BotExecutionControlMode =>
-              mode === "inherit" ? "on" : mode === "on" ? "off" : "inherit";
-            const modeText = (mode: BotExecutionControlMode, fallback: boolean) =>
-              mode === "on"
-                ? m(msg("On"))
-                : mode === "off"
-                  ? m(msg("Off"))
-                  : fallback
-                    ? m(msg("Default (On)"))
-                    : m(msg("Default (Off)"));
-            const updateControl = async (
-              field: "useWorkerAgents" | "trackTasksAndQuestions",
-              mode: BotExecutionControlMode,
-            ) => {
-              if (!canUpdate || busyId !== null) return;
-              setBusyId(field);
-              setActionError(null);
-              const value = executionControlValueFromMode(mode);
-              const result = await runBotCommand(botEnvironment.update, {
-                environmentId,
-                input:
-                  field === "useWorkerAgents"
-                    ? { botId: bot.id, useWorkerAgents: value }
-                    : { botId: bot.id, trackTasksAndQuestions: value },
-              });
-              setBusyId(null);
-              if (result._tag === "Failure") {
-                const failure = squashAtomCommandFailure(result);
-                setActionError(
-                  failure instanceof Error
-                    ? failure.message
-                    : m(msg("Could not update bot settings.")),
-                );
-              }
-            };
-            const toggleGlobal = async (
-              field: "defaultUseWorkerAgents" | "defaultTrackTasksAndQuestions",
-              nextValue: boolean,
-            ) => {
-              if (!canUpdateSettings || busyId !== null) return;
-              setBusyId(field);
-              setActionError(null);
-              const result = await runBotCommand(botEnvironment.settingsUpdate, {
-                environmentId,
-                input:
-                  field === "defaultUseWorkerAgents"
-                    ? { defaultUseWorkerAgents: nextValue }
-                    : { defaultTrackTasksAndQuestions: nextValue },
-              });
-              setBusyId(null);
-              if (result._tag === "Failure") {
-                const failure = squashAtomCommandFailure(result);
-                setActionError(
-                  failure instanceof Error
-                    ? failure.message
-                    : m(msg("Could not update environment bot settings.")),
-                );
-              }
-            };
-            return (
-              <>
-                <GroupedSection
-                  key="execution-settings"
-                  separated
-                  title={m(msg("Execution mode"))}
-                  footer={m(
-                    msg(
-                      "Security approvals and blocking prompts remain active even when tracking is off.",
-                    ),
-                  )}
-                >
-                  <GroupedRow
-                    title={m(msg("Use worker agents"))}
-                    detail={modeText(workersMode, defaultWorkers)}
-                    onPress={
-                      canUpdate && busyId === null
-                        ? () => void updateControl("useWorkerAgents", cycleMode(workersMode))
-                        : undefined
-                    }
-                  />
-                  <GroupedRow
-                    title={m(msg("Track tasks and questions"))}
-                    detail={modeText(trackMode, defaultTrackTasks)}
-                    onPress={
-                      canUpdate && busyId === null
-                        ? () => void updateControl("trackTasksAndQuestions", cycleMode(trackMode))
-                        : undefined
-                    }
-                  />
-                  <GroupedRow
-                    title={m(msg("Workers by default"))}
-                    detail={defaultWorkers ? m(msg("On")) : m(msg("Off"))}
-                    onPress={
-                      canUpdateSettings && busyId === null
-                        ? () => void toggleGlobal("defaultUseWorkerAgents", !defaultWorkers)
-                        : undefined
-                    }
-                  />
-                  <GroupedRow
-                    title={m(msg("Track tasks by default"))}
-                    detail={defaultTrackTasks ? m(msg("On")) : m(msg("Off"))}
-                    onPress={
-                      canUpdateSettings && busyId === null
-                        ? () =>
-                            void toggleGlobal("defaultTrackTasksAndQuestions", !defaultTrackTasks)
-                        : undefined
-                    }
-                  />
-                </GroupedSection>
-                <GroupedSection key="settings" separated title={m(msg("Delivery & routing"))}>
-                  <GroupedRow
-                    title={m(msg("Notification mode"))}
-                    detail={m(formatNotificationModeLabel(bot.notificationMode))}
-                  />
-                  <GroupedRow
-                    title={m(msg("Quiet hours"))}
-                    detail={typeof quietLabel === "string" ? quietLabel : m(quietLabel)}
-                  />
-                  <GroupedRow
-                    title={m(msg("Smart routing"))}
-                    detail={bot.allowSmartRouting ? m(msg("On")) : m(msg("Off"))}
-                  />
-                  <GroupedRow
-                    title={m(msg("Freeze prompt prefix"))}
-                    detail={bot.freezePromptPrefix ? m(msg("On")) : m(msg("Off"))}
-                  />
-                </GroupedSection>
-              </>
-            );
-          })()
-        : null}
+      {section === "settings" ? (
+        <BotSettingsSections
+          environmentId={environmentId}
+          bot={bot}
+          defaultWorkers={settingsQuery.data?.settings?.defaultUseWorkerAgents ?? true}
+          defaultTrackTasks={settingsQuery.data?.settings?.defaultTrackTasksAndQuestions ?? true}
+          quietLabel={quietLabel}
+          canUpdate={canUpdate}
+          canUpdateSettings={canUpdateSettings}
+          busyId={busyId}
+          setBusyId={setBusyId}
+          setActionError={setActionError}
+        />
+      ) : null}
     </ScrollPage>
+  );
+}
+
+function BotSettingsSections(props: {
+  readonly environmentId: EnvironmentId;
+  readonly bot: BotSummary;
+  readonly defaultWorkers: boolean;
+  readonly defaultTrackTasks: boolean;
+  readonly quietLabel: ReturnType<typeof formatQuietHoursSummary>;
+  readonly canUpdate: boolean;
+  readonly canUpdateSettings: boolean;
+  readonly busyId: string | null;
+  readonly setBusyId: (id: string | null) => void;
+  readonly setActionError: (error: string | null) => void;
+}) {
+  const m = useMessages();
+  const {
+    environmentId,
+    bot,
+    defaultWorkers,
+    defaultTrackTasks,
+    busyId,
+    setBusyId,
+    setActionError,
+  } = props;
+  const workersMode = executionControlModeFromValue(bot.useWorkerAgents);
+  const trackMode = executionControlModeFromValue(bot.trackTasksAndQuestions);
+  const modeText = (mode: BotExecutionControlMode, fallback: boolean) =>
+    mode === "on"
+      ? m(msg("On"))
+      : mode === "off"
+        ? m(msg("Off"))
+        : fallback
+          ? m(msg("Default (On)"))
+          : m(msg("Default (Off)"));
+  const updateControl = async (
+    field: "useWorkerAgents" | "trackTasksAndQuestions",
+    mode: BotExecutionControlMode,
+  ) => {
+    if (!props.canUpdate || busyId !== null) return;
+    setBusyId(field);
+    setActionError(null);
+    const value = executionControlValueFromMode(mode);
+    const result = await runBotCommand(botEnvironment.update, {
+      environmentId,
+      input:
+        field === "useWorkerAgents"
+          ? { botId: bot.id, useWorkerAgents: value }
+          : { botId: bot.id, trackTasksAndQuestions: value },
+    });
+    setBusyId(null);
+    if (result._tag === "Failure") {
+      const failure = squashAtomCommandFailure(result);
+      setActionError(
+        failure instanceof Error ? failure.message : m(msg("Could not update bot settings.")),
+      );
+    }
+  };
+  const toggleGlobal = async (
+    field: "defaultUseWorkerAgents" | "defaultTrackTasksAndQuestions",
+    nextValue: boolean,
+  ) => {
+    if (!props.canUpdateSettings || busyId !== null) return;
+    setBusyId(field);
+    setActionError(null);
+    const result = await runBotCommand(botEnvironment.settingsUpdate, {
+      environmentId,
+      input:
+        field === "defaultUseWorkerAgents"
+          ? { defaultUseWorkerAgents: nextValue }
+          : { defaultTrackTasksAndQuestions: nextValue },
+    });
+    setBusyId(null);
+    if (result._tag === "Failure") {
+      const failure = squashAtomCommandFailure(result);
+      setActionError(
+        failure instanceof Error
+          ? failure.message
+          : m(msg("Could not update environment bot settings.")),
+      );
+    }
+  };
+
+  return (
+    <>
+      <GroupedSection
+        key="execution-settings"
+        separated
+        title={m(msg("Execution mode"))}
+        footer={m(
+          msg("Security approvals and blocking prompts remain active even when tracking is off."),
+        )}
+      >
+        <GroupedRow
+          title={m(msg("Use worker agents"))}
+          detail={modeText(workersMode, defaultWorkers)}
+          onPress={
+            props.canUpdate && busyId === null
+              ? () => void updateControl("useWorkerAgents", cycleExecutionControlMode(workersMode))
+              : undefined
+          }
+        />
+        <GroupedRow
+          title={m(msg("Track tasks and questions"))}
+          detail={modeText(trackMode, defaultTrackTasks)}
+          onPress={
+            props.canUpdate && busyId === null
+              ? () =>
+                  void updateControl("trackTasksAndQuestions", cycleExecutionControlMode(trackMode))
+              : undefined
+          }
+        />
+        <GroupedRow
+          title={m(msg("Workers by default"))}
+          detail={defaultWorkers ? m(msg("On")) : m(msg("Off"))}
+          onPress={
+            props.canUpdateSettings && busyId === null
+              ? () => void toggleGlobal("defaultUseWorkerAgents", !defaultWorkers)
+              : undefined
+          }
+        />
+        <GroupedRow
+          title={m(msg("Track tasks by default"))}
+          detail={defaultTrackTasks ? m(msg("On")) : m(msg("Off"))}
+          onPress={
+            props.canUpdateSettings && busyId === null
+              ? () => void toggleGlobal("defaultTrackTasksAndQuestions", !defaultTrackTasks)
+              : undefined
+          }
+        />
+      </GroupedSection>
+      <GroupedSection key="settings" separated title={m(msg("Delivery & routing"))}>
+        <GroupedRow
+          title={m(msg("Notification mode"))}
+          detail={m(formatNotificationModeLabel(bot.notificationMode))}
+        />
+        <GroupedRow
+          title={m(msg("Quiet hours"))}
+          detail={typeof props.quietLabel === "string" ? props.quietLabel : m(props.quietLabel)}
+        />
+        <GroupedRow
+          title={m(msg("Smart routing"))}
+          detail={bot.allowSmartRouting ? m(msg("On")) : m(msg("Off"))}
+        />
+        <GroupedRow
+          title={m(msg("Freeze prompt prefix"))}
+          detail={bot.freezePromptPrefix ? m(msg("On")) : m(msg("Off"))}
+        />
+      </GroupedSection>
+    </>
   );
 }

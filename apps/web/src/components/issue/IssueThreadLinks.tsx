@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
-import { formatIssueForBotPrompt } from "@t3tools/client-runtime/state/bots";
+import { buildIssueBotLaunchInput, filterBotsForIssue } from "@t3tools/client-runtime/state/bots";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { visibleLinkedThreads } from "@t3tools/client-runtime/state/threads";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
@@ -83,7 +83,7 @@ export function IssueThreadLinks({
   const unlink = useAtomCommand(threadEnvironment.unlinkIssue, { reportFailure: false });
   const launchBotThread = useAtomCommand(botsEnvironment.threadsLaunch, { reportFailure: false });
   const canLaunchBot = useAtomValue(botsEnvironment.threadsLaunch.permissionAtom(environmentId));
-  const activeBots = useBotSummaries(environmentId).filter((bot) => bot.archivedAt === null);
+  const activeBots = filterBotsForIssue(useBotSummaries(environmentId), reference.projectId);
   const hiddenKeys = useAtomValue(environmentThreadShells.hiddenThreadKeysAtom);
   const hidingAnywhere = useAnyEnvironmentHiding();
   const loadedThreadRefs = useEnvironmentThreadRefs(environmentId);
@@ -102,25 +102,20 @@ export function IssueThreadLinks({
   const sendToBot = async (bot: BotSummary) => {
     if (sendingToBot) return;
     setSendingToBot(true);
-    const projectAllowed =
-      reference.projectId !== undefined &&
-      (bot.assignedProjectIds.length === 0 || bot.assignedProjectIds.includes(reference.projectId));
     const result = await launchBotThread({
       environmentId,
-      input: {
-        botId: bot.id,
-        ...(projectAllowed ? { projectId: reference.projectId } : {}),
-        title: `${issue.displayKey}: ${issue.title}`.slice(0, 120),
-        prompt: formatIssueForBotPrompt({
+      input: buildIssueBotLaunchInput({
+        bot,
+        projectId: reference.projectId,
+        issue: {
           displayKey: issue.displayKey,
           title: issue.title,
           url: issue.url,
           state: issue.state?.name ?? null,
           labels: issue.labels,
           body: issue.body,
-        }),
-        ...(bot.mainThreadId !== null ? { parentThreadId: bot.mainThreadId } : {}),
-      },
+        },
+      }),
     });
     setSendingToBot(false);
     if (result._tag === "Failure") {

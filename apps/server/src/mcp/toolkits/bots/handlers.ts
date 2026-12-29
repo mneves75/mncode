@@ -327,6 +327,12 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
             quietHours: input.quietHours,
             allowSmartRouting: input.allowSmartRouting,
             smartRouteParticipants: input.smartRouteParticipants,
+            ...(input.useWorkerAgents !== undefined
+              ? { useWorkerAgents: input.useWorkerAgents }
+              : {}),
+            ...(input.trackTasksAndQuestions !== undefined
+              ? { trackTasksAndQuestions: input.trackTasksAndQuestions }
+              : {}),
           },
           {
             caller,

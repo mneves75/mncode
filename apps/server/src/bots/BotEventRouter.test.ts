@@ -1383,6 +1383,27 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
                 runtimeRequestId: "req-direct-q",
               }),
             );
+            yield* router.handleEvent({
+              id: EventId.make("ev-direct-approval"),
+              threadId: directThread,
+              occurredAt: DateTime.makeUnsafe(nowIso),
+              type: "runtime-request.updated",
+              payload: {
+                id: RuntimeRequestId.make("req-direct-approve"),
+                kind: "command",
+                status: "pending",
+                responseCapability: { type: "approval" },
+                createdAt: DateTime.makeUnsafe(nowIso),
+                resolvedAt: null,
+              } as never,
+            });
+            assert.isNotNull(
+              yield* store.findInboxByRuntimeRequest({
+                botId: directBot.id,
+                threadId: directThread,
+                runtimeRequestId: "req-direct-approve",
+              }),
+            );
           }).pipe(Effect.provide(layer));
         }),
       ).pipe(Effect.provide(NodeServices.layer)),

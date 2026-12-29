@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
-import { formatIssueForBotPrompt } from "@t3tools/client-runtime/state/bots";
+import { buildIssueBotLaunchInput, filterBotsForIssue } from "@t3tools/client-runtime/state/bots";
 import { createIssueCommentPager } from "@t3tools/client-runtime/state/issues";
 import type { BotSummary } from "@t3tools/contracts/bots";
 import { executeAtomQuery, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
@@ -471,8 +471,9 @@ function SendIssueToBot(props: { readonly detail: IssueDetail }) {
   const { params } = useIssueContext();
   const { environmentId } = issueTarget(params);
   const canLaunch = useAtomValue(botEnvironment.threadsLaunch.permissionAtom(environmentId));
-  const activeBots = useEnvironmentBots(environmentId, { includeArchived: false }).filter(
-    (bot) => bot.archivedAt === null,
+  const activeBots = filterBotsForIssue(
+    useEnvironmentBots(environmentId, { includeArchived: false }),
+    params.projectId,
   );
   const [sending, setSending] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
@@ -483,25 +484,20 @@ function SendIssueToBot(props: { readonly detail: IssueDetail }) {
     if (sending) return;
     setSending(true);
     setErrorText(null);
-    const projectAllowed =
-      params.projectId !== undefined &&
-      (bot.assignedProjectIds.length === 0 || bot.assignedProjectIds.includes(params.projectId));
     const result = await runBotCommand(botEnvironment.threadsLaunch, {
       environmentId,
-      input: {
-        botId: bot.id,
-        ...(projectAllowed ? { projectId: params.projectId } : {}),
-        title: `${props.detail.displayKey}: ${props.detail.title}`.slice(0, 120),
-        prompt: formatIssueForBotPrompt({
+      input: buildIssueBotLaunchInput({
+        bot,
+        projectId: params.projectId,
+        issue: {
           displayKey: props.detail.displayKey,
           title: props.detail.title,
           url: props.detail.url,
           state: props.detail.state.name,
           labels: props.detail.labels,
           body: props.detail.body,
-        }),
-        ...(bot.mainThreadId !== null ? { parentThreadId: bot.mainThreadId } : {}),
-      },
+        },
+      }),
     });
     setSending(false);
     if (result._tag === "Failure") {

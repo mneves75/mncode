@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { EnvironmentId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { BotId, EnvironmentId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -622,6 +622,25 @@ describe("Bots MCP toolkit adversarial security guards (B-01, B-02, B-03)", () =
               threadCallerScope(ThreadId.make("t-worker-a-main")),
             )) as { code?: string };
             assert.equal(blockedHandoff.code, "capability_denied");
+
+            // bot_create must forward explicit execution controls rather than dropping them.
+            const createdDirect = (yield* callBotTool(
+              "bot_create",
+              {
+                name: "Direct Created Bot",
+                rolePrompt: "Work directly.",
+                assignedProjectIds: [projA],
+                useWorkerAgents: false,
+                trackTasksAndQuestions: false,
+                approvedByUser: true,
+              },
+              threadCallerScope(humanThreadId),
+            )) as { id?: string; code?: string };
+            assert.isUndefined(createdDirect.code);
+            assert.isDefined(createdDirect.id);
+            const persistedDirect = yield* bots.get(BotId.make(createdDirect.id!));
+            assert.equal(persistedDirect.useWorkerAgents, false);
+            assert.equal(persistedDirect.trackTasksAndQuestions, false);
           }).pipe(
             Effect.provide(
               makeServerLayer(
