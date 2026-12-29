@@ -194,9 +194,12 @@ describe("Bots MCP toolkit adversarial security guards (B-01, B-02, B-03)", () =
           binary,
           `#!/bin/sh
 case "$*" in
- "handoff --help") echo RELEMBRA_HANDOFF_KEY ;;
- *) echo '{"ok":true,"data":{"text":"scoped-marker"}}' ;;
+ "handoff --help") echo RELEMBRA_HANDOFF_KEY; exit 0 ;;
+ "handoff save"*) test "$(cat)" = scoped-marker || exit 1 ;;
+ "handoff resume"*) ;;
+ *) exit 1 ;;
 esac
+echo '{"ok":true,"data":{"text":"scoped-marker"}}'
 `,
           { mode: 0o700 },
         );
