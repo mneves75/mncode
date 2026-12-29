@@ -12,7 +12,11 @@ import {
   noCompatibilityPolicy,
   type ProviderCompatibilityLookup,
 } from "@t3tools/provider-core/server/compatibility";
-import { parseGenericCliVersion } from "@t3tools/provider-core/server/snapshotProbe";
+import {
+  parseCliVersionResult,
+  providerProbeEnvironment,
+  resolveProviderProbeTimeoutMs,
+} from "@t3tools/provider-core/server/snapshotProbe";
 import type { PiSettings } from "../settings.ts";
 
 import { makePiRpcConnection, piRecordField, piRecordString, resolvePiModelSlug } from "./rpc.ts";
@@ -20,7 +24,7 @@ import { buildPiRpcLaunch, resolvePiLaunchArgs } from "./mcpInjection.ts";
 import { type PiGatewaySource, unmanagedPiGatewaySource } from "./gateway.ts";
 import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations";
 import { isPiThinkingLevel } from "./modelCapabilities.ts";
-import { runPiVersionCommand } from "./status.ts";
+import { runPiVersionCommand, VERSION_PROBE_TIMEOUT_MS } from "./status.ts";
 
 const PI_TIMEOUT_MS = 180_000;
 
@@ -35,38 +39,73 @@ const piTurnErrorDetail = (errorMessage: string | undefined) => {
     : `Pi could not generate text: the model provider returned HTTP ${status}.`;
 };
 
+export interface PiTextGenerationOptions {
+  readonly getCachedVersion?: Effect.Effect<string | null>;
+}
+
 export const makePiTextGeneration = Effect.fn("makePiTextGeneration")(function* (
   piSettings: PiSettings,
   environment: NodeJS.ProcessEnv = process.env,
   compatibility: ProviderCompatibilityLookup = noCompatibilityPolicy,
   gatewaySource: PiGatewaySource = unmanagedPiGatewaySource,
+  options?: PiTextGenerationOptions,
 ) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  let cachedProbedVersion: string | null = null;
 
   const runPiJson: TextGenerationOperations.Runner = Effect.fn("PiTextGeneration.runPiJson")(
     function* (request) {
       const { operation, cwd, prompt, modelSelection } = request;
       const thinking = getModelSelectionStringOptionValue(modelSelection, "thinking");
       if (thinking !== undefined && isPiThinkingLevel(thinking)) {
-        const output = yield* runPiVersionCommand(piSettings, environment, cwd).pipe(
-          Effect.timeoutOption(4_000),
-          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-        );
-        const version =
-          Option.isSome(output) && output.value.code === 0
-            ? parseGenericCliVersion(`${output.value.stdout}\n${output.value.stderr}`)
-            : null;
-        const broken =
-          version === null
-            ? "T3 Code could not determine the Pi version. Update Pi and try again."
-            : brokenVersionDetail({
-                name: "Pi",
-                version,
-                advisory: yield* compatibility(ProviderDriverKind.make("pi"), version),
-              });
+        const snapshotVersion =
+          options?.getCachedVersion === undefined
+            ? null
+            : yield* options.getCachedVersion.pipe(Effect.orElseSucceed(() => null));
+        let version = snapshotVersion ?? cachedProbedVersion;
+        if (version === null) {
+          const timeoutMs = resolveProviderProbeTimeoutMs(
+            "pi",
+            VERSION_PROBE_TIMEOUT_MS,
+            environment,
+          );
+          const output = yield* runPiVersionCommand(
+            piSettings,
+            providerProbeEnvironment(environment),
+          ).pipe(
+            Effect.timeoutOption(timeoutMs),
+            Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+          );
+          if (Option.isNone(output)) {
+            return yield* new TextGenerationError({
+              operation,
+              detail: "Timed out while checking the Pi version (`pi --version`).",
+            });
+          }
+          if (output.value.code !== 0) {
+            return yield* new TextGenerationError({
+              operation,
+              detail: "Pi CLI failed while checking its version (`pi --version`).",
+            });
+          }
+          version = parseCliVersionResult(output.value);
+          if (version === null) {
+            return yield* new TextGenerationError({
+              operation,
+              detail: "T3 Code could not determine the Pi version. Update Pi and try again.",
+            });
+          }
+        }
+        const broken = brokenVersionDetail({
+          name: "Pi",
+          version,
+          advisory: yield* compatibility(ProviderDriverKind.make("pi"), version),
+        });
         if (broken !== undefined) {
+          cachedProbedVersion = null;
           return yield* new TextGenerationError({ operation, detail: broken });
         }
+        cachedProbedVersion = version;
       }
 
       const resolvedLaunchArgs = resolvePiLaunchArgs(piSettings.launchArgs);

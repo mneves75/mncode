@@ -161,7 +161,7 @@ export const make = Effect.gen(function* () {
       operation === "generateReviewGuide" &&
       (textGenerator !== undefined ||
         (selected !== undefined && !investigates(selected.instanceId)));
-    // Only a failed probe counts: a pending one is also not installed yet.
+    // Pending probes use status "warning", so "error" only matches failed probes.
     const unusable =
       cannotInvestigate ||
       selectedDisabled ||
@@ -169,8 +169,7 @@ export const make = Effect.gen(function* () {
         (!isProviderTextGenerationCapable(selected) ||
           selected.models.find((model) => model.slug === selection.model)
             ?.supportsTextGeneration === false ||
-          (selected.status === "error" &&
-            (!selected.installed || selected.auth.status === "unauthenticated"))));
+          selected.status === "error"));
     if (unusable || exhaustedUsageWindow(selected, now, selection.model)) {
       const rejected = selection;
       const usableCandidate = (provider: ServerProvider, model: string) =>
@@ -213,7 +212,9 @@ export const make = Effect.gen(function* () {
       if (fallback !== null) {
         selection = fallback;
         substituted = true;
-      } else if (localPolicy) return yield* noLocalModel;
+      } else if (settings.textGenerationFallback === "local" && selected?.inference === "local") {
+        return yield* noLocalModel;
+      }
     }
     // Only a selection T3 chose; one the user picked keeps the options they gave it.
     if (substituted) {

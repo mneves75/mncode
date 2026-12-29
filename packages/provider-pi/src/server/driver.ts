@@ -149,14 +149,6 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
         }),
     });
     const gatewaySource = yield* makePiGatewaySource(instanceId, host.paths.providerStatusCacheDir);
-    const textGeneration = yield* makeLazyProviderTextGeneration({
-      driver: DRIVER_KIND,
-      load: Effect.promise(() => import("./textGeneration.ts")).pipe(
-        Effect.flatMap(({ makePiTextGeneration }) =>
-          makePiTextGeneration(effectiveConfig, processEnv, host.compatibility, gatewaySource),
-        ),
-      ),
-    });
 
     const checkProvider = fileSystem
       .makeDirectory(probeCwd, { recursive: true })
@@ -209,6 +201,16 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
           }),
       ),
     );
+    const textGeneration = yield* makeLazyProviderTextGeneration({
+      driver: DRIVER_KIND,
+      load: Effect.promise(() => import("./textGeneration.ts")).pipe(
+        Effect.flatMap(({ makePiTextGeneration }) =>
+          makePiTextGeneration(effectiveConfig, processEnv, host.compatibility, gatewaySource, {
+            getCachedVersion: snapshot.getSnapshot.pipe(Effect.map((current) => current.version)),
+          }),
+        ),
+      ),
+    });
 
     return {
       instanceId,

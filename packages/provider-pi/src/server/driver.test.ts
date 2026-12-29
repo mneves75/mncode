@@ -3,6 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import { createModelSelection } from "@t3tools/shared/model";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -18,6 +19,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
+import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
@@ -77,32 +79,42 @@ const makePiSpawner = Effect.fnUntraced(function* (
           if (cwd === "/pending" && request.type === "get_commands") {
             return Deferred.succeed(pendingCommand, undefined).pipe(Effect.asVoid);
           }
+          if (request.type === "prompt") {
+            return Queue.offerAll(stdout, [
+              encoder.encode(
+                `${JSON.stringify({ type: "response", id: request.id, success: true })}\n`,
+              ),
+              encoder.encode(`${JSON.stringify({ type: "agent_settled" })}\n`),
+            ]).pipe(Effect.asVoid);
+          }
           const failed = cwd === "/failed" && request.type === "get_commands";
           const data =
-            request.type === "get_commands"
-              ? {
-                  commands: [
-                    personalSkill,
-                    ...(cwd?.endsWith("/pi-status-probe")
-                      ? []
-                      : [
-                          {
-                            name: `skill:${cwd?.slice(1)}`,
-                            source: "skill",
-                            sourceInfo: {
-                              scope: "project",
-                              path: `${cwd}/.agents/skills/SKILL.md`,
+            request.type === "get_last_assistant_text"
+              ? { text: JSON.stringify({ branch: "fix-pi-version" }) }
+              : request.type === "get_commands"
+                ? {
+                    commands: [
+                      personalSkill,
+                      ...(cwd?.endsWith("/pi-status-probe")
+                        ? []
+                        : [
+                            {
+                              name: `skill:${cwd?.slice(1)}`,
+                              source: "skill",
+                              sourceInfo: {
+                                scope: "project",
+                                path: `${cwd}/.agents/skills/SKILL.md`,
+                              },
                             },
-                          },
-                          { name: `prompt-${cwd?.slice(1)}`, source: "prompt" },
-                        ]),
-                  ],
-                }
-              : request.type === "get_available_models"
-                ? { models: discovery.models ?? [{ provider: "test", id: "model" }] }
-                : request.type === "get_state"
-                  ? (discovery.state ?? {})
-                  : {};
+                            { name: `prompt-${cwd?.slice(1)}`, source: "prompt" },
+                          ]),
+                    ],
+                  }
+                : request.type === "get_available_models"
+                  ? { models: discovery.models ?? [{ provider: "test", id: "model" }] }
+                  : request.type === "get_state"
+                    ? (discovery.state ?? {})
+                    : {};
           return Queue.offer(
             stdout,
             encoder.encode(
@@ -232,6 +244,40 @@ it.layer(layerTest)("PiDriver workspace discovery", (it) => {
           ],
         );
       }),
+  );
+
+  it.effect("reuses the refreshed snapshot version for text generation", () =>
+    Effect.gen(function* () {
+      const host = yield* ProviderHost.ProviderHost;
+      const { spawner, launches } = yield* makePiSpawner();
+      const instance = yield* create().pipe(
+        Effect.provideService(ProviderHost.ProviderHost, {
+          ...host,
+          awaitServerReady: Effect.never,
+        }),
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+      );
+      const refreshed = yield* instance.snapshot.refresh;
+      assert.equal(refreshed.version, "1.0.2");
+      const versionCountAfterRefresh = launches.filter((launch) =>
+        launch.args.includes("--version"),
+      ).length;
+      assert.equal(versionCountAfterRefresh, 1);
+
+      const generated = yield* instance.textGeneration.generateBranchName({
+        cwd: "/machine",
+        message: "fix pi version probe",
+        modelSelection: createModelSelection(instance.instanceId, "default", [
+          { id: "thinking", value: "low" },
+        ]),
+        naming: { mode: "semantic", prefix: "t3", instructions: "" },
+      });
+      assert.include(generated.branch, "fix-pi-version");
+      assert.equal(
+        launches.filter((launch) => launch.args.includes("--version")).length,
+        versionCountAfterRefresh,
+      );
+    }),
   );
 });
 
