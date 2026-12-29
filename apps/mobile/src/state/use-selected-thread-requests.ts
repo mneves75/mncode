@@ -398,20 +398,18 @@ export function useSelectedThreadRequests() {
     if (approvalResponsesInFlight.current.has(key)) return;
     approvalResponsesInFlight.current.add(key);
     setRespondingApprovalId(requestId);
-    try {
-      return await respondToApproval({
-        environmentId,
-        input: {
-          threadId,
-          requestId,
-          decision,
-          ...(feedback === undefined ? {} : { feedback }),
-        },
-      });
-    } finally {
+    return respondToApproval({
+      environmentId,
+      input: {
+        threadId,
+        requestId,
+        decision,
+        ...(feedback === undefined ? {} : { feedback }),
+      },
+    }).finally(() => {
       approvalResponsesInFlight.current.delete(key);
       setRespondingApprovalId((current) => (current === requestId ? null : current));
-    }
+    });
   };
 
   const onSubmitUserInput = async () => {

@@ -59,14 +59,12 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
     if (disabled || submitting.current) return;
     submitting.current = true;
     setPending(decision);
-    try {
-      const result = await props.onRespond(props.approval.requestId, decision);
-      if (result?._tag === "Success" && decision === "accept") {
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
-      }
-    } finally {
+    const result = await props.onRespond(props.approval.requestId, decision).finally(() => {
       submitting.current = false;
       setPending(null);
+    });
+    if (result?._tag === "Success" && decision === "accept") {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
     }
   };
   const [explanationOpen, setExplanationOpen] = useState(false);
