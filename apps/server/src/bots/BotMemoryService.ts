@@ -11,6 +11,7 @@ import {
   type BotPlaybook,
   type BotPlaybookSaveInput,
   type BotRecord,
+  type ResolvedBotExecutionControls,
 } from "@t3tools/contracts/bots";
 import type { RedactionOptions } from "@t3tools/contracts/training";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
@@ -198,7 +199,8 @@ function botMemoryLineInsideCodeFence(lines: readonly string[]): ReadonlyArray<b
   return inside;
 }
 
-const TRUST_BOUNDARY_TAG_RE = /<(\/?)(bot_identity|bot_memory|task_prompt|handoff_result)\b/gi;
+const TRUST_BOUNDARY_TAG_RE =
+  /<(\/?)(bot_identity|bot_memory|bot_execution_policy|task_prompt|handoff_result)\b/gi;
 
 function escapeTrustBoundaryTags(value: string): string {
   return value.replace(TRUST_BOUNDARY_TAG_RE, "&lt;$1$2");
@@ -333,7 +335,12 @@ export class BotMemoryService extends Context.Service<
     }) => Effect.Effect<void, BotMemoryError>;
     readonly buildBotPromptContext: (
       bot: MemoryBot,
-      options?: { readonly projectId?: ProjectId | null | undefined },
+      options?: {
+        readonly projectId?: ProjectId | null | undefined;
+        readonly executionControls?:
+          | Pick<ResolvedBotExecutionControls, "useWorkerAgents" | "trackTasksAndQuestions">
+          | undefined;
+      },
     ) => Effect.Effect<string, BotMemoryError>;
     readonly deleteBotMemory: (
       bot: Pick<BotRecord, "id" | "memoryRoot">,
@@ -1121,14 +1128,45 @@ const make = Effect.gen(function* () {
     const memory = yield* readFile(bot, "MEMORY.md");
     const sections: Array<string> = [];
     let remainingBudget = BOT_MEMORY_CONTEXT_BYTE_BUDGET;
-    const identityText = (identity?.content ?? bot.rolePrompt).trim();
-    if (identityText.length > 0 && remainingBudget > 0) {
-      const identitySection = wrapBoundedTrustSection(
-        '<bot_identity trust="trusted">',
-        identityText,
-        "</bot_identity>",
-        remainingBudget,
+    const policyLines: Array<string> = [];
+    if (options?.executionControls?.useWorkerAgents === false) {
+      policyLines.push(
+        "Direct execution mode: Do NOT delegate work to worker agents, subagents, or other bots (delegate_task, bot_handoff_create, bot_spawn_thread, or native subagent tools). Complete the work yourself directly in this conversation and reply immediately.",
       );
+    }
+    if (options?.executionControls?.trackTasksAndQuestions === false) {
+      policyLines.push(
+        "Direct reply mode: Do NOT open formal task-tracking checklists or ask clarifying question cards for minor ambiguities. Make reasonable assumptions, complete the work directly, and reply concisely inline in chat.",
+      );
+    }
+    const baseIdentityText = (identity?.content ?? bot.rolePrompt).trim();
+    const policyBlock =
+      policyLines.length === 0
+        ? ""
+        : `<bot_execution_policy>\n${policyLines.join("\n")}\n</bot_execution_policy>`;
+    if ((baseIdentityText.length > 0 || policyBlock.length > 0) && remainingBudget > 0) {
+      const openTag = '<bot_identity trust="trusted">';
+      const closeTag = "</bot_identity>";
+      let identitySection: string;
+      if (policyBlock.length === 0) {
+        identitySection = wrapBoundedTrustSection(
+          openTag,
+          baseIdentityText,
+          closeTag,
+          remainingBudget,
+        );
+      } else {
+        const escapedBase = escapeTrustBoundaryTags(baseIdentityText);
+        const separator = escapedBase.length > 0 ? "\n\n" : "";
+        const reservedBytes = textEncoder.encode(
+          `${openTag}\n${separator}${policyBlock}\n${closeTag}`,
+        ).byteLength;
+        const availableBaseBytes = Math.max(0, remainingBudget - reservedBytes);
+        const boundedBase =
+          escapedBase.length > 0 ? truncateUtf8Safe(escapedBase, availableBaseBytes) : "";
+        const body = boundedBase.length > 0 ? `${boundedBase}\n\n${policyBlock}` : policyBlock;
+        identitySection = `${openTag}\n${body}\n${closeTag}`;
+      }
       sections.push(identitySection);
       remainingBudget = Math.max(
         0,

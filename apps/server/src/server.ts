@@ -185,7 +185,7 @@ import * as InferenceStops from "./inference/InferenceStops.ts";
 import * as InferenceServerRegistry from "./inference/InferenceServerRegistry.ts";
 import * as InferenceRequests from "./persistence/InferenceRequests.ts";
 import { TrainingLayer } from "./training/index.ts";
-import { BotsLayer } from "./bots/index.ts";
+import { BotsLayer, BotStore } from "./bots/index.ts";
 import * as BotsHttp from "./bots/http.ts";
 import * as ScheduledTaskDispatchHooks from "./scheduledTasks/ScheduledTaskDispatchHooks.ts";
 import * as ProjectFaviconResolver from "./project/ProjectFaviconResolver.ts";
@@ -790,7 +790,11 @@ const layerScratchThreadAutoAssignWorker = Layer.effectDiscard(
   ScratchThreadAutoAssignService.ScratchThreadAutoAssignService.pipe(
     Effect.flatMap((service) => service.start()),
   ),
-).pipe(Layer.provide(ScratchThreadAutoAssignService.layer), Layer.provide(ProcessRunner.layer));
+).pipe(
+  Layer.provide(ScratchThreadAutoAssignService.layer),
+  Layer.provide(BotStore.layer),
+  Layer.provide(ProcessRunner.layer),
+);
 
 const layerProviderInstallationRefresh = Layer.effectDiscard(
   Effect.gen(function* () {

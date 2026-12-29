@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { EnvironmentId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { BotId, EnvironmentId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -28,6 +28,7 @@ import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as McpToolAccessTestkit from "../../McpToolAccess.testkit.ts";
+import { advertisedJsonSchema } from "../../advertisedJsonSchema.ts";
 import * as BotsHandlers from "./handlers.ts";
 import { BotsToolkit } from "./tools.ts";
 
@@ -602,6 +603,68 @@ describe("Bots MCP toolkit adversarial security guards (B-01, B-02, B-03)", () =
               threadCallerScope(ThreadId.make("t-shell-error")),
             )) as { code?: string };
             assert.equal(lookupErrRead.code, "invalid_request");
+
+            // useWorkerAgents=false hard-blocks bot_handoff_create and bot_spawn_thread.
+            yield* bots.update({ botId: workerA.id, useWorkerAgents: false });
+            const blockedSpawn = (yield* callBotTool(
+              "bot_spawn_thread",
+              { botId: workerA.id, projectId: projA, title: "Child" },
+              threadCallerScope(ThreadId.make("t-worker-a-main")),
+            )) as { code?: string };
+            assert.equal(blockedSpawn.code, "capability_denied");
+            const blockedHandoff = (yield* callBotTool(
+              "bot_handoff_create",
+              {
+                fromBotId: workerA.id,
+                toBotIdOrHandle: workerB.handle,
+                sourceThreadId: ThreadId.make("t-worker-a-main"),
+                prompt: "Delegate this",
+              },
+              threadCallerScope(ThreadId.make("t-worker-a-main")),
+            )) as { code?: string };
+            assert.equal(blockedHandoff.code, "capability_denied");
+
+            // bot_create must forward explicit execution controls rather than dropping them.
+            const createdDirect = (yield* callBotTool(
+              "bot_create",
+              {
+                name: "Direct Created Bot",
+                rolePrompt: "Work directly.",
+                assignedProjectIds: [projA],
+                useWorkerAgents: false,
+                trackTasksAndQuestions: false,
+                approvedByUser: true,
+              },
+              threadCallerScope(humanThreadId),
+            )) as { id?: string; code?: string };
+            assert.isUndefined(createdDirect.code);
+            assert.isDefined(createdDirect.id);
+            const persistedDirect = yield* bots.get(BotId.make(createdDirect.id!));
+            assert.equal(persistedDirect.useWorkerAgents, false);
+            assert.equal(persistedDirect.trackTasksAndQuestions, false);
+
+            // bot_update advertised MCP schema must keep null so agents know how to reset to Default.
+            const updateSchema = advertisedJsonSchema(BotsToolkit.tools.bot_update) as {
+              properties?: Record<
+                string,
+                { type?: string | ReadonlyArray<string>; anyOf?: ReadonlyArray<{ type?: string }> }
+              >;
+            };
+            const acceptsNull = (
+              prop:
+                | {
+                    type?: string | ReadonlyArray<string>;
+                    anyOf?: ReadonlyArray<{ type?: string }>;
+                  }
+                | undefined,
+            ) => {
+              if (!prop) return false;
+              if (prop.type === "null") return true;
+              if (Array.isArray(prop.type) && prop.type.includes("null")) return true;
+              return prop.anyOf?.some((branch) => branch.type === "null") ?? false;
+            };
+            assert.isTrue(acceptsNull(updateSchema.properties?.useWorkerAgents));
+            assert.isTrue(acceptsNull(updateSchema.properties?.trackTasksAndQuestions));
           }).pipe(
             Effect.provide(
               makeServerLayer(

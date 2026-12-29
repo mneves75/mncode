@@ -1,5 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
+  type BotExecutionControlMode,
+  executionControlModeFromValue,
+  executionControlValueFromMode,
   formatNotificationModeLabel,
   parseQuietHourRange,
 } from "@t3tools/client-runtime/state/bots";
@@ -45,15 +48,16 @@ export function BotEditorScreen() {
   const [name, setName] = useState("");
   const [handle, setHandle] = useState("");
   const [rolePrompt, setRolePrompt] = useState("");
-  const [assignedProjectIds, setAssignedProjectIds] = useState<ReadonlyArray<ProjectId>>(() =>
-    botId === undefined && envProjects[0] !== undefined ? [envProjects[0].id] : [],
-  );
+  const [assignedProjectIds, setAssignedProjectIds] = useState<ReadonlyArray<ProjectId>>([]);
   const [notificationMode, setNotificationMode] = useState<BotNotificationMode>("inbox_only");
   const [quietEnabled, setQuietEnabled] = useState(false);
   const [quietStart, setQuietStart] = useState("22");
   const [quietEnd, setQuietEnd] = useState("7");
   const [smartRouting, setSmartRouting] = useState(false);
   const [freezePrefix, setFreezePrefix] = useState(false);
+  const [useWorkerAgentsMode, setUseWorkerAgentsMode] =
+    useState<BotExecutionControlMode>("inherit");
+  const [trackTasksMode, setTrackTasksMode] = useState<BotExecutionControlMode>("inherit");
   const [saving, setSaving] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
 
@@ -69,6 +73,8 @@ export function BotEditorScreen() {
     setQuietEnd(String(existing.quietHours?.endHour ?? 7));
     setSmartRouting(existing.allowSmartRouting ?? false);
     setFreezePrefix(existing.freezePromptPrefix ?? false);
+    setUseWorkerAgentsMode(executionControlModeFromValue(existing.useWorkerAgents));
+    setTrackTasksMode(executionControlModeFromValue(existing.trackTasksAndQuestions));
   }
 
   const toggleProject = (projectId: ProjectId) => {
@@ -115,6 +121,8 @@ export function BotEditorScreen() {
               },
               allowSmartRouting: smartRouting,
               freezePromptPrefix: freezePrefix,
+              useWorkerAgents: executionControlValueFromMode(useWorkerAgentsMode),
+              trackTasksAndQuestions: executionControlValueFromMode(trackTasksMode),
             },
           })
         : await runBotCommand(botEnvironment.update, {
@@ -134,6 +142,8 @@ export function BotEditorScreen() {
               },
               allowSmartRouting: smartRouting,
               freezePromptPrefix: freezePrefix,
+              useWorkerAgents: executionControlValueFromMode(useWorkerAgentsMode),
+              trackTasksAndQuestions: executionControlValueFromMode(trackTasksMode),
             },
           });
     setSaving(false);
@@ -242,6 +252,39 @@ export function BotEditorScreen() {
           selected={notificationMode}
           onSelect={setNotificationMode}
         />
+      </View>
+
+      <View key="execution-controls" layout={{ gap: 8 }}>
+        <View layout={{ gap: 4 }}>
+          <Text fontSize={13} fontWeight="medium" color={theme.muted}>
+            {m(msg("Use worker agents"))}
+          </Text>
+          <SegmentedControl
+            compact
+            options={[
+              { value: "inherit" as const, label: m(msg("Default")) },
+              { value: "on" as const, label: m(msg("On")) },
+              { value: "off" as const, label: m(msg("Off")) },
+            ]}
+            selected={useWorkerAgentsMode}
+            onSelect={setUseWorkerAgentsMode}
+          />
+        </View>
+        <View layout={{ gap: 4 }}>
+          <Text fontSize={13} fontWeight="medium" color={theme.muted}>
+            {m(msg("Track tasks and questions"))}
+          </Text>
+          <SegmentedControl
+            compact
+            options={[
+              { value: "inherit" as const, label: m(msg("Default")) },
+              { value: "on" as const, label: m(msg("On")) },
+              { value: "off" as const, label: m(msg("Off")) },
+            ]}
+            selected={trackTasksMode}
+            onSelect={setTrackTasksMode}
+          />
+        </View>
       </View>
 
       <View key="toggles" layout={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>

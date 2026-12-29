@@ -2,9 +2,15 @@
 
 All notable changes to **mncode** are documented in this file.
 
-## [0.1.18-pr.16076.109] - 2026-12-29
+## [0.1.18-pr.16076.110] - 2026-12-29
 
 - **A specialist for one prompt.** Start a message with `[auto-model model-id]` to request a temporary switch after two failures of the same command. Compatible Codex and Claude sessions check cache usage before switching and request the original model again when the command passes. Other providers can consult a specialist through delegation. See the [composer guide](docs/user/composer.md#use-a-specialist-for-one-prompt).
+
+## [0.1.18-pr.16076.109] - 2026-12-29
+
+- **Project-less Scratch bots:** bots can now be created and run without assigned projects, using explicit project pinning when provided and safe Scratch auto-assignment otherwise.
+- **Granular execution controls:** workspace defaults and per-bot overrides for `Use worker agents` and `Track tasks & questions` with clean reset back to `Default` inheritance, MCP enforcement in `bot_create`, `bot_spawn_thread`, `bot_handoff_create`, and `delegate_task`, quiet-reply normalization, and budget-protected `<bot_execution_policy>` injection in long identities (security approvals and blocking prompts remain active).
+- **Cross-surface UX & polish (Web, Desktop, Mobile, Mobile-Nitro):** elevated static amber `Needs you` / `Approval` / `Input` states across thread rows, offscreen `Needs you` jump pill on Web and `apps/mobile` (`mobile-nitro` keeps approvals and user input pinned above the composer outside the scrolling list), shared Issue → "Send to bot" helper limited to compatible active bots so issues never silently route to another project, 5-step UI/layout/mobile/animation polish, and translations across all 11 locales.
 
 ## [0.1.18-pr.16076.108] - 2026-12-28
 

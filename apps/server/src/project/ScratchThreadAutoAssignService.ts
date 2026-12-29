@@ -20,6 +20,7 @@ import * as Scope from "effect/Scope";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Stream from "effect/Stream";
 
+import * as BotStore from "../bots/BotStore.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProcessRunner from "../processRunner.ts";
@@ -81,6 +82,7 @@ const make = Effect.fn("ScratchThreadAutoAssignService.make")(function* (
   const fileSystem = yield* FileSystem.FileSystem;
   const pathApi = yield* Path.Path;
   const random = yield* SecureRandom.SecureRandom;
+  const botStoreOpt = yield* Effect.serviceOption(BotStore.BotStore);
   const isManagedWorktreePath = yield* makeIsManagedWorktreePath;
 
   const threadLocks = yield* KeyedLock.make<ThreadId>();
@@ -246,6 +248,13 @@ const make = Effect.fn("ScratchThreadAutoAssignService.make")(function* (
         return { moved: false };
       }
 
+      if (Option.isSome(botStoreOpt)) {
+        const earlyBotLink = yield* botStoreOpt.value.getThreadLink(input.threadId);
+        if (earlyBotLink?.kind === "main") {
+          return { moved: false };
+        }
+      }
+
       const scratchRoot = Option.getOrUndefined(yield* managedFolders.scratchRoot);
       if (scratchRoot === undefined) {
         return { moved: false };
@@ -324,6 +333,23 @@ const make = Effect.fn("ScratchThreadAutoAssignService.make")(function* (
       });
       if (targetProject === null) {
         return { moved: false };
+      }
+
+      if (Option.isSome(botStoreOpt)) {
+        const botLink = yield* botStoreOpt.value.getThreadLink(input.threadId);
+        if (botLink !== null) {
+          if (botLink.kind === "main") {
+            return { moved: false };
+          }
+          const bot = yield* botStoreOpt.value.getBot(botLink.botId);
+          if (
+            bot !== null &&
+            bot.assignedProjectIds.length > 0 &&
+            !bot.assignedProjectIds.includes(targetProject.id)
+          ) {
+            return { moved: false };
+          }
+        }
       }
 
       const moved = yield* threadWorkspace.moveWorkspace({

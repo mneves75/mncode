@@ -96,7 +96,7 @@ export function SidebarUpdateReleaseNotes({
       <div
         className={cn(
           "pt-3 pb-1",
-          !embedded && "min-h-0 max-h-[min(28rem,calc(100vh-6rem))] overflow-y-auto px-1",
+          !embedded && "min-h-0 max-h-[min(28rem,calc(100dvh-6rem))] overflow-y-auto px-1",
         )}
       >
         {state.releaseNotes.map((releaseNote, index) => {

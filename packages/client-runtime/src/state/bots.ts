@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
-import type { BotId, EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { BotId, EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { BotNotificationMode, BotQuietHours } from "@t3tools/contracts/botAutomation";
 import type {
   BotListInput,
@@ -1176,6 +1176,87 @@ export function parseQuietHourRange(
     return null;
   }
   return { startHour, endHour };
+}
+
+export type BotExecutionControlMode = "inherit" | "on" | "off";
+
+export function executionControlModeFromValue(
+  value: boolean | null | undefined,
+): BotExecutionControlMode {
+  if (value === true) return "on";
+  if (value === false) return "off";
+  return "inherit";
+}
+
+export function executionControlValueFromMode(mode: BotExecutionControlMode): boolean | null {
+  if (mode === "on") return true;
+  if (mode === "off") return false;
+  return null;
+}
+
+export function cycleExecutionControlMode(mode: BotExecutionControlMode): BotExecutionControlMode {
+  if (mode === "inherit") return "on";
+  if (mode === "on") return "off";
+  return "inherit";
+}
+
+/** Excludes archived bots and bots restricted to a different project so issue dispatch never silently reroutes. */
+export function filterBotsForIssue(
+  bots: ReadonlyArray<BotSummary>,
+  projectId: ProjectId | undefined,
+): ReadonlyArray<BotSummary> {
+  return bots.filter(
+    (bot) =>
+      bot.archivedAt === null &&
+      (bot.assignedProjectIds.length === 0 ||
+        (projectId !== undefined && bot.assignedProjectIds.includes(projectId))),
+  );
+}
+
+export function buildIssueBotLaunchInput(args: {
+  readonly bot: BotSummary;
+  readonly issue: Parameters<typeof formatIssueForBotPrompt>[0];
+  readonly projectId?: ProjectId | undefined;
+}) {
+  const projectAllowed =
+    args.projectId !== undefined &&
+    (args.bot.assignedProjectIds.length === 0 ||
+      args.bot.assignedProjectIds.includes(args.projectId));
+  return {
+    botId: args.bot.id,
+    ...(projectAllowed ? { projectId: args.projectId } : {}),
+    title: `${args.issue.displayKey}: ${args.issue.title}`.slice(0, 120),
+    prompt: formatIssueForBotPrompt(args.issue),
+    ...(args.bot.mainThreadId !== null ? { parentThreadId: args.bot.mainThreadId } : {}),
+  };
+}
+
+const MAX_ISSUE_BOT_PROMPT_BODY_CHARS = 8_000;
+
+export function formatIssueForBotPrompt(issue: {
+  readonly displayKey: string;
+  readonly title: string;
+  readonly url: string;
+  readonly state?: string | null | undefined;
+  readonly labels?: ReadonlyArray<{ readonly name: string }> | undefined;
+  readonly body?: string | null | undefined;
+}): string {
+  const header = [`Issue ${issue.displayKey}: ${issue.title}`, `URL: ${issue.url}`];
+  if (issue.state) {
+    header.push(`State: ${issue.state}`);
+  }
+  if (issue.labels && issue.labels.length > 0) {
+    header.push(`Labels: ${issue.labels.map((label) => label.name).join(", ")}`);
+  }
+  const rawBody = (issue.body ?? "").trim();
+  const body =
+    rawBody.length > MAX_ISSUE_BOT_PROMPT_BODY_CHARS
+      ? `${rawBody.slice(0, MAX_ISSUE_BOT_PROMPT_BODY_CHARS)}\n\n[Description truncated]`
+      : rawBody;
+  const promptInstruction = "Review this issue and propose or implement the smallest correct fix.";
+  return body.length > 0
+    ? `${header.join("\n")}\n\n${body}\n\n${promptInstruction}`
+    : `${header.join("\n")}\n\n${promptInstruction}`;
 }
 
 export function filterBotSummaries(
