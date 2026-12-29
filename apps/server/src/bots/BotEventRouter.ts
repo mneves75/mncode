@@ -8,6 +8,7 @@ import {
 } from "@t3tools/contracts/baseSchemas";
 import {
   BotOperationError,
+  resolveBotExecutionControls,
   type BotHandoff,
   type BotHandoffCancelInput,
   type BotInboxDismissInput,
@@ -494,6 +495,12 @@ const make = Effect.gen(function* () {
       ) {
         return false;
       }
+      const routingSettings = yield* store
+        .getGlobalSettings()
+        .pipe(Effect.orElseSucceed(() => null));
+      if (!resolveBotExecutionControls(sourceBot, routingSettings).useWorkerAgents) {
+        return false;
+      }
       const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
       const recent = (smartRouteHistoryByRoot.get(event.threadId) ?? []).filter(
         (ts) => nowMs - ts < 3_600_000,
@@ -921,40 +928,45 @@ const make = Effect.gen(function* () {
       }
 
       // Suppress noisy inbox item when archived, silent, or part of an unsettled multi-hop handoff chain.
+      const executionControls = resolveBotExecutionControls(bot, settings);
       const suppressForUnsettledHandoff =
         run.status === "completed" && matchingHandoff !== undefined && handoffRootSettled === false;
+      const suppressCompletedTracking =
+        run.status === "completed" && !executionControls.trackTasksAndQuestions;
 
       if (bot.archivedAt === null && !suppressedSilent && !suppressForUnsettledHandoff) {
-        const inboxId = BotInboxItemId.make(`bi_run_${bot.id}_${run.id}`);
-        const existingItem = yield* store
-          .getInboxItem(inboxId)
-          .pipe(Effect.mapError(mapStoreError));
-        if (existingItem === null) {
-          const safeSummary =
-            latestReply.length > 0 ? redactBotSummaryText(latestReply).slice(0, 300) : null;
-          yield* store
-            .upsertInboxItem({
-              id: inboxId,
-              botId: bot.id,
-              kind: run.status === "completed" ? "run_completed" : "run_failed",
-              status: "pending",
-              threadId: event.threadId,
-              projectId: null,
-              runtimeRequestId: null,
-              runId: run.id,
-              turnItemId: null,
-              handoffId: matchingHandoff?.id ?? null,
-              title:
-                run.status === "completed"
-                  ? `${bot.name} finished a run`
-                  : `${bot.name} encountered a run error`,
-              summary: safeSummary,
-              payloadJson: null,
-              createdAt: nowIso,
-              updatedAt: nowIso,
-              resolvedAt: null,
-            })
+        if (!suppressCompletedTracking) {
+          const inboxId = BotInboxItemId.make(`bi_run_${bot.id}_${run.id}`);
+          const existingItem = yield* store
+            .getInboxItem(inboxId)
             .pipe(Effect.mapError(mapStoreError));
+          if (existingItem === null) {
+            const safeSummary =
+              latestReply.length > 0 ? redactBotSummaryText(latestReply).slice(0, 300) : null;
+            yield* store
+              .upsertInboxItem({
+                id: inboxId,
+                botId: bot.id,
+                kind: run.status === "completed" ? "run_completed" : "run_failed",
+                status: "pending",
+                threadId: event.threadId,
+                projectId: null,
+                runtimeRequestId: null,
+                runId: run.id,
+                turnItemId: null,
+                handoffId: matchingHandoff?.id ?? null,
+                title:
+                  run.status === "completed"
+                    ? `${bot.name} finished a run`
+                    : `${bot.name} encountered a run error`,
+                summary: safeSummary,
+                payloadJson: null,
+                createdAt: nowIso,
+                updatedAt: nowIso,
+                resolvedAt: null,
+              })
+              .pipe(Effect.mapError(mapStoreError));
+          }
         }
 
         // Persist redacted outcome into recent-activity.md (best-effort).

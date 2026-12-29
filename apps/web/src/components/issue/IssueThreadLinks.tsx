@@ -1,17 +1,22 @@
 import { useAtomValue } from "@effect/atom-react";
+import { useNavigate } from "@tanstack/react-router";
+import { buildIssueBotLaunchInput, filterBotsForIssue } from "@t3tools/client-runtime/state/bots";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { visibleLinkedThreads } from "@t3tools/client-runtime/state/threads";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { BotSummary } from "@t3tools/contracts/bots";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { threadIssueKeysEqual, type IssueDetail, type IssueRef } from "@t3tools/contracts/issue";
-import { Link2Icon, Link2OffIcon, MessageSquareIcon } from "lucide-react";
+import { BotIcon, Link2Icon, Link2OffIcon, MessageSquareIcon } from "lucide-react";
 import { useMessages, msg, T, useGT, plural, part } from "gt-react";
 import { useRef, useState } from "react";
 
 import { openCommandPalette } from "~/commandPaletteBus";
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { botsEnvironment, useBotSummaries } from "~/state/bots";
+import { buildThreadRouteParams } from "~/threadRoutes";
 import {
   useAnyEnvironmentHiding,
   useEnvironmentThreadRefs,
@@ -28,6 +33,7 @@ import { readableFailure } from "../pullRequest/pullRequestDetail.logic";
 import { ThreadLinkPicker } from "../ThreadLinkPicker";
 import { Button } from "../ui/button";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { toastManager } from "../ui/toast";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
@@ -43,11 +49,16 @@ export function IssueThreadLinks({
 }: {
   environmentId: EnvironmentId;
   reference: IssueRef & { readonly host: string };
-  issue: Pick<IssueDetail, "url" | "displayKey" | "title">;
+  issue: Pick<IssueDetail, "url" | "displayKey" | "title"> & {
+    readonly state?: IssueDetail["state"];
+    readonly labels?: IssueDetail["labels"];
+    readonly body?: IssueDetail["body"];
+  };
   threadRef: ScopedThreadRef | null;
 }) {
   const m = useMessages();
   const gt = useGT();
+  const navigate = useNavigate();
   const key = {
     tracker: reference.tracker,
     host: reference.host,
@@ -70,6 +81,9 @@ export function IssueThreadLinks({
   );
   const link = useAtomCommand(threadEnvironment.linkIssue, { reportFailure: false });
   const unlink = useAtomCommand(threadEnvironment.unlinkIssue, { reportFailure: false });
+  const launchBotThread = useAtomCommand(botsEnvironment.threadsLaunch, { reportFailure: false });
+  const canLaunchBot = useAtomValue(botsEnvironment.threadsLaunch.permissionAtom(environmentId));
+  const activeBots = filterBotsForIssue(useBotSummaries(environmentId), reference.projectId);
   const hiddenKeys = useAtomValue(environmentThreadShells.hiddenThreadKeysAtom);
   const hidingAnywhere = useAnyEnvironmentHiding();
   const loadedThreadRefs = useEnvironmentThreadRefs(environmentId);
@@ -81,8 +95,45 @@ export function IssueThreadLinks({
     setLastRelations(relations.data);
   }
   const [pending, setPending] = useState(false);
+  const [sendingToBot, setSendingToBot] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
+
+  const sendToBot = async (bot: BotSummary) => {
+    if (sendingToBot) return;
+    setSendingToBot(true);
+    const result = await launchBotThread({
+      environmentId,
+      input: buildIssueBotLaunchInput({
+        bot,
+        projectId: reference.projectId,
+        issue: {
+          displayKey: issue.displayKey,
+          title: issue.title,
+          url: issue.url,
+          state: issue.state?.name ?? null,
+          labels: issue.labels,
+          body: issue.body,
+        },
+      }),
+    });
+    setSendingToBot(false);
+    if (result._tag === "Failure") {
+      toastManager.add({
+        type: "error",
+        title: m(msg("Could not send issue to bot")),
+        description: readableFailure(
+          squashAtomCommandFailure(result),
+          m(msg("The server refused it.")),
+        ),
+      });
+      return;
+    }
+    void navigate({
+      to: "/$environmentId/$threadId",
+      params: buildThreadRouteParams({ environmentId, threadId: result.value.threadId }),
+    });
+  };
 
   const changeLink = async (threadId: ThreadId, remove: boolean) => {
     if (pending) return;
@@ -160,6 +211,32 @@ export function IssueThreadLinks({
           }
           label={gt`${{ label: linkedThreadsLabel }}. Search in the command palette.`}
         />
+      ) : null}
+      {canLaunchBot && activeBots.length > 0 ? (
+        <Menu>
+          <MenuTrigger
+            render={
+              <Button
+                size="xs"
+                variant="ghost"
+                disabled={sendingToBot}
+                aria-label={gt`Send to bot`}
+              />
+            }
+          >
+            <BotIcon aria-hidden className="size-3.5" />
+            <span className="hidden sm:inline">
+              <T>Send to bot</T>
+            </span>
+          </MenuTrigger>
+          <MenuPopup align="end">
+            {activeBots.map((bot) => (
+              <MenuItem key={bot.id} onClick={() => void sendToBot(bot)}>
+                <span className="min-w-0 truncate">{bot.name}</span>
+              </MenuItem>
+            ))}
+          </MenuPopup>
+        </Menu>
       ) : null}
       {canOperate ? (
         <SharedTooltipTrigger

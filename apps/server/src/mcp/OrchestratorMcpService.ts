@@ -1,3 +1,4 @@
+import { resolveBotExecutionControls } from "@t3tools/contracts/bots";
 import { truncate } from "@t3tools/shared/String";
 import { graphemePrefix } from "@t3tools/shared/graphemes";
 
@@ -116,6 +117,7 @@ import {
   visibleThreadPullRequests,
 } from "../sourceControl/threadPullRequests.ts";
 import * as ProviderQuotaPoolService from "../quotaPool/ProviderQuotaPoolService.ts";
+import * as BotStore from "../bots/BotStore.ts";
 import * as StretchBudgetService from "../stretchBudgets/StretchBudgetService.ts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -1840,6 +1842,7 @@ const make = Effect.gen(function* () {
   const remoteDelegation = yield* RemoteDelegation.RemoteDelegation;
   const quotaPool = yield* Effect.serviceOption(ProviderQuotaPoolService.ProviderQuotaPoolService);
   const stretchBudgets = yield* Effect.serviceOption(StretchBudgetService.StretchBudgetService);
+  const botStoreOpt = yield* Effect.serviceOption(BotStore.BotStore);
   const sql = yield* SqlClient.SqlClient;
   // Serialize concurrent retries sharing the same clientRequestId across receipt check,
   // stretch lease acquisition, and initial dispatch without blocking different tasks.
@@ -3797,6 +3800,26 @@ const make = Effect.gen(function* () {
         });
       });
       const title = firstLineTitle(input.title);
+      if (Option.isSome(botStoreOpt) && callerScope.thread !== undefined) {
+        const callerThreadLink = yield* botStoreOpt.value
+          .getThreadLink(callerScope.thread.threadId)
+          .pipe(Effect.orElseSucceed(() => null));
+        if (callerThreadLink !== null) {
+          const [callerBot, botSettings] = yield* Effect.all([
+            botStoreOpt.value.getBot(callerThreadLink.botId).pipe(Effect.orElseSucceed(() => null)),
+            botStoreOpt.value.getGlobalSettings().pipe(Effect.orElseSucceed(() => null)),
+          ]);
+          if (
+            callerBot !== null &&
+            !resolveBotExecutionControls(callerBot, botSettings).useWorkerAgents
+          ) {
+            return yield* failure(
+              "capability_denied",
+              "Worker agent delegation is disabled for this bot. Complete the work directly in this conversation.",
+            );
+          }
+        }
+      }
       const environmentId =
         input.target === undefined
           ? undefined
