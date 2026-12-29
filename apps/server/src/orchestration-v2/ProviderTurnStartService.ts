@@ -3736,18 +3736,7 @@ export const layer: Layer.Layer<
           const prompted = pendingContext !== "" || missedAttachments.length > 0;
           // A resume that must be prompted still needs a request, or the agent has nothing to do.
           // A resume has no text of its own; any other start may have steers joined to it.
-          const routing =
-            compact ||
-            turnInput.resume ||
-            slashCommand ||
-            turnInput.message.text !== providerMessage.text
-              ? undefined
-              : prepareTurnRouting(
-                  turnInput.message,
-                  session.supportsTurnModelRouting?.() === true,
-                  session.instanceId,
-                );
-          const ownText = turnInput.resume ? userText : (routing?.text ?? turnInput.message.text);
+          const ownText = turnInput.resume ? userText : turnInput.message.text;
           const requestText =
             turnInput.resume && prompted && ownText === "" ? RESUME_PROMPT : ownText;
           // Standing context rides on a prompt. Alone it never turns a native resume into one.
@@ -3821,7 +3810,6 @@ export const layer: Layer.Layer<
                 ))
               : start({
                   ...(prompted ? contextInput : startInput),
-                  ...(routing?.target === undefined ? {} : { temporaryModel: routing.target }),
                   message: {
                     ...turnInput.message,
                     text,
@@ -4057,7 +4045,22 @@ export const layer: Layer.Layer<
               Effect.orElseSucceed(() => alone),
             )
           : alone;
+      // A turn with no pending history bypasses startWithHandoffs.
+      const routing =
+        manualResume ||
+        slashCommand ||
+        prompt.steers.length ||
+        carriedSteerMessageIds.length ||
+        run.restartContinuationOfRunId !== undefined ||
+        prompt.promptText !== providerMessage.text
+          ? undefined
+          : prepareTurnRouting(
+              providerMessage,
+              session.supportsTurnModelRouting?.() === true,
+              session.instanceId,
+            );
       const launch = runExecution.startRootRun({
+        ...(routing?.target === undefined ? {} : { temporaryModel: routing.target }),
         commandId: CommandId.make(`command:effect:provider-turn.start:${run.id}`),
         appThread: projection.thread,
         providerSessionId,
@@ -4121,7 +4124,7 @@ export const layer: Layer.Layer<
           : { onPromptAccepted: settleJoinedSteers(run, prompt.steers) }),
         message: {
           messageId: message.id,
-          text: prompt.promptText,
+          text: routing?.text ?? prompt.promptText,
           attachments: prompt.attachments,
           ...(carriedSteerMessageIds.length === 0 ? {} : { carriedSteerMessageIds }),
           createdBy: message.createdBy,

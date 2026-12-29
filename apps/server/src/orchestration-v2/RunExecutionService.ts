@@ -795,6 +795,7 @@ export interface RunExecutionServiceV2StartRootRunInput {
     ProviderAdapter.ProviderAdapterError
   >;
   readonly message: ProviderAdapter.ProviderAdapterTurnMessage;
+  readonly temporaryModel?: string;
   /** Joins the write that stores the provider's turn, which then waits until the prompt is taken. */
   readonly onPromptAccepted?: Effect.Effect<
     void,
@@ -2924,6 +2925,7 @@ export const layer: Layer.Layer<
           rootNodeId: input.rootNode.id,
           providerThread,
           message: input.message,
+          ...(input.temporaryModel === undefined ? {} : { temporaryModel: input.temporaryModel }),
           modelSelection: input.modelSelection,
           runtimePolicy: input.runtimePolicy,
           ...(appContext.length === 0 ? {} : { appContext }),

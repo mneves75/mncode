@@ -53,6 +53,10 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
+import {
+  makeScriptedProviderAdapter,
+  type ScriptedStartedTurn,
+} from "../../testkit/McpToolkitSupport.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 
@@ -122,6 +126,60 @@ const liveSessionAdapter: typeof adapter = {
     ),
 };
 const layerLiveSessionTest = makeTestLayer(undefined, liveSessionAdapter);
+
+it.effect("routes a direct mobile prompt on a fresh thread without pending history", () => {
+  const turns: ScriptedStartedTurn[] = [];
+  const scripted = makeScriptedProviderAdapter({
+    ...modelSelection,
+    driver: adapter.driver,
+    capabilities: CodexProviderCapabilities,
+    cwd: "/workspace",
+    turns,
+  });
+  const layer = makeTestLayer(undefined, {
+    ...scripted,
+    openSession: (input) =>
+      scripted.openSession(input).pipe(
+        Effect.map((session) => ({
+          ...session,
+          supportsTurnModelRouting: () => true,
+        })),
+      ),
+  });
+  return Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const threadId = ThreadId.make("thread:temporary-model");
+    const actor = { createdBy: "user", creationSource: "mobile" } as const;
+    yield* orchestrator.dispatch({
+      type: "thread.create",
+      commandId: CommandId.make("create-routing"),
+      threadId,
+      projectId: ProjectId.make("project:routing"),
+      title: "Repair",
+      modelSelection,
+      runtimeMode: "auto",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+      ...actor,
+    });
+    yield* orchestrator.dispatch({
+      type: "message.dispatch",
+      commandId: CommandId.make("send-routing"),
+      threadId,
+      messageId: MessageId.make("message:routing"),
+      text: "[auto-model expert] Repair",
+      attachments: [],
+      dispatchMode: { type: "start_immediately" },
+      ...actor,
+    });
+    yield* (yield* EffectWorker.OrchestrationEffectWorkerV2).drain();
+    assert.lengthOf(turns, 1);
+    assert.equal(turns[0]?.turn.temporaryModel, "expert");
+    assert.equal(turns[0]?.turn.message.text.split("\n").at(-1), "Repair");
+    assert.deepEqual(turns[0]?.turn.modelSelection, modelSelection);
+  }).pipe(Effect.provide(layer));
+});
 
 it.effect.each(
   (["provider.switch", "thread.model-selection.set"] as const).flatMap((type) =>
