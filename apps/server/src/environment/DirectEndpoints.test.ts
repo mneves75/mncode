@@ -474,6 +474,54 @@ describe("DirectEndpoints Tailscale Serve", () => {
         ]);
       }),
   );
+
+  effectIt.effect(
+    "returns no bound endpoints when networkInterfaces() fails in a restricted sandbox",
+    () =>
+      Effect.gen(function* () {
+        const makeService = (host: string, onRead: () => never) =>
+          DirectEndpoints.make(Effect.succeed(false)).pipe(
+            Effect.provide(
+              Layer.mergeAll(
+                Layer.effect(
+                  ServerConfig.ServerConfig,
+                  Effect.map(ServerConfig.ServerConfig, (config) => ({
+                    ...config,
+                    host,
+                    tailscaleServeEnabled: false,
+                  })),
+                ).pipe(Layer.provide(layerServeConfig(host))),
+                Layer.succeed(ServerEnvironment.ServerEnvironment, {
+                  getEnvironmentId: Effect.succeed(EnvironmentId.make("sandbox-test")),
+                  getDescriptor: Effect.die("unused"),
+                }),
+                layerConnect(),
+                Layer.succeed(HostProcess.Platform, "linux"),
+                Layer.succeed(HostProcess.NetworkInterfaces, onRead),
+                FileSystem.layerNoop({ exists: () => Effect.succeed(false) }),
+                layerTailscaleUp,
+                Layer.succeed(
+                  HttpClient.HttpClient,
+                  HttpClient.make((request) => Effect.succeed(serveProbeResponse(request, 200))),
+                ),
+              ),
+            ),
+          );
+
+        let loopbackCalls = 0;
+        const loopbackService = yield* makeService("127.0.0.1", () => {
+          loopbackCalls += 1;
+          throw new Error("Unknown system error 97");
+        });
+        expect(yield* loopbackService.resolveAvailable()).toEqual([]);
+        expect(loopbackCalls).toBe(0);
+
+        const wildcardService = yield* makeService("0.0.0.0", () => {
+          throw new Error("Unknown system error 97");
+        });
+        expect(yield* wildcardService.resolveAvailable()).toEqual([]);
+      }),
+  );
 });
 
 describe("DirectEndpoints over T3 Connect", () => {
