@@ -16,7 +16,7 @@ import { modelSelectionsEqual } from "@t3tools/shared/model";
 import * as Effect from "effect/Effect";
 
 import { hasClaudeSkillMention } from "../provider/Drivers/ClaudeSkillDispatch.ts";
-import { isSlashCommandMessage } from "./ContextHandoffDelivery.ts";
+import { isSlashCommandMessage, messageLabel } from "./ContextHandoffDelivery.ts";
 import { withMessageReferences } from "./NotificationMailbox.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import { isProviderCommand } from "./runOutput.ts";
@@ -36,7 +36,7 @@ const promptPartText = (
     }),
   );
   return part.createdBy === "user" && previousCreatedBy === "agent"
-    ? `User message:\n${text}`
+    ? `${messageLabel(part)}:\n${text}`
     : text;
 };
 

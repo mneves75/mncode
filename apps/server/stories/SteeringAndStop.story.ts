@@ -923,6 +923,34 @@ describe("Regressions: Steering & Stop Safety", () => {
     },
   );
 
+  it.effect("a scheduled restart after an agent steer keeps its scheduled sender", () => {
+    const t = Thread.ref("scheduled-restart");
+    return story(
+      Story.runningTurn(t, "first"),
+      Story.when(
+        Thread.send(t, "progress", {
+          createdBy: "agent",
+          creationSource: "mcp",
+          senderThreadId: Thread.ref("worker"),
+          deliveryIntent: "auto",
+        }),
+      ),
+      Story.call(Provider.steerTurn, { threadId: t, text: /progress$/ }),
+      Story.succeed(Provider.steerTurn),
+      Story.emit(Provider.steerUpdated(t, { status: "pending" })),
+      Story.when(
+        Thread.restart(t, "scheduled check", {
+          scheduledTaskId: ScheduledTaskId.make("task:watchdog"),
+        }),
+      ),
+      Story.turnInterrupts(t),
+      Story.turnStarts(
+        t,
+        /progress\n\nMessage:\n\[mncode: scheduled task [^\n]+\n\nscheduled check$/,
+      ),
+    );
+  });
+
   it.effect("requeues an unread steer when the replacement drops its prompt", () => {
     const t = Thread.ref("dropped-restart");
     return story(

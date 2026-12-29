@@ -31,6 +31,11 @@ export const isSlashCommandMessage = (message: {
 export const groupedCommandName = (text: string): string | undefined =>
   /^\s*\/([^\s/]+\/\S+)/u.exec(text)?.[1];
 
+// A routine made on screen runs as the user, who is not typing it now.
+export const messageLabel = (
+  from: Pick<OrchestrationV2ConversationMessage, "createdBy" | "scheduledTaskId">,
+) => (from.createdBy === "user" && from.scheduledTaskId === undefined ? "User message" : "Message");
+
 /** The provider prompt for a turn that carries inline context ahead of the message's text. */
 export const withInlineContext = (
   context: string,
@@ -38,9 +43,7 @@ export const withInlineContext = (
   from: Pick<OrchestrationV2ConversationMessage, "createdBy" | "scheduledTaskId">,
 ): string => {
   if (context === "") return text;
-  // A routine made on screen runs as the user, who is not typing it now.
-  const typedByUser = from.createdBy === "user" && from.scheduledTaskId === undefined;
-  return `${context}\n\n${typedByUser ? "User message" : "Message"}:\n${text}`;
+  return `${context}\n\n${messageLabel(from)}:\n${text}`;
 };
 
 export const scheduledResponseContext = (response: string): string => {
