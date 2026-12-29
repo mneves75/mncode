@@ -26,11 +26,13 @@ const TEST_NOW_MS = Date.parse(TEST_NOW_ISO);
 const TEST_NOW_SEC = Math.floor(TEST_NOW_MS / 1_000);
 
 import { sha256Base64Url, sha256Hex, signEd25519Jwt, verifyJwksJwt } from "./crypto.ts";
+import { ConnectorHostCore, ConnectorHostDO } from "./do/ConnectorHostDO.ts";
 import {
   EnvironmentEdgeCore,
   EnvironmentEdgeDO,
   type EdgeStateLike,
 } from "./do/EnvironmentEdgeDO.ts";
+import { SpliceRelayCore, SpliceRelayDO } from "./do/SpliceRelayDO.ts";
 import {
   UserVaultDO,
   UserVaultStore,
@@ -210,7 +212,11 @@ async function createTestHarness() {
     NodePath.resolve(import.meta.dirname, "../migrations/d1/0003_host_requests_index.sql"),
     "utf8",
   );
-  const indexDb = new MemoryD1(migrationSql + revisionsSql + hostReqSql);
+  const presenceSql = NodeFS.readFileSync(
+    NodePath.resolve(import.meta.dirname, "../migrations/d1/0004_environment_presence_cache.sql"),
+    "utf8",
+  );
+  const indexDb = new MemoryD1(migrationSql + revisionsSql + hostReqSql + presenceSql);
   const vaults = new Map<
     string,
     {
@@ -5462,5 +5468,195 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
       ).status,
     ).toBe(200);
     expect(apnsCalls).toHaveLength(0);
+  });
+
+  it("caches live presence in D1 and falls back with stale:true when EnvironmentEdgeDO exceeds 350ms", async () => {
+    vi.useRealTimers();
+    const { env, indexDb } = await createTestHarness();
+    const handler = createOpenConnectFetchHandler();
+    const issuer = env.OPENCONNECT_RELAY_ORIGIN;
+    const pair = await makeEd25519Pair();
+    const userId = "usr_presence_test";
+    const email = "presence@example.com";
+    await indexDb
+      .prepare(
+        `INSERT INTO users_by_email (email_hash, email, user_id, created_at) VALUES (?, ?, ?, ?)`,
+      )
+      .bind(await sha256Hex(email), email, userId, TEST_NOW_ISO)
+      .run();
+    const vaultStub = env.USER_VAULT.get(env.USER_VAULT.idFromName(userId));
+    await vaultStub.fetch("https://vault.internal/internal/profile/ensure", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ userId, email, displayName: "Presence User" }),
+    });
+    const { token: bearerToken } = await new AuthCore(env).mintAccessToken({
+      userId,
+      clientId: "t3code-web",
+      scopes: ["openid", "profile", "email"],
+    });
+    const linkEnvironment = "env-presence";
+    const endpointKey = (await sha256Hex(`openconnect:${userId}:${linkEnvironment}`)).slice(0, 16);
+    const hostname = `${endpointKey}.env.example.com`;
+    await vaultStub.fetch("https://vault.internal/internal/links/provision", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        userId,
+        environmentId: linkEnvironment,
+        label: "Home Mac",
+        environmentPublicKey: pair.publicKeyPem,
+        endpointKey,
+        hostname,
+        rawCredential: "oc_env_presence",
+        endpointHttpBaseUrl: `https://${hostname}/`,
+        endpointWsBaseUrl: `wss://${hostname}/ws`,
+        endpointProviderKind: "t3_relay",
+        e2eeSupported: true,
+        notificationsEnabled: true,
+        liveActivitiesEnabled: true,
+        managedTunnelsEnabled: true,
+        holdWebhooksWhileOffline: false,
+        lanHints: [],
+      }),
+    });
+
+    // 1. Live fast response populates D1 environment_presence_cache.
+    const liveRes = await handler(
+      new Request(`${issuer}/v1/environments?includeStatus=1`, {
+        headers: { authorization: `Bearer ${bearerToken}` },
+      }),
+      env,
+    );
+    expect(liveRes.status).toBe(200);
+    const liveJson = (await liveRes.json()) as {
+      readonly environments: ReadonlyArray<{
+        readonly environmentId: string;
+        readonly liveStatus: { readonly status: string; readonly stale?: boolean };
+      }>;
+    };
+    const liveEnv = liveJson.environments.find((e) => e.environmentId === linkEnvironment);
+    expect(liveEnv?.liveStatus.status).toBe("offline");
+    expect(liveEnv?.liveStatus.stale).toBeUndefined();
+
+    // Update cache directly to online so timeout fallback proves it came from D1.
+    await env.INDEX_DB.prepare(
+      `UPDATE environment_presence_cache SET status = 'online', checked_at = '2026-11-29T12:00:00.000Z' WHERE environment_id = ?`,
+    )
+      .bind(linkEnvironment)
+      .run();
+
+    // 2. Slow DO (>350ms) falls back to D1 with stale: true.
+    const slowEnv: OpenConnectEnv = {
+      ...env,
+      ENV_EDGE: {
+        idFromName: (name: string) => env.ENV_EDGE.idFromName(name),
+        get: () =>
+          ({
+            fetch: () =>
+              new Promise<Response>(() => {
+                // Intentionally never resolves to trigger the 350ms timeout.
+              }),
+          }) as unknown as DurableObjectStub,
+      } as unknown as DurableObjectNamespace,
+    };
+    const fallbackRes = await handler(
+      new Request(`${issuer}/v1/environments?includeStatus=1`, {
+        headers: { authorization: `Bearer ${bearerToken}` },
+      }),
+      slowEnv,
+    );
+    expect(fallbackRes.status).toBe(200);
+    const fallbackJson = (await fallbackRes.json()) as {
+      readonly environments: ReadonlyArray<{
+        readonly environmentId: string;
+        readonly liveStatus: { readonly status: string; readonly stale?: boolean };
+      }>;
+    };
+    const fallbackEnv = fallbackJson.environments.find((e) => e.environmentId === linkEnvironment);
+    expect(fallbackEnv?.liveStatus.status).toBe("online");
+    expect(fallbackEnv?.liveStatus.stale).toBe(true);
+  });
+
+  it("allocates, verifies, relays opaque frames, and rejects bad tokens in SpliceRelayCore", async () => {
+    const core = new SpliceRelayCore({});
+    const hostToken = "host-secret-token";
+    const clientToken = "client-secret-token";
+    core.allocate({
+      spliceId: "splice-1",
+      hostTokenHash: await sha256Hex(hostToken),
+      clientTokenHash: await sha256Hex(clientToken),
+      nowMs: TEST_NOW_MS,
+    });
+    const hostWs = new FakeWebSocket();
+    const clientWs = new FakeWebSocket();
+    const badWs = new FakeWebSocket();
+
+    expect(
+      await core.verifyAndAttach({
+        spliceId: "splice-1",
+        role: "client",
+        token: "wrong-token",
+        serverWs: badWs as unknown as WebSocket,
+        nowMs: TEST_NOW_MS,
+      }),
+    ).toEqual({ ok: false, status: 401, error: "invalid_splice_token" });
+
+    expect(
+      (
+        await core.verifyAndAttach({
+          spliceId: "splice-1",
+          role: "host",
+          token: hostToken,
+          serverWs: hostWs as unknown as WebSocket,
+          nowMs: TEST_NOW_MS,
+        })
+      ).ok,
+    ).toBe(true);
+    expect(
+      (
+        await core.verifyAndAttach({
+          spliceId: "splice-1",
+          role: "client",
+          token: clientToken,
+          serverWs: clientWs as unknown as WebSocket,
+          nowMs: TEST_NOW_MS,
+        })
+      ).ok,
+    ).toBe(true);
+
+    const payload = new Uint8Array([1, 2, 3, 4]).buffer;
+    expect(core.handleMessage(clientWs as unknown as WebSocket, payload)).toBe(true);
+    expect(hostWs.sent).toHaveLength(1);
+    core.handleClose(clientWs as unknown as WebSocket);
+    expect(hostWs.closed).toBe(true);
+    expect(typeof SpliceRelayDO).toBe("function");
+  });
+
+  it("delivers content-free wake frames via ConnectorHostCore", () => {
+    const core = new ConnectorHostCore({});
+    const ws = new FakeWebSocket();
+    core.attachConnector(ws as unknown as WebSocket);
+    expect(core.status()).toEqual({ connectors: 1 });
+    const woke = core.wake({
+      environmentId: "env-sleep",
+      reason: "mobile_open",
+      requestedAt: TEST_NOW_ISO,
+    });
+    expect(woke).toEqual({ woken: true, connectors: 1 });
+    expect(JSON.parse(String(ws.sent[0]))).toEqual({
+      type: "wake",
+      environmentId: "env-sleep",
+      reason: "mobile_open",
+      requestedAt: TEST_NOW_ISO,
+    });
+    core.handleClose(ws as unknown as WebSocket);
+    expect(
+      core.wake({ environmentId: "env-sleep", reason: "retry", requestedAt: TEST_NOW_ISO }),
+    ).toEqual({
+      woken: false,
+      connectors: 0,
+    });
+    expect(typeof ConnectorHostDO).toBe("function");
   });
 });

@@ -784,7 +784,10 @@ const layerBackgroundCompactionWorker = Layer.effectDiscard(
     const service = yield* BackgroundCompactionService.make;
     yield* service.start(orchestrator.streamReactorEvents("withTurnItems"));
   }),
-).pipe(Layer.provide(ProjectionStoreV2.layer));
+).pipe(
+  Layer.provide(ProjectionStoreV2.layer),
+  Layer.provide(BackgroundCompactionService.BackgroundCompactionStateStore.layerSql),
+);
 
 const layerThreadPullRequestWorker = Layer.effectDiscard(
   ThreadPullRequestService.make.pipe(Effect.flatMap((service) => service.start())),

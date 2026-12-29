@@ -18,7 +18,9 @@ import {
   signEd25519Jwt,
   verifyEd25519Jwt,
 } from "./crypto.ts";
+import { ConnectorHostDO } from "./do/ConnectorHostDO.ts";
 import { EnvironmentEdgeDO } from "./do/EnvironmentEdgeDO.ts";
+import { SpliceRelayDO } from "./do/SpliceRelayDO.ts";
 import { UserVaultDO, type VaultEnvironmentLinkRow } from "./do/UserVaultDO.ts";
 import {
   deliverPushJob,
@@ -35,7 +37,9 @@ import {
   type WebAuthnVerifier,
 } from "./identity/AuthCore.ts";
 import {
+  getConnectorHostStub,
   getEnvEdgeStub,
+  getSpliceRelayStub,
   getUserVaultStub,
   indexDbPrimary,
   indexDbRead,
@@ -43,7 +47,15 @@ import {
   type OpenConnectEnv,
 } from "./types.ts";
 
-export { EnvironmentEdgeDO, UserVaultDO };
+export {
+  ConnectorHostDO,
+  EnvironmentEdgeDO,
+  EnvironmentEdgeDO as HostRelayDO,
+  SpliceRelayDO,
+  UserVaultDO,
+};
+
+const PRESENCE_READ_TIMEOUT_MS = 350;
 
 const ENDPOINT_KEY_REGEX = /^[0-9a-f]{16}$/u;
 const MAX_WEBHOOK_BODY_BYTES = 1_048_576;
@@ -263,6 +275,50 @@ export function createOpenConnectFetchHandler(options?: {
       return edgeStub.fetch(forwarded);
     }
 
+    // Content-free Connector Host Uplink WS (`wss://relay.<domain>/v1/connector/uplink?environmentId=...`)
+    if (
+      url.pathname === "/v1/connector/uplink" &&
+      request.headers.get("upgrade")?.toLowerCase() === "websocket"
+    ) {
+      const environmentId = url.searchParams.get("environmentId")?.trim() ?? "";
+      const hostBearer = parseAuthorizationHeader(request);
+      if (!environmentId || !hostBearer) {
+        return Response.json({ error: "unauthorized" }, { status: 401 });
+      }
+      const edgeStub = getEnvEdgeStub(env, environmentId, hint);
+      const verifyRes = await edgeStub.fetch(
+        "https://edge.internal/internal/env-credential/verify",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", [INTERNAL_HEADER]: "1" },
+          body: JSON.stringify({ token: hostBearer.token }),
+        },
+      );
+      if (!verifyRes.ok) {
+        return Response.json({ error: "unauthorized" }, { status: 401 });
+      }
+      const connectorStub = getConnectorHostStub(env, environmentId, hint);
+      if (!connectorStub) {
+        return Response.json({ error: "connector_unavailable" }, { status: 503 });
+      }
+      const forwarded = new Request("https://connector.internal/internal/uplink", request);
+      forwarded.headers.set(INTERNAL_HEADER, "1");
+      return connectorStub.fetch(forwarded);
+    }
+
+    // Pooled Data-Plane Splice WS (`wss://relay.<domain>/v1/splice/:spliceId`)
+    const spliceMatch = /^\/v1\/splice\/([^/]+)$/u.exec(url.pathname);
+    if (spliceMatch && request.headers.get("upgrade")?.toLowerCase() === "websocket") {
+      const spliceId = decodeURIComponent(spliceMatch[1]!);
+      const spliceStub = getSpliceRelayStub(env, spliceId, hint);
+      if (!spliceStub) {
+        return Response.json({ error: "splice_unavailable" }, { status: 503 });
+      }
+      const target = new URL(`https://splice.internal/splice/${encodeURIComponent(spliceId)}`);
+      target.search = url.search;
+      return spliceStub.fetch(new Request(target.toString(), request));
+    }
+
     // Automation Webhooks (`/v1/hooks/:endpointKey/:hookId/:token`)
     if (url.pathname.startsWith("/v1/hooks/")) {
       return handleRelayHookForward(request, env, hint);
@@ -434,33 +490,114 @@ export function createOpenConnectFetchHandler(options?: {
         readonly environments: Array<Record<string, unknown>>;
       };
       if (url.searchParams.get("includeStatus") === "1") {
+        const nowIso = new Date().toISOString();
         const enriched = await Promise.all(
           environments.map(async (envRec) => {
             const endpoint = envRec.endpoint as { readonly providerKind?: string } | undefined;
             if (endpoint?.providerKind !== "t3_relay") {
               return envRec;
             }
-            const edgeStub = getEnvEdgeStub(env, String(envRec.environmentId), hint);
-            const presenceRes = await edgeStub.fetch("https://edge.internal/internal/presence", {
-              headers: { [INTERNAL_HEADER]: "1" },
-            });
-            const presence = (await presenceRes.json()) as {
-              readonly status: "online" | "offline";
-              readonly checkedAt: string;
-              readonly descriptor: Record<string, unknown> | null;
-              readonly lanHints: ReadonlyArray<string>;
-              readonly e2eeSupported?: boolean;
-            };
-            return {
-              ...envRec,
-              e2eeSupported: Boolean(envRec.e2eeSupported) || presence.e2eeSupported === true,
-              ...(presence.lanHints.length > 0 ? { lanHints: presence.lanHints } : {}),
-              liveStatus: {
-                status: presence.status,
-                checkedAt: presence.checkedAt,
-                ...(presence.descriptor ? { descriptor: presence.descriptor } : {}),
-              },
-            };
+            const environmentId = String(envRec.environmentId);
+            const edgeStub = getEnvEdgeStub(env, environmentId, hint);
+            const controller = new AbortController();
+            let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+            try {
+              const presence = await Promise.race([
+                edgeStub
+                  .fetch("https://edge.internal/internal/presence", {
+                    headers: { [INTERNAL_HEADER]: "1" },
+                    signal: controller.signal,
+                  })
+                  .then(
+                    (res) =>
+                      res.json() as Promise<{
+                        readonly status: "online" | "offline";
+                        readonly checkedAt: string;
+                        readonly descriptor: Record<string, unknown> | null;
+                        readonly lanHints: ReadonlyArray<string>;
+                        readonly e2eeSupported?: boolean;
+                      }>,
+                  ),
+                new Promise<never>((_, reject) => {
+                  // oxlint-disable-next-line effecttsgo/global-timers -- Worker presence read deadline guard.
+                  timeoutHandle = setTimeout(() => {
+                    controller.abort();
+                    reject(new Error("presence_timeout"));
+                  }, PRESENCE_READ_TIMEOUT_MS);
+                }),
+              ]);
+              await indexDbPrimary(env)
+                .prepare(
+                  `INSERT INTO environment_presence_cache (
+                    environment_id, status, checked_at, e2ee_supported, lan_hints_json, updated_at
+                  ) VALUES (?, ?, ?, ?, ?, ?)
+                  ON CONFLICT(environment_id) DO UPDATE SET
+                    status = excluded.status,
+                    checked_at = excluded.checked_at,
+                    e2ee_supported = excluded.e2ee_supported,
+                    lan_hints_json = excluded.lan_hints_json,
+                    updated_at = excluded.updated_at`,
+                )
+                .bind(
+                  environmentId,
+                  presence.status,
+                  presence.checkedAt,
+                  presence.e2eeSupported ? 1 : 0,
+                  JSON.stringify(presence.lanHints ?? []),
+                  nowIso,
+                )
+                .run()
+                .catch(() => undefined);
+              return {
+                ...envRec,
+                e2eeSupported: Boolean(envRec.e2eeSupported) || presence.e2eeSupported === true,
+                ...(presence.lanHints.length > 0 ? { lanHints: presence.lanHints } : {}),
+                liveStatus: {
+                  status: presence.status,
+                  checkedAt: presence.checkedAt,
+                  ...(presence.descriptor ? { descriptor: presence.descriptor } : {}),
+                },
+              };
+            } catch {
+              const cached = await indexDbRead(env)
+                .prepare(
+                  `SELECT status, checked_at, e2ee_supported, lan_hints_json
+                   FROM environment_presence_cache
+                   WHERE environment_id = ?`,
+                )
+                .bind(environmentId)
+                .first<{
+                  readonly status?: string;
+                  readonly checked_at?: string;
+                  readonly e2ee_supported?: number;
+                  readonly lan_hints_json?: string;
+                }>()
+                .catch(() => null);
+              let cachedHints: Array<string> = [];
+              if (cached?.lan_hints_json) {
+                try {
+                  const parsed: unknown = JSON.parse(cached.lan_hints_json);
+                  if (Array.isArray(parsed)) {
+                    cachedHints = parsed.filter((h): h is string => typeof h === "string");
+                  }
+                } catch {
+                  cachedHints = [];
+                }
+              }
+              return {
+                ...envRec,
+                e2eeSupported:
+                  Boolean(envRec.e2eeSupported) || Number(cached?.e2ee_supported ?? 0) === 1,
+                ...(cachedHints.length > 0 ? { lanHints: cachedHints } : {}),
+                liveStatus: {
+                  status: cached?.status === "online" ? "online" : "offline",
+                  checkedAt: cached?.checked_at ?? nowIso,
+                  stale: true,
+                },
+              };
+            } finally {
+              if (timeoutHandle !== undefined) clearTimeout(timeoutHandle);
+            }
           }),
         );
         return withHeaders(Response.json({ environments: enriched }), cors);
@@ -1020,6 +1157,43 @@ export function createOpenConnectFetchHandler(options?: {
         await dispatchPushJobs(env, dismissJobs, options?.fetchImpl);
         return withHeaders(Response.json({ ok: true }), cors);
       }
+    }
+
+    // Content-free wake signal (`POST /v1/environments/:id/wake`)
+    const wakeMatch = /^\/v1\/environments\/([^/]+)\/wake$/u.exec(url.pathname);
+    if (request.method === "POST" && wakeMatch) {
+      const environmentId = decodeURIComponent(wakeMatch[1]!);
+      const linkRes = await vault.fetch(
+        `https://vault.internal/internal/links/get?environmentId=${encodeURIComponent(environmentId)}`,
+      );
+      const { link } = (await linkRes.json()) as { readonly link: VaultEnvironmentLinkRow | null };
+      if (!link) {
+        return withHeaders(
+          Response.json({ error: "environment_link_not_found" }, { status: 403 }),
+          cors,
+        );
+      }
+      const connectorStub = getConnectorHostStub(env, environmentId, hint);
+      if (!connectorStub) {
+        return withHeaders(
+          Response.json({ error: "connector_unavailable" }, { status: 503 }),
+          cors,
+        );
+      }
+      const body = (await request.json().catch(() => ({}))) as { readonly reason?: string };
+      const wakeRes = await connectorStub.fetch("https://connector.internal/internal/wake", {
+        method: "POST",
+        headers: { "content-type": "application/json", [INTERNAL_HEADER]: "1" },
+        body: JSON.stringify({
+          environmentId,
+          reason:
+            typeof body.reason === "string" && body.reason.trim()
+              ? body.reason.trim()
+              : "client_request",
+          requestedAt: new Date().toISOString(),
+        }),
+      });
+      return withHeaders(Response.json(await wakeRes.json(), { status: wakeRes.status }), cors);
     }
 
     // DPoP-protected Environment Status & Connect (`/v1/environments/:id/status` & `/connect`)

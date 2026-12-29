@@ -186,14 +186,14 @@ final class NotificationService: UNNotificationServiceExtension {
       kSecMatchLimit as String: kSecMatchLimitOne,
     ]
     var item: AnyObject?
-    if SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+    guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
       let data = item as? Data,
       let value = String(data: data, encoding: .utf8),
       !value.isEmpty
-    {
-      return value
+    else {
+      return nil
     }
-    return UserDefaults(suiteName: appGroup)?.string(forKey: "t3.push.sealKey.\(environmentId)")
+    return value
   }
 
   private static func isDismissed(

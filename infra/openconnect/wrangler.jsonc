@@ -54,6 +54,14 @@
         "name": "ENV_EDGE",
         "class_name": "EnvironmentEdgeDO",
       },
+      {
+        "name": "SPLICE_RELAY",
+        "class_name": "SpliceRelayDO",
+      },
+      {
+        "name": "CONNECTOR_HOST",
+        "class_name": "ConnectorHostDO",
+      },
     ],
   },
   // SQLite-backed Durable Objects are included on Cloudflare Workers Free Plan ($0/mo).
@@ -61,6 +69,10 @@
     {
       "tag": "v1",
       "new_sqlite_classes": ["UserVaultDO", "EnvironmentEdgeDO"],
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": ["SpliceRelayDO", "ConnectorHostDO"],
     },
   ],
   "triggers": {
@@ -102,6 +114,14 @@
           {
             "name": "ENV_EDGE",
             "class_name": "EnvironmentEdgeDO",
+          },
+          {
+            "name": "SPLICE_RELAY",
+            "class_name": "SpliceRelayDO",
+          },
+          {
+            "name": "CONNECTOR_HOST",
+            "class_name": "ConnectorHostDO",
           },
         ],
       },

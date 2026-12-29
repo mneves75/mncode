@@ -457,14 +457,10 @@ public enum T3PushDismissalLedger {
   }
 }
 
-/// App Group push seal key store shared with ReactNitroNotificationService.
+/// App Group Keychain push seal key store shared with ReactNitroNotificationService.
 public enum T3PushKeyStore {
   private static let service = "com.t3tools.nitrotrial.push-seal-key"
   private static let accessGroup = T3AppGroupStore.suiteName
-
-  private static func defaultsKey(_ environmentId: String) -> String {
-    "t3.push.sealKey.\(environmentId)"
-  }
 
   public static func setKey(environmentId: String, base64Key: String?) {
     let baseQuery: [String: Any] = [
@@ -477,17 +473,17 @@ public enum T3PushKeyStore {
     SecItemDelete(groupedQuery as CFDictionary)
     SecItemDelete(baseQuery as CFDictionary)
     guard let base64Key, !base64Key.isEmpty, let data = base64Key.data(using: .utf8) else {
-      UserDefaults(suiteName: T3AppGroupStore.suiteName)?.removeObject(forKey: defaultsKey(environmentId))
       return
     }
     var addQuery = groupedQuery
     addQuery[kSecValueData as String] = data
     addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
     let status = SecItemAdd(addQuery as CFDictionary, nil)
-    if status != errSecSuccess {
-      UserDefaults(suiteName: T3AppGroupStore.suiteName)?.set(base64Key, forKey: defaultsKey(environmentId))
-    } else {
-      UserDefaults(suiteName: T3AppGroupStore.suiteName)?.removeObject(forKey: defaultsKey(environmentId))
+    if status == errSecMissingEntitlement {
+      var appQuery = baseQuery
+      appQuery[kSecValueData as String] = data
+      appQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+      SecItemAdd(appQuery as CFDictionary, nil)
     }
   }
 
@@ -509,6 +505,14 @@ public enum T3PushKeyStore {
     {
       return value
     }
-    return UserDefaults(suiteName: T3AppGroupStore.suiteName)?.string(forKey: defaultsKey(environmentId))
+    result = nil
+    if SecItemCopyMatching(baseQuery as CFDictionary, &result) == errSecSuccess,
+      let data = result as? Data,
+      let value = String(data: data, encoding: .utf8),
+      !value.isEmpty
+    {
+      return value
+    }
+    return nil
   }
 }
