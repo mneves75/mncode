@@ -2,6 +2,12 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.18-pr.16076.112] - 2026-12-29
+
+- **T3 tool names work again.** Older skills can call the 68 historical `t3_*` names. Both spellings use the current mncode contracts, permissions and approvals.
+- **Optional Relembra memory for bots.** Select bot IDs on the server to keep each bot's notes and checkpoints separate by project. A compatible Relembra binary can resume work without a Git checkout. Scheduled runs can read. Saving requires a user-started turn.
+- **Organize existing work.** The repository skill `organizar-mncode` checks projects, conversations and routines before proposing changes. It reuses existing schedules and checks for changes before applying an approved plan.
+
 ## [0.1.18-pr.16076.111] - 2026-12-29
 
 - **A specialist for one prompt.** Start a message with `[auto-model model-id]` to request a temporary switch after two failures of the same command. Compatible Codex and Claude sessions check cache usage before switching and request the original model again when the command passes. Other providers can consult a specialist through delegation. See the [composer guide](docs/user/composer.md#use-a-specialist-for-one-prompt).
