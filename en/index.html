@@ -101,6 +101,7 @@
           <a href="#control-plane"><svg class="i"><path d="M3 6h5m4 0h9M3 12h11m4 0h3M3 18h4m4 0h10"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg>Agent Control Plane</a>
           <a href="#bots"><svg class="i"><rect x="4" y="7" width="16" height="13" rx="3"/><path d="M12 3v4M9 3h3M2 12v3m20-3v3M9 12v2m6-2v2"/></svg>Bots &amp; routines</a>
           <a href="#agent-team"><svg class="i"><circle cx="12" cy="6" r="3"/><circle cx="5" cy="17" r="3"/><circle cx="19" cy="17" r="3"/><path d="m10.500 9-4 5.500m7-5.500 4 5.500M8 17h8"/></svg>Agent team</a>
+          <a href="#relembra"><svg class="i"><path d="M6 3h12v18l-6-4-6 4Z"/></svg>Relembra memory</a>
           <a href="#integrations"><svg class="i"><path d="M9 3v5m6-5v5M6 8h12v3a6 6 0 0 1-12 0ZM12 17v4"/></svg>Apps &amp; scripts</a>
           <a href="#remote-access"><svg class="i"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>Remote &amp; mobile</a>
           <a href="#openconnect"><svg class="i"><path d="M6 18a5 5 0 0 1-1-9 7 7 0 0 1 14 1 4 4 0 0 1-1 8H6Z"/></svg>OpenConnect</a>
@@ -155,6 +156,7 @@
           <li><strong>I want work done on a schedule.</strong> Create a <a href="#bots">bot with a routine</a>.</li>
           <li><strong>I need to approve things and watch costs.</strong> Open the <a href="#control-plane">Agent Control Plane</a>.</li>
           <li><strong>I want to use it from my phone.</strong> See <a href="#remote-access">remote access and mobile</a>.</li>
+          <li><strong>I want to reuse a decision in another thread.</strong> Save it with <a href="#relembra">Relembra</a>.</li>
           <li><strong>I want to use it from another app or a script.</strong> See <a href="#integrations">how to connect other apps and scripts</a>.</li>
           <li><strong>I want models on my own machine.</strong> See <a href="#inference">local inference and MLX training</a>.</li>
         </ul>
@@ -1164,6 +1166,27 @@ If something inside the request is missing, do it now.</code></pre>
         <details><summary>The bot cannot save memory, a playbook, or a routine</summary><p>In Auto, it does not have that permission. Create playbooks and routines on screen. A rule that should always apply is better in the project's <code>AGENTS.md</code>, because it reaches all three agents.</p></details>
         <details><summary>The dollar cost looks too low</summary><p>mncode knows the price of some models only, and the others count as zero. Compare by tokens in <a href="#control-plane">Control plane → Usage</a>.</p></details>
         <details><summary>I want to undo everything</summary><p>Remove the <code>team-builder</code>, <code>team-lead</code>, and <code>team-verifier</code> folders from <code>.agents/skills</code> and <code>.claude/skills</code> and commit. To delete a bot, open it, click <strong>Edit</strong>, and then <strong>Delete</strong> and confirm with <strong>Confirm delete</strong>. The copies the agents created are listed by <code>git worktree list</code>.</p></details>
+      </section>
+
+      <section id="relembra">
+        <h2>Remember project decisions with Relembra</h2>
+        <p>You fixed a CSV export that dropped accents from customer names. How will the next agent know why the encoding matters? <a href="https://mneves75.github.io/relembra/?lang=en">Relembra</a> lets you save a short, searchable fact on the machine where you work.</p>
+        <h3>Save a decision and find it in a new thread</h3>
+        <ol>
+          <li><a href="https://mneves75.github.io/relembra/?lang=en#instalar">Install Relembra</a> on the machine running your agent. Open a terminal in your Git project and run <code>relembra init</code> once. You can try this example without setting up automatic hooks.</li>
+          <li>Replace the example with a fact you verified in this project. Keep it to one line of up to 280 bytes. Leave out credentials and personal data.</li>
+        </ol>
+        <pre><code>relembra note "Order exports use UTF-8 to preserve accents in CSV files."</code></pre>
+        <p>Open another thread in the same project on the same machine. Ask an agent with terminal access to run this search, replacing the keyword if you changed the note.</p>
+        <pre><code>relembra find exports</code></pre>
+        <p>You should see the note you saved. Try asking, “Check the encoding against the current exporter. Which test would catch a regression with the name José?”</p>
+        <h3>Connect an agent over MCP</h3>
+        <p>For agents that support local MCP servers, run <code>relembra mcp-config</code> in the project. Use the settings it prints in your agent’s MCP configuration, then start a new session and repeat the search with the <code>find</code> tool.</p>
+        <details>
+          <summary>How will the optional bot integration work?</summary>
+          <p>On the mncode server, <code>MNCODE_RELEMBRA_BIN</code> points to the executable’s absolute path. <code>MNCODE_RELEMBRA_BOT_IDS</code> selects <a href="#bots">bots</a> by their stable IDs, separated by commas. Each bot will have separate memory for each project.</p>
+          <p>The current mncode download does not include this integration. Resuming work outside Git will require a Relembra build that supports <code>RELEMBRA_HANDOFF_KEY</code>. Relembra 0.2.0 still requires Git for that operation.</p>
+        </details>
       </section>
 
       <section id="integrations">

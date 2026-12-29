@@ -16,6 +16,7 @@ const SECTION_NAMES = [
   ["controle", "control-plane"],
   ["bots", "bots"],
   ["equipe", "agent-team"],
+  ["relembra", "relembra"],
   ["integracoes", "integrations"],
   ["acesso-remoto", "remote-access"],
   ["openconnect", "openconnect"],
