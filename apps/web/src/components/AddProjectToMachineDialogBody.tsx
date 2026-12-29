@@ -4,8 +4,10 @@ import {
   getAddProjectInitialQuery,
   getCloneDestinationPath,
   getCloneDirectoryPath,
+  projectPathWhitespaceMessage,
   projectSubdirectory,
 } from "@t3tools/client-runtime/operations/projects";
+import { hasUnrepresentableProjectPathWhitespace } from "@t3tools/client-runtime/state/projects";
 import { pastedSecretReferenceFiles } from "@t3tools/client-runtime/secret-request";
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import type { ProjectIgnoredFile } from "@t3tools/contracts/project";
@@ -43,6 +45,7 @@ import { projectEnvironment } from "../state/projects";
 import { useDebouncedValue } from "../state/queries";
 import { useEnvironmentQuery } from "../state/query";
 import type { AddProjectToMachineRequest } from "./AddProjectToMachineDialog";
+import { getEnvironmentBrowsePlatform } from "./CommandPalette.logic";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
 import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
@@ -201,6 +204,15 @@ export function AddProjectToMachineDialogBody({
     if (!project || !target || submitting) return;
     if (destinationPath.trim().length === 0) {
       setError(gt`Choose a folder on the other machine.`);
+      return;
+    }
+    if (
+      hasUnrepresentableProjectPathWhitespace(
+        destinationPath.trim(),
+        getEnvironmentBrowsePlatform(targetEnvironment?.serverConfig?.environment.platform.os),
+      )
+    ) {
+      setError(m(projectPathWhitespaceMessage));
       return;
     }
     setSubmitting(true);
@@ -443,7 +455,13 @@ export function AddProjectToMachineDialogBody({
                   />
                 ) : null}
                 {ignoredFiles.error ? (
-                  <p className="text-destructive-foreground text-xs">{ignoredFiles.error}</p>
+                  <p
+                    key="ignored-files-error"
+                    role="alert"
+                    className="text-destructive-foreground text-xs"
+                  >
+                    {ignoredFiles.error}
+                  </p>
                 ) : files.length === 0 ? (
                   <p className="text-muted-foreground text-xs">
                     {!ignoredFiles.isSuccess
@@ -493,7 +511,11 @@ export function AddProjectToMachineDialogBody({
               </div>
             ) : null}
 
-            {error ? <p className="text-destructive-foreground text-sm">{error}</p> : null}
+            {error ? (
+              <p role="alert" className="text-destructive-foreground text-sm">
+                {error}
+              </p>
+            ) : null}
           </DialogPanel>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>

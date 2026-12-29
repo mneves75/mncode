@@ -2,6 +2,14 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.18-pr.16076.108] - 2026-12-28
+
+- **From T3 Code** (134 changes, through `1a55a745089`): `vite-plus` 1.12.0 and `react-native-screens` 5.0.0-t3.65 upgrades, restoring branch or commit when continuing cleaned-up threads, preserving agent-chosen fork names, keeping a custom text generator selection when turning off a provider, single-line `t3 serve` already-running message, keeping voice notes with drafts across composer changes, silencing Usage limits warnings for agents with usage disabled, Wayland URL handler activation on Linux, starting mobile-nitro project threads in the project folder, and i18n/UI/reliability fixes.
+- **Bot delivery retry & disconnect reliability (PR #44):** `mn bot send` resends only to existing conversations, rejects payload mismatches unconditionally, keeps in-flight deliveries alive when the caller disconnects, and exits non-zero on `failed` deliveries.
+- **macOS LaunchAgent auto-restart after in-place `.app` updates (PR #47):** launchd-supervised macOS `.app` servers detect executable replacement on disk and shut down cleanly so launchd reloads the updated binary without macOS TCC errors.
+- **Sandboxed endpoint discovery:** `DirectEndpoints` skips `networkInterfaces()` on loopback hosts and tolerates restricted sandboxes (such as systemd `RestrictAddressFamilies` without `AF_NETLINK`).
+- **Fork safeguards preserved:** OpenConnect with zero Clerk, zero telemetry by default, Bitbucket Data Center `providers:manage` enforcement, Bun AOT flags, and `MncodeMigrations`.
+
 ## [0.1.18-pr.16076.107] - 2026-12-28
 
 - **From T3 Code** (536 changes, through `ed42e797543`): faster chat rendering while tools run in the background, SQLite migrations 188–190 (multi-line inline code search, subagent indexes, launch notices), Antigravity usage cache compaction and subagent/inbox reliability fixes, Command Palette search and keyboard fixes, RTF/EPUB/UTF-16 preview and Git review fixes, cleaner `t3 update` / `t3 uninstall` refusal messages, and provider session release / restart continuation fixes.

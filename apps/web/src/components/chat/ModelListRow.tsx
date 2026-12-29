@@ -20,6 +20,8 @@ export const ModelListRow = memo(function ModelListRow(props: {
   name: string;
   serverName?: string | undefined;
   subProvider?: string | undefined;
+  /** Off under a heading that already names the sub-provider. */
+  showSubProvider: boolean;
   instanceId: ProviderInstanceId;
   driverKind: ProviderDriverKind;
   providerDisplayName: string;
@@ -68,7 +70,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
           "data-disabled:pointer-events-auto data-disabled:cursor-not-allowed",
       )}
     >
-      {/* One row shape in every tab: the logo names the provider, so Favorites needs no second line. */}
+      {/* The logo names the provider; only a sub-provider needs a second line. */}
       <ProviderInstanceIcon
         driverKind={props.driverKind}
         displayName={props.providerDisplayName}
@@ -97,7 +99,10 @@ export const ModelListRow = memo(function ModelListRow(props: {
             {serverSuffix === null ? (
               <span className="min-w-0 truncate">
                 {displayName}
-                {providerLabel}
+                <span className="sr-only">
+                  , {props.providerDisplayName}
+                  {props.subProvider && !props.showSubProvider ? `, ${props.subProvider}` : null}
+                </span>
               </span>
             ) : (
               <>
@@ -114,12 +119,6 @@ export const ModelListRow = memo(function ModelListRow(props: {
             )}
           </div>
           {props.isSelected ? <CheckIcon className="size-3.5 shrink-0" aria-hidden="true" /> : null}
-          {/* A linked server's models carry the gateway's provider id; the server's name replaces it. */}
-          {props.subProvider && serverSuffix === null ? (
-            <span className="min-w-0 shrink truncate text-xs text-muted-foreground/70">
-              {props.subProvider}
-            </span>
-          ) : null}
           {props.showNewBadge ? (
             <span
               className="shrink-0 rounded border border-update/35 bg-update/15 px-0.5 py-px text-3xs font-bold uppercase leading-none tracking-wide text-update-foreground"
@@ -134,6 +133,11 @@ export const ModelListRow = memo(function ModelListRow(props: {
             </Badge>
           ) : null}
         </div>
+        {props.showSubProvider && props.subProvider ? (
+          <div dir="auto" className="truncate text-xs leading-snug text-muted-foreground/70">
+            {props.subProvider}
+          </div>
+        ) : null}
         {props.notice ? (
           <div
             className="mt-1 text-xs font-normal leading-snug text-muted-foreground wrap-break-word"
