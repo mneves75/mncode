@@ -1,3 +1,5 @@
+import { mcpToolNamesWithAliases } from "@t3tools/contracts/agentTools";
+
 /** Which of T3's MCP tools a session advertises. Tool text is the same in every profile. */
 export const MCP_TOOL_PROFILES = ["full", "lean"] as const;
 export type McpToolProfile = (typeof MCP_TOOL_PROFILES)[number];
@@ -43,7 +45,7 @@ export const LEAN_MCP_TOOL_NAMES: ReadonlyArray<string> = [
   "mn_worktree_handoff",
   "mn_worktree_status",
   "mn_worktree_list",
-];
+].flatMap(mcpToolNamesWithAliases);
 
 const LEAN = new Set(LEAN_MCP_TOOL_NAMES);
 

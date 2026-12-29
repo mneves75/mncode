@@ -1,6 +1,6 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { describe, expect, it } from "@effect/vitest";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { BotId, EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   AgentProfileId,
   type McpPolicyConfig,
@@ -16,6 +16,8 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
+import * as BotMemoryService from "../../../bots/BotMemoryService.ts";
+import * as BotStore from "../../../bots/BotStore.ts";
 import * as ControlPlaneLayer from "../../../controlPlane/ControlPlaneLayer.ts";
 import * as ThreadContinuityService from "../../../continuity/ThreadContinuityService.ts";
 import * as McpApprovalService from "../../../mcpGovernance/McpApprovalService.ts";
@@ -71,12 +73,31 @@ const verifiedThreadShell: OrchestrationV2ThreadShell = {
 
 const makeLayer = (
   mcpPolicy: McpPolicyConfig,
-  options?: { readonly verifiedThread?: boolean; readonly runStartedBy?: "user" | "system" },
+  options?: {
+    readonly verifiedThread?: boolean;
+    readonly runStartedBy?: "user" | "system";
+    readonly relembra?: boolean;
+  },
 ) => {
   const shell = options?.verifiedThread === false ? null : verifiedThreadShell;
   const base = Layer.mergeAll(
     Sqlite.layerMemory,
     NodeCrypto.layer,
+    Layer.mock(BotMemoryService.BotMemoryService)({
+      hasRelembraBots: options?.relembra === true,
+      relembraFor: () => (options?.relembra ? { binary: "", stateDir: "" } : null),
+    }),
+    Layer.mock(BotStore.BotStore)({
+      handoffRevision: () => 0,
+      getThreadLink: (threadId) =>
+        Effect.succeed({
+          threadId,
+          botId: BotId.make("selected"),
+          kind: "main",
+          parentThreadId: null,
+          createdAt: "2026-12-29T00:00:00.000Z",
+        }),
+    }),
     ServerSettings.layerTest({ mcpPolicy }),
     Layer.mock(ThreadManagementService.ThreadManagementService)({
       // The governance wrapper fails closed without a live shell, so the default models a verified thread.
@@ -99,6 +120,28 @@ const makeLayer = (
 };
 
 describe("ControlPlaneToolkit + withMcpGovernance", () => {
+  it.effect("refuses internal memory access for a Relembra bot even without a binary", () =>
+    Effect.gen(function* () {
+      const server = yield* McpServer.McpServer;
+      for (const payload of [
+        { name: "memory_find", arguments: { query: "stored" } },
+        {
+          name: "memory_note",
+          arguments: { title: "Fact", body: "Must not be stored", kind: "fact" },
+        },
+      ]) {
+        const result = yield* server
+          .callTool(payload)
+          .pipe(
+            Effect.provideService(McpInvocationContext.McpInvocationContext, makeScope()),
+            Effect.provideService(McpSchema.McpServerClient, mcpClient),
+          );
+        expect(result.isError).toBe(true);
+        expect(JSON.stringify(result.content)).toContain("Use Relembra");
+      }
+    }).pipe(Effect.provide(makeLayer({ mode: "dry-run", rules: [] }, { relembra: true }))),
+  );
+
   it.effect("enforces dry-run audit logging and serves mn_agent_profiles", () =>
     Effect.gen(function* () {
       const server = yield* McpServer.McpServer;
@@ -163,16 +206,18 @@ describe("ControlPlaneToolkit + withMcpGovernance", () => {
       const server = yield* McpServer.McpServer;
       const approvals = yield* McpApprovalService.McpApprovalService;
 
-      const denied = yield* server
-        .callTool({ name: "mn_agent_profiles", arguments: {} })
-        .pipe(
-          Effect.provideService(McpInvocationContext.McpInvocationContext, makeScope()),
-          Effect.provideService(McpSchema.McpServerClient, mcpClient),
-        );
-      expect(denied.isError).toBe(true);
+      for (const name of ["mn_agent_profiles", "t3_agent_profiles"]) {
+        const denied = yield* server
+          .callTool({ name, arguments: {} })
+          .pipe(
+            Effect.provideService(McpInvocationContext.McpInvocationContext, makeScope()),
+            Effect.provideService(McpSchema.McpServerClient, mcpClient),
+          );
+        expect(denied.isError).toBe(true);
+      }
 
       const asked = yield* server
-        .callTool({ name: "mn_attention_list", arguments: {} })
+        .callTool({ name: "t3_attention_list", arguments: {} })
         .pipe(
           Effect.provideService(McpInvocationContext.McpInvocationContext, makeScope()),
           Effect.provideService(McpSchema.McpServerClient, mcpClient),

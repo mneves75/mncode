@@ -50,7 +50,11 @@ import {
   activeCodexUsageLimit,
   type CodexRateLimitSnapshot,
 } from "../../provider/codexUsageLimits.ts";
-import { mcpServerVariableRecord, type ResolvedMcpServer } from "@t3tools/contracts/agentTools";
+import {
+  canonicalMcpToolName,
+  mcpServerVariableRecord,
+  type ResolvedMcpServer,
+} from "@t3tools/contracts/agentTools";
 import {
   ThreadId,
   type TurnItemId,
@@ -8024,8 +8028,12 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 ? payload.elicitationId
                 : `mcp-elicitation:${payload.serverName}`;
             const described = describeMcpElicitation(payload);
-            const tool = persistableCodexMcpTool(payload);
             const server = payload.serverName;
+            const requestedTool = persistableCodexMcpTool(payload);
+            const tool =
+              requestedTool !== undefined && CODEX_T3_MCP_SERVERS.has(server)
+                ? canonicalMcpToolName(requestedTool)
+                : requestedTool;
             const projectApproval: CodexMcpToolApproval | undefined =
               ownRequest === undefined &&
               loadedConfig.get(payload.threadId)?.hasT3Mcp === true &&

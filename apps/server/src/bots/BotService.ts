@@ -1824,7 +1824,8 @@ const make = Effect.gen(function* () {
           executionControls: controls,
         });
         const baseRevision = identity?.sha256 ?? bot.identityHash;
-        const revision = `${baseRevision}:w${controls.useWorkerAgents ? 1 : 0}:t${controls.trackTasksAndQuestions ? 1 : 0}`;
+        const backend = memory.relembraFor(bot.id) === null ? "" : ":relembra";
+        const revision = `${baseRevision}:w${controls.useWorkerAgents ? 1 : 0}:t${controls.trackTasksAndQuestions ? 1 : 0}${backend}`;
         return text === "" ? null : { text, revision };
       }).pipe(
         Effect.mapError(

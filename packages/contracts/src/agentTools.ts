@@ -34,6 +34,93 @@ const RESERVED_MCP_SERVER_NAMES: ReadonlySet<string> = new Set([
   "t3-code-direct",
 ]);
 
+// Frozen at the t3-code → mncode rename. New server tools must not inherit legacy grants.
+const T3_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "t3_agent_profiles",
+  "t3_attachment_discard",
+  "t3_attachment_prepare_upload",
+  "t3_attention_list",
+  "t3_background_wait",
+  "t3_environment_diagnostics",
+  "t3_environment_link",
+  "t3_environment_links",
+  "t3_environment_preferences_update",
+  "t3_environment_read",
+  "t3_environment_unlink",
+  "t3_feedback",
+  "t3_issue_manage",
+  "t3_mcp_approvals_list",
+  "t3_mcp_audit_list",
+  "t3_mcp_server_update",
+  "t3_mcp_servers_read",
+  "t3_pending_request",
+  "t3_preview_close",
+  "t3_preview_control_get",
+  "t3_preview_list",
+  "t3_project_clone",
+  "t3_project_create",
+  "t3_project_create_from_thread",
+  "t3_project_delete",
+  "t3_project_ensure_scratch",
+  "t3_project_files",
+  "t3_project_list",
+  "t3_project_read",
+  "t3_project_update",
+  "t3_queue",
+  "t3_scheduled_task_webhooks",
+  "t3_submit_output",
+  "t3_theme_read",
+  "t3_theme_set",
+  "t3_thread_checkpoint_rollback",
+  "t3_thread_configure",
+  "t3_thread_diff",
+  "t3_thread_force_stop",
+  "t3_thread_group",
+  "t3_thread_handoff",
+  "t3_thread_import",
+  "t3_thread_inspect",
+  "t3_thread_interrupt",
+  "t3_thread_launch",
+  "t3_thread_list",
+  "t3_thread_move_workspace",
+  "t3_thread_organize",
+  "t3_thread_read",
+  "t3_thread_search",
+  "t3_thread_send",
+  "t3_thread_send_attachments",
+  "t3_thread_sessions",
+  "t3_thread_transfer",
+  "t3_thread_update",
+  "t3_thread_wait",
+  "t3_tree_usage",
+  "t3_vcs_git",
+  "t3_vcs_worktree",
+  "t3_widget_delete",
+  "t3_widget_list",
+  "t3_widget_set",
+  "t3_workflow",
+  "t3_workflow_stop",
+  "t3_workspace_folders",
+  "t3_worktree_handoff",
+  "t3_worktree_list",
+  "t3_worktree_status",
+]);
+
+export function canonicalMcpToolName(name: string): string {
+  return T3_TOOL_NAMES.has(name) ? `mn_${name.slice(3)}` : name;
+}
+
+export function legacyMcpToolName(name: string): string | undefined {
+  if (!name.startsWith("mn_")) return undefined;
+  const legacy = `t3_${name.slice(3)}`;
+  return T3_TOOL_NAMES.has(legacy) ? legacy : undefined;
+}
+
+export function mcpToolNamesWithAliases(name: string): string[] {
+  const legacy = legacyMcpToolName(name);
+  return legacy === undefined ? [name] : [name, legacy];
+}
+
 export const McpServerName = TrimmedNonEmptyString.check(
   Schema.isMaxLength(MCP_SERVER_NAME_MAX_CHARS),
   Schema.isPattern(MCP_SERVER_NAME_PATTERN),

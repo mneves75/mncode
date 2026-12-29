@@ -77,6 +77,8 @@ describe("MCP tool profiles", () => {
   });
 
   it("a tool added later stays out of lean until it is listed", () => {
+    assert.isTrue(isMcpToolInProfile("t3_project_list", "lean"));
+    assert.isFalse(isMcpToolInProfile("t3_preview_list", "lean"));
     assert.isFalse(isMcpToolInProfile("t3_future_tool", "lean"));
     assert.isTrue(isMcpToolInProfile("t3_future_tool", "full"));
   });

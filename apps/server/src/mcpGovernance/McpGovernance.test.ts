@@ -69,6 +69,16 @@ describe("McpPolicyService", () => {
         ],
       };
 
+      const legacyRule: McpPolicyConfig = {
+        mode: "enforce",
+        rules: [{ id: "legacy", effect: "deny", toolPattern: "t3_project_*" }],
+      };
+      const projectCall = { ...basePolicyContext, toolName: "mn_project_list" };
+      expect(policy.evaluatePolicy(legacyRule, projectCall).decision).toBe("deny");
+      expect(
+        policy.evaluatePolicy(legacyRule, { ...projectCall, externalServer: true }).decision,
+      ).toBe("allow");
+
       // Deny beats Ask and Allow.
       const denied = policy.evaluatePolicy(config, {
         ...basePolicyContext,

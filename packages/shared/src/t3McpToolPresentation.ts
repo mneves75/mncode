@@ -502,6 +502,8 @@ const T3_MCP_TOOL_DEFINITIONS = {
   mn_attention_list: tool(["List", "Listing", "Listed", "attention items"], "thread-list"),
   mn_mcp_audit_list: tool(["List", "Listing", "Listed", "MCP audit events"], "mcp-server-list"),
   memory_find: tool(["Search", "Searching", "Searched", "memory notes"], "thread-search"),
+  relembra_read: tool(["Read", "Reading", "Read", "Relembra"], "thread-read"),
+  relembra_write: tool(["Update", "Updating", "Updated", "Relembra"], "thread-update"),
   memory_note: tool(["Save", "Saving", "Saved", "a memory note"], "thread-update"),
   memory_retract: tool(["Retract", "Retracting", "Retracted", "a memory note"], "thread-update"),
   training_preview_dataset: tool(

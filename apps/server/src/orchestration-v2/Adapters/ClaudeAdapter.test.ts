@@ -963,7 +963,8 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
       ...Object.values(MessageToolkit.tools),
     ]
       .filter((tool) => Context.get(tool.annotations, Tool.Readonly))
-      .map((tool) => `mcp__mncode__${tool.name}`)
+      .flatMap(({ name }) => (name.startsWith("mn_") ? [name, `t3_${name.slice(3)}`] : [name]))
+      .map((name) => `mcp__mncode__${name}`)
       .sort();
     // regression: #32022 Claude Plan mode asks before every non-read-only MCP call
     assert.include(readOnlyToolNames, "mcp__mncode__mn_background_wait");

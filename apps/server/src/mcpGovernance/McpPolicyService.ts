@@ -1,3 +1,4 @@
+import { legacyMcpToolName } from "@t3tools/contracts/agentTools";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
   AgentProfileId,
@@ -15,7 +16,7 @@ import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
 
 export function toolGroupForMcpTool(toolName: string): AgentProfileToolGroup {
-  if (toolName.startsWith("memory_")) return "memory";
+  if (toolName.startsWith("memory_") || toolName.startsWith("relembra_")) return "memory";
   if (
     toolName.startsWith("preview_") ||
     toolName.startsWith("mn_preview_") ||
@@ -214,7 +215,10 @@ function ruleMatchesContext(
   regex: RegExp,
   context: McpPolicyContext,
 ): boolean {
-  if (!regex.test(context.toolName)) return false;
+  if (!regex.test(context.toolName)) {
+    const alias = context.externalServer ? undefined : legacyMcpToolName(context.toolName);
+    if (alias === undefined || !regex.test(alias)) return false;
+  }
   if (
     rule.agentProfileIds !== undefined &&
     (context.agentProfileId === null || !rule.agentProfileIds.includes(context.agentProfileId))

@@ -253,8 +253,9 @@ const launch = (
   scope: McpInvocationContext.McpInvocationScope,
   title: string,
   extra: Record<string, unknown> = {},
+  name: "mn_thread_launch" | "t3_thread_launch" = "mn_thread_launch",
 ) =>
-  call(scope, "mn_thread_launch", {
+  call(scope, name, {
     projectId,
     title,
     modelSelection: { instanceId, model: "gpt-5" },
@@ -293,7 +294,7 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
       const events = yield* EventStore.EventStoreV2;
       const clientRequestId = "lost-reply";
       const lookup = (scope: McpInvocationContext.McpInvocationScope) =>
-        call(scope, "mn_thread_list", { projectId, clientRequestId }).pipe(
+        call(scope, "t3_thread_list", { projectId, clientRequestId }).pipe(
           Effect.map((result) => {
             assert.isFalse(result.isError, JSON.stringify(result.content));
             return (result.structuredContent as OrchestratorMcpThreadListResult).threads.map(
@@ -557,11 +558,13 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
           .map((tool) => tool.name),
         [],
       );
-      const direct = yield* call(agent(false), "mn_thread_group", {
-        action: "group",
-        group: { id: "sneaky", name: "Sneaky" },
-      }).pipe(Effect.flip);
-      assert.include(String(direct), "not found");
+      for (const name of ["mn_thread_group", "t3_thread_group"]) {
+        const direct = yield* call(agent(false), name, {
+          action: "group",
+          group: { id: "sneaky", name: "Sneaky" },
+        }).pipe(Effect.flip);
+        assert.include(String(direct), "not found");
+      }
       const offRetry = { clientRequestId: "launched-while-off" };
       const ungrouped = yield* launch(agent(false), "Launched while off", offRetry);
       assert.equal(yield* groupOf(ungrouped), null);
@@ -579,7 +582,13 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
         });
 
       // On: a launch puts the parent and the new thread in one group named after the parent.
-      assert.isTrue((yield* offered(agent(true))).some((tool) => tool.name === "mn_thread_group"));
+      const whileOn = yield* offered(agent(true));
+      for (const name of ["mn_thread_group", "t3_thread_group"]) {
+        assert.isTrue(
+          whileOn.some((tool) => tool.name === name),
+          name,
+        );
+      }
       const retry = { clientRequestId: "first-worker" };
       const first = yield* launch(agent(true), "First worker", retry);
       const group = yield* groupOf(parent);
@@ -592,7 +601,7 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
       assert.equal(yield* launch(agent(true), "Launched while off", offRetry), ungrouped);
       assert.equal(yield* groupOf(ungrouped), null);
       yield* setGroup(first, null);
-      assert.equal(yield* launch(agent(true), "First worker", retry), first);
+      assert.equal(yield* launch(agent(true), "First worker", retry, "t3_thread_launch"), first);
       assert.equal(yield* groupOf(first), null);
       const moved = { id: "moved", name: "Moved" };
       yield* setGroup(parent, moved);

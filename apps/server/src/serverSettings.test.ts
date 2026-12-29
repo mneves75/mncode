@@ -136,7 +136,12 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       assert.sameDeepMembers([...saved.codexMcpToolApprovals], [approval, other]);
       const secondTool = { ...approval, tool: "mn_thread_wait" };
       yield* service.updateSettings({ rememberCodexMcpToolApproval: secondTool });
-      yield* service.updateSettings({ revokeCodexMcpToolApprovals: [approval, secondTool] });
+      yield* service.updateSettings({
+        revokeCodexMcpToolApprovals: [
+          approval,
+          { ...secondTool, server: "mncode-direct", tool: "t3_thread_wait" },
+        ],
+      });
       const revoked = yield* decodeServerSettingsJson(
         yield* fs.readFileString(config.settingsPath),
       );
