@@ -139,3 +139,48 @@ nonisolated struct ScheduledTaskEntityQuery: EntityStringQuery {
 
   func suggestedEntities() async throws -> [ScheduledTaskEntity] { all() }
 }
+
+nonisolated struct BotEntity: AppEntity {
+  static let typeDisplayRepresentation: TypeDisplayRepresentation = "Bot"
+  static let defaultQuery = BotEntityQuery()
+
+  let id: String
+  let environmentId: String
+  let botId: String
+  let handle: String
+  let name: String
+  let environmentLabel: String
+
+  init(_ bot: T3IntentCatalog.Bot) {
+    id = T3EntityID.make(bot.environmentId, bot.botId)
+    environmentId = bot.environmentId
+    botId = bot.botId
+    handle = bot.handle
+    name = bot.name
+    environmentLabel = bot.environmentLabel
+  }
+
+  var displayRepresentation: DisplayRepresentation {
+    DisplayRepresentation(title: "\(name)", subtitle: "@\(handle) · \(environmentLabel)")
+  }
+}
+
+nonisolated struct BotEntityQuery: EntityStringQuery {
+  private func all() -> [BotEntity] {
+    T3IntentCatalog.load().bots.map(BotEntity.init)
+  }
+
+  func entities(for identifiers: [BotEntity.ID]) async throws -> [BotEntity] {
+    T3EntityID.resolve(identifiers, known: all()) {
+      BotEntity(
+        T3IntentCatalog.Bot(
+          environmentId: $0, botId: $1, handle: $1, name: "Bot", environmentLabel: ""))
+    }
+  }
+
+  func entities(matching string: String) async throws -> [BotEntity] {
+    all().filter { t3Matches(string, $0.name, $0.handle, $0.environmentLabel) }
+  }
+
+  func suggestedEntities() async throws -> [BotEntity] { all() }
+}

@@ -222,6 +222,8 @@ export function PendingApprovalCard(props: {
   readonly threadRef: ScopedThreadRef;
   readonly approval: ThreadPendingApproval;
   readonly canOperate: boolean;
+  readonly totalCount?: number;
+  readonly retained?: boolean;
 }) {
   const theme = useTheme();
   const m = useMessages();
@@ -249,7 +251,16 @@ export function PendingApprovalCard(props: {
     parts.map((part) => part.text).join("");
   return (
     <Card>
-      <Eyebrow>{m(msg("Approval needed"))}</Eyebrow>
+      <Eyebrow>
+        {props.totalCount !== undefined && props.totalCount > 1
+          ? m(msg`Approval needed (1 of ${{ count: props.totalCount }})`)
+          : m(msg("Approval needed"))}
+      </Eyebrow>
+      {props.retained ? (
+        <Text fontSize={12} color={theme.muted}>
+          {m(msg("Reconnecting… keeping this approval ready."))}
+        </Text>
+      ) : null}
       <Text fontSize={18} fontWeight="bold" color={theme.foreground}>
         {pushHooks ? m(PUSH_HOOKS_APPROVAL_QUESTION) : (approval.appName ?? approval.requestKind)}
       </Text>

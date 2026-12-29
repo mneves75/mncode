@@ -157,6 +157,14 @@ export function GeneralScreen() {
           }
         />
       </GroupedSection>
+      <GroupedSection title={m(msg("Security"))}>
+        <ToggleRow
+          title={m(msg("Biometric app lock"))}
+          description={m(msg("Require Face ID, Touch ID, or passcode after leaving the app."))}
+          value={preferences.biometricAppLockEnabled}
+          onChange={(biometricAppLockEnabled) => void savePreferences({ biometricAppLockEnabled })}
+        />
+      </GroupedSection>
     </SettingsPage>
   );
 }

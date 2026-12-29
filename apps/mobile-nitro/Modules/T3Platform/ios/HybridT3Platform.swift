@@ -3,6 +3,7 @@ internal import CoreMotion
 internal import CoreText
 internal import CryptoKit
 internal import Foundation
+internal import LocalAuthentication
 internal import Network
 internal import NitroModules
 internal import os
@@ -504,6 +505,37 @@ final class HybridT3Platform: HybridT3PlatformSpec {
 
   func setForegroundSuppressedDeepLink(deepLink: String?) throws {
     T3AppEvents.shared.setForegroundSuppressedDeepLink(deepLink)
+  }
+
+  func monotonicUptimeMs() throws -> Double {
+    ProcessInfo.processInfo.systemUptime * 1_000
+  }
+
+  func authenticateBiometrics(reason: String) throws -> any Promise<Bool> {
+    return .async {
+      let context = LAContext()
+      var error: NSError?
+      guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
+        return false
+      }
+      return await withCheckedContinuation { continuation in
+        context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { success, _ in
+          continuation.resume(returning: success)
+        }
+      }
+    }
+  }
+
+  func setPushSealKey(environmentId: String, base64Key: String?) throws {
+    T3PushKeyStore.setKey(environmentId: environmentId, base64Key: base64Key)
+  }
+
+  func readPushDismissalLedgerJson() throws -> String {
+    T3PushDismissalLedger.readJson()
+  }
+
+  func writePushDismissalLedgerJson(json: String) throws {
+    T3PushDismissalLedger.writeJson(json)
   }
 
   func setAccelerometerListener(

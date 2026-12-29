@@ -104,6 +104,53 @@ struct RunScheduledTaskIntent: AppIntent {
   }
 }
 
+struct AskBotIntent: AppIntent {
+  static let title: LocalizedStringResource = "Ask Bot"
+  static let description = IntentDescription("Send a message to one of your mncode bots.")
+  static let openAppWhenRun = true
+  static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+
+  @Parameter(title: "Bot") var bot: BotEntity
+  @Parameter(title: "Message", inputOptions: String.IntentInputOptions(multiline: true))
+  var message: String
+
+  static var parameterSummary: some ParameterSummary {
+    Summary("Ask \(\.$bot) \(\.$message)")
+  }
+
+  func perform() async throws -> some IntentResult & ProvidesDialog {
+    let reply = try await T3IntentDispatch.perform([
+      "action": "askBot",
+      "environmentId": bot.environmentId,
+      "botId": bot.botId,
+      "text": message,
+    ])
+    return .result(dialog: "\(reply ?? "Sent.")")
+  }
+}
+
+struct ApproveBotIntent: AppIntent {
+  static let title: LocalizedStringResource = "Approve Bot Request"
+  static let description = IntentDescription("Approve the newest pending request for a bot.")
+  static let openAppWhenRun = true
+  static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+
+  @Parameter(title: "Bot") var bot: BotEntity
+
+  static var parameterSummary: some ParameterSummary {
+    Summary("Approve latest request for \(\.$bot)")
+  }
+
+  func perform() async throws -> some IntentResult & ProvidesDialog {
+    let reply = try await T3IntentDispatch.perform([
+      "action": "approveBot",
+      "environmentId": bot.environmentId,
+      "botId": bot.botId,
+    ])
+    return .result(dialog: "\(reply ?? "Approved.")")
+  }
+}
+
 /// Answers from the catalog the app last published, so it works without opening the app.
 struct CheckAgentsIntent: AppIntent {
   static let title: LocalizedStringResource = "Check Agents"

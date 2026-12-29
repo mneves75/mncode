@@ -803,6 +803,26 @@ class HybridT3Platform : HybridT3PlatformSpec() {
     return manager.requestPinAppWidget(provider, null, callback)
   }
 
+  override fun monotonicUptimeMs(): Double = SystemClock.elapsedRealtime().toDouble()
+
+  override fun authenticateBiometrics(reason: String): Promise<Boolean> = Promise.resolved(true)
+
+  override fun setPushSealKey(environmentId: String, base64Key: String?) {
+    val prefs = AndroidHost.context.getSharedPreferences(PUSH_PREFS, Context.MODE_PRIVATE)
+    if (base64Key.isNullOrEmpty()) prefs.edit().remove("key.$environmentId").apply()
+    else prefs.edit().putString("key.$environmentId", base64Key).apply()
+  }
+
+  override fun readPushDismissalLedgerJson(): String {
+    val prefs = AndroidHost.context.getSharedPreferences(PUSH_PREFS, Context.MODE_PRIVATE)
+    return prefs.getString(KEY_DISMISSAL_LEDGER, "[]") ?: "[]"
+  }
+
+  override fun writePushDismissalLedgerJson(json: String) {
+    val prefs = AndroidHost.context.getSharedPreferences(PUSH_PREFS, Context.MODE_PRIVATE)
+    prefs.edit().putString(KEY_DISMISSAL_LEDGER, json).apply()
+  }
+
   private fun privateKey(scalar: ArrayBuffer) =
     KeyFactory.getInstance("EC").generatePrivate(ECPrivateKeySpec(BigInteger(1, scalar.toByteArray()), P256))
 
@@ -812,6 +832,8 @@ class HybridT3Platform : HybridT3PlatformSpec() {
     const val EXTRA_PINNED_WIDGET_KEY = "com.t3tools.nitrotrial.PINNED_WIDGET_KEY"
     private const val STARTUP_TAG = "T3Startup"
     private const val PERMS_PREFS = "com.t3tools.nitrotrial.permissions"
+    private const val PUSH_PREFS = "com.t3tools.nitrotrial.push"
+    private const val KEY_DISMISSAL_LEDGER = "dismissal_ledger_v1"
     private const val KEY_ASKED_NOTIF = "asked_post_notifications"
     private val DIGESTS = setOf("MD5", "SHA-1", "SHA-256", "SHA-384", "SHA-512")
     private val mainHandler = Handler(Looper.getMainLooper())

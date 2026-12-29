@@ -37,5 +37,20 @@ struct T3AppShortcuts: AppShortcutsProvider {
       shortTitle: "Run Task",
       systemImageName: "clock"
     )
+    AppShortcut(
+      intent: AskBotIntent(),
+      phrases: [
+        "Ask \(\.$bot) in \(.applicationName)",
+        "Message \(\.$bot) in \(.applicationName)",
+      ],
+      shortTitle: "Ask Bot",
+      systemImageName: "person.crop.circle"
+    )
+    AppShortcut(
+      intent: ApproveBotIntent(),
+      phrases: ["Approve \(\.$bot) in \(.applicationName)"],
+      shortTitle: "Approve Bot",
+      systemImageName: "checkmark.shield"
+    )
   }
 }

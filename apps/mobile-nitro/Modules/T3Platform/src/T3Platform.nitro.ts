@@ -370,4 +370,19 @@ export declare class T3Platform extends HybridObject {
    * the platform or launcher can't, as on iOS, where the user adds widgets themselves.
    */
   requestPinHomeWidget(key: string): boolean;
+
+  /** Monotonic device uptime in milliseconds, unaffected by wall-clock changes. */
+  monotonicUptimeMs(): number;
+
+  /** Prompts biometrics or device passcode; resolves true when authenticated. */
+  authenticateBiometrics(reason: string): Promise<boolean>;
+
+  /** Saves or clears the base64 AES-256 push seal key for `environmentId` in App Group storage. */
+  setPushSealKey(environmentId: string, base64Key: string | undefined): void;
+
+  /** Reads the serialized cross-device push dismissal ledger from App Group storage. */
+  readPushDismissalLedgerJson(): string;
+
+  /** Persists the serialized cross-device push dismissal ledger to App Group storage. */
+  writePushDismissalLedgerJson(json: string): void;
 }
