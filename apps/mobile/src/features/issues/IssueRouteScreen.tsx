@@ -2,7 +2,10 @@ import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { issueEventSentence } from "@t3tools/client-runtime/issue-presentation";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import { formatIssueForBotPrompt } from "@t3tools/client-runtime/state/bots";
+import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { createIssueCommentPager } from "@t3tools/client-runtime/state/issues";
+import type { BotSummary } from "@t3tools/contracts/bots";
 import { visibleLinkedThreads } from "@t3tools/client-runtime/state/threads";
 import { workflowRunsAboutIssue } from "@t3tools/client-runtime/workflows";
 import type {
@@ -29,6 +32,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { Chip } from "../../components/ui/Chip";
+import * as Dialog from "../../components/ui/Dialog";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { Menu } from "../../components/ui/Menu";
 import { RefreshControl } from "../../components/ui/RefreshControl";
@@ -43,6 +47,7 @@ import { useOpenThread } from "../threads/thread-inspector-navigation";
 import { useNativeWorkspaceColumnsSupported } from "../../native/NativeWorkspaceColumns";
 import { useDeviceType, useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
+import { botEnvironment, useEnvironmentBots } from "../../state/bots";
 import { useEnvironmentServerConfig } from "../../state/entities";
 import { issueEnvironment, refreshIssueLists } from "../../state/issues";
 import { useEnvironmentQuery } from "../../state/query";
@@ -231,6 +236,81 @@ function IssueIdentity(props: {
           />
         ) : null}
       </View>
+    </View>
+  );
+}
+
+function SendIssueToBot(props: {
+  readonly params: IssueParams;
+  readonly issue: Pick<IssueSummary, "displayKey" | "title" | "url" | "state" | "labels"> & {
+    readonly body?: string | null;
+  };
+}) {
+  const gt = useGT();
+  const openThread = useOpenThread();
+  const { environmentId, input: targetInput } = issueTarget(props.params);
+  const canLaunch = useAtomValue(botEnvironment.threadsLaunch.permissionAtom(environmentId));
+  const activeBots = useEnvironmentBots(environmentId, { includeArchived: false }).filter(
+    (bot) => bot.archivedAt === null,
+  );
+  const launchBotThread = useAtomCommand(botEnvironment.threadsLaunch, { reportFailure: false });
+  const [sending, setSending] = useState(false);
+
+  if (!canLaunch || activeBots.length === 0) return null;
+
+  const sendToBot = async (bot: BotSummary) => {
+    if (sending) return;
+    setSending(true);
+    const projectAllowed =
+      targetInput.projectId !== undefined &&
+      (bot.assignedProjectIds.length === 0 ||
+        bot.assignedProjectIds.includes(targetInput.projectId));
+    const result = await launchBotThread({
+      environmentId,
+      input: {
+        botId: bot.id,
+        ...(projectAllowed ? { projectId: targetInput.projectId } : {}),
+        title: `${props.issue.displayKey}: ${props.issue.title}`.slice(0, 120),
+        prompt: formatIssueForBotPrompt({
+          displayKey: props.issue.displayKey,
+          title: props.issue.title,
+          url: props.issue.url,
+          state: props.issue.state.name,
+          labels: props.issue.labels,
+          body: props.issue.body,
+        }),
+        ...(bot.mainThreadId !== null ? { parentThreadId: bot.mainThreadId } : {}),
+      },
+    });
+    setSending(false);
+    if (AsyncResult.isFailure(result)) {
+      const failure = squashAtomCommandFailure(result);
+      Dialog.alert(
+        gt`Could not send issue to bot`,
+        failure instanceof Error ? failure.message : gt`The server refused it.`,
+      );
+      return;
+    }
+    openThread({ environmentId, threadId: result.value.threadId });
+  };
+
+  return (
+    <View className="self-start">
+      <Menu
+        title={gt`Send to bot`}
+        actions={activeBots.map((bot) => ({ id: bot.id, title: bot.name }))}
+        onPressAction={({ nativeEvent }) => {
+          const picked = activeBots.find((bot) => bot.id === nativeEvent.event);
+          if (picked) void sendToBot(picked);
+        }}
+      >
+        <Chip
+          label={sending ? gt`Sending...` : gt`Send to bot`}
+          icon="text.bubble"
+          size="small"
+          accessibilityLabel={gt`Send to bot`}
+        />
+      </Menu>
     </View>
   );
 }
@@ -741,6 +821,7 @@ function IssueRoute({ params }: { readonly params: IssueParams }) {
                         ) : undefined
                       }
                     />
+                    <SendIssueToBot params={params} issue={detail} />
                     {detail.linkedPullRequests.length > 0 ? (
                       <LinkedPullRequests params={params} links={detail.linkedPullRequests} />
                     ) : null}

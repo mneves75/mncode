@@ -4582,6 +4582,7 @@ export default function ChatView(props: ChatViewProps) {
                 <ScrollToEndButton
                   bottom={scrollToEndClearance + 4}
                   summary={scrollToEndSummary}
+                  pendingAttentionCount={pendingApprovals.length + pendingUserInputs.length}
                   onScrollToEnd={() => scrollToEnd(true)}
                 />
               )}

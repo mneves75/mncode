@@ -2108,6 +2108,10 @@ function ThreadDetailBody(
                         : null
                     }
                     showScrollToEnd={showScrollToEndButton}
+                    pendingAttentionCount={
+                      props.activePendingApprovals.length +
+                      (props.activePendingUserInput !== null ? 1 : 0)
+                    }
                     onScrollToEnd={handleScrollToEnd}
                     agents={agentsSegment}
                     onOpenAgents={() => {
