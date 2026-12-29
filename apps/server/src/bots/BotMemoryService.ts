@@ -11,6 +11,7 @@ import {
   type BotPlaybook,
   type BotPlaybookSaveInput,
   type BotRecord,
+  type ResolvedBotExecutionControls,
 } from "@t3tools/contracts/bots";
 import type { RedactionOptions } from "@t3tools/contracts/training";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
@@ -333,7 +334,12 @@ export class BotMemoryService extends Context.Service<
     }) => Effect.Effect<void, BotMemoryError>;
     readonly buildBotPromptContext: (
       bot: MemoryBot,
-      options?: { readonly projectId?: ProjectId | null | undefined },
+      options?: {
+        readonly projectId?: ProjectId | null | undefined;
+        readonly executionControls?:
+          | Pick<ResolvedBotExecutionControls, "useWorkerAgents" | "trackTasksAndQuestions">
+          | undefined;
+      },
     ) => Effect.Effect<string, BotMemoryError>;
     readonly deleteBotMemory: (
       bot: Pick<BotRecord, "id" | "memoryRoot">,
@@ -1121,7 +1127,27 @@ const make = Effect.gen(function* () {
     const memory = yield* readFile(bot, "MEMORY.md");
     const sections: Array<string> = [];
     let remainingBudget = BOT_MEMORY_CONTEXT_BYTE_BUDGET;
-    const identityText = (identity?.content ?? bot.rolePrompt).trim();
+    const policyLines: Array<string> = [];
+    if (options?.executionControls?.useWorkerAgents === false) {
+      policyLines.push(
+        "Direct execution mode: Do NOT delegate work to worker agents, subagents, or other bots (delegate_task, bot_handoff_create, bot_spawn_thread, or native subagent tools). Complete the work yourself directly in this conversation and reply immediately.",
+      );
+    }
+    if (options?.executionControls?.trackTasksAndQuestions === false) {
+      policyLines.push(
+        "Direct reply mode: Do NOT open formal task-tracking checklists or ask clarifying question cards for minor ambiguities. Make reasonable assumptions, complete the work directly, and reply concisely inline in chat.",
+      );
+    }
+    const baseIdentityText = (identity?.content ?? bot.rolePrompt).trim();
+    const identityText =
+      policyLines.length === 0
+        ? baseIdentityText
+        : [
+            baseIdentityText,
+            `<bot_execution_policy>\n${policyLines.join("\n")}\n</bot_execution_policy>`,
+          ]
+            .filter((part) => part.length > 0)
+            .join("\n\n");
     if (identityText.length > 0 && remainingBudget > 0) {
       const identitySection = wrapBoundedTrustSection(
         '<bot_identity trust="trusted">',

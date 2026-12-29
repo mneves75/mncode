@@ -1,5 +1,9 @@
 import { ThreadId, type BotId } from "@t3tools/contracts/baseSchemas";
-import type { BotOperationError, BotRoutineSummary } from "@t3tools/contracts/bots";
+import {
+  resolveBotExecutionControls,
+  type BotOperationError,
+  type BotRoutineSummary,
+} from "@t3tools/contracts/bots";
 import type {
   OrchestrationV2ConversationMessage,
   OrchestrationV2Run,
@@ -415,6 +419,23 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
           message: "A bot may only spawn threads for itself.",
         });
       }
+      if (ctx.callerBotId !== undefined) {
+        const store = yield* BotStore.BotStore;
+        const [callerBot, botSettings] = yield* Effect.all([
+          store.getBot(ctx.callerBotId).pipe(Effect.mapError(mapStoreError)),
+          store.getGlobalSettings().pipe(Effect.mapError(mapStoreError)),
+        ]);
+        if (
+          callerBot !== null &&
+          !resolveBotExecutionControls(callerBot, botSettings).useWorkerAgents
+        ) {
+          return yield* new OrchestratorMcpFailure({
+            code: "capability_denied",
+            message:
+              "Worker agent delegation is disabled for this bot. Complete the work directly in this conversation.",
+          });
+        }
+      }
       const bots = yield* BotService.BotService;
       return yield* bots
         .launchThread(
@@ -568,6 +589,20 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
           message: "`sourceThreadId` must match the calling thread.",
+        });
+      }
+      const [callerBot, botSettings] = yield* Effect.all([
+        store.getBot(threadLink.botId).pipe(Effect.mapError(mapStoreError)),
+        store.getGlobalSettings().pipe(Effect.mapError(mapStoreError)),
+      ]);
+      if (
+        callerBot !== null &&
+        !resolveBotExecutionControls(callerBot, botSettings).useWorkerAgents
+      ) {
+        return yield* new OrchestratorMcpFailure({
+          code: "capability_denied",
+          message:
+            "Worker agent delegation is disabled for this bot. Complete the work directly in this conversation.",
         });
       }
       const activeParent = yield* store

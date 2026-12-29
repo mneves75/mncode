@@ -40,8 +40,10 @@ const makeLayer = (
   mocks?: {
     readonly capturedScheduleUpserts?: Array<ScheduledTaskUpsertInput>;
     readonly capturedThreadLaunches?: Array<{
+      readonly projectId?: ProjectId;
       readonly initialMessage?: { readonly text: string };
     }>;
+    readonly scratchProjectId?: ProjectId;
     readonly preExistingTasks?: ReadonlyArray<ScheduledTask>;
   },
 ) => {
@@ -111,15 +113,23 @@ const makeLayer = (
       : Layer.mock(ThreadLaunchService.ThreadLaunchService)({
           launch: (input) => {
             launchSeq += 1;
-            mocks.capturedThreadLaunches?.push(
-              input.initialMessage === undefined
+            mocks.capturedThreadLaunches?.push({
+              projectId: input.projectId,
+              ...(input.initialMessage === undefined
                 ? {}
-                : { initialMessage: { text: input.initialMessage.text } },
-            );
+                : { initialMessage: { text: input.initialMessage.text } }),
+            });
             return Effect.succeed({
               threadId: ThreadId.make(`launched-${launchSeq}`),
             } as never);
           },
+        });
+  const managedFoldersLayer =
+    mocks?.scratchProjectId === undefined
+      ? Layer.empty
+      : Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
+          namedProjectsRoot: stateDir,
+          ensureScratchProject: Effect.succeed({ projectId: mocks.scratchProjectId! }),
         });
   const deps = Layer.mergeAll(
     sqlite,
@@ -129,6 +139,7 @@ const makeLayer = (
     scheduledTaskLayer,
     providerLayer,
     threadLaunchLayer,
+    managedFoldersLayer,
     ThreadTurnContext.layer,
   );
   const base = Layer.mergeAll(BotStore.layer, BotMemoryService.layer).pipe(
@@ -901,5 +912,135 @@ describe("BotService end-to-end lifecycle, Hatch, multi-project, nested threads 
         }),
         Effect.provide(NodeServices.layer),
       ),
+  );
+
+  it.effect(
+    "resolves Scratch for unassigned bots, serializes concurrent ensureMainThread, and enforces assignedProjectIds on reuse",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const tmpDir = yield* fs.makeTempDirectoryScoped({ prefix: "mncode-bot-scratch-" });
+          const scratchId = ProjectId.make("scratch");
+          const projA = ProjectId.make("proj-a");
+          const projB = ProjectId.make("proj-b");
+          const capturedThreadLaunches: Array<{
+            readonly projectId?: ProjectId;
+            readonly initialMessage?: { readonly text: string };
+          }> = [];
+
+          yield* Effect.gen(function* () {
+            yield* runMncodeMigrations();
+            const bots = yield* BotService.BotService;
+
+            const unassigned = yield* bots.create({
+              name: "Quick Bot",
+              rolePrompt: "Answer immediately without a project.",
+              assignedProjectIds: [],
+            });
+            const [m1, m2] = yield* Effect.all(
+              [
+                bots.ensureMainThread({ botId: unassigned.id }),
+                bots.ensureMainThread({ botId: unassigned.id }),
+              ],
+              { concurrency: "unbounded" },
+            );
+            assert.equal(m1.threadId, m2.threadId);
+            assert.equal(capturedThreadLaunches[0]?.projectId, scratchId);
+
+            const launched = yield* bots.launchThread({
+              botId: unassigned.id,
+              title: "Scratch task",
+            });
+            assert.equal(launched.link.parentThreadId, m1.threadId);
+            assert.equal(capturedThreadLaunches[1]?.projectId, scratchId);
+            assert.equal(capturedThreadLaunches.length, 2);
+
+            const restricted = yield* bots.create({
+              name: "Scoped Bot",
+              rolePrompt: "Only projA.",
+              assignedProjectIds: [projA],
+            });
+            const existingMain = yield* bots.ensureMainThread({
+              botId: restricted.id,
+              projectId: projA,
+            });
+            assert.isTrue(existingMain.threadId.length > 0);
+            const deniedReuse = yield* Effect.exit(
+              bots.ensureMainThread({ botId: restricted.id, projectId: projB }),
+            );
+            assert.isTrue(Exit.isFailure(deniedReuse));
+            assert.equal(capturedThreadLaunches.length, 3);
+            const deniedLaunch = yield* Effect.exit(
+              bots.launchThread({ botId: restricted.id, projectId: projB, title: "Denied" }),
+            );
+            assert.isTrue(Exit.isFailure(deniedLaunch));
+          }).pipe(
+            Effect.provide(
+              makeLayer(tmpDir, { capturedThreadLaunches, scratchProjectId: scratchId }),
+            ),
+          );
+        }),
+      ).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect(
+    "inherits global execution controls, overrides per bot, and bumps standing context revision on toggle",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const tmpDir = yield* fs.makeTempDirectoryScoped({ prefix: "mncode-bot-controls-" });
+          const projA = ProjectId.make("proj-a");
+
+          yield* Effect.gen(function* () {
+            yield* runMncodeMigrations();
+            const bots = yield* BotService.BotService;
+            const turnContext = yield* ThreadTurnContext.ThreadTurnContext;
+
+            const bot = yield* bots.create({
+              name: "Direct Bot",
+              rolePrompt: "Be direct.",
+              assignedProjectIds: [projA],
+            });
+            const main = yield* bots.ensureMainThread({ botId: bot.id, projectId: projA });
+
+            const initialCtx = yield* turnContext.resolve({
+              threadId: main.threadId,
+              projectId: projA,
+            });
+            assert.isNotNull(initialCtx);
+            assert.include(initialCtx!.revision, ":w1:t1");
+            assert.notInclude(initialCtx!.text, "<bot_execution_policy>");
+
+            yield* bots.updateSettings({
+              defaultUseWorkerAgents: false,
+              defaultTrackTasksAndQuestions: false,
+            });
+            const inheritedOffCtx = yield* turnContext.resolve({
+              threadId: main.threadId,
+              projectId: projA,
+            });
+            assert.isNotNull(inheritedOffCtx);
+            assert.include(inheritedOffCtx!.revision, ":w0:t0");
+            assert.include(inheritedOffCtx!.text, "Direct execution mode");
+            assert.include(inheritedOffCtx!.text, "Direct reply mode");
+
+            yield* bots.update({
+              botId: bot.id,
+              useWorkerAgents: true,
+              trackTasksAndQuestions: null,
+            });
+            const overrideCtx = yield* turnContext.resolve({
+              threadId: main.threadId,
+              projectId: projA,
+            });
+            assert.isNotNull(overrideCtx);
+            assert.include(overrideCtx!.revision, ":w1:t0");
+            assert.notInclude(overrideCtx!.text, "Direct execution mode");
+            assert.include(overrideCtx!.text, "Direct reply mode");
+          }).pipe(Effect.provide(makeLayer(tmpDir, {})));
+        }),
+      ).pipe(Effect.provide(NodeServices.layer)),
   );
 });

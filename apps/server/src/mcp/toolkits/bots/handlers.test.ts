@@ -602,6 +602,26 @@ describe("Bots MCP toolkit adversarial security guards (B-01, B-02, B-03)", () =
               threadCallerScope(ThreadId.make("t-shell-error")),
             )) as { code?: string };
             assert.equal(lookupErrRead.code, "invalid_request");
+
+            // useWorkerAgents=false hard-blocks bot_handoff_create and bot_spawn_thread.
+            yield* bots.update({ botId: workerA.id, useWorkerAgents: false });
+            const blockedSpawn = (yield* callBotTool(
+              "bot_spawn_thread",
+              { botId: workerA.id, projectId: projA, title: "Child" },
+              threadCallerScope(ThreadId.make("t-worker-a-main")),
+            )) as { code?: string };
+            assert.equal(blockedSpawn.code, "capability_denied");
+            const blockedHandoff = (yield* callBotTool(
+              "bot_handoff_create",
+              {
+                fromBotId: workerA.id,
+                toBotIdOrHandle: workerB.handle,
+                sourceThreadId: ThreadId.make("t-worker-a-main"),
+                prompt: "Delegate this",
+              },
+              threadCallerScope(ThreadId.make("t-worker-a-main")),
+            )) as { code?: string };
+            assert.equal(blockedHandoff.code, "capability_denied");
           }).pipe(
             Effect.provide(
               makeServerLayer(

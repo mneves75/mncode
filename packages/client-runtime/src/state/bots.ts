@@ -1178,6 +1178,50 @@ export function parseQuietHourRange(
   return { startHour, endHour };
 }
 
+export type BotExecutionControlMode = "inherit" | "on" | "off";
+
+export function executionControlModeFromValue(
+  value: boolean | null | undefined,
+): BotExecutionControlMode {
+  if (value === true) return "on";
+  if (value === false) return "off";
+  return "inherit";
+}
+
+export function executionControlValueFromMode(mode: BotExecutionControlMode): boolean | null {
+  if (mode === "on") return true;
+  if (mode === "off") return false;
+  return null;
+}
+
+const MAX_ISSUE_BOT_PROMPT_BODY_CHARS = 8_000;
+
+export function formatIssueForBotPrompt(issue: {
+  readonly displayKey: string;
+  readonly title: string;
+  readonly url: string;
+  readonly state?: string | null | undefined;
+  readonly labels?: ReadonlyArray<{ readonly name: string }> | undefined;
+  readonly body?: string | null | undefined;
+}): string {
+  const header = [`Issue ${issue.displayKey}: ${issue.title}`, `URL: ${issue.url}`];
+  if (issue.state) {
+    header.push(`State: ${issue.state}`);
+  }
+  if (issue.labels && issue.labels.length > 0) {
+    header.push(`Labels: ${issue.labels.map((label) => label.name).join(", ")}`);
+  }
+  const rawBody = (issue.body ?? "").trim();
+  const body =
+    rawBody.length > MAX_ISSUE_BOT_PROMPT_BODY_CHARS
+      ? `${rawBody.slice(0, MAX_ISSUE_BOT_PROMPT_BODY_CHARS)}\n\n[Description truncated]`
+      : rawBody;
+  const promptInstruction = "Review this issue and propose or implement the smallest correct fix.";
+  return body.length > 0
+    ? `${header.join("\n")}\n\n${body}\n\n${promptInstruction}`
+    : `${header.join("\n")}\n\n${promptInstruction}`;
+}
+
 export function filterBotSummaries(
   bots: ReadonlyArray<BotSummary>,
   options: { readonly archived: boolean; readonly query: string },

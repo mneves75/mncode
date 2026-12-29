@@ -96,6 +96,9 @@ import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ProviderRegistryMock from "../provider/testUtils/providerRegistryMock.ts";
 import { buildUnavailableProviderSnapshot } from "../provider/unavailableProviderSnapshot.ts";
+import { BotId } from "@t3tools/contracts/baseSchemas";
+import * as BotStore from "../bots/BotStore.ts";
+import { runMncodeMigrations } from "../persistence/MncodeMigrations.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -6107,6 +6110,107 @@ describe("OrchestratorMcpService thread stop", () => {
           );
           assert.equal(childAfter.runs.find((run) => run.id === sent.runId)?.status, "cancelled");
           assert.isFalse(Orchestrator.threadHasUnfinishedWork(childAfter));
+        }).pipe(Effect.provide(layerTest));
+      }),
+  );
+
+  it.effect(
+    "refuses delegate_task with capability_denied when calling bot disables worker agents",
+    () =>
+      Effect.gen(function* () {
+        const cwd = yield* checkpointWorkspace("mcp-bot-workers-disabled");
+        const botId = BotId.make("bot-no-workers");
+        const callerThreadId = ThreadId.make("thread:bot-no-workers-main");
+        const botRecord = {
+          id: botId,
+          handle: "solo",
+          name: "Solo Bot",
+          rolePrompt: "Work directly.",
+          identityHash: "c".repeat(64),
+          avatar: { kind: "monogram" as const, value: "SB", color: "slate" as const },
+          preferredModelSelection: null,
+          defaultRuntimeMode: null,
+          assignedProjectIds: [],
+          skillNames: [],
+          connectedAppIds: [],
+          browserProfileId: null,
+          mainThreadId: callerThreadId,
+          memoryRoot: "/tmp/bot-no-workers",
+          createdAt: "2026-12-28T00:00:00.000Z",
+          updatedAt: "2026-12-28T00:00:00.000Z",
+          archivedAt: null,
+          useWorkerAgents: null as boolean | null,
+        };
+        const baseLayer = layerIsolatedMcpEnvironment({
+          name: "mcp-bot-workers-disabled",
+          adapters: [liveAdapter(cwd)],
+        });
+        const layerTest = Layer.provideMerge(OrchestratorMcpService.layer, BotStore.layer).pipe(
+          Layer.provideMerge(baseLayer),
+        );
+
+        yield* Effect.gen(function* () {
+          yield* runMncodeMigrations();
+          const botStore = yield* BotStore.BotStore;
+          yield* botStore.upsertBot(botRecord);
+          yield* botStore.linkThread({
+            threadId: callerThreadId,
+            botId,
+            kind: "main",
+            parentThreadId: null,
+            createdAt: "2026-12-28T00:00:00.000Z",
+          });
+          yield* botStore.setGlobalSettings({
+            maxAutonomousRunsPerHour: 10,
+            silentNoUpdateEnabled: true,
+            defaultUseWorkerAgents: false,
+            defaultTrackTasksAndQuestions: true,
+          });
+          const orchestrator = yield* Orchestrator.OrchestratorV2;
+          const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+          yield* orchestrator.dispatch({
+            type: "thread.create",
+            commandId: CommandId.make("create-bot-solo"),
+            threadId: callerThreadId,
+            projectId: ProjectId.make("project:bot-solo"),
+            title: "Solo",
+            modelSelection,
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            branch: null,
+            worktreePath: cwd,
+            createdBy: "user",
+            creationSource: "web",
+          });
+          const caller: McpInvocationScope = {
+            environmentId: EnvironmentId.make("environment:mcp-bot-workers-disabled"),
+            requestNamespace: "provider-session:mcp-bot-workers-disabled",
+            thread: {
+              threadId: callerThreadId,
+              providerSessionId: "provider-session:mcp-bot-workers-disabled",
+              providerInstanceId: ProviderInstanceId.make("codex"),
+            },
+            client: undefined,
+            capabilities: new Set(["orchestration"]),
+            issuedAt: 1,
+          };
+
+          const inheritedDenied = yield* Effect.flip(
+            service.delegateTask(caller, { task: "Should fail", mode: "async" }),
+          );
+          assert.equal(inheritedDenied.code, "capability_denied");
+
+          yield* botStore.setGlobalSettings({
+            maxAutonomousRunsPerHour: 10,
+            silentNoUpdateEnabled: true,
+            defaultUseWorkerAgents: true,
+            defaultTrackTasksAndQuestions: true,
+          });
+          yield* botStore.upsertBot({ ...botRecord, useWorkerAgents: false });
+          const explicitDenied = yield* Effect.flip(
+            service.delegateTask(caller, { task: "Should still fail", mode: "async" }),
+          );
+          assert.equal(explicitDenied.code, "capability_denied");
         }).pipe(Effect.provide(layerTest));
       }),
   );

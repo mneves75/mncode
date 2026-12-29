@@ -1,9 +1,11 @@
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { T, useGT } from "gt-react";
-import { MessageSquareDashedIcon, PlusIcon } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { BotIcon, MessageSquareDashedIcon, PlusIcon } from "lucide-react";
 
 import { isElectron } from "../env";
 import { useScratchProject } from "../hooks/useScratchProject";
+import { useBotsEnvironmentIds } from "../state/bots";
 import { usePrimaryEnvironmentId } from "../state/environments";
 import { openAddProjectDialog } from "./AddProjectDialog";
 import { Button } from "./ui/button";
@@ -16,7 +18,9 @@ export function NoProjectsHero() {
   const contentArea = workspaceAreaProps("home", 1, gt`Home`);
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const { scratchEnvironmentId, startScratchThread } = useScratchProject();
+  const botsEnvironmentIds = useBotsEnvironmentIds();
   const scratchTargetEnvironmentId = scratchEnvironmentId(primaryEnvironmentId);
+  const hasBotsEnvironment = botsEnvironmentIds.length > 0;
 
   return (
     <SidebarInset
@@ -53,6 +57,12 @@ export function NoProjectsHero() {
                     <T>Start without a project</T>
                   </Button>
                 )}
+                {hasBotsEnvironment ? (
+                  <Button render={<Link to="/bots" />} size="sm" variant="outline">
+                    <BotIcon className="size-4" />
+                    <T>Open Bots</T>
+                  </Button>
+                ) : null}
               </div>
             </EmptyHeader>
           </div>

@@ -1,4 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
+import {
+  executionControlModeFromValue,
+  executionControlValueFromMode,
+  type BotExecutionControlMode,
+} from "@t3tools/client-runtime/state/bots";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { BotWithLiveState } from "@t3tools/contracts/bots";
@@ -16,6 +21,7 @@ import { Checkbox } from "../ui/checkbox";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Separator } from "../ui/separator";
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
 import { toastManager } from "../ui/toast";
 import { BotAutonomyControls, BotTelegramChannelSection } from "./BotAutomationSections";
@@ -53,13 +59,57 @@ export function BotSettingsTab({
   const serverSettings = settingsQuery.data?.settings ?? null;
   const [maxRunsDraft, setMaxRunsDraft] = useState<string | null>(null);
   const [silentDraft, setSilentDraft] = useState<boolean | null>(null);
+  const [defaultWorkersDraft, setDefaultWorkersDraft] = useState<boolean | null>(null);
+  const [defaultTrackTasksDraft, setDefaultTrackTasksDraft] = useState<boolean | null>(null);
   const [savingProjects, setSavingProjects] = useState(false);
+  const [savingControls, setSavingControls] = useState(false);
   const [savingGlobal, setSavingGlobal] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const effectiveMaxRuns =
     maxRunsDraft ?? (serverSettings ? String(serverSettings.maxAutonomousRunsPerHour) : "30");
   const effectiveSilent = silentDraft ?? serverSettings?.silentNoUpdateEnabled ?? true;
+  const effectiveDefaultWorkers =
+    defaultWorkersDraft ?? serverSettings?.defaultUseWorkerAgents ?? true;
+  const effectiveDefaultTrackTasks =
+    defaultTrackTasksDraft ?? serverSettings?.defaultTrackTasksAndQuestions ?? true;
+
+  const botWorkersMode = executionControlModeFromValue(bot.useWorkerAgents);
+  const botTrackTasksMode = executionControlModeFromValue(bot.trackTasksAndQuestions);
+
+  const modeLabel = (mode: BotExecutionControlMode, fallback: boolean) =>
+    mode === "on"
+      ? gt`On`
+      : mode === "off"
+        ? gt`Off`
+        : fallback
+          ? gt`Default (On)`
+          : gt`Default (Off)`;
+
+  const handleUpdateExecutionControl = async (
+    field: "useWorkerAgents" | "trackTasksAndQuestions",
+    mode: BotExecutionControlMode,
+  ) => {
+    if (savingControls || !canUpdateBot) return;
+    setSavingControls(true);
+    const value = executionControlValueFromMode(mode);
+    const result = await updateBot({
+      environmentId,
+      input:
+        field === "useWorkerAgents"
+          ? { botId: bot.id, useWorkerAgents: value }
+          : { botId: bot.id, trackTasksAndQuestions: value },
+    });
+    setSavingControls(false);
+    if (result._tag === "Failure") {
+      const failure = squashAtomCommandFailure(result);
+      toastManager.add({
+        type: "error",
+        title: gt`Failed to update bot execution settings`,
+        description: failure instanceof Error ? failure.message : gt`Update failed.`,
+      });
+    }
+  };
 
   const handleToggleProject = async (projectId: ProjectId) => {
     if (savingProjects) return;
@@ -97,6 +147,8 @@ export function BotSettingsTab({
       input: {
         maxAutonomousRunsPerHour: parsed,
         silentNoUpdateEnabled: effectiveSilent,
+        defaultUseWorkerAgents: effectiveDefaultWorkers,
+        defaultTrackTasksAndQuestions: effectiveDefaultTrackTasks,
       },
     });
     setSavingGlobal(false);
@@ -111,6 +163,8 @@ export function BotSettingsTab({
     }
     setMaxRunsDraft(null);
     setSilentDraft(null);
+    setDefaultWorkersDraft(null);
+    setDefaultTrackTasksDraft(null);
     toastManager.add({ type: "success", title: gt`Global bot settings saved` });
   };
 
@@ -216,6 +270,106 @@ export function BotSettingsTab({
 
       <Separator />
 
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-semibold text-foreground">
+            <T>Execution Mode</T>
+          </span>
+        </div>
+        <div className="space-y-2 rounded-lg border p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <p className="font-medium text-foreground">
+                <T>Use worker agents</T>
+              </p>
+              <p className="text-xs text-muted-foreground">
+                <T>
+                  When off, blocks mncode delegation and handoffs and instructs this bot to do the
+                  work directly in chat.
+                </T>
+              </p>
+            </div>
+            <Select
+              value={botWorkersMode}
+              disabled={!canUpdateBot || savingControls}
+              onValueChange={(value) => {
+                if (value !== null) {
+                  void handleUpdateExecutionControl(
+                    "useWorkerAgents",
+                    value as BotExecutionControlMode,
+                  );
+                }
+              }}
+            >
+              <SelectTrigger size="sm" className="min-w-[9.5rem] shrink-0">
+                <SelectValue>
+                  {modeLabel(botWorkersMode, serverSettings?.defaultUseWorkerAgents ?? true)}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectPopup>
+                <SelectItem value="inherit">
+                  {modeLabel("inherit", serverSettings?.defaultUseWorkerAgents ?? true)}
+                </SelectItem>
+                <SelectItem value="on">
+                  <T>On</T>
+                </SelectItem>
+                <SelectItem value="off">
+                  <T>Off</T>
+                </SelectItem>
+              </SelectPopup>
+            </Select>
+          </div>
+          <Separator />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <p className="font-medium text-foreground">
+                <T>Track tasks and questions</T>
+              </p>
+              <p className="text-xs text-muted-foreground">
+                <T>
+                  When off, skips completed-run inbox tracking and asks for concise inline replies.
+                  Security approvals and blocking prompts remain active.
+                </T>
+              </p>
+            </div>
+            <Select
+              value={botTrackTasksMode}
+              disabled={!canUpdateBot || savingControls}
+              onValueChange={(value) => {
+                if (value !== null) {
+                  void handleUpdateExecutionControl(
+                    "trackTasksAndQuestions",
+                    value as BotExecutionControlMode,
+                  );
+                }
+              }}
+            >
+              <SelectTrigger size="sm" className="min-w-[9.5rem] shrink-0">
+                <SelectValue>
+                  {modeLabel(
+                    botTrackTasksMode,
+                    serverSettings?.defaultTrackTasksAndQuestions ?? true,
+                  )}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectPopup>
+                <SelectItem value="inherit">
+                  {modeLabel("inherit", serverSettings?.defaultTrackTasksAndQuestions ?? true)}
+                </SelectItem>
+                <SelectItem value="on">
+                  <T>On</T>
+                </SelectItem>
+                <SelectItem value="off">
+                  <T>Off</T>
+                </SelectItem>
+              </SelectPopup>
+            </Select>
+          </div>
+        </div>
+      </div>
+
+      <Separator />
+
       <BotAutonomyControls
         key={`${bot.id}:${bot.updatedAt}`}
         environmentId={environmentId}
@@ -262,6 +416,30 @@ export function BotSettingsTab({
             checked={effectiveSilent}
             disabled={!canUpdateSettings}
             onCheckedChange={(checked) => setSilentDraft(checked)}
+          />
+        </label>
+
+        <label className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2">
+          <span className="font-medium text-foreground">
+            <T>Use worker agents by default</T>
+          </span>
+          <Switch
+            size="sm"
+            checked={effectiveDefaultWorkers}
+            disabled={!canUpdateSettings}
+            onCheckedChange={(checked) => setDefaultWorkersDraft(checked)}
+          />
+        </label>
+
+        <label className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2">
+          <span className="font-medium text-foreground">
+            <T>Track tasks and questions by default</T>
+          </span>
+          <Switch
+            size="sm"
+            checked={effectiveDefaultTrackTasks}
+            disabled={!canUpdateSettings}
+            onCheckedChange={(checked) => setDefaultTrackTasksDraft(checked)}
           />
         </label>
 

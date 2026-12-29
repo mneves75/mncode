@@ -67,6 +67,8 @@ const encodeBotSettings = Schema.encodeEffect(Schema.fromJsonString(BotGlobalSet
 const DEFAULT_SETTINGS: BotGlobalSettings = {
   maxAutonomousRunsPerHour: BOT_DEFAULT_MAX_AUTONOMOUS_RUNS_PER_HOUR,
   silentNoUpdateEnabled: true,
+  defaultUseWorkerAgents: true,
+  defaultTrackTasksAndQuestions: true,
 };
 
 const storeError = (operation: string) => (cause: unknown) =>
