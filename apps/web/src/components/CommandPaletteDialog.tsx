@@ -1151,6 +1151,7 @@ function OpenCommandPaletteDialog(props: {
     leadingMessageValue,
     now: searchNow,
     hasLegacyArchivedSearch,
+    archivedSearchFailure,
     isSearchPending: isThreadSearchPending,
     isSearchFailed: isThreadSearchFailed,
   } = useCommandPaletteThreadItems({
@@ -3682,6 +3683,15 @@ function OpenCommandPaletteDialog(props: {
     <span className="text-muted-foreground text-xs">
       <T>Searching messages…</T>
     </span>
+  ) : archivedSearchFailure !== null &&
+    !isLinkedThreadSearch &&
+    !isBrowsing &&
+    resultRows.rows.length > 0 ? (
+    <span className="text-muted-foreground text-xs">
+      {archivedSearchFailure === "snapshots"
+        ? gt`Couldn't load archived threads`
+        : gt`Couldn't search thread messages.`}
+    </span>
   ) : hasLegacyArchivedSearch && !isLinkedThreadSearch && !isBrowsing ? (
     <span className="text-muted-foreground text-xs">
       <T>Archived message search requires a newer server. Matching titles only.</T>
@@ -3836,7 +3846,12 @@ function OpenCommandPaletteDialog(props: {
                   : isThreadSearchPending
                     ? { emptyStateMessage: gt`Searching thread messages…` }
                     : isThreadSearchFailed
-                      ? { emptyStateMessage: gt`Couldn't search thread messages.` }
+                      ? {
+                          emptyStateMessage:
+                            archivedSearchFailure === "snapshots"
+                              ? gt`Couldn't load archived threads`
+                              : gt`Couldn't search thread messages.`,
+                        }
                       : {})}
         />
       </CommandPaletteThreadQueryContext>

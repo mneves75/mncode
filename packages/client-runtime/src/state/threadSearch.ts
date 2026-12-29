@@ -309,19 +309,60 @@ export function mergeArchivedSearchThreads(
   serverThreads: ReadonlyArray<EnvironmentThreadShell>,
   snapshotThreads: ReadonlyArray<EnvironmentThreadShell>,
 ): EnvironmentThreadShell[] {
-  if (snapshotThreads.length === 0) return [...serverThreads];
-  if (serverThreads.length === 0) return [...snapshotThreads];
-  const seen = new Set(
-    serverThreads.map((thread) => scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))),
-  );
-  const merged = [...serverThreads];
-  for (const thread of snapshotThreads) {
+  const seen = new Set<string>();
+  const merged: EnvironmentThreadShell[] = [];
+  for (const thread of [...serverThreads, ...snapshotThreads]) {
     const key = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
     if (seen.has(key)) continue;
     seen.add(key);
     merged.push(thread);
   }
   return merged;
+}
+
+export type ArchivedSearchLoadState =
+  | "idle"
+  | "loading-snapshots"
+  | "failed-snapshots"
+  | "failed-search";
+
+export function resolveArchivedSearchLoadState(input: {
+  readonly browsingArchived: boolean;
+  readonly totalEnvCount: number;
+  readonly snapshotEnvCount: number;
+  readonly snapshotsLoading: boolean;
+  readonly snapshotsError: boolean;
+  readonly searchPending: boolean;
+  readonly searchFailed: boolean;
+  readonly hasResults: boolean;
+}): ArchivedSearchLoadState {
+  const hasModernEnvs = !input.browsingArchived && input.totalEnvCount > input.snapshotEnvCount;
+  const snapshotsActive = input.snapshotEnvCount > 0;
+  if (snapshotsActive && input.snapshotsLoading && (!hasModernEnvs || !input.searchPending)) {
+    return "loading-snapshots";
+  }
+  if (input.hasResults) return "idle";
+  if (snapshotsActive && input.snapshotsError && (!hasModernEnvs || input.searchFailed)) {
+    return "failed-snapshots";
+  }
+  if (hasModernEnvs && input.searchFailed) return "failed-search";
+  if (snapshotsActive && input.snapshotsError) return "failed-snapshots";
+  return "idle";
+}
+
+export function hasPartialArchivedSearchFailure(input: {
+  readonly browsingArchived: boolean;
+  readonly totalEnvCount: number;
+  readonly snapshotEnvCount: number;
+  readonly snapshotsError: boolean;
+  readonly searchFailed: boolean;
+  readonly hasResults: boolean;
+}): boolean {
+  const hasModernEnvs = !input.browsingArchived && input.totalEnvCount > input.snapshotEnvCount;
+  return (
+    input.hasResults &&
+    ((input.snapshotEnvCount > 0 && input.snapshotsError) || (hasModernEnvs && input.searchFailed))
+  );
 }
 
 /**

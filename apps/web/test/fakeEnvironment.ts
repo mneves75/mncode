@@ -146,6 +146,7 @@ const makeServerConfig = (
 });
 let baseServerConfig = makeServerConfig([CODEX_PROVIDER]);
 let archivedThreadSearchOverride: boolean | undefined;
+let failArchivedSnapshotOverride = false;
 // A server only leaves threads out of the shell when it serves their families.
 const serverConfig = (): ServerConfig => ({
   ...baseServerConfig,
@@ -543,10 +544,12 @@ const handlers: Record<string, RpcHandler> = {
     );
   },
   [ORCHESTRATION_V2_WS_METHODS.getArchivedShellSnapshot]: () =>
-    Effect.succeed({
-      snapshotSequence: sequence,
-      threads: threads.filter((thread) => thread.archived && !thread.deleted).map(shellOf),
-    }),
+    failArchivedSnapshotOverride
+      ? Effect.fail({ message: "Snapshot unavailable" })
+      : Effect.succeed({
+          snapshotSequence: sequence,
+          threads: threads.filter((thread) => thread.archived && !thread.deleted).map(shellOf),
+        }),
   [ORCHESTRATION_V2_WS_METHODS.searchThreads]: (input: {
     readonly query: string;
     readonly includeArchived?: boolean;
@@ -667,10 +670,12 @@ export function installFakeEnvironment(
     /** Groups the project with its copy on another machine. */
     readonly repositoryIdentity?: OrchestrationProjectShell["repositoryIdentity"];
     readonly archivedThreadSearch?: boolean;
+    readonly failArchivedSnapshot?: boolean;
   },
 ): Disposable {
   threads = fixtures;
   archivedThreadSearchOverride = options?.archivedThreadSearch;
+  failArchivedSnapshotOverride = options?.failArchivedSnapshot === true;
   baseServerConfig = {
     ...makeServerConfig(
       options?.providers ?? [CODEX_PROVIDER],

@@ -6,6 +6,7 @@ import { cdp, page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 
 import * as primaryAuth from "~/environments/primary/auth";
+import { refreshArchivedThreadsForEnvironment } from "~/lib/archivedThreadsState";
 import { useSearchQueryHistoryStore } from "~/searchQueryHistoryStore";
 import {
   ENVIRONMENT_ID,
@@ -254,6 +255,41 @@ it("filters sidebar search results across All, Active, Settled, and Archived and
     .toHaveAttribute("aria-pressed", "true");
 });
 
+it("shows an error when archived snapshot loading fails on a legacy server", async () => {
+  const activeThread = threadWithHistory("legacy-fail-active", 1);
+  const archivedThread = {
+    ...threadWithHistory("legacy-fail-archived", 1),
+    archived: true as const,
+  };
+  await using stack = new AsyncDisposableStack();
+  useSearchQueryHistoryStore.getState().clear();
+  stack.use(
+    installFakeEnvironment([activeThread, archivedThread], {
+      archivedThreadSearch: false,
+      failArchivedSnapshot: true,
+    }),
+  );
+  refreshArchivedThreadsForEnvironment(ENVIRONMENT_ID);
+  stack.use(
+    vi
+      .spyOn(primaryAuth, "resolveInitialServerAuthGateState")
+      .mockResolvedValue({ status: "authenticated" }),
+  );
+  await page.viewport(1400, 900);
+  const screen = stack.use(await openApp(`/${ENVIRONMENT_ID}/${activeThread.id}`));
+  await vi.waitFor(() => {
+    expect(screen.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${activeThread.id}`);
+  });
+
+  const search = screen.getByRole("combobox", { name: "Search threads" });
+  const statusGroup = screen.getByRole("group", { name: "Filter chats by status" });
+
+  await search.click();
+  await statusGroup.getByRole("button", { name: "Archived" }).click();
+  await userEvent.fill(search, "le");
+  await expect.element(screen.getByText("Couldn't load archived threads")).toBeVisible();
+});
+
 it("keeps archived snapshot title matches on legacy servers without archived message search", async () => {
   const activeThread = threadWithHistory("legacy-active", 1);
   const archivedThread = { ...threadWithHistory("legacy-archived", 1), archived: true as const };
@@ -262,6 +298,7 @@ it("keeps archived snapshot title matches on legacy servers without archived mes
   stack.use(
     installFakeEnvironment([activeThread, archivedThread], { archivedThreadSearch: false }),
   );
+  refreshArchivedThreadsForEnvironment(ENVIRONMENT_ID);
   stack.use(
     vi
       .spyOn(primaryAuth, "resolveInitialServerAuthGateState")

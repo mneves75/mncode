@@ -47,9 +47,11 @@ import {
   archivedSnapshotThreads,
   filterSearchableThreads,
   groupProjectIdsByEnvironment,
+  hasPartialArchivedSearchFailure,
   leadFor,
   mergeArchivedSearchThreads,
   nextShownOrder,
+  resolveArchivedSearchLoadState,
   threadSearchMatchKey,
   threadSearchMatchThread,
   threadSearchRemainder,
@@ -1569,70 +1571,98 @@ function ChatsContent() {
 
   const selectedEnvironmentLabel =
     environmentFilter === "all" ? null : (labelByEnvironmentId.get(environmentFilter) ?? null);
+  const archivedLoadState =
+    searchStatusFilter === "archived"
+      ? resolveArchivedSearchLoadState({
+          browsingArchived: browseArchived,
+          totalEnvCount: searchEnvironmentIds.length,
+          snapshotEnvCount: archivedSnapshotEnvIds.length,
+          snapshotsLoading: archivedSnapshots.isLoading,
+          snapshotsError: archivedSnapshots.error !== null,
+          searchPending: threadSearch.isPending,
+          searchFailed: threadSearch.failed,
+          hasResults: items.length > 0,
+        })
+      : "idle";
+  const partialArchivedFailure =
+    searchStatusFilter === "archived" &&
+    hasPartialArchivedSearchFailure({
+      browsingArchived: browseArchived,
+      totalEnvCount: searchEnvironmentIds.length,
+      snapshotEnvCount: archivedSnapshotEnvIds.length,
+      snapshotsError: archivedSnapshots.error !== null,
+      searchFailed: threadSearch.failed,
+      hasResults: items.length > 0,
+    });
   const listEmpty =
-    archivedSnapshotEnvIds.length > 0 && archivedSnapshots.isLoading && !threadSearch.isPending
+    archivedLoadState === "loading-snapshots"
       ? {
           title: m(msg("Loading archived threads…")),
           detail: m(msg("Fetching archived threads from connected environments.")),
         }
-      : archivedSnapshotEnvIds.length > 0 &&
-          archivedSnapshots.error !== null &&
-          (browseArchived || archivedSearchThreads.length === 0)
+      : archivedLoadState === "failed-snapshots"
         ? {
             title: m(msg("Couldn't load archived threads")),
-            detail: archivedSnapshots.error,
+            detail: archivedSnapshots.error ?? m(msg("Couldn't search thread messages")),
           }
-        : searchQuery !== "" && threadSearch.isPending
+        : archivedLoadState === "failed-search"
           ? {
-              title: m(msg("Searching thread messages…")),
-              detail: m(msg`Looking for "${{ query: searchQuery }}" in messages.`),
+              title: m(msg("Search failed")),
+              detail: m(
+                msg`Couldn't search messages for "${{ query: searchQuery }}". Change the search to try again.`,
+              ),
             }
-          : searchQuery !== "" && threadSearch.failed && archivedSnapshotEnvIds.length === 0
+          : searchQuery !== "" && threadSearch.isPending
             ? {
-                title: m(msg("Search failed")),
-                detail: m(
-                  msg`Couldn't search messages for "${{ query: searchQuery }}". Change the search to try again.`,
-                ),
+                title: m(msg("Searching thread messages…")),
+                detail: m(msg`Looking for "${{ query: searchQuery }}" in messages.`),
               }
-            : searchQuery !== ""
+            : searchQuery !== "" && searchStatusFilter !== "archived" && threadSearch.failed
               ? {
-                  title: m(msg("No results")),
-                  detail:
-                    searchStatusFilter === "active"
-                      ? m(msg`No active threads matching "${{ query: searchQuery }}".`)
-                      : searchStatusFilter === "settled"
-                        ? m(msg`No settled threads matching "${{ query: searchQuery }}".`)
-                        : searchStatusFilter === "archived"
-                          ? m(msg`No archived threads matching "${{ query: searchQuery }}".`)
-                          : m(msg`No threads matching "${{ query: searchQuery }}".`),
+                  title: m(msg("Search failed")),
+                  detail: m(
+                    msg`Couldn't search messages for "${{ query: searchQuery }}". Change the search to try again.`,
+                  ),
                 }
-              : searchStatusFilter !== "all"
+              : searchQuery !== ""
                 ? {
-                    title:
+                    title: m(msg("No results")),
+                    detail:
                       searchStatusFilter === "active"
-                        ? m(msg("No active threads"))
+                        ? m(msg`No active threads matching "${{ query: searchQuery }}".`)
                         : searchStatusFilter === "settled"
-                          ? m(msg("No settled threads"))
-                          : m(msg("No archived threads")),
-                    detail: m(msg("Try another status filter or clear the search.")),
+                          ? m(msg`No settled threads matching "${{ query: searchQuery }}".`)
+                          : searchStatusFilter === "archived"
+                            ? m(msg`No archived threads matching "${{ query: searchQuery }}".`)
+                            : m(msg`No threads matching "${{ query: searchQuery }}".`),
                   }
-                : projectScope !== null
+                : searchStatusFilter !== "all"
                   ? {
-                      title: m(msg`No threads in ${{ name: projectScope.title }}`),
-                      detail: m(msg("Choose another project or create a new task.")),
+                      title:
+                        searchStatusFilter === "active"
+                          ? m(msg("No active threads"))
+                          : searchStatusFilter === "settled"
+                            ? m(msg("No settled threads"))
+                            : m(msg("No archived threads")),
+                      detail: m(msg("Try another status filter or clear the search.")),
                     }
-                  : environmentFilter !== "all"
+                  : projectScope !== null
                     ? {
-                        title:
-                          selectedEnvironmentLabel === null
-                            ? m(msg("No threads in this environment"))
-                            : m(msg`No threads in ${{ name: selectedEnvironmentLabel }}`),
-                        detail: m(msg("Choose another environment or create a new task.")),
+                        title: m(msg`No threads in ${{ name: projectScope.title }}`),
+                        detail: m(msg("Choose another project or create a new task.")),
                       }
-                    : {
-                        title: m(msg("No threads yet")),
-                        detail: m(msg("Create a task to start a new coding session.")),
-                      };
+                    : environmentFilter !== "all"
+                      ? {
+                          title:
+                            selectedEnvironmentLabel === null
+                              ? m(msg("No threads in this environment"))
+                              : m(msg`No threads in ${{ name: selectedEnvironmentLabel }}`),
+                          detail: m(msg("Choose another environment or create a new task.")),
+                        }
+                      : {
+                          title: m(msg("No threads yet")),
+                          detail: m(msg("Create a task to start a new coding session.")),
+                        };
 
   const [rows] = useState(() => new ListDataSource<Rows>({ isContentEqualByType: rowContent }));
   const [noticeClearance, setNoticeClearance] = useState(0);
@@ -1857,6 +1887,19 @@ function ChatsContent() {
         key: "empty",
         data: { title: emptyTitle, detail: emptyDetail },
       });
+    if (partialArchivedFailure) {
+      listRows.push({
+        type: "searchNotice",
+        key: "partial-archived-search-error",
+        data: {
+          text:
+            archivedSnapshots.error !== null
+              ? m(msg("Couldn't load archived threads"))
+              : m(msg("Couldn't search thread messages")),
+          sidebarPane: inSidebar,
+        },
+      });
+    }
     if (hasLegacyArchivedSearch) {
       listRows.push({
         type: "searchNotice",
@@ -1956,6 +1999,8 @@ function ChatsContent() {
     showMoreSearchResults,
     showSearchStatusFilter,
     searchStatusFilter,
+    partialArchivedFailure,
+    archivedSnapshots.error,
     hasLegacyArchivedSearch,
     rows,
     inSidebar,

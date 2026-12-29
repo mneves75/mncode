@@ -177,5 +177,57 @@ describe("commandPaletteItems & hardwareKeyboardCommands & triageTarget", () => 
     );
     expect(branchResults.map((entry) => entry.key)).toEqual(["archived:branch", "archived:server"]);
     expect(branchResults[0]?.matchHint?.field).toBe("branch");
+
+    const manyArchived = Array.from({ length: 201 }, (_, index) => ({
+      key: `archived:${index}`,
+      kind: "thread" as const,
+      status: "archived" as const,
+      archived: true,
+      title: index === 200 ? "Needle unique oldest" : `Archived row ${index}`,
+      threadSearch: {
+        title: index === 200 ? "Needle unique oldest" : `Archived row ${index}`,
+        activityAt: 201 - index,
+      },
+      searchTerms: [],
+      run: noop,
+    }));
+    const remainder = {
+      item: {
+        key: "showMoreResults",
+        kind: "action" as const,
+        title: "Show more results",
+        searchTerms: [],
+        run: noop,
+      },
+      threadsCut: false,
+    };
+    expect(
+      filterCommandPaletteItems(
+        statusItems,
+        "needle unique",
+        [],
+        201,
+        undefined,
+        null,
+        manyArchived,
+        20,
+        remainder,
+        "archived",
+      ).map((entry) => entry.key),
+    ).toEqual(["archived:200"]);
+    expect(
+      filterCommandPaletteItems(
+        statusItems,
+        "zzznomatch",
+        [],
+        201,
+        undefined,
+        null,
+        manyArchived,
+        20,
+        remainder,
+        "archived",
+      ).map((entry) => entry.key),
+    ).toEqual([]);
   });
 });

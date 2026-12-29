@@ -161,5 +161,61 @@ describe("filterCommandPaletteItems", () => {
     );
     expect(keys(branchResults)).toEqual(["archived:branch", "archived:server"]);
     expect(branchResults[0]?.matchHint?.field).toBe("branch");
+
+    const manyArchived = Array.from({ length: 201 }, (_, index) => ({
+      key: `archived:${index}`,
+      kind: "thread" as const,
+      status: "archived" as const,
+      archived: true,
+      title: index === 200 ? "Needle unique oldest" : `Archived row ${index}`,
+      threadSearch: {
+        title: index === 200 ? "Needle unique oldest" : `Archived row ${index}`,
+        activityAt: NOW - index,
+      },
+      searchTerms: [],
+      run: () => {},
+    }));
+    const remainder = {
+      item: {
+        key: "showMoreResults",
+        kind: "action" as const,
+        title: "Show more results",
+        searchTerms: [],
+        run: () => {},
+      },
+      threadsCut: false,
+    };
+    expect(
+      keys(
+        filterCommandPaletteItems(
+          statusItems,
+          "needle unique",
+          [],
+          NOW,
+          undefined,
+          null,
+          manyArchived,
+          20,
+          remainder,
+          "archived",
+        ),
+      ),
+    ).toEqual(["archived:200"]);
+    expect(
+      keys(
+        filterCommandPaletteItems(
+          statusItems,
+          "zzznomatch",
+          [],
+          NOW,
+          undefined,
+          null,
+          manyArchived,
+          20,
+          remainder,
+          "archived",
+        ),
+      ),
+    ).toEqual([]);
   });
 });

@@ -17,9 +17,11 @@ import {
   archivedSnapshotThreads,
   claimThreadOpen,
   filterSearchableThreads,
+  hasPartialArchivedSearchFailure,
   leadFor,
   mergeArchivedSearchThreads,
   nextShownOrder,
+  resolveArchivedSearchLoadState,
   resolveThreadSearchStatus,
   sortArchivedThreadsForSearch,
   threadSearchMatchThread,
@@ -869,7 +871,9 @@ function OpenCommandPaletteContent() {
   ]);
   const remainder = threadSearchRemainder(
     search,
-    messageOrder.keys.length > messageOrder.shown || archivedItems.length > messageLimit,
+    statusFilter === "archived"
+      ? false
+      : messageOrder.keys.length > messageOrder.shown || archivedItems.length > messageLimit,
   );
   const { isExpanded, showMore } = search;
   const results = useMemo(() => {
@@ -880,10 +884,7 @@ function OpenCommandPaletteContent() {
       now,
       search.query === query.trim() ? contentMatchByKey : undefined,
       leadKey,
-      archivedItems.slice(
-        0,
-        statusFilter === "archived" ? THREAD_SEARCH_EXPANDED_LIMIT : messageLimit,
-      ),
+      statusFilter === "archived" ? archivedItems : archivedItems.slice(0, messageLimit),
       isExpanded ? THREAD_SEARCH_EXPANDED_LIMIT : PALETTE_THREAD_LIMIT,
       isExpanded
         ? undefined
@@ -1034,28 +1035,41 @@ function OpenCommandPaletteContent() {
       | { readonly type: "status"; readonly key: string; readonly data: PaletteListRow["status"] }
     > = [];
     if (results.length === 0) {
+      const archivedLoadState =
+        statusFilter === "archived"
+          ? resolveArchivedSearchLoadState({
+              browsingArchived: browseArchived,
+              totalEnvCount: searchEnvironmentIds.length,
+              snapshotEnvCount: archivedSnapshotEnvIds.length,
+              snapshotsLoading: archivedSnapshots.isLoading,
+              snapshotsError: archivedSnapshots.error !== null,
+              searchPending: search.isPending,
+              searchFailed: search.failed,
+              hasResults: false,
+            })
+          : "idle";
       rows.push({
         type: "status",
         key: "empty",
         data: {
           text:
-            archivedSnapshotEnvIds.length > 0 && archivedSnapshots.isLoading && !search.isPending
+            archivedLoadState === "loading-snapshots"
               ? m(msg("Loading archived threads…"))
-              : archivedSnapshotEnvIds.length > 0 &&
-                  archivedSnapshots.error !== null &&
-                  (browseArchived || search.archivedThreads.length === 0)
+              : archivedLoadState === "failed-snapshots"
                 ? m(msg("Couldn't load archived threads"))
-                : search.isPending
-                  ? m(msg("Searching…"))
-                  : search.failed && archivedSnapshotEnvIds.length === 0
-                    ? m(msg("Couldn't search messages"))
-                    : statusFilter === "active"
-                      ? m(msg("No active threads"))
-                      : statusFilter === "settled"
-                        ? m(msg("No settled threads"))
-                        : statusFilter === "archived"
-                          ? m(msg("No archived threads"))
-                          : m(msg("No results")),
+                : archivedLoadState === "failed-search"
+                  ? m(msg("Couldn't search messages"))
+                  : search.isPending
+                    ? m(msg("Searching…"))
+                    : statusFilter !== "archived" && search.failed
+                      ? m(msg("Couldn't search messages"))
+                      : statusFilter === "active"
+                        ? m(msg("No active threads"))
+                        : statusFilter === "settled"
+                          ? m(msg("No settled threads"))
+                          : statusFilter === "archived"
+                            ? m(msg("No archived threads"))
+                            : m(msg("No results")),
           footer: false,
         },
       });
@@ -1095,15 +1109,29 @@ function OpenCommandPaletteContent() {
           },
         });
       });
+      const partialArchivedFailure =
+        statusFilter === "archived" &&
+        hasPartialArchivedSearchFailure({
+          browsingArchived: browseArchived,
+          totalEnvCount: searchEnvironmentIds.length,
+          snapshotEnvCount: archivedSnapshotEnvIds.length,
+          snapshotsError: archivedSnapshots.error !== null,
+          searchFailed: search.failed,
+          hasResults: true,
+        });
       const footer = query.startsWith(">")
         ? null
         : search.isPending
           ? m(msg("Searching messages…"))
           : remainder === "narrow"
             ? m(msg("Too many results to show them all. Add a word to narrow the search."))
-            : hasLegacyArchivedSearch
-              ? m(msg("Archived message search requires a newer server. Matching titles only."))
-              : null;
+            : partialArchivedFailure
+              ? archivedSnapshots.error !== null
+                ? m(msg("Couldn't load archived threads"))
+                : m(msg("Couldn't search messages"))
+              : hasLegacyArchivedSearch
+                ? m(msg("Archived message search requires a newer server. Matching titles only."))
+                : null;
       if (footer !== null) {
         rows.push({ type: "status", key: "footer", data: { text: footer, footer: true } });
       }
@@ -1120,9 +1148,9 @@ function OpenCommandPaletteContent() {
     query,
     remainder,
     results,
-    search.archivedThreads.length,
     search.failed,
     search.isPending,
+    searchEnvironmentIds.length,
     selectedIndex,
     statusFilter,
   ]);

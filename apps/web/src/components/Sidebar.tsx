@@ -64,9 +64,11 @@ import {
   filterSearchableThreads,
   filterThreadsBySearchStatus,
   groupProjectIdsByEnvironment,
+  hasPartialArchivedSearchFailure,
   leadFor,
   mergeArchivedSearchThreads,
   nextShownOrder,
+  resolveArchivedSearchLoadState,
   sortArchivedThreadsForSearch,
   threadSearchMatchKey,
   threadSearchMatchThread,
@@ -1928,6 +1930,29 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         contentMatches: [] as EnvironmentThreadShell[],
         titlesCut: false,
       };
+  const archivedLoadState =
+    threadSearchStatus === "archived"
+      ? resolveArchivedSearchLoadState({
+          browsingArchived: browsingArchivedThreads,
+          totalEnvCount: connectedEnvironmentIds.length,
+          snapshotEnvCount: archivedSnapshotEnvIds.length,
+          snapshotsLoading: archivedSnapshots.isLoading,
+          snapshotsError: archivedSnapshots.error !== null,
+          searchPending: threadSearch.isPending,
+          searchFailed: threadSearch.failed,
+          hasResults: archivedSearchResults.length > 0,
+        })
+      : "idle";
+  const partialArchivedFailure =
+    threadSearchStatus === "archived" &&
+    hasPartialArchivedSearchFailure({
+      browsingArchived: browsingArchivedThreads,
+      totalEnvCount: connectedEnvironmentIds.length,
+      snapshotEnvCount: archivedSnapshotEnvIds.length,
+      snapshotsError: archivedSnapshots.error !== null,
+      searchFailed: threadSearch.failed,
+      hasResults: archivedSearchResults.length > 0,
+    });
   const archivedSearchMatchByKey = new Map(
     archivedContentResults.flatMap((thread) => {
       const key = threadSearchMatchKey({
@@ -4562,27 +4587,32 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   role="status"
                   className="px-2 py-6 text-center text-xs text-sidebar-muted-foreground"
                 >
-                  {archivedSnapshotEnvIds.length > 0 &&
-                  archivedSnapshots.isLoading &&
-                  !threadSearch.isPending
+                  {archivedLoadState === "loading-snapshots"
                     ? gt`Loading archived threads…`
-                    : archivedSnapshotEnvIds.length > 0 &&
-                        archivedSnapshots.error !== null &&
-                        (browsingArchivedThreads || threadSearch.archivedThreads.length === 0)
+                    : archivedLoadState === "failed-snapshots"
                       ? gt`Couldn't load archived threads`
-                      : threadSearch.isPending
-                        ? gt`Searching thread messages…`
-                        : threadSearch.failed && archivedSnapshotEnvIds.length === 0
-                          ? gt`Couldn't search thread messages`
-                          : threadSearchStatus === "active"
-                            ? gt`No active threads found`
-                            : threadSearchStatus === "settled"
-                              ? gt`No settled threads found`
-                              : threadSearchStatus === "archived"
-                                ? gt`No archived threads found`
-                                : gt`No threads found`}
+                      : archivedLoadState === "failed-search"
+                        ? gt`Couldn't search thread messages`
+                        : threadSearch.isPending
+                          ? gt`Searching thread messages…`
+                          : threadSearchStatus !== "archived" && threadSearch.failed
+                            ? gt`Couldn't search thread messages`
+                            : threadSearchStatus === "active"
+                              ? gt`No active threads found`
+                              : threadSearchStatus === "settled"
+                                ? gt`No settled threads found`
+                                : threadSearchStatus === "archived"
+                                  ? gt`No archived threads found`
+                                  : gt`No threads found`}
                 </p>
               )
+            ) : null}
+            {partialArchivedFailure ? (
+              <p role="status" className="px-2.5 py-2 text-xs text-sidebar-muted-foreground">
+                {archivedSnapshots.error !== null
+                  ? gt`Couldn't load archived threads`
+                  : gt`Couldn't search thread messages`}
+              </p>
             ) : null}
             {hasLegacyArchivedSearch ? (
               <p role="status" className="px-2.5 py-2 text-xs text-sidebar-muted-foreground">

@@ -22,6 +22,7 @@ import {
   makeThreadSearchKey,
   leadFor,
   nextShownOrder,
+  resolveArchivedSearchLoadState,
   type ShownOrder,
   threadSearchMatchKey,
   threadTitleMatchesQuery,
@@ -877,4 +878,43 @@ it("scopes search requests, rows, matches, and hasMore by status filter", () => 
   } finally {
     registry.dispose();
   }
+});
+
+it("resolves archived search loading and failure states across legacy-only and mixed environments", () => {
+  expect(
+    resolveArchivedSearchLoadState({
+      browsingArchived: false,
+      totalEnvCount: 1,
+      snapshotEnvCount: 1,
+      snapshotsLoading: false,
+      snapshotsError: true,
+      searchPending: false,
+      searchFailed: false,
+      hasResults: false,
+    }),
+  ).toBe("failed-snapshots");
+  expect(
+    resolveArchivedSearchLoadState({
+      browsingArchived: false,
+      totalEnvCount: 2,
+      snapshotEnvCount: 1,
+      snapshotsLoading: false,
+      snapshotsError: false,
+      searchPending: false,
+      searchFailed: true,
+      hasResults: false,
+    }),
+  ).toBe("failed-search");
+  expect(
+    resolveArchivedSearchLoadState({
+      browsingArchived: false,
+      totalEnvCount: 2,
+      snapshotEnvCount: 1,
+      snapshotsLoading: false,
+      snapshotsError: true,
+      searchPending: false,
+      searchFailed: true,
+      hasResults: true,
+    }),
+  ).toBe("idle");
 });

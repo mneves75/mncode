@@ -26,7 +26,9 @@ import type {
 import {
   archivedSnapshotEnvironmentIds,
   archivedSnapshotThreads,
+  hasPartialArchivedSearchFailure,
   mergeArchivedSearchThreads,
+  resolveArchivedSearchLoadState,
   threadSearchMatchKey,
   threadSearchMatchThread,
   type ThreadSearchStatusFilter,
@@ -905,6 +907,29 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     !catalogState.isLoadingConnections &&
     !catalogState.hasReadyEnvironment &&
     !catalogState.hasConnectingEnvironment;
+  const archivedLoadState =
+    searchStatusFilter === "archived"
+      ? resolveArchivedSearchLoadState({
+          browsingArchived: browseArchived,
+          totalEnvCount: searchEnvironmentIds.length,
+          snapshotEnvCount: archivedSnapshotEnvIds.length,
+          snapshotsLoading: archivedSnapshots.isLoading,
+          snapshotsError: archivedSnapshots.error !== null,
+          searchPending: threadSearch.isPending,
+          searchFailed: threadSearch.failed,
+          hasResults: threadListItems.length > 0,
+        })
+      : "idle";
+  const partialArchivedFailure =
+    searchStatusFilter === "archived" &&
+    hasPartialArchivedSearchFailure({
+      browsingArchived: browseArchived,
+      totalEnvCount: searchEnvironmentIds.length,
+      snapshotEnvCount: archivedSnapshotEnvIds.length,
+      snapshotsError: archivedSnapshots.error !== null,
+      searchFailed: threadSearch.failed,
+      hasResults: threadListItems.length > 0,
+    });
   const listEmpty = (
     <View>
       <Text
@@ -918,35 +943,33 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
           ? gt`Loading threads…`
           : showAddEnvironment
             ? gt`No environments connected`
-            : archivedSnapshotEnvIds.length > 0 &&
-                archivedSnapshots.isLoading &&
-                !threadSearch.isPending
+            : archivedLoadState === "loading-snapshots"
               ? gt`Loading archived threads…`
-              : archivedSnapshotEnvIds.length > 0 &&
-                  archivedSnapshots.error !== null &&
-                  (browseArchived || archivedSearchThreads.length === 0)
+              : archivedLoadState === "failed-snapshots"
                 ? gt`Couldn't load archived threads`
-                : props.searchQuery.trim().length > 0
-                  ? threadSearch.isPending
-                    ? gt`Searching thread messages…`
-                    : threadSearch.failed && archivedSnapshotEnvIds.length === 0
-                      ? gt`Couldn't search thread messages`
-                      : searchStatusFilter === "active"
-                        ? gt`No active matching threads`
-                        : searchStatusFilter === "settled"
-                          ? gt`No settled matching threads`
-                          : searchStatusFilter === "archived"
-                            ? gt`No archived matching threads`
-                            : gt`No matching threads`
-                  : searchStatusFilter === "active"
-                    ? gt`No active threads`
-                    : searchStatusFilter === "settled"
-                      ? gt`No settled threads`
-                      : searchStatusFilter === "archived"
-                        ? gt`No archived threads`
-                        : selectedProjectScope !== null
-                          ? gt`No threads in ${{ project: selectedProjectScope.title }}`
-                          : gt`No threads yet`}
+                : archivedLoadState === "failed-search"
+                  ? gt`Couldn't search thread messages`
+                  : props.searchQuery.trim().length > 0
+                    ? threadSearch.isPending
+                      ? gt`Searching thread messages…`
+                      : searchStatusFilter !== "archived" && threadSearch.failed
+                        ? gt`Couldn't search thread messages`
+                        : searchStatusFilter === "active"
+                          ? gt`No active matching threads`
+                          : searchStatusFilter === "settled"
+                            ? gt`No settled matching threads`
+                            : searchStatusFilter === "archived"
+                              ? gt`No archived matching threads`
+                              : gt`No matching threads`
+                    : searchStatusFilter === "active"
+                      ? gt`No active threads`
+                      : searchStatusFilter === "settled"
+                        ? gt`No settled threads`
+                        : searchStatusFilter === "archived"
+                          ? gt`No archived threads`
+                          : selectedProjectScope !== null
+                            ? gt`No threads in ${{ project: selectedProjectScope.title }}`
+                            : gt`No threads yet`}
       </Text>
       {showAddEnvironment ? (
         <View className={Platform.OS === "android" ? "self-center" : "px-2"}>
@@ -976,6 +999,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
 
   const searchFooter =
     (searching && searchRemainder !== null && threadListItems.length > 0) ||
+    partialArchivedFailure ||
     hasLegacyArchivedSearch ? (
       <>
         {searching && searchRemainder !== null && threadListItems.length > 0 ? (
@@ -984,6 +1008,19 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             remainder={searchRemainder}
             onShowMore={threadSearch.showMore}
           />
+        ) : null}
+        {partialArchivedFailure ? (
+          <Text
+            className={
+              Platform.OS === "android"
+                ? "px-4 py-2 text-center text-xs text-drawer-foreground-muted"
+                : "px-2 py-2 text-xs text-drawer-foreground-muted"
+            }
+          >
+            {archivedSnapshots.error !== null
+              ? gt`Couldn't load archived threads`
+              : gt`Couldn't search thread messages`}
+          </Text>
         ) : null}
         {legacyArchivedNotice}
       </>

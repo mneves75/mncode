@@ -76,41 +76,48 @@ export function filterCommandPaletteItems(
   const normalizedQuery = foldSearchQuery(actionsOnly ? query.slice(1) : query);
   if (!actionsOnly && statusFilter === "archived") {
     const archived = archivedItems ?? [];
-    const last = remainder?.threadsCut ? [remainder.item] : [];
-    if (!normalizedQuery) return [...archived, ...last];
-    const ranked = rankSearchGroups(
-      [{ group: "thread" as const, items: archived }],
-      (
-        item,
-        options,
-      ):
-        | (SearchTermsMatch & {
-            explain?: () => SearchMatchHint | undefined;
-          })
-        | null =>
-        item.threadSearch
-          ? scoreThreadSearch(normalizedQuery, item.threadSearch, now, options)
-          : scoreSearchTerms(
-              normalizedQuery,
-              [item.title, item.detail ?? "", ...item.searchTerms],
-              options,
-            ),
-    ).flatMap(({ ranked: entries }) =>
-      entries.map(({ item, match }) => {
-        const matchHint = match.explain?.();
-        return {
-          ...item,
-          titleRanges: match.ranges,
-          ...(matchHint ? { matchHint } : {}),
-        };
-      }),
-    );
-    const listedKeys = new Set(ranked.map((item) => item.key));
-    const preserved = archived.filter(
-      (item) =>
-        (item.fromMessages === true || item.serverMatched === true) && !listedKeys.has(item.key),
-    );
-    return [...ranked, ...preserved, ...last];
+    let allMatched: CommandPaletteResult[];
+    if (!normalizedQuery) {
+      allMatched = [...archived];
+    } else {
+      const ranked = rankSearchGroups(
+        [{ group: "thread" as const, items: archived }],
+        (
+          item,
+          options,
+        ):
+          | (SearchTermsMatch & {
+              explain?: () => SearchMatchHint | undefined;
+            })
+          | null =>
+          item.threadSearch
+            ? scoreThreadSearch(normalizedQuery, item.threadSearch, now, options)
+            : scoreSearchTerms(
+                normalizedQuery,
+                [item.title, item.detail ?? "", ...item.searchTerms],
+                options,
+              ),
+      ).flatMap(({ ranked: entries }) =>
+        entries.map(({ item, match }) => {
+          const matchHint = match.explain?.();
+          return {
+            ...item,
+            titleRanges: match.ranges,
+            ...(matchHint ? { matchHint } : {}),
+          };
+        }),
+      );
+      const listedKeys = new Set(ranked.map((item) => item.key));
+      const preserved = archived.filter(
+        (item) =>
+          (item.fromMessages === true || item.serverMatched === true) && !listedKeys.has(item.key),
+      );
+      allMatched = [...ranked, ...preserved];
+    }
+    const visible = allMatched.slice(0, threadLimit);
+    const cut = (remainder?.threadsCut ?? false) || allMatched.length > threadLimit;
+    const last = cut && remainder ? [remainder.item] : [];
+    return [...visible, ...last];
   }
   const candidates = actionsOnly
     ? items.filter((item) => item.kind === "action")

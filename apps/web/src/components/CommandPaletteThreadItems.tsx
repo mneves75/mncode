@@ -4,9 +4,11 @@ import {
   archivedSnapshotEnvironmentIds,
   archivedSnapshotThreads,
   filterThreadsBySearchStatus,
+  hasPartialArchivedSearchFailure,
   leadFor,
   mergeArchivedSearchThreads,
   nextShownOrder,
+  resolveArchivedSearchLoadState,
   sortArchivedThreadsForSearch,
   threadSearchMatchThread,
   threadSearchRemainder,
@@ -534,6 +536,29 @@ export function useCommandPaletteThreadItems(input: {
     order.keys.length > order.shown || archivedItems.length > messageLimit,
   );
 
+  const archivedLoadState =
+    statusFilter === "archived"
+      ? resolveArchivedSearchLoadState({
+          browsingArchived,
+          totalEnvCount: connectedEnvironmentIds.length,
+          snapshotEnvCount: archivedSnapshotEnvIds.length,
+          snapshotsLoading: archivedSnapshots.isLoading,
+          snapshotsError: archivedSnapshots.error !== null,
+          searchPending: messageSearch.isPending,
+          searchFailed: messageSearch.failed,
+          hasResults: archivedItems.length > 0,
+        })
+      : "idle";
+  const partialArchivedFailure =
+    statusFilter === "archived" &&
+    hasPartialArchivedSearchFailure({
+      browsingArchived,
+      totalEnvCount: connectedEnvironmentIds.length,
+      snapshotEnvCount: archivedSnapshotEnvIds.length,
+      snapshotsError: archivedSnapshots.error !== null,
+      searchFailed: messageSearch.failed,
+      hasResults: archivedItems.length > 0,
+    });
   return {
     threadItems,
     threadMessageItems,
@@ -546,13 +571,25 @@ export function useCommandPaletteThreadItems(input: {
     leadingMessageValue: leadFor(order, threadSearchQuery),
     now,
     hasLegacyArchivedSearch,
-    isSearchPending: browsingArchived
-      ? archivedSnapshots.isLoading
-      : messageSearch.isPending ||
-        (archivedSnapshotEnvIds.length > 0 && archivedSnapshots.isLoading),
-    isSearchFailed: browsingArchived
+    archivedSearchFailure: partialArchivedFailure
       ? archivedSnapshots.error !== null
-      : messageSearch.failed &&
-        (archivedSnapshotEnvIds.length === 0 || archivedSnapshots.error !== null),
+        ? "snapshots"
+        : "search"
+      : archivedLoadState === "failed-snapshots"
+        ? "snapshots"
+        : archivedLoadState === "failed-search"
+          ? "search"
+          : null,
+    isSearchPending:
+      statusFilter === "archived"
+        ? archivedLoadState === "loading-snapshots" ||
+          (!browsingArchived &&
+            connectedEnvironmentIds.length > archivedSnapshotEnvIds.length &&
+            messageSearch.isPending)
+        : messageSearch.isPending,
+    isSearchFailed:
+      statusFilter === "archived"
+        ? archivedLoadState === "failed-snapshots" || archivedLoadState === "failed-search"
+        : messageSearch.failed,
   };
 }

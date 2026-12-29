@@ -29,7 +29,9 @@ import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-gro
 import {
   archivedSnapshotEnvironmentIds,
   archivedSnapshotThreads,
+  hasPartialArchivedSearchFailure,
   mergeArchivedSearchThreads,
+  resolveArchivedSearchLoadState,
   threadSearchMatchKey,
   threadSearchMatchThread,
   type ThreadSearchStatusFilter,
@@ -1167,19 +1169,46 @@ export function HomeScreen(props: HomeScreenProps) {
     </>
   );
 
+  const archivedLoadState =
+    searchStatusFilter === "archived"
+      ? resolveArchivedSearchLoadState({
+          browsingArchived: browseArchived,
+          totalEnvCount: searchEnvironmentIds.length,
+          snapshotEnvCount: archivedSnapshotEnvIds.length,
+          snapshotsLoading: archivedSnapshots.isLoading,
+          snapshotsError: archivedSnapshots.error !== null,
+          searchPending: threadSearch.isPending,
+          searchFailed: threadSearch.failed,
+          hasResults: threadListItems.length > 0,
+        })
+      : "idle";
+  const partialArchivedFailure =
+    searchStatusFilter === "archived" &&
+    hasPartialArchivedSearchFailure({
+      browsingArchived: browseArchived,
+      totalEnvCount: searchEnvironmentIds.length,
+      snapshotEnvCount: archivedSnapshotEnvIds.length,
+      snapshotsError: archivedSnapshots.error !== null,
+      searchFailed: threadSearch.failed,
+      hasResults: threadListItems.length > 0,
+    });
   const listEmpty =
-    archivedSnapshotEnvIds.length > 0 && archivedSnapshots.isLoading && !threadSearch.isPending ? (
+    archivedLoadState === "loading-snapshots" ? (
       <EmptyState
         title={gt`Loading archived threads…`}
         detail={gt`Fetching archived threads from connected environments.`}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
-    ) : archivedSnapshotEnvIds.length > 0 &&
-      archivedSnapshots.error !== null &&
-      (browseArchived || archivedSearchThreads.length === 0) ? (
+    ) : archivedLoadState === "failed-snapshots" ? (
       <EmptyState
         title={gt`Couldn't load archived threads`}
-        detail={archivedSnapshots.error}
+        detail={archivedSnapshots.error ?? gt`Couldn't search thread messages`}
+        variant={Platform.OS === "android" ? "plain" : undefined}
+      />
+    ) : archivedLoadState === "failed-search" ? (
+      <EmptyState
+        title={gt`Search failed`}
+        detail={gt`Couldn't search messages for "${{ query: props.searchQuery }}". Change the search to try again.`}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
     ) : hasSearchQuery && threadSearch.isPending ? (
@@ -1188,7 +1217,7 @@ export function HomeScreen(props: HomeScreenProps) {
         detail={gt`Looking for "${{ query: props.searchQuery }}" in messages.`}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
-    ) : hasSearchQuery && threadSearch.failed && archivedSnapshotEnvIds.length === 0 ? (
+    ) : hasSearchQuery && searchStatusFilter !== "archived" && threadSearch.failed ? (
       <EmptyState
         title={gt`Search failed`}
         detail={gt`Couldn't search messages for "${{ query: props.searchQuery }}". Change the search to try again.`}
@@ -1328,6 +1357,13 @@ export function HomeScreen(props: HomeScreenProps) {
                           remainder={searchRemainder}
                           onShowMore={threadSearch.showMore}
                         />
+                      ) : null}
+                      {partialArchivedFailure ? (
+                        <AppText className="px-4 py-2 text-center text-xs text-foreground-muted">
+                          {archivedSnapshots.error !== null
+                            ? gt`Couldn't load archived threads`
+                            : gt`Couldn't search thread messages`}
+                        </AppText>
                       ) : null}
                       {legacyArchivedNotice}
                     </>

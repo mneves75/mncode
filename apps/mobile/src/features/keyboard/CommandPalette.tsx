@@ -6,9 +6,11 @@ import {
   archivedSnapshotEnvironmentIds,
   archivedSnapshotThreads,
   filterSearchableThreads,
+  hasPartialArchivedSearchFailure,
   leadFor,
   mergeArchivedSearchThreads,
   nextShownOrder,
+  resolveArchivedSearchLoadState,
   resolveThreadSearchStatus,
   sortArchivedThreadsForSearch,
   threadSearchMatchThread,
@@ -806,7 +808,9 @@ export function CommandPalette(props: {
   ]);
   const remainder = threadSearchRemainder(
     search,
-    messageOrder.keys.length > messageOrder.shown || archivedItems.length > messageLimit,
+    statusFilter === "archived"
+      ? false
+      : messageOrder.keys.length > messageOrder.shown || archivedItems.length > messageLimit,
   );
   const { isExpanded, showMore } = search;
   const results = useMemo(() => {
@@ -817,10 +821,7 @@ export function CommandPalette(props: {
       now,
       search.query === query.trim() ? contentMatchByKey : undefined,
       leadKey,
-      archivedItems.slice(
-        0,
-        statusFilter === "archived" ? THREAD_SEARCH_EXPANDED_LIMIT : messageLimit,
-      ),
+      statusFilter === "archived" ? archivedItems : archivedItems.slice(0, messageLimit),
       isExpanded ? THREAD_SEARCH_EXPANDED_LIMIT : PALETTE_THREAD_LIMIT,
       isExpanded
         ? undefined
@@ -896,6 +897,29 @@ export function CommandPalette(props: {
     0,
     results.findIndex((item) => item.key === selection),
   );
+  const archivedLoadState =
+    statusFilter === "archived"
+      ? resolveArchivedSearchLoadState({
+          browsingArchived: browseArchived,
+          totalEnvCount: searchEnvironmentIds.length,
+          snapshotEnvCount: archivedSnapshotEnvIds.length,
+          snapshotsLoading: archivedSnapshots.isLoading,
+          snapshotsError: archivedSnapshots.error !== null,
+          searchPending: search.isPending,
+          searchFailed: search.failed,
+          hasResults: results.length > 0,
+        })
+      : "idle";
+  const partialArchivedFailure =
+    statusFilter === "archived" &&
+    hasPartialArchivedSearchFailure({
+      browsingArchived: browseArchived,
+      totalEnvCount: searchEnvironmentIds.length,
+      snapshotEnvCount: archivedSnapshotEnvIds.length,
+      snapshotsError: archivedSnapshots.error !== null,
+      searchFailed: search.failed,
+      hasResults: results.length > 0,
+    });
   const selectedKey = results[selectedIndex]?.key;
   // The native list follows the highlighted row. Key presses move it, but so do
   // live thread updates and late message matches that reorder or drop the
@@ -1064,25 +1088,23 @@ export function CommandPalette(props: {
                 ListEmptyComponent={
                   <>
                     <Text className="p-5 text-center text-foreground-muted">
-                      {archivedSnapshotEnvIds.length > 0 &&
-                      archivedSnapshots.isLoading &&
-                      !search.isPending
+                      {archivedLoadState === "loading-snapshots"
                         ? gt`Loading archived threads…`
-                        : archivedSnapshotEnvIds.length > 0 &&
-                            archivedSnapshots.error !== null &&
-                            (browseArchived || search.archivedThreads.length === 0)
+                        : archivedLoadState === "failed-snapshots"
                           ? gt`Couldn't load archived threads`
-                          : search.isPending
-                            ? gt`Searching…`
-                            : search.failed && archivedSnapshotEnvIds.length === 0
-                              ? gt`Couldn't search messages`
-                              : statusFilter === "active"
-                                ? gt`No active threads`
-                                : statusFilter === "settled"
-                                  ? gt`No settled threads`
-                                  : statusFilter === "archived"
-                                    ? gt`No archived threads`
-                                    : gt`No results`}
+                          : archivedLoadState === "failed-search"
+                            ? gt`Couldn't search messages`
+                            : search.isPending
+                              ? gt`Searching…`
+                              : statusFilter !== "archived" && search.failed
+                                ? gt`Couldn't search messages`
+                                : statusFilter === "active"
+                                  ? gt`No active threads`
+                                  : statusFilter === "settled"
+                                    ? gt`No settled threads`
+                                    : statusFilter === "archived"
+                                      ? gt`No archived threads`
+                                      : gt`No results`}
                     </Text>
                     {hasLegacyArchivedSearch ? (
                       <Text className="px-5 pb-3 text-center text-xs text-foreground-muted">
@@ -1101,6 +1123,12 @@ export function CommandPalette(props: {
                     ) : remainder === "narrow" ? (
                       <Text className="px-5 pt-2 text-xs text-foreground-muted">
                         <T>Too many results to show them all. Add a word to narrow the search.</T>
+                      </Text>
+                    ) : partialArchivedFailure ? (
+                      <Text className="px-5 pt-2 text-xs text-foreground-muted">
+                        {archivedSnapshots.error !== null
+                          ? gt`Couldn't load archived threads`
+                          : gt`Couldn't search messages`}
                       </Text>
                     ) : hasLegacyArchivedSearch ? (
                       <Text className="px-5 pt-2 text-xs text-foreground-muted">
