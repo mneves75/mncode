@@ -417,6 +417,7 @@ export const DEFAULT_ACCOUNT_ROTATION_CONFIG: AccountRotationConfig = Schema.dec
 )({});
 
 export const DiffColorScheme = Schema.Literals(["red-green", "blue-orange"]);
+export type DiffColorScheme = typeof DiffColorScheme.Type;
 
 /** The standard theme's dark mode: dark gray, or true black for OLED screens. */
 export const DarkStyle = Schema.Literals(["gray", "oled"]);
