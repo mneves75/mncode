@@ -2272,7 +2272,7 @@
   "7f82a2bdd249e4f9": "Use defaults",
   "9d9d95c2f7fd242d": "The fallback is used when the model's provider is out of usage.",
   "c190142bc3ddfe92": "Fallback model",
-  "08757251d5865381": "Each suggested prompt costs an extra request on your plan.",
+  "4c74bb926e7ba6ff": "Providers without native predictions use your background writing model. Each suggested prompt costs an extra request on your plan.",
   "5c5d72daada2f8a6": "Streaming",
   "ab8c13ed56c1c28b": "Suggest next prompt",
   "9ac172353573cf85": "After each turn",

@@ -2272,7 +2272,7 @@
   "7f82a2bdd249e4f9": "Usar valores predeterminados",
   "9d9d95c2f7fd242d": "El modelo de respaldo se usa cuando el proveedor del modelo se queda sin uso.",
   "c190142bc3ddfe92": "Modelo de respaldo",
-  "08757251d5865381": "Cada prompt sugerido consume una petición extra de tu plan.",
+  "4c74bb926e7ba6ff": "Los proveedores sin predicciones nativas usan tu modelo de escritura en segundo plano. Cada prompt sugerido consume una petición extra de tu plan.",
   "5c5d72daada2f8a6": "Respuestas",
   "ab8c13ed56c1c28b": "Sugerir el siguiente prompt",
   "9ac172353573cf85": "Después de cada turno",

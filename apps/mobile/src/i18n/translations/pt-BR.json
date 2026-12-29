@@ -2272,7 +2272,7 @@
   "7f82a2bdd249e4f9": "Usar padrões",
   "9d9d95c2f7fd242d": "O modelo alternativo é usado quando o provedor do modelo atinge o limite de uso.",
   "c190142bc3ddfe92": "Modelo alternativo",
-  "08757251d5865381": "Cada prompt sugerido consome uma requisição extra do seu plano.",
+  "4c74bb926e7ba6ff": "Provedores sem previsões nativas usam seu modelo de escrita em segundo plano. Cada prompt sugerido consome uma requisição extra do seu plano.",
   "5c5d72daada2f8a6": "Respostas",
   "ab8c13ed56c1c28b": "Sugerir próximo prompt",
   "9ac172353573cf85": "Após cada turno",

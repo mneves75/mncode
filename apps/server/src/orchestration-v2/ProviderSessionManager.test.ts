@@ -4353,3 +4353,211 @@ it.effect(
       }).pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 60_000 })), Effect.scoped);
     }),
 );
+
+it.effect(
+  "ProviderSessionManagerV2 guards prompt suggestions against stale runs, native withdrawals, and archive",
+  () =>
+    Effect.gen(function* () {
+      const state = yield* Ref.make(emptyState);
+      yield* Effect.gen(function* () {
+        const eventSink = yield* EventSink.EventSinkV2;
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
+        const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+        const now = yield* DateTime.now;
+        const later = DateTime.addDuration(now, "1 second");
+        const threadId = ThreadId.make("thread-prompt-suggestion-guards");
+        const providerSessionId = yield* idAllocator.allocate.providerSession({
+          providerInstanceId: modelSelection.instanceId,
+          threadId,
+        });
+        const providerThread = makeProviderThread({
+          idAllocator,
+          threadId,
+          providerSessionId,
+          now,
+          nativeThreadId: "native-prompt-suggestion-guards",
+        });
+        const runAId = idAllocator.derive.run({ threadId, ordinal: 1 });
+        const runBId = idAllocator.derive.run({ threadId, ordinal: 2 });
+        const threadCreated = yield* makeThreadCreatedEvent({ idAllocator, threadId, now });
+
+        yield* eventSink.write({
+          events: [
+            threadCreated,
+            {
+              id: yield* idAllocator.allocate.event({ threadId }),
+              type: "provider-thread.updated",
+              threadId,
+              driver: CODEX_DRIVER,
+              providerInstanceId: modelSelection.instanceId,
+              occurredAt: now,
+              payload: providerThread,
+            },
+            {
+              id: yield* idAllocator.allocate.event({ threadId }),
+              type: "run.created",
+              threadId,
+              runId: runAId,
+              occurredAt: now,
+              payload: {
+                id: runAId,
+                threadId,
+                ordinal: 1,
+                providerInstanceId: modelSelection.instanceId,
+                modelSelection,
+                providerThreadId: providerThread.id,
+                userMessageId: yield* idAllocator.allocate.message({ threadId, ordinal: 1 }),
+                rootNodeId: null,
+                activeAttemptId: null,
+                status: "completed",
+                requestedAt: now,
+                startedAt: now,
+                completedAt: now,
+                checkpointId: null,
+                contextHandoffId: null,
+              },
+            },
+          ],
+        });
+
+        const seen = yield* Queue.unbounded<string | null>();
+        const subscription = yield* manager.subscribePromptSuggestion(threadId).pipe(
+          Stream.runForEach((suggestion) =>
+            Queue.offer(
+              seen,
+              suggestion === null ? null : `${suggestion.runId}:${suggestion.text}`,
+            ),
+          ),
+          Effect.forkScoped,
+        );
+
+        yield* manager.open({ threadId, providerSessionId, modelSelection, runtimePolicy });
+        const adapterQueue = (yield* Ref.get(state)).eventQueues.get(String(providerSessionId));
+        assert.isDefined(adapterQueue);
+        // SubscriptionRef emits the initial absent suggestion before later updates.
+        assert.isNull(yield* Queue.take(seen));
+
+        // Current-run native empty withdrawal clears suggestion and blocks fallback onlyIfMissing.
+        yield* manager.publishPromptSuggestion({
+          threadId,
+          runId: runAId,
+          text: "Fallback A",
+          onlyIfMissing: true,
+        });
+        assert.equal(yield* Queue.take(seen), `${runAId}:Fallback A`);
+
+        yield* Queue.offer(adapterQueue!, {
+          type: "prompt_suggestion.updated",
+          driver: CODEX_DRIVER,
+          threadId,
+          runId: runAId,
+          text: "",
+        });
+        assert.isNull(yield* Queue.take(seen));
+        assert.isTrue(yield* manager.hasNativePromptSuggestion(threadId, runAId));
+        yield* manager.publishPromptSuggestion({
+          threadId,
+          runId: runAId,
+          text: "Should stay blocked",
+          onlyIfMissing: true,
+        });
+
+        // Advance to Run B; stale fallback and native updates/withdrawals for Run A are ignored.
+        yield* eventSink.write({
+          events: [
+            {
+              id: yield* idAllocator.allocate.event({ threadId }),
+              type: "run.created",
+              threadId,
+              runId: runBId,
+              occurredAt: later,
+              payload: {
+                id: runBId,
+                threadId,
+                ordinal: 2,
+                providerInstanceId: modelSelection.instanceId,
+                modelSelection,
+                providerThreadId: providerThread.id,
+                userMessageId: yield* idAllocator.allocate.message({ threadId, ordinal: 2 }),
+                rootNodeId: null,
+                activeAttemptId: null,
+                status: "completed",
+                requestedAt: later,
+                startedAt: later,
+                completedAt: later,
+                checkpointId: null,
+                contextHandoffId: null,
+              },
+            },
+          ],
+        });
+
+        yield* manager.publishPromptSuggestion({
+          threadId,
+          runId: runBId,
+          text: "Fallback B",
+          onlyIfMissing: true,
+        });
+        assert.equal(yield* Queue.take(seen), `${runBId}:Fallback B`);
+
+        yield* manager.publishPromptSuggestion({
+          threadId,
+          runId: runAId,
+          text: "Stale fallback A",
+        });
+        yield* Queue.offer(adapterQueue!, {
+          type: "prompt_suggestion.updated",
+          driver: CODEX_DRIVER,
+          threadId,
+          runId: runAId,
+          text: "Stale native A",
+        });
+        yield* Queue.offer(adapterQueue!, {
+          type: "prompt_suggestion.updated",
+          driver: CODEX_DRIVER,
+          threadId,
+          runId: runAId,
+          text: "",
+        });
+        // Native withdrawal on current Run B clears it and marks Run B native.
+        yield* Queue.offer(adapterQueue!, {
+          type: "prompt_suggestion.updated",
+          driver: CODEX_DRIVER,
+          threadId,
+          runId: runBId,
+          text: "Native B",
+        });
+        assert.equal(yield* Queue.take(seen), `${runBId}:Native B`);
+        assert.isTrue(yield* manager.hasNativePromptSuggestion(threadId, runBId));
+        assert.isFalse(yield* manager.hasNativePromptSuggestion(threadId, runAId));
+
+        // clearPromptSuggestion removes both stored suggestion and native tracking.
+        yield* manager.clearPromptSuggestion(threadId);
+        assert.isNull(yield* Queue.take(seen));
+        assert.isFalse(yield* manager.hasNativePromptSuggestion(threadId, runBId));
+
+        // Archived threads refuse new suggestions.
+        const currentThread = yield* projectionStore.getThread(threadId);
+        yield* eventSink.write({
+          events: [
+            {
+              id: yield* idAllocator.allocate.event({ threadId }),
+              type: "thread.archived",
+              threadId,
+              occurredAt: later,
+              payload: { ...currentThread, archivedAt: later, updatedAt: later },
+            },
+          ],
+        });
+        yield* manager.publishPromptSuggestion({
+          threadId,
+          runId: runBId,
+          text: "Archived fallback",
+          onlyIfMissing: true,
+        });
+        assert.isNull(yield* Queue.poll(seen).pipe(Effect.map(Option.getOrNull)));
+        yield* Fiber.interrupt(subscription);
+      }).pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 60_000 })), Effect.scoped);
+    }),
+);

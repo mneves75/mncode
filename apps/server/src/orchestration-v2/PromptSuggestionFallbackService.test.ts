@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import {
+  CheckpointId,
   EventId,
   MessageId,
   ProjectId,
@@ -16,7 +17,11 @@ import type {
   OrchestrationV2Run,
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { DEFAULT_SERVER_SETTINGS, type ServerSettings } from "@t3tools/contracts/settings";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  type ProjectSettingsOverrides,
+  type ServerSettings,
+} from "@t3tools/contracts/settings";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -40,31 +45,54 @@ import * as PromptSuggestionFallbackService from "./PromptSuggestionFallbackServ
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 
-const now = DateTime.makeUnsafe("2026-12-29T00:00:01.000Z");
+const t1 = DateTime.makeUnsafe("2026-12-29T00:00:01.000Z");
+const t2 = DateTime.makeUnsafe("2026-12-29T00:00:02.000Z");
+const t3 = DateTime.makeUnsafe("2026-12-29T00:00:03.000Z");
 const projectId = ProjectId.make("project:prompt-suggestion-fallback");
 const titleModel = {
-  instanceId: ProviderInstanceId.make("claude"),
+  instanceId: ProviderInstanceId.make("claudeAgent"),
   model: "claude-haiku-4-5",
   options: [{ id: "reasoningEffort", value: "low" }],
 } as const;
+const projectTitleModel = {
+  instanceId: ProviderInstanceId.make("codex"),
+  model: "gpt-5.4-mini",
+  options: [],
+} as const;
 
 interface FixtureState {
-  readonly thread: OrchestrationV2AppThread;
-  readonly runs: ReadonlyArray<OrchestrationV2Run>;
-  readonly messages: ReadonlyArray<OrchestrationV2ConversationMessage>;
-  readonly providerThreads: ReadonlyArray<OrchestrationV2ProviderThread>;
+  thread: OrchestrationV2AppThread;
+  runs: Array<OrchestrationV2Run>;
+  messages: Array<OrchestrationV2ConversationMessage>;
+  providerThreads: Array<OrchestrationV2ProviderThread>;
 }
 
 const makeHarness = (options: {
   readonly state: FixtureState;
   readonly settings?: Partial<ServerSettings>;
+  readonly projectSettings?: ProjectSettingsOverrides;
   readonly nativeRuns?: ReadonlySet<string>;
   readonly onGenerate?: (
     input: TextGeneration.PromptSuggestionGenerationInput,
   ) => Effect.Effect<TextGeneration.PromptSuggestionGenerationResult>;
+  readonly onPublish?: (input: {
+    readonly threadId: ThreadId;
+    readonly runId: RunId;
+    readonly text: string;
+    readonly onlyIfMissing?: boolean;
+  }) => Effect.Effect<void>;
+  readonly onClear?: (threadId: ThreadId) => Effect.Effect<void>;
 }) =>
   Effect.gen(function* () {
-    const events = yield* Queue.unbounded<OrchestrationV2DomainEvent>();
+    const events = yield* Queue.unbounded<{
+      readonly event: OrchestrationV2DomainEvent;
+      readonly handled: Deferred.Deferred<void>;
+    }>();
+    const reactorKinds: Array<string> = [];
+    const projectionCalls: Array<{
+      readonly fields: ReadonlyArray<string>;
+      readonly filter?: ProjectionStore.ProjectionRecordFilter;
+    }> = [];
     const generateCalls: Array<TextGeneration.PromptSuggestionGenerationInput> = [];
     const published: Array<{
       readonly threadId: ThreadId;
@@ -72,32 +100,95 @@ const makeHarness = (options: {
       readonly text: string;
       readonly onlyIfMissing?: boolean;
     }> = [];
+    const cleared: Array<ThreadId> = [];
     const nativeRuns = new Set(options.nativeRuns ?? []);
-    const latestState = options.state;
+    const state = options.state;
+    const settingsRef = {
+      value: {
+        ...DEFAULT_SERVER_SETTINGS,
+        promptSuggestionsEnabled: true,
+        textGenerationModelSelection: titleModel,
+        ...(options.projectSettings === undefined
+          ? {}
+          : {
+              projectSettingsOverrides: {
+                [projectId]: options.projectSettings,
+              },
+            }),
+        ...options.settings,
+      } as ServerSettings,
+    };
 
     const layer = Layer.mergeAll(
       Layer.succeed(Orchestrator.OrchestratorV2, {
-        streamDomainEvents: Stream.fromQueue(events),
+        streamDomainEvents: Stream.die("Expected streamReactorEvents('lifecycle')"),
+        streamReactorEvents: (reactor: string) => {
+          reactorKinds.push(reactor);
+          return Stream.unwrap(
+            Effect.sync(() => {
+              let previous: Deferred.Deferred<void> | undefined;
+              return Stream.fromEffectRepeat(
+                Effect.gen(function* () {
+                  if (previous !== undefined) yield* Deferred.succeed(previous, undefined);
+                  const next = yield* Queue.take(events);
+                  previous = next.handled;
+                  return next.event;
+                }),
+              );
+            }),
+          );
+        },
       } as unknown as Orchestrator.OrchestratorV2["Service"]),
       Layer.succeed(ProviderSessionManager.ProviderSessionManagerV2, {
         hasNativePromptSuggestion: (threadId, runId) =>
           Effect.sync(() => nativeRuns.has(`${threadId}\0${runId}`)),
+        clearPromptSuggestion: (threadId) =>
+          Effect.sync(() => {
+            cleared.push(threadId);
+            for (const key of nativeRuns) {
+              if (key.startsWith(`${threadId}\0`)) nativeRuns.delete(key);
+            }
+          }).pipe(Effect.andThen(options.onClear ? options.onClear(threadId) : Effect.void)),
         publishPromptSuggestion: (input) =>
           Effect.sync(() => {
             if (input.onlyIfMissing && nativeRuns.has(`${input.threadId}\0${input.runId}`)) {
               return;
             }
             published.push(input);
-          }),
+          }).pipe(Effect.andThen(options.onPublish ? options.onPublish(input) : Effect.void)),
       } as ProviderSessionManager.ProviderSessionManagerV2["Service"]),
       Layer.succeed(ProjectionStore.ProjectionStoreV2, {
-        getThreadRecords: () =>
-          Effect.sync(() => ({
-            thread: latestState.thread,
-            messages: latestState.messages,
-            runs: latestState.runs,
-            providerThreads: latestState.providerThreads,
-          })),
+        getThreadRecords: (
+          _threadId: ThreadId,
+          fields: ReadonlyArray<string>,
+          filter?: ProjectionStore.ProjectionRecordFilter,
+        ) =>
+          Effect.sync(() => {
+            projectionCalls.push({
+              fields: [...fields],
+              ...(filter === undefined ? {} : { filter }),
+            });
+            const messages =
+              filter?.messageRunIds === undefined
+                ? state.messages
+                : state.messages.filter(
+                    (message) =>
+                      message.runId !== null && filter.messageRunIds!.includes(message.runId),
+                  );
+            const filteredMessages =
+              filter?.messageRoles === undefined
+                ? messages
+                : messages.filter((message) => filter.messageRoles!.includes(message.role));
+            return {
+              thread: state.thread,
+              messages:
+                filter?.recentMessageLimit === undefined
+                  ? filteredMessages
+                  : filteredMessages.slice(-filter.recentMessageLimit),
+              runs: state.runs,
+              providerThreads: state.providerThreads,
+            };
+          }),
       } as unknown as ProjectionStore.ProjectionStoreV2["Service"]),
       Layer.succeed(ProjectStore.ProjectStoreV2, {
         get: () =>
@@ -112,12 +203,7 @@ const makeHarness = (options: {
             deletedAt: null,
           }),
       } as unknown as ProjectStore.ProjectStoreV2["Service"]),
-      ServerSettingsService.layerTest({
-        ...DEFAULT_SERVER_SETTINGS,
-        promptSuggestionsEnabled: true,
-        textGenerationModelSelection: titleModel,
-        ...options.settings,
-      }),
+      ServerSettingsService.layerTest(settingsRef.value),
       Layer.succeed(TextGeneration.TextGeneration, {
         generatePromptSuggestion: (input: TextGeneration.PromptSuggestionGenerationInput) => {
           generateCalls.push(input);
@@ -142,24 +228,38 @@ const makeHarness = (options: {
 
     yield* PromptSuggestionFallbackService.makeReactor.pipe(Effect.provide(layer));
 
-    const emitRun = (run: OrchestrationV2Run) =>
-      Queue.offer(events, {
-        id: EventId.make(`event:${run.id}:${run.status}`),
-        type: "run.updated",
+    const emitEvent = (event: OrchestrationV2DomainEvent) =>
+      Effect.gen(function* () {
+        const handled = yield* Deferred.make<void>();
+        yield* Queue.offer(events, { event, handled });
+        yield* Deferred.await(handled);
+      });
+
+    const emitRun = (
+      run: OrchestrationV2Run,
+      type: "run.created" | "run.updated" = "run.updated",
+      suffix: string = run.status,
+    ) =>
+      emitEvent({
+        id: EventId.make(`event:${run.id}:${type}:${suffix}`),
+        type,
         threadId: run.threadId,
         runId: run.id,
         providerInstanceId: run.providerInstanceId,
-        occurredAt: now,
+        occurredAt: t1,
         payload: run,
       });
 
-    const drain = Effect.gen(function* () {
-      for (let i = 0; i < 6; i += 1) {
-        yield* Effect.yieldNow;
-      }
-    });
-
-    return { generateCalls, published, nativeRuns, emitRun, drain };
+    return {
+      reactorKinds,
+      projectionCalls,
+      generateCalls,
+      published,
+      cleared,
+      nativeRuns,
+      emitEvent,
+      emitRun,
+    };
   });
 
 const baseFixture = (
@@ -169,31 +269,32 @@ const baseFixture = (
   threadOverrides: Partial<OrchestrationV2AppThread> = {},
 ): FixtureState => {
   const threadId = ThreadId.make(`thread:${driver}`);
-  const runId = RunId.make(`run:${driver}`);
+  const runId = RunId.make(`run:${driver}:1`);
   const providerThreadId = ProviderThreadId.make(`pt:${driver}`);
-  const userMessageId = MessageId.make(`msg:user:${driver}`);
-  const assistantMessageId = MessageId.make(`msg:assistant:${driver}`);
+  const userMessageId = MessageId.make(`msg:user:${driver}:1`);
+  const assistantMessageId = MessageId.make(`msg:assistant:${driver}:1`);
   const instanceId = ProviderInstanceId.make(driver);
-  const thread = makeThread(threadId, now, {
+  const thread = makeThread(threadId, t1, {
     projectId,
     providerInstanceId: instanceId,
     ...threadOverrides,
   });
-  const providerThread = makeProviderThread(threadId, providerThreadId, now, {
+  const providerThread = makeProviderThread(threadId, providerThreadId, t1, {
     driver: ProviderDriverKind.make(driver),
     providerInstanceId: instanceId,
   });
-  const run = makeRun(threadId, runId, now, {
+  const run = makeRun(threadId, runId, t1, {
     ordinal: 1,
     providerInstanceId: instanceId,
     modelSelection: { instanceId, model: "agent-model" },
     providerThreadId,
     userMessageId,
     status: "completed",
-    completedAt: now,
+    startedAt: t1,
+    completedAt: t1,
     ...runOverrides,
   });
-  const userMessage = makeMessage(threadId, userMessageId, now, {
+  const userMessage = makeMessage(threadId, userMessageId, t1, {
     runId,
     role: "user",
     text: "Fix the failing build",
@@ -201,7 +302,7 @@ const baseFixture = (
     creationSource: "web",
     ...messageOverrides,
   });
-  const assistantMessage = makeMessage(threadId, assistantMessageId, now, {
+  const assistantMessage = makeMessage(threadId, assistantMessageId, t1, {
     runId,
     role: "assistant",
     text: "Fixed the import error.",
@@ -218,68 +319,361 @@ const baseFixture = (
 
 describe("PromptSuggestionFallbackService", () => {
   it.effect(
-    "generates suggestions for non-native providers using textGenerationModelSelection",
+    "subscribes to lifecycle events and uses project textGenerationModelSelection override",
     () =>
       Effect.gen(function* () {
-        const done = yield* Deferred.make<void>();
+        const published = yield* Deferred.make<void>();
         const state = baseFixture("cursor");
         const harness = yield* makeHarness({
           state,
-          onGenerate: () =>
-            Deferred.succeed(done, undefined).pipe(Effect.as({ suggestion: "Run the tests next" })),
+          projectSettings: { textGenerationModelSelection: projectTitleModel },
+          onPublish: () => Deferred.succeed(published, undefined).pipe(Effect.asVoid),
         });
         yield* harness.emitRun(state.runs[0]!);
-        yield* Deferred.await(done);
-        yield* harness.drain;
+        yield* Deferred.await(published);
+        assert.deepStrictEqual(harness.reactorKinds, ["lifecycle"]);
         assert.strictEqual(harness.generateCalls.length, 1);
-        assert.deepStrictEqual(harness.generateCalls[0]?.modelSelection, titleModel);
-        assert.strictEqual(harness.published.length, 1);
-        assert.deepStrictEqual(harness.published[0], {
-          threadId: state.thread.id,
-          runId: state.runs[0]!.id,
-          text: "Run the tests next",
-          onlyIfMissing: true,
-        });
+        assert.deepStrictEqual(harness.generateCalls[0]?.modelSelection, projectTitleModel);
+        assert.deepStrictEqual(harness.published, [
+          {
+            threadId: state.thread.id,
+            runId: state.runs[0]!.id,
+            text: "Run the tests next",
+            onlyIfMissing: true,
+          },
+        ]);
       }).pipe(Effect.scoped),
   );
 
-  it.effect("skips fallback for native providers (codex, claudeAgent, pi)", () =>
-    Effect.gen(function* () {
-      for (const driver of ["codex", "claudeAgent", "pi"]) {
-        const state = baseFixture(driver);
-        const harness = yield* makeHarness({ state });
-        yield* harness.emitRun(state.runs[0]!);
-        yield* harness.drain;
-        assert.strictEqual(harness.generateCalls.length, 0, driver);
-        assert.strictEqual(harness.published.length, 0, driver);
-      }
-    }).pipe(Effect.scoped),
+  it.effect(
+    "deduplicates duplicate completed events for the same run both in-flight and after finish",
+    () =>
+      Effect.gen(function* () {
+        const started = yield* Deferred.make<void>();
+        const secondStarted = yield* Deferred.make<void>();
+        const gate = yield* Deferred.make<void>();
+        const interrupted = yield* Deferred.make<void>();
+        const published = yield* Deferred.make<void>();
+        const state = baseFixture("cursor");
+        const harness = yield* makeHarness({
+          state,
+          onGenerate: (input) =>
+            input.conversation.includes("Now verify lint")
+              ? Deferred.succeed(secondStarted, undefined).pipe(
+                  Effect.as({ suggestion: "Run build next" }),
+                )
+              : Deferred.succeed(started, undefined).pipe(
+                  Effect.andThen(Deferred.await(gate)),
+                  Effect.as({ suggestion: "Run the tests next" }),
+                  Effect.onInterrupt(() => Deferred.succeed(interrupted, undefined)),
+                ),
+          onPublish: () => Deferred.succeed(published, undefined).pipe(Effect.asVoid),
+        });
+        const firstRun = state.runs[0]!;
+        yield* harness.emitRun(firstRun, "run.updated", "finalized");
+        yield* Deferred.await(started);
+        yield* harness.emitRun(
+          { ...firstRun, checkpointId: CheckpointId.make("cp:1") },
+          "run.updated",
+          "checkpoint-inflight",
+        );
+        yield* Deferred.succeed(gate, undefined);
+        yield* Deferred.await(published);
+        assert.isFalse(yield* Deferred.isDone(interrupted));
+        yield* harness.emitRun(
+          { ...firstRun, checkpointId: CheckpointId.make("cp:1") },
+          "run.updated",
+          "checkpoint-after",
+        );
+        // Trigger a subsequent distinct run so its start proves the duplicate event was processed.
+        const nextRunId = RunId.make("run:cursor:2");
+        const nextUserMsgId = MessageId.make("msg:user:cursor:2");
+        const nextRun = makeRun(state.thread.id, nextRunId, t2, {
+          ordinal: 2,
+          providerInstanceId: firstRun.providerInstanceId,
+          modelSelection: firstRun.modelSelection,
+          providerThreadId: firstRun.providerThreadId,
+          userMessageId: nextUserMsgId,
+          status: "completed",
+          startedAt: t2,
+          completedAt: t2,
+        });
+        state.runs.push(nextRun);
+        state.messages.push(
+          makeMessage(state.thread.id, nextUserMsgId, t2, {
+            runId: nextRunId,
+            role: "user",
+            text: "Now verify lint",
+            createdBy: "user",
+            creationSource: "web",
+          }),
+        );
+        yield* harness.emitRun(nextRun, "run.updated", "second-completed");
+        yield* Deferred.await(secondStarted);
+        assert.strictEqual(
+          harness.generateCalls.filter((call) => !call.conversation.includes("Now verify lint"))
+            .length,
+          1,
+        );
+        assert.strictEqual(harness.generateCalls.length, 2);
+      }).pipe(Effect.scoped),
   );
 
-  it.effect("uses fallback for ACP providers only when no native suggestion arrived", () =>
-    Effect.gen(function* () {
-      const withNative = baseFixture("antigravity");
-      const nativeHarness = yield* makeHarness({
-        state: withNative,
-        nativeRuns: new Set([`${withNative.thread.id}\0${withNative.runs[0]!.id}`]),
-      });
-      yield* nativeHarness.emitRun(withNative.runs[0]!);
-      yield* nativeHarness.drain;
-      assert.strictEqual(nativeHarness.generateCalls.length, 0);
+  it.effect(
+    "filters queued, cancelled-before-start, and rolled-back messages while keeping steers",
+    () =>
+      Effect.gen(function* () {
+        const published = yield* Deferred.make<void>();
+        const state = baseFixture("opencode");
+        const threadId = state.thread.id;
+        const instanceId = state.runs[0]!.providerInstanceId;
+        const providerThreadId = state.runs[0]!.providerThreadId;
+        const rolledBackRunId = RunId.make("run:opencode:rolled-back");
+        const cancelledRunId = RunId.make("run:opencode:cancelled");
+        const queuedRunId = RunId.make("run:opencode:queued");
+        state.runs.push(
+          makeRun(threadId, rolledBackRunId, t2, {
+            ordinal: 2,
+            providerInstanceId: instanceId,
+            modelSelection: { instanceId, model: "agent-model" },
+            providerThreadId,
+            userMessageId: MessageId.make("msg:rolled-back"),
+            status: "rolled_back",
+            startedAt: t2,
+            completedAt: t2,
+          }),
+          makeRun(threadId, cancelledRunId, t2, {
+            ordinal: 3,
+            providerInstanceId: instanceId,
+            modelSelection: { instanceId, model: "agent-model" },
+            providerThreadId,
+            userMessageId: MessageId.make("msg:cancelled"),
+            status: "cancelled",
+            startedAt: null,
+            completedAt: t2,
+          }),
+          makeRun(threadId, queuedRunId, t3, {
+            ordinal: 4,
+            providerInstanceId: instanceId,
+            modelSelection: { instanceId, model: "agent-model" },
+            providerThreadId,
+            userMessageId: MessageId.make("msg:queued"),
+            status: "queued",
+            startedAt: null,
+            completedAt: null,
+          }),
+        );
+        state.messages.push(
+          makeMessage(threadId, MessageId.make("msg:steer"), t1, {
+            runId: state.runs[0]!.id,
+            role: "user",
+            text: "Also update the changelog",
+            createdBy: "user",
+            creationSource: "web",
+          }),
+          makeMessage(threadId, MessageId.make("msg:rolled-back"), t2, {
+            runId: rolledBackRunId,
+            role: "user",
+            text: "REVERTED_PROMPT",
+            createdBy: "user",
+            creationSource: "web",
+          }),
+          makeMessage(threadId, MessageId.make("msg:cancelled"), t2, {
+            runId: cancelledRunId,
+            role: "user",
+            text: "CANCELLED_BEFORE_START_PROMPT",
+            createdBy: "user",
+            creationSource: "web",
+          }),
+          makeMessage(threadId, MessageId.make("msg:queued"), t3, {
+            runId: queuedRunId,
+            role: "user",
+            text: "QUEUED_FUTURE_PROMPT",
+            createdBy: "user",
+            creationSource: "web",
+          }),
+        );
+        const harness = yield* makeHarness({
+          state,
+          onPublish: () => Deferred.succeed(published, undefined).pipe(Effect.asVoid),
+        });
+        yield* harness.emitRun(state.runs[0]!);
+        yield* Deferred.await(published);
+        assert.strictEqual(harness.generateCalls.length, 1);
+        const conversation = harness.generateCalls[0]!.conversation;
+        assert.include(conversation, "Fix the failing build");
+        assert.include(conversation, "Also update the changelog");
+        assert.notInclude(conversation, "REVERTED_PROMPT");
+        assert.notInclude(conversation, "CANCELLED_BEFORE_START_PROMPT");
+        assert.notInclude(conversation, "QUEUED_FUTURE_PROMPT");
+      }).pipe(Effect.scoped),
+  );
 
-      const done = yield* Deferred.make<void>();
-      const withoutNative = baseFixture("kiro");
-      const fallbackHarness = yield* makeHarness({
-        state: withoutNative,
-        onGenerate: () =>
-          Deferred.succeed(done, undefined).pipe(Effect.as({ suggestion: "Check edge cases" })),
-      });
-      yield* fallbackHarness.emitRun(withoutNative.runs[0]!);
-      yield* Deferred.await(done);
-      yield* fallbackHarness.drain;
-      assert.strictEqual(fallbackHarness.generateCalls.length, 1);
-      assert.strictEqual(fallbackHarness.published[0]?.text, "Check edge cases");
-    }).pipe(Effect.scoped),
+  it.effect(
+    "skips native drivers before reading projection history and gates ACP on native arrival",
+    () =>
+      Effect.gen(function* () {
+        for (const driver of ["codex", "claudeAgent", "pi"]) {
+          const state = baseFixture(driver);
+          const harness = yield* makeHarness({ state });
+          yield* harness.emitRun(state.runs[0]!);
+          assert.strictEqual(harness.projectionCalls.length, 0, driver);
+          assert.strictEqual(harness.generateCalls.length, 0, driver);
+        }
+
+        const withNative = baseFixture("antigravity");
+        const nativeHarness = yield* makeHarness({
+          state: withNative,
+          nativeRuns: new Set([`${withNative.thread.id}\0${withNative.runs[0]!.id}`]),
+        });
+        yield* nativeHarness.emitRun(withNative.runs[0]!);
+        assert.strictEqual(nativeHarness.projectionCalls.length, 0);
+        assert.strictEqual(nativeHarness.generateCalls.length, 0);
+
+        const published = yield* Deferred.make<void>();
+        const withoutNative = baseFixture("kiro");
+        const fallbackHarness = yield* makeHarness({
+          state: withoutNative,
+          onPublish: () => Deferred.succeed(published, undefined).pipe(Effect.asVoid),
+        });
+        yield* fallbackHarness.emitRun(withoutNative.runs[0]!);
+        yield* Deferred.await(published);
+        assert.strictEqual(fallbackHarness.generateCalls.length, 1);
+        assert.strictEqual(fallbackHarness.published[0]?.text, "Run the tests next");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "cancels on run.created(starting), rollback, interrupted, and archive/delete, and drops stale post-generation results",
+    () =>
+      Effect.gen(function* () {
+        const started1 = yield* Deferred.make<void>();
+        const interrupted1 = yield* Deferred.make<void>();
+        const state1 = baseFixture("cursor");
+        const harness1 = yield* makeHarness({
+          state: state1,
+          onGenerate: () =>
+            Deferred.succeed(started1, undefined).pipe(
+              Effect.andThen(Effect.never),
+              Effect.onInterrupt(() => Deferred.succeed(interrupted1, undefined)),
+            ),
+        });
+        yield* harness1.emitRun(state1.runs[0]!);
+        yield* Deferred.await(started1);
+        yield* harness1.emitRun(
+          {
+            ...state1.runs[0]!,
+            id: RunId.make("run:cursor:2"),
+            ordinal: 2,
+            status: "starting",
+            completedAt: null,
+          },
+          "run.created",
+          "starting",
+        );
+        yield* Deferred.await(interrupted1);
+        assert.strictEqual(harness1.published.length, 0);
+
+        const started2 = yield* Deferred.make<void>();
+        const interrupted2 = yield* Deferred.make<void>();
+        const state2 = baseFixture("cursor");
+        const harness2 = yield* makeHarness({
+          state: state2,
+          onGenerate: () =>
+            Deferred.succeed(started2, undefined).pipe(
+              Effect.andThen(Effect.never),
+              Effect.onInterrupt(() => Deferred.succeed(interrupted2, undefined)),
+            ),
+        });
+        yield* harness2.emitRun(state2.runs[0]!);
+        yield* Deferred.await(started2);
+        yield* harness2.emitEvent({
+          id: EventId.make("event:rollback"),
+          type: "checkpoint.rollback-requested",
+          threadId: state2.thread.id,
+          occurredAt: t2,
+          payload: {
+            threadId: state2.thread.id,
+            checkpointId: CheckpointId.make("cp:1"),
+            requestId: "req:rollback" as never,
+            restoreFiles: false,
+            keepDraft: false,
+          },
+        } as unknown as OrchestrationV2DomainEvent);
+        yield* Deferred.await(interrupted2);
+
+        const started3 = yield* Deferred.make<void>();
+        const interrupted3 = yield* Deferred.make<void>();
+        const cleared3 = yield* Deferred.make<void>();
+        const state3 = baseFixture("cursor");
+        const harness3 = yield* makeHarness({
+          state: state3,
+          onGenerate: () =>
+            Deferred.succeed(started3, undefined).pipe(
+              Effect.andThen(Effect.never),
+              Effect.onInterrupt(() => Deferred.succeed(interrupted3, undefined)),
+            ),
+          onClear: () => Deferred.succeed(cleared3, undefined).pipe(Effect.asVoid),
+        });
+        yield* harness3.emitRun(state3.runs[0]!);
+        yield* Deferred.await(started3);
+        yield* harness3.emitEvent({
+          id: EventId.make("event:archive"),
+          type: "thread.archived",
+          threadId: state3.thread.id,
+          occurredAt: t2,
+          payload: { threadId: state3.thread.id, archivedAt: t2 },
+        } as unknown as OrchestrationV2DomainEvent);
+        yield* Deferred.await(interrupted3);
+        yield* Deferred.await(cleared3);
+        assert.deepStrictEqual(harness3.cleared, [state3.thread.id]);
+
+        const started4 = yield* Deferred.make<void>();
+        const gate4 = yield* Deferred.make<void>();
+        const finished4 = yield* Deferred.make<void>();
+        const state4 = baseFixture("cursor");
+        const harness4 = yield* makeHarness({
+          state: state4,
+          onGenerate: () =>
+            Deferred.succeed(started4, undefined).pipe(
+              Effect.andThen(Deferred.await(gate4)),
+              Effect.ensuring(Deferred.succeed(finished4, undefined)),
+              Effect.as({ suggestion: "Stale Run A" }),
+            ),
+        });
+        yield* harness4.emitRun(state4.runs[0]!);
+        yield* Deferred.await(started4);
+        // Simulate Run B becoming latest in storage without yet cancelling the fiber.
+        state4.runs.push(
+          makeRun(state4.thread.id, RunId.make("run:cursor:2"), t2, {
+            ordinal: 2,
+            providerInstanceId: state4.runs[0]!.providerInstanceId,
+            modelSelection: state4.runs[0]!.modelSelection,
+            providerThreadId: state4.runs[0]!.providerThreadId,
+            userMessageId: MessageId.make("msg:user:cursor:2"),
+            status: "completed",
+            startedAt: t2,
+            completedAt: t2,
+          }),
+        );
+        yield* Deferred.succeed(gate4, undefined);
+        yield* Deferred.await(finished4);
+        // Flush any follow-up event through the reactor loop and re-check publication count.
+        yield* harness4.emitEvent({
+          id: EventId.make("event:noop"),
+          type: "checkpoint.rollback-requested",
+          threadId: state4.thread.id,
+          occurredAt: t3,
+          payload: {
+            threadId: state4.thread.id,
+            checkpointId: CheckpointId.make("cp:1"),
+            requestId: "req:noop" as never,
+            restoreFiles: false,
+            keepDraft: false,
+          },
+        } as unknown as OrchestrationV2DomainEvent);
+        assert.strictEqual(harness4.published.length, 0);
+      }).pipe(Effect.scoped),
   );
 
   it.effect("skips fallback when disabled or for ineligible runs", () =>
@@ -290,7 +684,6 @@ describe("PromptSuggestionFallbackService", () => {
         settings: { promptSuggestionsEnabled: false },
       });
       yield* disabledHarness.emitRun(disabledState.runs[0]!);
-      yield* disabledHarness.drain;
       assert.strictEqual(disabledHarness.generateCalls.length, 0);
 
       const cases = [
@@ -313,57 +706,8 @@ describe("PromptSuggestionFallbackService", () => {
       for (const state of cases) {
         const harness = yield* makeHarness({ state });
         yield* harness.emitRun(state.runs[0]!);
-        yield* harness.drain;
         assert.strictEqual(harness.generateCalls.length, 0);
       }
     }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "interrupts in-flight fallback on new active run and respects late native arrivals",
-    () =>
-      Effect.gen(function* () {
-        const started = yield* Deferred.make<void>();
-        const gate = yield* Deferred.make<void>();
-        const state = baseFixture("cursor");
-        const harness = yield* makeHarness({
-          state,
-          onGenerate: () =>
-            Deferred.succeed(started, undefined).pipe(
-              Effect.andThen(Deferred.await(gate)),
-              Effect.as({ suggestion: "Stale suggestion" }),
-            ),
-        });
-        yield* harness.emitRun(state.runs[0]!);
-        yield* Deferred.await(started);
-        yield* harness.emitRun({
-          ...state.runs[0]!,
-          id: RunId.make("run:next"),
-          ordinal: 2,
-          status: "running",
-        });
-        yield* harness.drain;
-        yield* Deferred.succeed(gate, undefined);
-        yield* harness.drain;
-        assert.strictEqual(harness.published.length, 0);
-
-        const nativeStarted = yield* Deferred.make<void>();
-        const nativeGate = yield* Deferred.make<void>();
-        const acpState = baseFixture("acpRegistry");
-        const acpHarness = yield* makeHarness({
-          state: acpState,
-          onGenerate: () =>
-            Deferred.succeed(nativeStarted, undefined).pipe(
-              Effect.andThen(Deferred.await(nativeGate)),
-              Effect.as({ suggestion: "Fallback suggestion" }),
-            ),
-        });
-        yield* acpHarness.emitRun(acpState.runs[0]!);
-        yield* Deferred.await(nativeStarted);
-        acpHarness.nativeRuns.add(`${acpState.thread.id}\0${acpState.runs[0]!.id}`);
-        yield* Deferred.succeed(nativeGate, undefined);
-        yield* acpHarness.drain;
-        assert.strictEqual(acpHarness.published.length, 0);
-      }).pipe(Effect.scoped),
   );
 });

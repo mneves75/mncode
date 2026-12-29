@@ -2272,7 +2272,7 @@
   "7f82a2bdd249e4f9": "Använd standardvärden",
   "9d9d95c2f7fd242d": "Reservmodellen används när modellens leverantör har slut på användning.",
   "c190142bc3ddfe92": "Reservmodell",
-  "08757251d5865381": "Varje föreslagen prompt kostar en extra förfrågan i din plan.",
+  "4c74bb926e7ba6ff": "Leverantörer utan inbyggda förutsägelser använder din skrivmodell i bakgrunden. Varje föreslagen prompt kostar en extra förfrågan i din plan.",
   "5c5d72daada2f8a6": "Svar",
   "ab8c13ed56c1c28b": "Föreslå nästa prompt",
   "9ac172353573cf85": "Efter varje omgång",

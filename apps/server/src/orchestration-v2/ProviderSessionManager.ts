@@ -73,6 +73,7 @@ import {
   type McpProviderSessionTools,
 } from "@t3tools/provider-core/server/mcpSession";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { latestExecutedRun } from "@t3tools/shared/orchestrationV2ThreadError";
 import { isNetworkPath } from "@t3tools/shared/path";
 import * as CommandRelay from "../mcp/CommandRelay.ts";
 import * as McpGateway from "../mcp/McpGateway.ts";
@@ -397,6 +398,7 @@ export interface ProviderSessionManagerV2Shape {
     threadId: ThreadId,
   ) => Stream.Stream<OrchestrationV2PromptSuggestion>;
   readonly hasNativePromptSuggestion: (threadId: ThreadId, runId: RunId) => Effect.Effect<boolean>;
+  readonly clearPromptSuggestion: (threadId: ThreadId) => Effect.Effect<void>;
   readonly publishPromptSuggestion: (input: {
     readonly threadId: ThreadId;
     readonly runId: RunId;
@@ -616,6 +618,31 @@ export const layerWithOptions = (
       const promptSuggestionStore = yield* SubscriptionRef.make<
         ReadonlyMap<ThreadId, NonNullable<OrchestrationV2PromptSuggestion>>
       >(new Map());
+      const promptSuggestionLock = yield* Semaphore.make(1);
+      const isActivePromptSuggestionRunStatus = (status: OrchestrationV2Run["status"]) =>
+        status === "preparing" ||
+        status === "starting" ||
+        status === "running" ||
+        status === "waiting";
+      const isPromptSuggestionRunCurrent = (
+        threadId: ThreadId,
+        runId: RunId,
+        allowActive: boolean,
+      ) =>
+        projectionStore.getThreadRecords(threadId, ["runs"]).pipe(
+          Effect.map(({ thread, runs }) => {
+            if (thread.deletedAt !== null || thread.archivedAt !== null) return false;
+            const latest = latestExecutedRun(
+              runs.filter((candidate) => candidate.status !== "rolled_back"),
+            );
+            if (latest === null || latest.id !== runId) return false;
+            return (
+              latest.status === "completed" ||
+              (allowActive && isActivePromptSuggestionRunStatus(latest.status))
+            );
+          }),
+          Effect.orElseSucceed(() => false),
+        );
       // Records native updates (including empty withdrawals) so fallback never overwrites them.
       const nativePromptSuggestionRunByThread = new Map<ThreadId, RunId>();
       const recordNativePromptSuggestion = (threadId: ThreadId, runId: RunId) => {
@@ -626,20 +653,8 @@ export const layerWithOptions = (
           nativePromptSuggestionRunByThread.delete(existingThreadId);
         }
       };
-      const updatePromptSuggestion = (
-        threadId: ThreadId,
-        runId: RunId,
-        text: string,
-        onlyIfMissing = false,
-      ) =>
+      const setPromptSuggestion = (threadId: ThreadId, runId: RunId, text: string) =>
         SubscriptionRef.update(promptSuggestionStore, (current) => {
-          if (
-            onlyIfMissing &&
-            (nativePromptSuggestionRunByThread.get(threadId) === runId ||
-              current.get(threadId)?.runId === runId)
-          ) {
-            return current;
-          }
           const next = new Map(current);
           next.delete(threadId);
           if (text === "") return next;
@@ -650,6 +665,58 @@ export const layerWithOptions = (
           }
           return next;
         });
+      const applyNativePromptSuggestion = (threadId: ThreadId, runId: RunId, text: string) =>
+        promptSuggestionLock.withPermits(1)(
+          Effect.gen(function* () {
+            if (!(yield* isPromptSuggestionRunCurrent(threadId, runId, true))) return;
+            recordNativePromptSuggestion(threadId, runId);
+            yield* setPromptSuggestion(threadId, runId, text);
+          }),
+        );
+      const publishFallbackPromptSuggestion = (input: {
+        readonly threadId: ThreadId;
+        readonly runId: RunId;
+        readonly text: string;
+        readonly onlyIfMissing?: boolean;
+      }) =>
+        promptSuggestionLock.withPermits(1)(
+          Effect.gen(function* () {
+            if (!(yield* isPromptSuggestionRunCurrent(input.threadId, input.runId, false))) return;
+            yield* SubscriptionRef.update(promptSuggestionStore, (current) => {
+              if (
+                input.onlyIfMissing === true &&
+                (nativePromptSuggestionRunByThread.get(input.threadId) === input.runId ||
+                  current.get(input.threadId)?.runId === input.runId)
+              ) {
+                return current;
+              }
+              const next = new Map(current);
+              next.delete(input.threadId);
+              if (input.text === "") return next;
+              next.set(input.threadId, { runId: input.runId, text: input.text });
+              for (const existingThreadId of next.keys()) {
+                if (next.size <= MAX_PROMPT_SUGGESTIONS) break;
+                next.delete(existingThreadId);
+              }
+              return next;
+            });
+          }),
+        );
+      const clearPromptSuggestion = (threadId: ThreadId) =>
+        promptSuggestionLock.withPermits(1)(
+          Effect.sync(() => {
+            nativePromptSuggestionRunByThread.delete(threadId);
+          }).pipe(
+            Effect.andThen(
+              SubscriptionRef.update(promptSuggestionStore, (current) => {
+                if (!current.has(threadId)) return current;
+                const next = new Map(current);
+                next.delete(threadId);
+                return next;
+              }),
+            ),
+          ),
+        );
       const idAllocator = yield* IdAllocator.IdAllocatorV2;
       const providerEventIngestor = yield* ProviderEventIngestor.ProviderEventIngestorV2;
       const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
@@ -3957,12 +4024,10 @@ export const layerWithOptions = (
               );
             }
             if (nativeEvent.type === "prompt_suggestion.updated") {
-              return Effect.sync(() =>
-                recordNativePromptSuggestion(nativeEvent.threadId, nativeEvent.runId),
-              ).pipe(
-                Effect.andThen(
-                  updatePromptSuggestion(nativeEvent.threadId, nativeEvent.runId, nativeEvent.text),
-                ),
+              return applyNativePromptSuggestion(
+                nativeEvent.threadId,
+                nativeEvent.runId,
+                nativeEvent.text,
               );
             }
             const tracked = retryStalls.track(nativeEvent);
@@ -4944,7 +5009,9 @@ export const layerWithOptions = (
               suggestion === null
                 ? Effect.succeed(null)
                 : projectionStore.getThread(threadId).pipe(
-                    Effect.map((thread) => (thread.deletedAt === null ? suggestion : null)),
+                    Effect.map((thread) =>
+                      thread.deletedAt === null && thread.archivedAt === null ? suggestion : null,
+                    ),
                     Effect.orElseSucceed(() => null),
                   ),
             ),
@@ -4952,13 +5019,8 @@ export const layerWithOptions = (
           ),
         hasNativePromptSuggestion: (threadId, runId) =>
           Effect.sync(() => nativePromptSuggestionRunByThread.get(threadId) === runId),
-        publishPromptSuggestion: (input) =>
-          updatePromptSuggestion(
-            input.threadId,
-            input.runId,
-            input.text,
-            input.onlyIfMissing === true,
-          ),
+        clearPromptSuggestion,
+        publishPromptSuggestion: publishFallbackPromptSuggestion,
       } satisfies ProviderSessionManagerV2Shape);
     }),
   );

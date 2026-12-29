@@ -2303,7 +2303,7 @@
   "7f82a2bdd249e4f9": "Użyj domyślnych",
   "9d9d95c2f7fd242d": "Model zapasowy jest używany, gdy dostawca modelu wykorzystał limit.",
   "c190142bc3ddfe92": "Model zapasowy",
-  "08757251d5865381": "Każdy proponowany prompt zużywa dodatkowe zapytanie z planu.",
+  "4c74bb926e7ba6ff": "Dostawcy bez natywnych podpowiedzi korzystają z modelu do pisania w tle. Każdy proponowany prompt zużywa dodatkowe zapytanie z planu.",
   "5c5d72daada2f8a6": "Odpowiedzi",
   "ab8c13ed56c1c28b": "Proponuj następny prompt",
   "9ac172353573cf85": "Po każdej turze",

@@ -9,6 +9,7 @@ import {
   makeLatestPromptSampler,
   offerablePromptSuggestion,
 } from "@t3tools/provider-core/server/promptSuggestion";
+import { latestExecutedRun, runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -32,20 +33,20 @@ const NATIVE_PROMPT_SUGGESTION_DRIVERS: ReadonlySet<string> = new Set([
 ]);
 
 const FALLBACK_PROMPT_SUGGESTION_TIMEOUT = "30 seconds" as const;
+const MAX_HANDLED_RUNS = 512;
+const MAX_CONTEXT_RUNS = 20;
+const RECENT_MESSAGE_LIMIT = 40;
 
 const isActiveRunStatus = (status: OrchestrationV2Run["status"]) =>
   status === "preparing" || status === "starting" || status === "running" || status === "waiting";
 
-const hasNewerBlockingRun = (
-  runs: ReadonlyArray<OrchestrationV2Run>,
-  completed: OrchestrationV2Run,
-) =>
-  runs.some(
-    (candidate) =>
-      candidate.id !== completed.id &&
-      candidate.ordinal > completed.ordinal &&
-      (isActiveRunStatus(candidate.status) || candidate.status === "completed"),
-  );
+const latestExecutedKeptRun = (runs: ReadonlyArray<OrchestrationV2Run>) =>
+  latestExecutedRun(runs.filter((candidate) => candidate.status !== "rolled_back"));
+
+const isExecutedKeptRun = (run: OrchestrationV2Run) =>
+  run.status !== "queued" &&
+  run.status !== "rolled_back" &&
+  !(run.status === "cancelled" && run.startedAt === null);
 
 const isIneligibleRun = (run: OrchestrationV2Run) =>
   run.restartContinuationOfRunId !== undefined ||
@@ -68,16 +69,33 @@ export const makeReactor = Effect.gen(function* () {
     scope,
     "orchestration-v2.fallback-prompt-suggestion-failed",
   );
+  const handledRuns = new Set<string>();
+  const markRunHandled = (threadId: ThreadId, runId: OrchestrationV2Run["id"]) => {
+    const key = `${threadId}\0${runId}`;
+    if (handledRuns.has(key)) return false;
+    handledRuns.add(key);
+    for (const existing of handledRuns) {
+      if (handledRuns.size <= MAX_HANDLED_RUNS) break;
+      handledRuns.delete(existing);
+    }
+    return true;
+  };
+  const clearHandledRunsForThread = (threadId: ThreadId) => {
+    const prefix = `${threadId}\0`;
+    for (const existing of handledRuns) {
+      if (existing.startsWith(prefix)) handledRuns.delete(existing);
+    }
+  };
 
-  const resolveDriver = Effect.fnUntraced(function* (
-    run: OrchestrationV2Run,
-    providerThreads: ReadonlyArray<{ readonly id: string; readonly driver: string }>,
-  ) {
-    const providerThread = providerThreads.find(
-      (candidate) => candidate.id === run.providerThreadId,
-    );
-    if (providerThread !== undefined) return providerThread.driver;
+  const resolveRegistryDriver = Effect.fnUntraced(function* (run: OrchestrationV2Run) {
     if (adapterRegistry.getMetadata === undefined) return undefined;
+    const primary = yield* adapterRegistry.getMetadata(run.providerInstanceId).pipe(
+      Effect.map((metadata) => metadata.driver),
+      Effect.orElseSucceed(() => undefined),
+    );
+    if (primary !== undefined || run.modelSelection.instanceId === run.providerInstanceId) {
+      return primary;
+    }
     return yield* adapterRegistry.getMetadata(run.modelSelection.instanceId).pipe(
       Effect.map((metadata) => metadata.driver),
       Effect.orElseSucceed(() => undefined),
@@ -91,18 +109,68 @@ export const makeReactor = Effect.gen(function* () {
     if (isIneligibleRun(run)) return;
     if (yield* providerSessions.hasNativePromptSuggestion(threadId, run.id)) return;
 
-    const projection = yield* projectionStore.getThreadRecords(threadId, [
-      "messages",
-      "runs",
-      "providerThreads",
-    ]);
-    if (projection.thread.deletedAt !== null) return;
-    if (hasNewerBlockingRun(projection.runs, run)) return;
+    const registryDriver = yield* resolveRegistryDriver(run);
+    if (registryDriver !== undefined && NATIVE_PROMPT_SUGGESTION_DRIVERS.has(registryDriver)) {
+      return;
+    }
 
-    const driver = yield* resolveDriver(run, projection.providerThreads);
-    if (driver !== undefined && NATIVE_PROMPT_SUGGESTION_DRIVERS.has(driver)) return;
+    let thread;
+    let runs;
+    let fallbackDriver = registryDriver;
+    if (registryDriver === undefined) {
+      const projectionWithDriver = yield* projectionStore.getThreadRecords(
+        threadId,
+        ["runs", "providerThreads"],
+        run.providerThreadId === null ? undefined : { providerThreadIds: [run.providerThreadId] },
+      );
+      thread = projectionWithDriver.thread;
+      runs = projectionWithDriver.runs;
+      fallbackDriver = projectionWithDriver.providerThreads.find(
+        (candidate) => candidate.id === run.providerThreadId,
+      )?.driver;
+    } else {
+      const projectionWithoutDriver = yield* projectionStore.getThreadRecords(threadId, ["runs"]);
+      thread = projectionWithoutDriver.thread;
+      runs = projectionWithoutDriver.runs;
+    }
+    if (thread.deletedAt !== null || thread.archivedAt !== null) return;
 
-    const settledMessages = projection.messages.filter((message) => !message.streaming);
+    const latest = latestExecutedKeptRun(runs);
+    if (latest === null || latest.id !== run.id || latest.status !== "completed") return;
+
+    if (fallbackDriver !== undefined && NATIVE_PROMPT_SUGGESTION_DRIVERS.has(fallbackDriver)) {
+      return;
+    }
+
+    const contextRuns = runs
+      .filter(
+        (candidate) =>
+          isExecutedKeptRun(candidate) && (candidate.id === run.id || !runRanAfter(candidate, run)),
+      )
+      .toSorted((a, b) => (a.id === b.id ? 0 : runRanAfter(b, a) ? -1 : 1))
+      .slice(-MAX_CONTEXT_RUNS);
+    const keptRunIds = new Set(contextRuns.map((candidate) => candidate.id));
+    if (!keptRunIds.has(run.id)) return;
+
+    const messageRecords =
+      thread.historyOrigin === "v1_import" && contextRuns.length < MAX_CONTEXT_RUNS
+        ? yield* projectionStore.getThreadRecords(threadId, ["messages"], {
+            messageRoles: ["user", "assistant"],
+            recentMessageLimit: RECENT_MESSAGE_LIMIT,
+          })
+        : yield* projectionStore.getThreadRecords(threadId, ["messages"], {
+            messageRoles: ["user", "assistant"],
+            messageRunIds: contextRuns.map((candidate) => candidate.id),
+            recentMessageLimit: RECENT_MESSAGE_LIMIT,
+          });
+    const settledMessages = messageRecords.messages.filter(
+      (message) =>
+        !message.streaming &&
+        (message.role === "user" || message.role === "assistant") &&
+        (message.runId === null
+          ? thread.historyOrigin === "v1_import"
+          : keptRunIds.has(message.runId)),
+    );
     const steerMessage = settledMessages.findLast(
       (message) => message.role === "user" && message.runId === run.id,
     );
@@ -125,7 +193,7 @@ export const makeReactor = Effect.gen(function* () {
     };
     if (
       !canSuggestPrompt({
-        appThread: projection.thread,
+        appThread: thread,
         message: turnMessage,
         restartContinuationOfRunId: run.restartContinuationOfRunId,
       })
@@ -136,16 +204,16 @@ export const makeReactor = Effect.gen(function* () {
     const conversation = formatPromptSuggestionContext(settledMessages);
     if (!conversation) return;
 
-    const project = yield* projects.get(projection.thread.projectId);
+    const project = yield* projects.get(thread.projectId);
     if (Option.isNone(project)) return;
 
     const resolvedSettings = resolveProjectSettings(
       yield* serverSettings.getSettings,
-      projection.thread.projectId,
+      thread.projectId,
     ).settings;
     if (!resolvedSettings.promptSuggestionsEnabled) return;
 
-    const worktreePath = projection.thread.worktreePath;
+    const worktreePath = thread.worktreePath;
     const worktreeExists =
       worktreePath !== null &&
       (yield* fileSystem.exists(worktreePath).pipe(Effect.orElseSucceed(() => false)));
@@ -156,20 +224,29 @@ export const makeReactor = Effect.gen(function* () {
       conversation,
       projectTitle: project.value.title,
       modelSelection: resolvedSettings.textGenerationModelSelection,
-      projectId: projection.thread.projectId,
+      projectId: thread.projectId,
       responseTimeout: FALLBACK_PROMPT_SUGGESTION_TIMEOUT,
     });
 
     const latestSettings = resolveProjectSettings(
       yield* serverSettings.getSettings,
-      projection.thread.projectId,
+      thread.projectId,
     ).settings;
     if (!latestSettings.promptSuggestionsEnabled) return;
     if (yield* providerSessions.hasNativePromptSuggestion(threadId, run.id)) return;
 
+    const latestProjection = yield* projectionStore.getThreadRecords(threadId, ["runs"]);
+    if (latestProjection.thread.deletedAt !== null || latestProjection.thread.archivedAt !== null) {
+      return;
+    }
+    const latestAfter = latestExecutedKeptRun(latestProjection.runs);
+    if (latestAfter === null || latestAfter.id !== run.id || latestAfter.status !== "completed") {
+      return;
+    }
+
     const suggestion = offerablePromptSuggestion(
       {
-        appThread: projection.thread,
+        appThread: latestProjection.thread,
         message: turnMessage,
       },
       result.suggestion,
@@ -185,13 +262,30 @@ export const makeReactor = Effect.gen(function* () {
 
   const handleDomainEvent = Effect.fnUntraced(function* (event: OrchestrationV2DomainEvent) {
     if (event.type === "thread.deleted" || event.type === "thread.archived") {
+      clearHandledRunsForThread(event.threadId);
       yield* runPromptSampler(event.threadId, null);
+      yield* providerSessions.clearPromptSuggestion(event.threadId);
+      return;
+    }
+    if (event.type === "checkpoint.rollback-requested") {
+      yield* runPromptSampler(event.threadId, null);
+      return;
+    }
+    if (event.type === "run.created") {
+      if (isActiveRunStatus(event.payload.status)) {
+        yield* runPromptSampler(event.threadId, null);
+      }
       return;
     }
     if (event.type !== "run.updated") return;
 
     const run = event.payload;
-    if (isActiveRunStatus(run.status)) {
+    if (
+      isActiveRunStatus(run.status) ||
+      run.status === "rolled_back" ||
+      run.status === "interrupted" ||
+      run.status === "failed"
+    ) {
       yield* runPromptSampler(event.threadId, null);
       return;
     }
@@ -205,10 +299,14 @@ export const makeReactor = Effect.gen(function* () {
       yield* runPromptSampler(event.threadId, null);
       return;
     }
+    // Turn finalization and checkpoint capture both emit run.updated(completed) for the same run.
+    if (!markRunHandled(event.threadId, run.id)) return;
     yield* runPromptSampler(event.threadId, sampleRun(event.threadId, run));
   });
 
-  yield* forkParked(Stream.runForEach(orchestrator.streamDomainEvents, handleDomainEvent));
+  yield* forkParked(
+    Stream.runForEach(orchestrator.streamReactorEvents("lifecycle"), handleDomainEvent),
+  );
 });
 
 export const layerReactor = Layer.effectDiscard(makeReactor);

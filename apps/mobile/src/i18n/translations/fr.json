@@ -2272,7 +2272,7 @@
   "7f82a2bdd249e4f9": "Utiliser les valeurs par défaut",
   "9d9d95c2f7fd242d": "Le modèle de secours sert quand le fournisseur du modèle a épuisé son utilisation.",
   "c190142bc3ddfe92": "Modèle de secours",
-  "08757251d5865381": "Chaque prompt suggéré consomme une requête de plus de votre forfait.",
+  "4c74bb926e7ba6ff": "Les fournisseurs sans prédictions natives utilisent votre modèle de rédaction en arrière-plan. Chaque prompt suggéré consomme une requête de plus de votre forfait.",
   "5c5d72daada2f8a6": "Réponses",
   "ab8c13ed56c1c28b": "Suggérer le prochain prompt",
   "9ac172353573cf85": "Après chaque tour",

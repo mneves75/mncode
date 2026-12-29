@@ -2300,7 +2300,7 @@
   "7f82a2bdd249e4f9": "Standards verwenden",
   "9d9d95c2f7fd242d": "Das Ausweichmodell wird verwendet, wenn das Kontingent des Modellanbieters aufgebraucht ist.",
   "c190142bc3ddfe92": "Ausweichmodell",
-  "08757251d5865381": "Jeder vorgeschlagene Prompt kostet eine zusätzliche Anfrage.",
+  "4c74bb926e7ba6ff": "Anbieter ohne native Vorhersagen nutzen Ihr Hintergrund-Schreibmodell. Jeder vorgeschlagene Prompt kostet eine zusätzliche Anfrage.",
   "5c5d72daada2f8a6": "Antworten",
   "ab8c13ed56c1c28b": "Nächsten Prompt vorschlagen",
   "9ac172353573cf85": "Nach jeder Runde",

@@ -108,6 +108,8 @@ export const decodeJsonReply = <S extends Schema.Top>(
   );
 };
 
+const MAX_PROMPT_SUGGESTION_CHARS = 240;
+
 export const sanitizePromptSuggestion = (raw: string): string => {
   let text = raw.trim();
   if (text.length >= 2) {
@@ -118,7 +120,10 @@ export const sanitizePromptSuggestion = (raw: string): string => {
     }
   }
   if (!text || text.toLowerCase() === "suggestion") return "";
-  if (/\p{Cc}/u.test(text.replaceAll(/[\t\n\r]/g, ""))) return "";
+  if (/[\r\n]/.test(text) || text.includes("```")) return "";
+  if (/\p{Cc}/u.test(text.replaceAll("\t", ""))) return "";
+  text = text.replaceAll(/[ \t]+/g, " ").trim();
+  if (!text || text.length > MAX_PROMPT_SUGGESTION_CHARS) return "";
   return text;
 };
 

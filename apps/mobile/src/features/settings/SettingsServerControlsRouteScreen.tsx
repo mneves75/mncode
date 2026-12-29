@@ -515,7 +515,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     [
                       projectSelected
                         ? undefined
-                        : gt`Each suggested prompt costs an extra request on your plan.`,
+                        : gt`Providers without native predictions use your background writing model. Each suggested prompt costs an extra request on your plan.`,
                       managed("responseStreamingMode"),
                     ]
                       .filter(Boolean)

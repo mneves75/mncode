@@ -44,6 +44,10 @@ jobs:
             echo "Personal OpenConnect deployments use gitignored infra/openconnect/wrangler.local.jsonc." >&2
             exit 1
           fi
+          if [[ ! -r infra/openconnect/wrangler.jsonc ]]; then
+            echo "::error::Missing or unreadable infra/openconnect/wrangler.jsonc." >&2
+            exit 1
+          fi
           if grep -q "REPLACE_WITH_D1_DATABASE_ID" infra/openconnect/wrangler.jsonc; then
             echo "::error::infra/openconnect/wrangler.jsonc still contains placeholder D1 database IDs (REPLACE_WITH_D1_DATABASE_ID)." >&2
             echo "Personal OpenConnect deployments use gitignored infra/openconnect/wrangler.local.jsonc." >&2

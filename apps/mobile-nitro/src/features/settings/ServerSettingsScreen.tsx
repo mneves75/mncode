@@ -737,7 +737,11 @@ export function ServerSettingsScreen() {
                 [
                   projectSelected
                     ? undefined
-                    : m(msg("Each suggested prompt costs an extra request on your plan.")),
+                    : m(
+                        msg(
+                          "Providers without native predictions use your background writing model. Each suggested prompt costs an extra request on your plan.",
+                        ),
+                      ),
                   managed("responseStreamingMode"),
                 ]
                   .filter(Boolean)
