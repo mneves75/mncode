@@ -618,7 +618,7 @@ export const layerWithOptions = (
       const promptSuggestionStore = yield* SubscriptionRef.make<
         ReadonlyMap<ThreadId, NonNullable<OrchestrationV2PromptSuggestion>>
       >(new Map());
-      const promptSuggestionLock = yield* Semaphore.make(1);
+      const promptSuggestionLock = yield* KeyedLock.make<ThreadId>();
       const isActivePromptSuggestionRunStatus = (status: OrchestrationV2Run["status"]) =>
         status === "preparing" ||
         status === "starting" ||
@@ -666,7 +666,8 @@ export const layerWithOptions = (
           return next;
         });
       const applyNativePromptSuggestion = (threadId: ThreadId, runId: RunId, text: string) =>
-        promptSuggestionLock.withPermits(1)(
+        promptSuggestionLock.withLock(
+          threadId,
           Effect.gen(function* () {
             if (!(yield* isPromptSuggestionRunCurrent(threadId, runId, true))) return;
             recordNativePromptSuggestion(threadId, runId);
@@ -679,7 +680,8 @@ export const layerWithOptions = (
         readonly text: string;
         readonly onlyIfMissing?: boolean;
       }) =>
-        promptSuggestionLock.withPermits(1)(
+        promptSuggestionLock.withLock(
+          input.threadId,
           Effect.gen(function* () {
             if (!(yield* isPromptSuggestionRunCurrent(input.threadId, input.runId, false))) return;
             yield* SubscriptionRef.update(promptSuggestionStore, (current) => {
@@ -703,7 +705,8 @@ export const layerWithOptions = (
           }),
         );
       const clearPromptSuggestion = (threadId: ThreadId) =>
-        promptSuggestionLock.withPermits(1)(
+        promptSuggestionLock.withLock(
+          threadId,
           Effect.sync(() => {
             nativePromptSuggestionRunByThread.delete(threadId);
           }).pipe(

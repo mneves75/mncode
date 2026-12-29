@@ -55,6 +55,8 @@ describe("sanitizePromptSuggestion / generatePromptSuggestion", () => {
     expect(sanitizePromptSuggestion("bad\u0007text")).toBe("");
     expect(sanitizePromptSuggestion("first line\nsecond line")).toBe("");
     expect(sanitizePromptSuggestion("first line\r\nsecond line")).toBe("");
+    expect(sanitizePromptSuggestion("first\u2028second")).toBe("");
+    expect(sanitizePromptSuggestion("first\u2029second")).toBe("");
     expect(sanitizePromptSuggestion("```ts\nrun()\n```")).toBe("");
     expect(sanitizePromptSuggestion("Run ```npm test```")).toBe("");
     expect(sanitizePromptSuggestion("a".repeat(240))).toBe("a".repeat(240));

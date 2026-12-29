@@ -262,7 +262,8 @@ export const makeReactor = Effect.gen(function* () {
 
   const handleDomainEvent = Effect.fnUntraced(function* (event: OrchestrationV2DomainEvent) {
     if (event.type === "thread.deleted" || event.type === "thread.archived") {
-      clearHandledRunsForThread(event.threadId);
+      // Retain bounded deduplication across archive so reopen + delayed checkpoint capture never re-bills.
+      if (event.type === "thread.deleted") clearHandledRunsForThread(event.threadId);
       yield* runPromptSampler(event.threadId, null);
       yield* providerSessions.clearPromptSuggestion(event.threadId);
       return;

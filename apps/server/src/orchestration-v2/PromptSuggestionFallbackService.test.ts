@@ -82,6 +82,10 @@ const makeHarness = (options: {
     readonly onlyIfMissing?: boolean;
   }) => Effect.Effect<void>;
   readonly onClear?: (threadId: ThreadId) => Effect.Effect<void>;
+  readonly onProjectionRead?: (
+    callIndex: number,
+    fields: ReadonlyArray<string>,
+  ) => Effect.Effect<void>;
 }) =>
   Effect.gen(function* () {
     const events = yield* Queue.unbounded<{
@@ -163,11 +167,15 @@ const makeHarness = (options: {
           fields: ReadonlyArray<string>,
           filter?: ProjectionStore.ProjectionRecordFilter,
         ) =>
-          Effect.sync(() => {
+          Effect.gen(function* () {
             projectionCalls.push({
               fields: [...fields],
               ...(filter === undefined ? {} : { filter }),
             });
+            const callIndex = projectionCalls.length;
+            if (options.onProjectionRead) {
+              yield* options.onProjectionRead(callIndex, fields);
+            }
             const messages =
               filter?.messageRunIds === undefined
                 ? state.messages
@@ -630,49 +638,144 @@ describe("PromptSuggestionFallbackService", () => {
 
         const started4 = yield* Deferred.make<void>();
         const gate4 = yield* Deferred.make<void>();
-        const finished4 = yield* Deferred.make<void>();
+        const postGenChecked4 = yield* Deferred.make<void>();
+        const runBPublished4 = yield* Deferred.make<void>();
         const state4 = baseFixture("cursor");
+        const runBId4 = RunId.make("run:cursor:2");
         const harness4 = yield* makeHarness({
           state: state4,
-          onGenerate: () =>
-            Deferred.succeed(started4, undefined).pipe(
-              Effect.andThen(Deferred.await(gate4)),
-              Effect.ensuring(Deferred.succeed(finished4, undefined)),
-              Effect.as({ suggestion: "Stale Run A" }),
-            ),
+          onProjectionRead: (callIndex, fields) =>
+            callIndex === 3 && fields.length === 1 && fields[0] === "runs"
+              ? Deferred.succeed(postGenChecked4, undefined).pipe(Effect.asVoid)
+              : Effect.void,
+          onGenerate: (input) =>
+            input.conversation.includes("Verify Run B")
+              ? Effect.succeed({ suggestion: "Run B suggestion" })
+              : Deferred.succeed(started4, undefined).pipe(
+                  Effect.andThen(Deferred.await(gate4)),
+                  Effect.as({ suggestion: "Stale Run A" }),
+                ),
+          onPublish: (input) =>
+            input.runId === runBId4
+              ? Deferred.succeed(runBPublished4, undefined).pipe(Effect.asVoid)
+              : Effect.void,
         });
         yield* harness4.emitRun(state4.runs[0]!);
         yield* Deferred.await(started4);
-        // Simulate Run B becoming latest in storage without yet cancelling the fiber.
-        state4.runs.push(
-          makeRun(state4.thread.id, RunId.make("run:cursor:2"), t2, {
-            ordinal: 2,
-            providerInstanceId: state4.runs[0]!.providerInstanceId,
-            modelSelection: state4.runs[0]!.modelSelection,
-            providerThreadId: state4.runs[0]!.providerThreadId,
-            userMessageId: MessageId.make("msg:user:cursor:2"),
-            status: "completed",
-            startedAt: t2,
-            completedAt: t2,
+        // Simulate Run B becoming latest in storage without cancelling Run A first.
+        const runB4 = makeRun(state4.thread.id, runBId4, t2, {
+          ordinal: 2,
+          providerInstanceId: state4.runs[0]!.providerInstanceId,
+          modelSelection: state4.runs[0]!.modelSelection,
+          providerThreadId: state4.runs[0]!.providerThreadId,
+          userMessageId: MessageId.make("msg:user:cursor:2"),
+          status: "completed",
+          startedAt: t2,
+          completedAt: t2,
+        });
+        state4.runs.push(runB4);
+        state4.messages.push(
+          makeMessage(state4.thread.id, MessageId.make("msg:user:cursor:2"), t2, {
+            runId: runBId4,
+            role: "user",
+            text: "Verify Run B",
+            createdBy: "user",
+            creationSource: "web",
           }),
         );
         yield* Deferred.succeed(gate4, undefined);
-        yield* Deferred.await(finished4);
-        // Flush any follow-up event through the reactor loop and re-check publication count.
-        yield* harness4.emitEvent({
-          id: EventId.make("event:noop"),
-          type: "checkpoint.rollback-requested",
-          threadId: state4.thread.id,
+        // Wait for Run A's post-generation validation read without emitting a rollback cancel.
+        yield* Deferred.await(postGenChecked4);
+        yield* harness4.emitRun(runB4, "run.updated", "run-b-completed");
+        yield* Deferred.await(runBPublished4);
+        assert.deepStrictEqual(
+          harness4.published.map((entry) => entry.runId),
+          [runBId4],
+        );
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "retains deduplication across archive and reopen so delayed checkpoint capture never regenerates",
+    () =>
+      Effect.gen(function* () {
+        const publishedA = yield* Deferred.make<void>();
+        const clearedA = yield* Deferred.make<void>();
+        const secondStarted = yield* Deferred.make<void>();
+        const state = baseFixture("cursor");
+        const harness = yield* makeHarness({
+          state,
+          onGenerate: (input) =>
+            input.conversation.includes("Now verify lint")
+              ? Deferred.succeed(secondStarted, undefined).pipe(
+                  Effect.as({ suggestion: "Run build next" }),
+                )
+              : Effect.succeed({ suggestion: "Run the tests next" }),
+          onPublish: (input) =>
+            input.runId === state.runs[0]!.id
+              ? Deferred.succeed(publishedA, undefined).pipe(Effect.asVoid)
+              : Effect.void,
+          onClear: () => Deferred.succeed(clearedA, undefined).pipe(Effect.asVoid),
+        });
+        const firstRun = state.runs[0]!;
+        yield* harness.emitRun(firstRun, "run.updated", "finalized");
+        yield* Deferred.await(publishedA);
+
+        state.thread = { ...state.thread, archivedAt: t2 };
+        yield* harness.emitEvent({
+          id: EventId.make("event:archive-reopen:archive"),
+          type: "thread.archived",
+          threadId: state.thread.id,
+          occurredAt: t2,
+          payload: state.thread,
+        });
+        yield* Deferred.await(clearedA);
+
+        state.thread = { ...state.thread, archivedAt: null };
+        yield* harness.emitEvent({
+          id: EventId.make("event:archive-reopen:unarchive"),
+          type: "thread.unarchived",
+          threadId: state.thread.id,
           occurredAt: t3,
-          payload: {
-            threadId: state4.thread.id,
-            checkpointId: CheckpointId.make("cp:1"),
-            requestId: "req:noop" as never,
-            restoreFiles: false,
-            keepDraft: false,
-          },
-        } as unknown as OrchestrationV2DomainEvent);
-        assert.strictEqual(harness4.published.length, 0);
+          payload: state.thread,
+        });
+        yield* harness.emitRun(
+          { ...firstRun, checkpointId: CheckpointId.make("cp:delayed") },
+          "run.updated",
+          "checkpoint-after-reopen",
+        );
+
+        const nextRunId = RunId.make("run:cursor:2");
+        const nextUserMsgId = MessageId.make("msg:user:cursor:2");
+        const nextRun = makeRun(state.thread.id, nextRunId, t3, {
+          ordinal: 2,
+          providerInstanceId: firstRun.providerInstanceId,
+          modelSelection: firstRun.modelSelection,
+          providerThreadId: firstRun.providerThreadId,
+          userMessageId: nextUserMsgId,
+          status: "completed",
+          startedAt: t3,
+          completedAt: t3,
+        });
+        state.runs.push(nextRun);
+        state.messages.push(
+          makeMessage(state.thread.id, nextUserMsgId, t3, {
+            runId: nextRunId,
+            role: "user",
+            text: "Now verify lint",
+            createdBy: "user",
+            creationSource: "web",
+          }),
+        );
+        yield* harness.emitRun(nextRun, "run.updated", "second-completed");
+        yield* Deferred.await(secondStarted);
+
+        assert.strictEqual(
+          harness.generateCalls.filter((call) => !call.conversation.includes("Now verify lint"))
+            .length,
+          1,
+        );
+        assert.strictEqual(harness.generateCalls.length, 2);
       }).pipe(Effect.scoped),
   );
 

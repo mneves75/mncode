@@ -4537,8 +4537,9 @@ it.effect(
         assert.isNull(yield* Queue.take(seen));
         assert.isFalse(yield* manager.hasNativePromptSuggestion(threadId, runBId));
 
-        // Archived threads refuse new suggestions.
+        // Archived threads refuse new suggestions; verify via unarchive + fresh subscription.
         const currentThread = yield* projectionStore.getThread(threadId);
+        const later2 = DateTime.addDuration(later, "1 second");
         yield* eventSink.write({
           events: [
             {
@@ -4556,7 +4557,21 @@ it.effect(
           text: "Archived fallback",
           onlyIfMissing: true,
         });
-        assert.isNull(yield* Queue.poll(seen).pipe(Effect.map(Option.getOrNull)));
+        yield* eventSink.write({
+          events: [
+            {
+              id: yield* idAllocator.allocate.event({ threadId }),
+              type: "thread.unarchived",
+              threadId,
+              occurredAt: later2,
+              payload: { ...currentThread, archivedAt: null, updatedAt: later2 },
+            },
+          ],
+        });
+        const afterUnarchive = yield* manager
+          .subscribePromptSuggestion(threadId)
+          .pipe(Stream.runHead);
+        assert.deepEqual(afterUnarchive, Option.some(null));
         yield* Fiber.interrupt(subscription);
       }).pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 60_000 })), Effect.scoped);
     }),
