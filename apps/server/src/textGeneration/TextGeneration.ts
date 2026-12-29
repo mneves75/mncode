@@ -40,6 +40,8 @@ export type {
   CommitMessageGenerationResult,
   PrContentGenerationInput,
   PrContentGenerationResult,
+  PromptSuggestionGenerationInput,
+  PromptSuggestionGenerationResult,
   ReviewGuideGenerationInput,
   ReviewGuideGenerationResult,
   ThreadTitleGenerationInput,
@@ -57,6 +59,7 @@ type TextGenerationOp =
   | "generatePrContent"
   | "generateBranchName"
   | "generateThreadTitle"
+  | "generatePromptSuggestion"
   | "generateReviewGuide"
   | "generateTranscriptionPostProcessing";
 
@@ -298,6 +301,27 @@ export const make = Effect.gen(function* () {
           service.generateTranscriptionPostProcessing({ ...input, modelSelection }),
       );
     }),
+    generatePromptSuggestion: Effect.fn("TextGeneration.generatePromptSuggestion")(
+      function* (input) {
+        const admitted = yield* Deferred.make<void>();
+        const admissionTimeout = Deferred.await(admitted).pipe(
+          TextGenerationOperations.timeoutResponse({
+            operation: "generatePromptSuggestion",
+            responseTimeout: input.responseTimeout,
+          }),
+          Effect.andThen(Effect.never),
+        );
+        return yield* generate(
+          "generatePromptSuggestion",
+          input.modelSelection,
+          input.projectId,
+          (service, modelSelection) =>
+            Deferred.succeed(admitted, undefined).pipe(
+              Effect.andThen(service.generatePromptSuggestion({ ...input, modelSelection })),
+            ),
+        ).pipe(Effect.raceFirst(admissionTimeout));
+      },
+    ),
     generateThreadTitle: Effect.fn("TextGeneration.generateThreadTitle")(function (input) {
       return generate(
         "generateThreadTitle",

@@ -2,13 +2,19 @@ import {
   isCompactionCommandMessage,
   isDelegatedAppThread,
 } from "@t3tools/contracts/orchestrationV2";
-import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT } from "@t3tools/shared/composerContextReferences";
+import { assistantCitationsToPlainText } from "@t3tools/shared/assistantCitations";
+import {
+  ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
+  isAttachmentOnlyBootstrapPrompt,
+} from "@t3tools/shared/composerContextReferences";
 import { causeErrorTag } from "@t3tools/shared/observability";
+import { voiceMessageDuration } from "@t3tools/shared/speech";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import type * as Scope from "effect/Scope";
 
 import type { ProviderAdapterTurnInput } from "./ProviderAdapter.ts";
+import { limitTitleMessage, VOICE_MESSAGE, type ThreadTitleMessage } from "./threadTitleContext.ts";
 
 // A delivered steer has its own sender and attachments, with no inline history from the opening prompt.
 export function promptSuggestionSource(
@@ -46,6 +52,79 @@ export function canSuggestPrompt(turn: {
 /** Instruction for providers that predict the next prompt by sampling a throwaway turn. */
 export const PROMPT_SUGGESTION_INSTRUCTION =
   "Predict the human user's next message in their own words, under 20 words. Never mimic automatic notifications. If there's no clear follow-up, reply with nothing. Output only the message. Do not use tools.";
+
+const SUGGESTION_MAX_CONTEXT = 8_000;
+const SUGGESTION_LATEST_ASSISTANT_BUDGET = 3_000;
+const SUGGESTION_LATEST_USER_BUDGET = 2_000;
+const SUGGESTION_EARLIER_MESSAGE_BUDGET = 1_500;
+const SUGGESTION_OMITTED = "[Earlier content truncated]\n\n";
+
+const isAutomatedSuggestionNotice = (message: ThreadTitleMessage) =>
+  isCompactionCommandMessage(message) ||
+  (message.role === "user" && message.createdBy === "agent" && message.creationSource === "server");
+
+/** Formats conversation turns prioritizing the most recent messages for next-prompt prediction. */
+export function formatPromptSuggestionContext(messages: ReadonlyArray<ThreadTitleMessage>): string {
+  const sections = messages.flatMap((source, index) => {
+    const message = isAttachmentOnlyBootstrapPrompt(source.text) ? { ...source, text: "" } : source;
+    if (
+      message.role === "system" ||
+      message.role === "reasoning" ||
+      isAutomatedSuggestionNotice(message) ||
+      (!message.text.trim() && !message.attachments?.length)
+    ) {
+      return [];
+    }
+    const text = assistantCitationsToPlainText(message.text).trim();
+    const names = message.attachments
+      ?.map((attachment) =>
+        voiceMessageDuration(attachment) === null ? attachment.name : VOICE_MESSAGE,
+      )
+      .join(", ");
+    const contents = [text, ...(names ? [`[Attachments: ${names}]`] : [])]
+      .filter(Boolean)
+      .join("\n");
+    if (!contents) return [];
+    return [{ index, role: message.role, prefix: `${message.role.toUpperCase()}:\n`, contents }];
+  });
+  if (sections.length === 0) return "";
+
+  let remaining = SUGGESTION_MAX_CONTEXT - SUGGESTION_OMITTED.length;
+  let seenLatestAssistant = false;
+  let seenLatestUser = false;
+  let truncated = false;
+  const selected = new Map<number, string>();
+
+  for (const section of sections.toReversed()) {
+    let budget = SUGGESTION_EARLIER_MESSAGE_BUDGET;
+    if (section.role === "assistant" && !seenLatestAssistant) {
+      seenLatestAssistant = true;
+      budget = SUGGESTION_LATEST_ASSISTANT_BUDGET;
+    } else if (section.role === "user" && !seenLatestUser) {
+      seenLatestUser = true;
+      budget = SUGGESTION_LATEST_USER_BUDGET;
+    }
+    const available = Math.min(budget, remaining) - section.prefix.length - 2;
+    if (available <= 20) {
+      truncated = true;
+      continue;
+    }
+    const body = limitTitleMessage(section.contents, available);
+    if (!body) {
+      truncated = true;
+      continue;
+    }
+    if (body !== section.contents) truncated = true;
+    const formatted = section.prefix + body;
+    selected.set(section.index, formatted);
+    remaining -= formatted.length + 2;
+  }
+
+  const retained = sections.filter((section) => selected.has(section.index));
+  if (retained.length === 0) return "";
+  if (retained.length < sections.length) truncated = true;
+  return `${truncated ? SUGGESTION_OMITTED : ""}${retained.map((section) => selected.get(section.index)).join("\n\n")}`;
+}
 
 const ATTACHMENT_PLACEHOLDER_OPENING = ATTACHMENT_ONLY_BOOTSTRAP_PROMPT.slice(
   0,

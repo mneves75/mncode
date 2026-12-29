@@ -396,6 +396,13 @@ export interface ProviderSessionManagerV2Shape {
   readonly subscribePromptSuggestion: (
     threadId: ThreadId,
   ) => Stream.Stream<OrchestrationV2PromptSuggestion>;
+  readonly hasNativePromptSuggestion: (threadId: ThreadId, runId: RunId) => Effect.Effect<boolean>;
+  readonly publishPromptSuggestion: (input: {
+    readonly threadId: ThreadId;
+    readonly runId: RunId;
+    readonly text: string;
+    readonly onlyIfMissing?: boolean;
+  }) => Effect.Effect<void>;
 }
 
 export class ProviderSessionManagerV2 extends Context.Service<
@@ -609,6 +616,40 @@ export const layerWithOptions = (
       const promptSuggestionStore = yield* SubscriptionRef.make<
         ReadonlyMap<ThreadId, NonNullable<OrchestrationV2PromptSuggestion>>
       >(new Map());
+      // Records native updates (including empty withdrawals) so fallback never overwrites them.
+      const nativePromptSuggestionRunByThread = new Map<ThreadId, RunId>();
+      const recordNativePromptSuggestion = (threadId: ThreadId, runId: RunId) => {
+        nativePromptSuggestionRunByThread.delete(threadId);
+        nativePromptSuggestionRunByThread.set(threadId, runId);
+        for (const existingThreadId of nativePromptSuggestionRunByThread.keys()) {
+          if (nativePromptSuggestionRunByThread.size <= MAX_PROMPT_SUGGESTIONS) break;
+          nativePromptSuggestionRunByThread.delete(existingThreadId);
+        }
+      };
+      const updatePromptSuggestion = (
+        threadId: ThreadId,
+        runId: RunId,
+        text: string,
+        onlyIfMissing = false,
+      ) =>
+        SubscriptionRef.update(promptSuggestionStore, (current) => {
+          if (
+            onlyIfMissing &&
+            (nativePromptSuggestionRunByThread.get(threadId) === runId ||
+              current.get(threadId)?.runId === runId)
+          ) {
+            return current;
+          }
+          const next = new Map(current);
+          next.delete(threadId);
+          if (text === "") return next;
+          next.set(threadId, { runId, text });
+          for (const existingThreadId of next.keys()) {
+            if (next.size <= MAX_PROMPT_SUGGESTIONS) break;
+            next.delete(existingThreadId);
+          }
+          return next;
+        });
       const idAllocator = yield* IdAllocator.IdAllocatorV2;
       const providerEventIngestor = yield* ProviderEventIngestor.ProviderEventIngestorV2;
       const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
@@ -3916,20 +3957,13 @@ export const layerWithOptions = (
               );
             }
             if (nativeEvent.type === "prompt_suggestion.updated") {
-              return SubscriptionRef.update(promptSuggestionStore, (current) => {
-                const next = new Map(current);
-                next.delete(nativeEvent.threadId);
-                if (nativeEvent.text === "") return next;
-                next.set(nativeEvent.threadId, {
-                  runId: nativeEvent.runId,
-                  text: nativeEvent.text,
-                });
-                for (const threadId of next.keys()) {
-                  if (next.size <= MAX_PROMPT_SUGGESTIONS) break;
-                  next.delete(threadId);
-                }
-                return next;
-              });
+              return Effect.sync(() =>
+                recordNativePromptSuggestion(nativeEvent.threadId, nativeEvent.runId),
+              ).pipe(
+                Effect.andThen(
+                  updatePromptSuggestion(nativeEvent.threadId, nativeEvent.runId, nativeEvent.text),
+                ),
+              );
             }
             const tracked = retryStalls.track(nativeEvent);
             const event = tracked.event;
@@ -4915,6 +4949,15 @@ export const layerWithOptions = (
                   ),
             ),
             Stream.changes,
+          ),
+        hasNativePromptSuggestion: (threadId, runId) =>
+          Effect.sync(() => nativePromptSuggestionRunByThread.get(threadId) === runId),
+        publishPromptSuggestion: (input) =>
+          updatePromptSuggestion(
+            input.threadId,
+            input.runId,
+            input.text,
+            input.onlyIfMissing === true,
           ),
       } satisfies ProviderSessionManagerV2Shape);
     }),

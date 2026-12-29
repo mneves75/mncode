@@ -123,10 +123,28 @@ export interface TranscriptionPostProcessingResult {
   transcription: string;
 }
 
+export interface PromptSuggestionGenerationInput {
+  cwd: string;
+  conversation: string;
+  projectTitle?: string | undefined;
+  modelSelection: ModelSelection;
+  projectId?: ProjectId | null | undefined;
+  /** Limits the model's answer, and separately any wait for a provider update. Startup is not counted. */
+  responseTimeout?: `${number} ${Duration.Unit}` | undefined;
+}
+
+export interface PromptSuggestionGenerationResult {
+  suggestion: string;
+}
+
 export interface ProviderTextGeneration {
   readonly generateTranscriptionPostProcessing: (
     input: TranscriptionPostProcessingInput,
   ) => Effect.Effect<TranscriptionPostProcessingResult, TextGenerationError>;
+
+  readonly generatePromptSuggestion: (
+    input: PromptSuggestionGenerationInput,
+  ) => Effect.Effect<PromptSuggestionGenerationResult, TextGenerationError>;
 
   readonly generateCommitMessage: (
     input: CommitMessageGenerationInput,

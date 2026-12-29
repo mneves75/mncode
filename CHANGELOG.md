@@ -4,6 +4,9 @@ All notable changes to **mncode** are documented in this file.
 
 ## [0.1.18-pr.16076.112] - 2026-12-29
 
+- **Synced with T3 Code** (233 changes, through `5469e9c19c3`): includes the simplified mobile Environments list and per-machine page, pinned-thread reordering with Boring sidebar, restored **New thread on branch**, BetterOffice `0.8.0` Markdown export updates, and chat/terminal/performance fixes while keeping OpenConnect (zero Clerk), `MncodeMigrations`, Liquid Glass `AppIcon`, `AuthProvidersManageScope`, and search status filters.
+- **Prompt suggestions for all providers.** Providers without native next-prompt predictions now fall back to your configured background writing / title generation model (`textGenerationModelSelection`) when **Suggest next prompt** is enabled. Codex, Claude Code, and Pi keep using session predictions, and ACP providers keep using native suggestions when emitted.
+- **Relembra CLI reliability on Linux.** Ignored harmless `EPIPE` errors when fast-exiting Relembra subcommands close stdin before writes complete.
 - **T3 tool names work again.** Older skills can call the 68 historical `t3_*` names. Both spellings use the current mncode contracts, permissions and approvals.
 - **Optional Relembra memory for bots.** Select bot IDs on the server to keep each bot's notes and checkpoints separate by project. A compatible Relembra binary can resume work without a Git checkout. Scheduled runs can read. Saving requires a user-started turn.
 - **Organize existing work.** The repository skill `organizar-mncode` checks projects, conversations and routines before proposing changes. It reuses existing schedules and checks for changes before applying an approved plan.

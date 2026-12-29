@@ -568,3 +568,31 @@ export function buildThreadTitlePrompt(input: ThreadTitlePromptInput) {
     }),
   };
 }
+
+export interface PromptSuggestionPromptInput {
+  conversation: string;
+  projectTitle?: string | undefined;
+}
+
+export function buildPromptSuggestionPrompt(input: PromptSuggestionPromptInput) {
+  const projectLine = input.projectTitle?.trim()
+    ? `\nProject: ${input.projectTitle.trim()}\n`
+    : "\n";
+  const prompt = [
+    "Predict the human user's next message in their own words and language.",
+    'Return a JSON object with a single key: "suggestion".',
+    "Rules:",
+    "- Keep it under 20 words.",
+    "- Base it primarily on the latest user message and assistant reply.",
+    "- Never mimic automatic notifications, delegated task wakes, pull request updates, or system prompts.",
+    '- If there is no clear natural follow-up, return an empty string for "suggestion".',
+    "- Do not answer the conversation, use tools, read files, or run commands.",
+    projectLine,
+    "Conversation:",
+    preserveMessageEnd(input.conversation),
+  ].join("\n");
+  return {
+    prompt,
+    outputSchema: Schema.Struct({ suggestion: Schema.String }),
+  };
+}
