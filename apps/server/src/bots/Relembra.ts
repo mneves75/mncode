@@ -146,8 +146,11 @@ export const run = Effect.fn("Relembra.run")(function* (input: Binding, request:
               else resolve({ success: !error, output: stdout.trim() });
             },
           );
-          child.stdin?.on("error", reject);
-          child.stdin?.end(text);
+          child.stdin?.on("error", (err: NodeJS.ErrnoException) => {
+            if (err.code !== "EPIPE") reject(err);
+          });
+          if (text.length > 0) child.stdin?.end(text);
+          else child.stdin?.end();
         });
       }
 
