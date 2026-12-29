@@ -2,6 +2,10 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## Unreleased
+
+- **iOS**. Rapid taps during pairing or approval send one response per pending request. Buttons keep their size while loading. The Undo notice stays available while the pointer or focus is on it, and collapsed notice details leave the accessibility tree immediately.
+
 ## [0.1.18-pr.16076.112] - 2026-12-29
 
 - **T3 tool names work again.** Older skills can call the 68 historical `t3_*` names. Both spellings use the current mncode contracts, permissions and approvals.
