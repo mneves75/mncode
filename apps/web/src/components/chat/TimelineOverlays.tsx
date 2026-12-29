@@ -27,13 +27,28 @@ export function WorkspaceFileDropOverlay() {
 export function ScrollToEndButton(props: {
   readonly bottom: number;
   readonly summary: string | null;
+  readonly pendingAttentionCount?: number;
   readonly onScrollToEnd: () => void;
 }) {
+  const attentionCount = props.pendingAttentionCount ?? 0;
   return (
     <div
-      className="chat-scroll-to-bottom pointer-events-none absolute z-30 flex select-none justify-center py-1.5"
+      className="chat-scroll-to-bottom pointer-events-none absolute z-30 flex select-none flex-wrap items-center justify-center gap-1.5 py-1.5"
       style={{ bottom: props.bottom }}
     >
+      {attentionCount > 0 ? (
+        <Button
+          data-scroll-to-needs-you="true"
+          onPointerDown={(event) => event.preventDefault()}
+          onClick={props.onScrollToEnd}
+          className="pointer-events-auto"
+          size="xs"
+          variant="warning-outline"
+        >
+          <T>Needs you</T>
+          {attentionCount > 1 ? <span className="tabular-nums">({attentionCount})</span> : null}
+        </Button>
+      ) : null}
       <Button
         data-scroll-to-end="true"
         onPointerDown={(event) => event.preventDefault()}
@@ -45,7 +60,7 @@ export function ScrollToEndButton(props: {
         <ChevronDownIcon className="size-3.5" />
         <T>Scroll to end</T>
         {props.summary === null ? null : (
-          <span className="text-muted-foreground">
+          <span className="text-muted-foreground tabular-nums">
             <span aria-hidden>· </span>
             {props.summary}
           </span>

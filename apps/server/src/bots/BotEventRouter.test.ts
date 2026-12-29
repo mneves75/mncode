@@ -1321,6 +1321,89 @@ describe("BotEventRouter idempotency, silence contract & coalesced handoffs", ()
               "Found 2 failing checks.",
             );
             assert.equal(stripQuietBotMarker("All checks green. NO_REPLY"), "All checks green.");
+
+            // trackTasksAndQuestions=false suppresses run_completed tracking noise while preserving
+            // blocking permission_approval, user_question, and run_failed inbox items.
+            const directBot = yield* bots.create({
+              name: "Direct Reply Bot",
+              rolePrompt: "Work directly.",
+              assignedProjectIds: [ProjectId.make("proj-a")],
+              trackTasksAndQuestions: false,
+            });
+            const directThread = ThreadId.make("t-direct-1");
+            yield* store.linkThread({
+              threadId: directThread,
+              botId: directBot.id,
+              kind: "main",
+              parentThreadId: null,
+              createdAt: nowIso,
+            });
+            yield* router.handleEvent({
+              id: EventId.make("ev-direct-completed"),
+              threadId: directThread,
+              occurredAt: DateTime.makeUnsafe(nowIso),
+              type: "run.updated",
+              payload: { id: RunId.make("run-direct-ok"), status: "completed" } as never,
+            });
+            assert.isNull(
+              yield* store.getInboxItem(
+                BotInboxItemId.make(`bi_run_${directBot.id}_run-direct-ok`),
+              ),
+            );
+            yield* router.handleEvent({
+              id: EventId.make("ev-direct-failed"),
+              threadId: directThread,
+              occurredAt: DateTime.makeUnsafe(nowIso),
+              type: "run.updated",
+              payload: { id: RunId.make("run-direct-fail"), status: "failed" } as never,
+            });
+            assert.isNotNull(
+              yield* store.getInboxItem(
+                BotInboxItemId.make(`bi_run_${directBot.id}_run-direct-fail`),
+              ),
+            );
+            yield* router.handleEvent({
+              id: EventId.make("ev-direct-question"),
+              threadId: directThread,
+              occurredAt: DateTime.makeUnsafe(nowIso),
+              type: "runtime-request.updated",
+              payload: {
+                id: RuntimeRequestId.make("req-direct-q"),
+                kind: "user_input",
+                status: "pending",
+                responseCapability: { type: "message" },
+                createdAt: DateTime.makeUnsafe(nowIso),
+                resolvedAt: null,
+              } as never,
+            });
+            assert.isNotNull(
+              yield* store.findInboxByRuntimeRequest({
+                botId: directBot.id,
+                threadId: directThread,
+                runtimeRequestId: "req-direct-q",
+              }),
+            );
+            yield* router.handleEvent({
+              id: EventId.make("ev-direct-approval"),
+              threadId: directThread,
+              occurredAt: DateTime.makeUnsafe(nowIso),
+              type: "runtime-request.updated",
+              payload: {
+                id: RuntimeRequestId.make("req-direct-approve"),
+                kind: "command",
+                status: "pending",
+                responseCapability: { type: "approval" },
+                createdAt: DateTime.makeUnsafe(nowIso),
+                resolvedAt: null,
+              } as never,
+            });
+            assert.isNotNull(
+              yield* store.findInboxByRuntimeRequest({
+                botId: directBot.id,
+                threadId: directThread,
+                runtimeRequestId: "req-direct-approve",
+              }),
+            );
           }).pipe(Effect.provide(layer));
         }),
       ).pipe(Effect.provide(NodeServices.layer)),

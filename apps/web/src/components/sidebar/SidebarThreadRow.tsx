@@ -771,7 +771,7 @@ export function resolveThreadStatusPresentation(
           ? {
               label: gt({ context: "thread status: needs user input" })`Input`,
               icon: "input" as const,
-              className: "text-indigo-600 dark:text-indigo-300",
+              className: "text-warning-foreground",
             }
           : input.status === "action"
             ? {
@@ -780,7 +780,7 @@ export function resolveThreadStatusPresentation(
                     "thread status: the agent waits until the user does something outside the thread",
                 })`Needs you`,
                 icon: "action" as const,
-                className: "text-indigo-600 dark:text-indigo-300",
+                className: "text-warning-foreground",
               }
             : input.status === "request"
               ? {
@@ -857,6 +857,7 @@ export function ThreadTopStatusLabel(props: {
   thread: Pick<SidebarThreadSummary, "environmentId" | "latestRun" | "runtime">;
 }) {
   const { topStatus, status, thread } = props;
+  const needsAttention = status === "approval" || status === "input" || status === "action";
   const durationStart =
     status === "preparing" || status === "working"
       ? resolveWorkingStartedAt(thread)
@@ -864,14 +865,21 @@ export function ThreadTopStatusLabel(props: {
         ? (thread.latestRun?.completedAt ?? null)
         : null;
   return (
-    <span className={cn("inline-flex items-center gap-1 font-medium", topStatus.className)}>
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 font-medium",
+        needsAttention
+          ? "rounded-sm border border-warning/30 bg-warning/10 px-1.5 text-warning-foreground"
+          : topStatus.className,
+      )}
+    >
       <TopStatusIcon icon={topStatus.icon} />
       {/* Not a live region: a collapsed sidebar is inert, so
           BackgroundThreadAnnouncer and the open thread's
           timeline speak status changes instead. */}
       {topStatus.label}
       {durationStart !== null ? (
-        <span aria-hidden>
+        <span aria-hidden className="tabular-nums">
           <WorkingDuration environmentId={thread.environmentId} startedAt={durationStart} />
         </span>
       ) : null}
@@ -2203,7 +2211,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                             aria-label={gt`Settle thread`}
                             onClick={handleSettleClick}
                             onPointerDown={handleActionPointerDown}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-2 text-xs text-muted-foreground hover:text-foreground"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-2 text-xs text-muted-foreground transition-transform duration-150 ease-out hover:text-foreground active:scale-[0.97] motion-reduce:transition-none"
                           />
                         }
                         label={
@@ -2391,7 +2399,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                             aria-label={gt`Settle thread`}
                             onClick={handleSettleClick}
                             onPointerDown={handleActionPointerDown}
-                            className="-mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-foreground"
+                            className="-mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground transition-transform duration-150 ease-out hover:text-foreground active:scale-[0.97] motion-reduce:transition-none"
                           />
                         }
                         label={

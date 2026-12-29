@@ -491,14 +491,14 @@ const STATUS_BY_STATUS: Partial<Record<ThreadListStatus, StatusEntry>> = {
   input: {
     label: msg({ context: "thread status, waiting for user input" })`Input`,
     icon: "questionmark.circle.fill",
-    color: (theme) => theme.input,
+    color: (theme) => theme.warningForeground,
   },
   action: {
     label: msg({
       context: "thread status, the agent waits until the user does something outside the thread",
     })`Needs you`,
     icon: "person.crop.circle.badge.exclamationmark.fill",
-    color: (theme) => theme.input,
+    color: (theme) => theme.warningForeground,
   },
   request: {
     label: msg({ context: "thread status, a guest request is waiting" })`Request`,

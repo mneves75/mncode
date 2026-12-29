@@ -2106,6 +2106,13 @@ body {
     word-spacing: 0.01px;
   }
 
+  /* Prevent iOS Safari auto-zoom on coarse-pointer text inputs. */
+  @media (pointer: coarse) {
+    :where(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select) {
+      font-size: max(16px, 1em);
+    }
+  }
+
   /* A quick second tap on a control must not zoom the page, and a long press must not open the
      iOS callout. Utilities such as touch-none still win. */
   :where(button, a, summary, label, select, [role="button"]) {
