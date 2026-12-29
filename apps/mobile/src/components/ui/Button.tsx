@@ -62,7 +62,7 @@ export function Button(props: ButtonProps) {
             className="max-w-full flex-row items-center justify-center gap-2"
             style={{
               opacity: showSpinner ? 0 : 1,
-              transform: pressed && !reducedMotion ? [{ scale: 0.975 }] : undefined,
+              transform: [{ scale: pressed && !reducedMotion ? 0.975 : 1 }],
             }}
           >
             {props.leading ? (
