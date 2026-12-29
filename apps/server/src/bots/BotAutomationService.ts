@@ -10,6 +10,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -26,6 +27,24 @@ const encodeCanonicalJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unkno
 const MAX_RECEIPT_CHARS = 500;
 const RESTART_ERROR_MESSAGE =
   "Server restarted before dispatch completed; inspect the target thread or retry with a new idempotency key.";
+const MAX_COMMAND_ATTEMPTS = 100;
+const isRejectedCommand = Schema.is(Orchestrator.OrchestratorCommandPreviouslyRejectedError);
+
+/**
+ * Runs a command under an id its sender can repeat. A rejected command keeps its id for good, so
+ * this counts on to a free one; one that did go out answers again instead of running twice.
+ */
+const dispatchPastRejections = <A, E, R>(
+  commandId: string,
+  dispatch: (commandId: CommandId) => Effect.Effect<A, E, R>,
+  attempt = 1,
+): Effect.Effect<A, E, R> =>
+  dispatch(CommandId.make(attempt === 1 ? commandId : `${commandId}_${attempt}`)).pipe(
+    Effect.catchIf(
+      (error) => attempt < MAX_COMMAND_ATTEMPTS && isRejectedCommand(error),
+      () => dispatchPastRejections(commandId, dispatch, attempt + 1),
+    ),
+  );
 
 export class BotAutomationService extends Context.Service<
   BotAutomationService,
@@ -152,14 +171,13 @@ const make = Effect.gen(function* () {
         message: "OrchestratorV2 is unavailable.",
       });
     }
-    const commandId = CommandId.make(
-      `bot_auto_${sha256Hex(`${botId}:${idempotencyKey}`).slice(0, 24)}`,
-    );
+    const orchestrator = orchestratorOpt.value;
+    const commandId = `bot_auto_${sha256Hex(`${botId}:${idempotencyKey}`).slice(0, 24)}`;
     const messageId = MessageId.make(`msg_auto_${yield* random.uuidV4()}`);
-    const dispatched = yield* orchestratorOpt.value
-      .dispatch({
+    const dispatched = yield* dispatchPastRejections(commandId, (attemptId) =>
+      orchestrator.dispatch({
         type: "message.dispatch",
-        commandId,
+        commandId: attemptId,
         threadId: targetThreadId,
         messageId,
         text: message,
@@ -168,22 +186,25 @@ const make = Effect.gen(function* () {
         creationSource: "server",
         explicitQueue: true,
         dispatchMode: { type: "start_immediately" },
-      })
-      .pipe(
-        Effect.mapError(
-          (err) =>
-            new BotOperationError({
-              code: "io_error",
-              message: err.message || "Failed to dispatch message to bot thread.",
-            }),
-        ),
-      );
+      }),
+    ).pipe(
+      Effect.mapError(
+        (err) =>
+          new BotOperationError({
+            code: "io_error",
+            message: err.message || "Failed to dispatch message to bot thread.",
+          }),
+      ),
+    );
     const runCreated = dispatched.storedEvents.find((entry) => entry.event.type === "run.created");
-    const runId =
-      runCreated !== undefined && runCreated.event.type === "run.created"
-        ? RunId.make(runCreated.event.payload.id)
-        : null;
-    return { threadId: targetThreadId, runId };
+    if (runCreated === undefined || runCreated.event.type !== "run.created") {
+      return { threadId: targetThreadId, runId: null };
+    }
+    // An earlier try may have reached the bot in a conversation it has since replaced.
+    return {
+      threadId: runCreated.event.threadId,
+      runId: RunId.make(runCreated.event.payload.id),
+    };
   });
 
   const dispatchToMainThread = Effect.fn("BotAutomationService.dispatchToMainThread")(function* (
@@ -231,9 +252,9 @@ const make = Effect.gen(function* () {
     return Option.isSome(settled) ? settled.value : yield* getDelivery(deliveryId);
   });
 
-  const sendDelivery: BotAutomationService["Service"]["sendDelivery"] = Effect.fn(
-    "BotAutomationService.sendDelivery",
-  )(function* (input) {
+  const claimAndDispatch = Effect.fn("BotAutomationService.claimAndDispatch")(function* (
+    input: BotAutomationSendInput,
+  ) {
     const bot = yield* resolveBot(input.botHandleOrId);
     const threadMode = input.threadMode ?? "main";
     const source = input.source ?? "cli";
@@ -271,9 +292,20 @@ const make = Effect.gen(function* () {
           message: `Idempotency key "${input.idempotencyKey}" was already used with a different payload.`,
         });
       }
-      const settled =
-        input.wait === true ? yield* waitForDelivery(delivery.id) : redactDelivery(delivery);
-      return { delivery: settled, deduplicated: true };
+      // A launch can fail after its thread already has the message, and its command id is random,
+      // so only a message to an existing conversation is safe to send again.
+      const opensThread = input.targetThreadId === undefined && threadMode === "new";
+      const reopened =
+        !opensThread &&
+        (yield* automationStore
+          .reopenUnsentDelivery({
+            id: delivery.id,
+            keepErrorMessage: RESTART_ERROR_MESSAGE,
+            nowIso,
+          })
+          .pipe(Effect.mapError(mapStoreError)));
+      // Read again: another retry may have reopened it first.
+      if (!reopened) return { delivery: yield* getDelivery(delivery.id), deduplicated: true };
     }
 
     const dispatchResult = yield* (
@@ -357,17 +389,17 @@ const make = Effect.gen(function* () {
     }
     yield* botStore.notifyChanged();
 
-    const refreshed = yield* automationStore
-      .getDelivery(delivery.id)
-      .pipe(Effect.mapError(mapStoreError));
-    const finalDelivery =
-      input.wait === true
-        ? yield* waitForDelivery(delivery.id)
-        : redactDelivery(refreshed ?? delivery);
-    return {
-      delivery: finalDelivery,
-      deduplicated: false,
-    };
+    return { delivery: yield* getDelivery(delivery.id), deduplicated: false };
+  });
+
+  const sendDelivery: BotAutomationService["Service"]["sendDelivery"] = Effect.fn(
+    "BotAutomationService.sendDelivery",
+  )(function* (input) {
+    // On its own fiber: a sender that goes away would leave a claimed delivery nobody sends.
+    const sent = yield* Effect.flatMap(Effect.forkDetach(claimAndDispatch(input)), Fiber.join);
+    return input.wait === true
+      ? { ...sent, delivery: yield* waitForDelivery(sent.delivery.id) }
+      : sent;
   });
 
   const recordRunTerminal: BotAutomationService["Service"]["recordRunTerminal"] = Effect.fn(
