@@ -708,3 +708,25 @@ it.effect("keeps an explicit cloud provider in error state under local policy", 
     expect(fixture.calls).toEqual([{ instanceId: pi, model: "default" }]);
   });
 });
+
+it.effect("keeps an explicit provider in error state without fallback under none policy", () => {
+  const pi = ProviderInstanceId.make("pi");
+  const fixture = setup({
+    providers: [
+      snapshot(pi, "pi", ["default"], {
+        status: "error",
+        auth: { status: "unknown" },
+      }),
+      snapshot(codex, "codex", ["gpt-6-luna"]),
+    ],
+    settings: {
+      textGenerationModelSelection: { instanceId: pi, model: "default" },
+      textGenerationModelSelectionExplicit: true,
+      textGenerationFallback: "none",
+    },
+  });
+  return Effect.gen(function* () {
+    yield* fixture.commit({ instanceId: pi, model: "default" });
+    expect(fixture.calls).toEqual([{ instanceId: pi, model: "default" }]);
+  });
+});

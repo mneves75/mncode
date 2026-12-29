@@ -352,6 +352,42 @@ it.effect("reuses getCachedVersion and skips spawning `pi --version`", () =>
   }),
 );
 
+it.effect("re-probes when getCachedVersion transitions from compatible to null", () =>
+  Effect.gen(function* () {
+    let snapshotVersion: string | null = "1.12.0";
+    const pi = yield* makeFakePi(
+      JSON.stringify({ subject: "Update README", body: "" }),
+      undefined,
+      [],
+      undefined,
+      "0.84.2",
+    );
+    const versionSpawns: Array<ReadonlyArray<string>> = [];
+    const spawner = ChildProcessSpawner.make((command) => {
+      if (ChildProcess.isStandardCommand(command) && command.args.includes("--version")) {
+        versionSpawns.push(command.args.map(String));
+      }
+      return pi.spawner.spawn(command);
+    });
+    const textGeneration = yield* makePiTextGeneration(
+      basePiSettings,
+      {},
+      (_driver, detected) => Effect.succeed(detected === "0.84.2" ? BROKEN_PI_ADVISORY : undefined),
+      undefined,
+      { getCachedVersion: Effect.sync(() => snapshotVersion) },
+    ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
+
+    const first = yield* textGeneration.generateCommitMessage(commitInput());
+    assert.equal(first.subject, "Update README");
+    assert.deepEqual(versionSpawns, []);
+
+    snapshotVersion = null;
+    const error = yield* textGeneration.generateCommitMessage(commitInput()).pipe(Effect.flip);
+    assert.include(error.detail, "Pi 0.84.2 does not work");
+    assert.equal(versionSpawns.length, 1);
+  }),
+);
+
 it.effect("caches a probed compatible version and sets PI_SKIP_VERSION_CHECK=1", () =>
   Effect.gen(function* () {
     const pi = yield* makeFakePi(

@@ -58,11 +58,11 @@ export const makePiTextGeneration = Effect.fn("makePiTextGeneration")(function* 
       const { operation, cwd, prompt, modelSelection } = request;
       const thinking = getModelSelectionStringOptionValue(modelSelection, "thinking");
       if (thinking !== undefined && isPiThinkingLevel(thinking)) {
-        const snapshotVersion =
-          options?.getCachedVersion === undefined
-            ? null
-            : yield* options.getCachedVersion.pipe(Effect.orElseSucceed(() => null));
-        let version = snapshotVersion ?? cachedProbedVersion;
+        const hasSnapshotSource = options?.getCachedVersion !== undefined;
+        const snapshotVersion = hasSnapshotSource
+          ? yield* options.getCachedVersion.pipe(Effect.orElseSucceed(() => null))
+          : null;
+        let version = hasSnapshotSource ? snapshotVersion : cachedProbedVersion;
         if (version === null) {
           const timeoutMs = resolveProviderProbeTimeoutMs(
             "pi",
@@ -105,7 +105,9 @@ export const makePiTextGeneration = Effect.fn("makePiTextGeneration")(function* 
           cachedProbedVersion = null;
           return yield* new TextGenerationError({ operation, detail: broken });
         }
-        cachedProbedVersion = version;
+        if (!hasSnapshotSource) {
+          cachedProbedVersion = version;
+        }
       }
 
       const resolvedLaunchArgs = resolvePiLaunchArgs(piSettings.launchArgs);
