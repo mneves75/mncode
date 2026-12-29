@@ -64,7 +64,7 @@
       <button id="menu" class="square" aria-controls="indice" aria-expanded="false" aria-label="Abrir menu" hidden><svg class="i"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button>
       <a class="brand" href="#visao-geral"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a>
       <a class="publisher" href="https://conhecendoia.com.br">Conhecendo <b>IA</b></a>
-      <a class="version" href="#notas-de-versao">v0.1.18-pr.16076.111</a>
+      <a class="version" href="#notas-de-versao">v0.1.18-pr.16076.112</a>
       <a class="repo" href="https://github.com/mneves75/mncode" aria-label="mncode no GitHub"><svg class="i"><use href="#github"/></svg><span>GitHub</span><svg class="i"><use href="#external"/></svg></a>
       <a class="lang-switch" href="./en/?lang=en" hreflang="en-US" lang="en-US" data-target-lang="en-US" aria-label="Read in English (US)" title="Read in English (US)"><span class="full">EN-US</span><span class="short">EN</span></a>
       <button id="tema" class="square" aria-label="Usar tema claro" hidden>
@@ -137,7 +137,7 @@
         </figure>
         <div class="notice">
           <svg class="i"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9h.01"/></svg>
-          <p><strong>Fork independente e não oficial.</strong> O mncode v0.1.18-pr.16076.111 (MIT) deriva do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). Não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela.</p>
+          <p><strong>Fork independente e não oficial.</strong> O mncode v0.1.18-pr.16076.112 (MIT) deriva do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). Não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela.</p>
         </div>
         <h2>Por que usar o mncode?</h2>
         <p>Uma thread reúne a conversa e o trabalho de um agente. Com worktrees do Git, dois agentes podem editar o mesmo projeto em diretórios separados. Veja como dividir uma correção entre três assinaturas.</p>
@@ -167,7 +167,7 @@
         <h2>Novidades e como experimentar</h2>
         <p>Estes são os recursos que o mncode ganhou ou refez nas versões recentes. Cada nome abre um tutorial passo a passo nesta página. A última coluna diz de qual cópia do mncode você precisa.</p>
         <dl>
-          <dt>Download</dt><dd>Funciona nos arquivos prontos da <code>.111</code> e também compilando o código-fonte.</dd>
+          <dt>Download</dt><dd>Funciona nos arquivos prontos da <code>.112</code> e também compilando o código-fonte.</dd>
           <dt>Código-fonte</dt><dd>Pede que você <a href="#instalacao">compile a partir do código-fonte</a>.</dd>
         </dl>
         <p class="callout"><strong>É sua primeira vez?</strong> Não comece por esta lista. Siga <a href="#primeiros-passos">seus primeiros 5 minutos</a>, depois volte e experimente um recurso por vez.</p>
@@ -201,6 +201,7 @@
           <thead><tr><th scope="col">Recurso</th><th scope="col">O que faz por você</th><th scope="col">Onde</th></tr></thead>
           <tbody>
             <tr><th scope="row"><a href="#bots">Bots, playbooks e rotinas</a></th><td>Dá a um agente uma função, uma memória e uma agenda</td><td>Download</td></tr>
+            <tr><th scope="row"><a href="#relembra">Relembra para bots</a></th><td>Separa as decisões por bot e projeto. Requer o Relembra no servidor.</td><td>Download</td></tr>
             <tr><th scope="row"><a href="#bots">Today, horário silencioso e roteamento</a></th><td>Reúne o que precisa de você e decide quando avisar</td><td>Download</td></tr>
             <tr><th scope="row"><a href="#bots">Telegram com código de pareamento</a></th><td>Envia mensagens a um bot por um chat privado</td><td>Download</td></tr>
             <tr><th scope="row"><a href="#integracoes">Mensagens a bots por script</a></th><td>Fala com um bot pelo terminal, pela CI ou por qualquer cliente HTTP</td><td>Download</td></tr>
@@ -224,7 +225,7 @@
         <h2>Instalação</h2>
         <p>Instale o mncode na máquina em que seus agentes vão rodar. Baixe a versão pronta ou compile você mesmo.</p>
         <dl>
-          <dt>Pronto para usar: <code>v0.1.18-pr.16076.111</code></dt>
+          <dt>Pronto para usar: <code>v0.1.18-pr.16076.112</code></dt>
           <dd>O começo mais rápido, para macOS com Apple Silicon e Linux x64. É a versão que o GitHub marca como a mais recente. Comece por aqui se for sua primeira vez.</dd>
           <dt>A partir do código-fonte</dt>
           <dd>Os mesmos aplicativos, pela tag .110, para mudar o código, usar os apps de celular ou rodar em outra plataforma.</dd>
@@ -235,11 +236,11 @@
             <h3>App macOS</h3>
             <ol class="steps">
               <li><h4>Baixe o DMG</h4>
-                <p>Abra a <a href="https://github.com/mneves75/mncode/releases/latest">versão publicada mais recente</a> e baixe <code>mncode-0.1.18-pr.16076.111-arm64.dmg</code>. A mesma página traz um ZIP e o <code>SHA256SUMS</code>. Este arquivo serve apenas para Apple Silicon.</p>
+                <p>Abra a <a href="https://github.com/mneves75/mncode/releases/latest">versão publicada mais recente</a> e baixe <code>mncode-0.1.18-pr.16076.112-arm64.dmg</code>. A mesma página traz um ZIP e o <code>SHA256SUMS</code>. Este arquivo serve apenas para Apple Silicon.</p>
               </li>
               <li><h4>Confira o arquivo (opcional)</h4>
                 <p>Compare o resultado com a linha correspondente em <code>SHA256SUMS</code>.</p>
-                <pre><code>shasum -a 256 ~/Downloads/mncode-0.1.18-pr.16076.111-arm64.dmg</code></pre>
+                <pre><code>shasum -a 256 ~/Downloads/mncode-0.1.18-pr.16076.112-arm64.dmg</code></pre>
               </li>
               <li><h4>Instale e abra</h4>
                 <p>Abra o DMG, arraste o mncode para <strong>Applications</strong> (Aplicativos) e inicie o app. O app desktop inicia o próprio servidor local, então você pode pular o pareamento do navegador.</p>
@@ -270,7 +271,7 @@ mn --version</code></pre>
             <h4>Baixe a .110 e instale as dependências</h4>
             <pre><code>git clone https://github.com/mneves75/mncode.git
 cd mncode
-git checkout v0.1.18-pr.16076.111
+git checkout v0.1.18-pr.16076.112
 pnpm install</code></pre>
             <p>Para acompanhar as novidades em vez de ficar nesta versão exata, use <code>git checkout main</code>.</p>
             <h4>Inicie o servidor e o app web</h4>
@@ -1183,9 +1184,10 @@ Se faltar algo dentro do pedido, faça agora.</code></pre>
         <h3>Conecte um agente por MCP</h3>
         <p>Se o agente aceita servidores MCP locais, rode <code>relembra mcp-config</code> na pasta do projeto. Use o trecho gerado na configuração MCP do agente, abra uma nova sessão e repita a busca com a ferramenta <code>find</code>.</p>
         <details>
-          <summary>Como vai funcionar a integração opcional com bots?</summary>
-          <p>No servidor mncode, <code>MNCODE_RELEMBRA_BIN</code> indica o caminho absoluto do executável. <code>MNCODE_RELEMBRA_BOT_IDS</code> seleciona os <a href="#bots">bots</a> pelos IDs estáveis, separados por vírgula. Cada bot terá uma memória separada por projeto.</p>
-          <p>A versão do mncode disponível para download ainda não inclui essa integração. Para retomar tarefas sem Git, será preciso um Relembra com suporte a <code>RELEMBRA_HANDOFF_KEY</code>. A versão 0.2.0 do Relembra ainda exige Git para essa operação.</p>
+          <summary>Como ativar o Relembra só para os bots que eu escolher?</summary>
+          <p>No mncode <code>.112</code>, configure duas variáveis de ambiente no servidor. Em <code>MNCODE_RELEMBRA_BIN</code>, informe o caminho absoluto do executável. Em <code>MNCODE_RELEMBRA_BOT_IDS</code>, informe os IDs estáveis dos <a href="#bots">bots</a> escolhidos, separados por vírgulas. Reinicie o servidor e abra uma nova conversa com o bot.</p>
+          <p>Esses bots usam apenas o Relembra como memória. Cada bot tem uma memória separada por projeto. Peça ao bot que consulte uma decisão com <code>relembra_read</code>. Ele só pode salvar uma nota com <code>relembra_write</code> em um turno que você iniciar. As rotinas agendadas podem consultar as notas.</p>
+          <p>Para retomar o trabalho sem Git, rode <code>relembra handoff --help</code> no servidor. Se a ajuda listar <code>RELEMBRA_HANDOFF_KEY</code>, o bot pode salvar o ponto em que parou e retomar a tarefa no mesmo projeto. Caso contrário, esse recurso exige outra compilação do Relembra.</p>
         </details>
       </section>
 
@@ -1460,7 +1462,7 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
           <dt>Código-fonte</dt><dd>Pare o servidor com <code>Ctrl+C</code>, baixe a tag que você quer, reinstale e inicie de novo.</dd>
         </dl>
         <pre><code>git fetch --tags
-git checkout v0.1.18-pr.16076.111
+git checkout v0.1.18-pr.16076.112
 pnpm install
 ./node_modules/.bin/vp run dev --home-dir ~/.mncode-dev</code></pre>
         <h3>O que acontece com o trabalho em andamento</h3>
@@ -1480,14 +1482,25 @@ mn doctor --dry-run</code></pre>
 
       <section id="notas-de-versao">
         <h2>Notas de versão</h2>
-        <p>O que mudou para você em cada versão. Para <a href="#instalacao">baixar</a>, a mais nova é a <code>v0.1.18-pr.16076.111</code>. A <code>v0.1.18-pr.16076.109</code>, a <code>v0.1.18-pr.16076.108</code>, a <code>v0.1.18-pr.16076.105</code> e a <code>v0.1.17-pr.16076.101</code> são tags só de código-fonte. Pule da .86 à .90, porque as threads podem travar ao abrir. Para os tutoriais passo a passo, veja <a href="#novidades">Novidades</a>.</p>
+        <p>O que mudou para você em cada versão. Para <a href="#instalacao">baixar</a>, a mais nova é a <code>v0.1.18-pr.16076.112</code>. A <code>v0.1.18-pr.16076.109</code>, a <code>v0.1.18-pr.16076.108</code>, a <code>v0.1.18-pr.16076.105</code> e a <code>v0.1.17-pr.16076.101</code> são tags só de código-fonte. Pule da .86 à .90, porque as threads podem travar ao abrir. Para os tutoriais passo a passo, veja <a href="#novidades">Novidades</a>.</p>
         <div class="release-list">
           <div class="release-card is-latest">
+            <div class="release-head">
+              <h3>v0.1.18-pr.16076.112</h3>
+              <div class="release-meta">
+                <span>2026-12-29</span>
+                <span class="release-tag is-primary">Mais recente · download</span>
+              </div>
+            </div>
+            <p class="release-summary">Escolha quais bots usam o <a href="#relembra">Relembra como memória por projeto</a>. Scripts antigos podem usar 68 nomes originais de ferramentas do T3, como <code>t3_thread_list</code>, com as mesmas permissões dos equivalentes <code>mn_*</code>.</p>
+          </div>
+
+          <div class="release-card">
             <div class="release-head">
               <h3>v0.1.18-pr.16076.111</h3>
               <div class="release-meta">
                 <span>2026-12-29</span>
-                <span class="release-tag is-primary">Mais recente · download</span>
+                <span class="release-tag">download</span>
               </div>
             </div>
             <p class="release-summary"><a href="#modelo-temporario">Modelo temporário</a>. Peça um especialista se o mesmo comando falhar duas vezes. A mensagem seguinte usa o seu modelo habitual.</p>
@@ -1523,7 +1536,7 @@ mn doctor --dry-run</code></pre>
               <li><strong>Bots sem projeto (Scratch):</strong> crie e execute bots sem vincular um repositório antes, com projeto explícito quando informado ou atribuição segura em Scratch.</li>
               <li><strong>Controles de execução por bot e workspace:</strong> defina <em>Use worker agents</em> e <em>Track tasks &amp; questions</em> globalmente ou por bot, com retorno limpo para <em>Default</em> na interface e no MCP (aprovações de segurança e perguntas bloqueantes continuam ativas).</li>
               <li><strong>Status âmbar, salto rápido e envio de issues:</strong> destaque estático âmbar para <em>Needs you</em> / <em>Approval</em> / <em>Input</em>, botão flutuante fora da tela em Web e Mobile (Mobile-Nitro mantém aprovações fixadas acima do compositor), ação <em>Send to bot</em> filtrada por projeto compatível e traduções nos 11 idiomas.</li>
-              <li><strong>Base incluída:</strong> incorpora a <code>v0.1.18-pr.16076.108</code> (134 mudanças do T3 Code até <code>1a55a745089</code>, correções de retry do <code>mn bot send</code> e restart LaunchAgent no macOS). Tag só de código-fonte; incluída nos downloads da <code>v0.1.18-pr.16076.111</code>.</li>
+              <li><strong>Base incluída:</strong> incorpora a <code>v0.1.18-pr.16076.108</code> (134 mudanças do T3 Code até <code>1a55a745089</code>, correções de retry do <code>mn bot send</code> e restart LaunchAgent no macOS). Tag só de código-fonte; incluída nos downloads da <code>v0.1.18-pr.16076.112</code>.</li>
             </ul>
           </div>
 
@@ -2003,7 +2016,7 @@ mn doctor --dry-run</code></pre>
 
       <section id="comparativo">
         <h2>O que muda no fork?</h2>
-        <p><strong>O mncode v0.1.18-pr.16076.111 (MIT) é um fork independente e não oficial</strong> do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). Não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela.</p>
+        <p><strong>O mncode v0.1.18-pr.16076.112 (MIT) é um fork independente e não oficial</strong> do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). Não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela.</p>
         <table>
           <caption>Base compartilhada e recursos desta versão</caption>
           <thead><tr><th scope="col">Recurso</th><th scope="col">T3 Code</th><th scope="col">mncode</th></tr></thead>
@@ -2036,7 +2049,7 @@ mn doctor --dry-run</code></pre>
       </div>
       <footer>
         <div class="signature"><a class="brand" href="#visao-geral"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a><span><a href="https://github.com/mneves75">mneves75</a> · <a href="https://conhecendoia.com.br">Conhecendo IA</a></span></div>
-        <p>mncode v0.1.18-pr.16076.111 · Código sob licença MIT. Fork independente e não oficial derivado do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). O mncode não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela. Site oficial do projeto original em <a href="https://t3.codes">t3.codes</a>.</p>
+        <p>mncode v0.1.18-pr.16076.112 · Código sob licença MIT. Fork independente e não oficial derivado do código-fonte do <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT). O mncode não tem vínculo com a T3 Tools, Inc., nem é endossado ou mantido por ela. Site oficial do projeto original em <a href="https://t3.codes">t3.codes</a>.</p>
       </footer>
     </main>
   </div>

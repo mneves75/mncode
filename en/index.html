@@ -64,7 +64,7 @@
       <button id="menu" class="square" aria-controls="indice" aria-expanded="false" aria-label="Open menu" hidden><svg class="i"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button>
       <a class="brand" href="#overview"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a>
       <a class="publisher" href="https://conhecendoia.com.br">Conhecendo <b>IA</b></a>
-      <a class="version" href="#release-notes">v0.1.18-pr.16076.111</a>
+      <a class="version" href="#release-notes">v0.1.18-pr.16076.112</a>
       <a class="repo" href="https://github.com/mneves75/mncode" aria-label="mncode on GitHub"><svg class="i"><use href="#github"/></svg><span>GitHub</span><svg class="i"><use href="#external"/></svg></a>
       <a class="lang-switch" href="../?lang=pt" hreflang="pt-BR" lang="pt-BR" data-target-lang="pt-BR" aria-label="Ler em Português (BR)" title="Ler em Português (BR)"><span class="full">PT-BR</span><span class="short">PT</span></a>
       <button id="tema" class="square" aria-label="Use light theme" hidden>
@@ -137,7 +137,7 @@
         </figure>
         <div class="notice">
           <svg class="i"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9h.01"/></svg>
-          <p><strong>Independent, unofficial fork.</strong> mncode v0.1.18-pr.16076.111 (MIT) is derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
+          <p><strong>Independent, unofficial fork.</strong> mncode v0.1.18-pr.16076.112 (MIT) is derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
         </div>
         <h2>Why use mncode?</h2>
         <p>A thread brings together an agent's conversation and work. With Git worktrees, two agents can edit the same project in separate directories. Here is how to split one fix across three subscriptions.</p>
@@ -167,7 +167,7 @@
         <h2>What's new, and how to try it</h2>
         <p>These are the features mncode has added or reworked in its recent releases. Each name opens a step-by-step tutorial on this page. The last column tells you which copy of mncode you need.</p>
         <dl>
-          <dt>Download</dt><dd>Works in the ready-made <code>.111</code> files, and in a source build.</dd>
+          <dt>Download</dt><dd>Works in the ready-made <code>.112</code> files, and in a source build.</dd>
           <dt>Source</dt><dd>You <a href="#install">build it from source</a>.</dd>
         </dl>
         <p class="callout"><strong>New here?</strong> Do not start with this list. Follow <a href="#first-steps">your first 5 minutes</a>, then come back and try one feature at a time.</p>
@@ -201,6 +201,7 @@
           <thead><tr><th scope="col">Feature</th><th scope="col">What it does for you</th><th scope="col">Where</th></tr></thead>
           <tbody>
             <tr><th scope="row"><a href="#bots">Bots, playbooks, routines</a></th><td>Gives an agent a role, a memory, and a schedule</td><td>Download</td></tr>
+            <tr><th scope="row"><a href="#relembra">Relembra for bots</a></th><td>Keeps decisions separate by bot and project. Requires Relembra on the server.</td><td>Download</td></tr>
             <tr><th scope="row"><a href="#bots">Today, quiet hours, routing</a></th><td>Gathers what needs you and decides when to notify</td><td>Download</td></tr>
             <tr><th scope="row"><a href="#bots">Telegram with a pairing code</a></th><td>Sends messages to a bot from a private chat</td><td>Download</td></tr>
             <tr><th scope="row"><a href="#integrations">Bot messages from scripts</a></th><td>Talks to a bot from a terminal, CI, or any HTTP client</td><td>Download</td></tr>
@@ -224,7 +225,7 @@
         <h2>Installation</h2>
         <p>Install mncode on the machine where your agents will run. Download it ready-made, or build it yourself.</p>
         <dl>
-          <dt>Prebuilt: <code>v0.1.18-pr.16076.111</code></dt>
+          <dt>Prebuilt: <code>v0.1.18-pr.16076.112</code></dt>
           <dd>The quickest start, for macOS on Apple Silicon and Linux x64. It is the version GitHub marks as latest. Start here if you are new.</dd>
           <dt>From source</dt>
           <dd>The same apps, from tag .110, for changing the code, using the phone apps, or running on another platform.</dd>
@@ -235,11 +236,11 @@
             <h3>macOS app</h3>
             <ol class="steps">
               <li><h4>Download the DMG</h4>
-                <p>Open the <a href="https://github.com/mneves75/mncode/releases/latest">latest published release</a> and download <code>mncode-0.1.18-pr.16076.111-arm64.dmg</code>. The same page has a ZIP and <code>SHA256SUMS</code>. This build is for Apple Silicon only.</p>
+                <p>Open the <a href="https://github.com/mneves75/mncode/releases/latest">latest published release</a> and download <code>mncode-0.1.18-pr.16076.112-arm64.dmg</code>. The same page has a ZIP and <code>SHA256SUMS</code>. This build is for Apple Silicon only.</p>
               </li>
               <li><h4>Check the file (optional)</h4>
                 <p>Compare the result with the matching line in <code>SHA256SUMS</code>.</p>
-                <pre><code>shasum -a 256 ~/Downloads/mncode-0.1.18-pr.16076.111-arm64.dmg</code></pre>
+                <pre><code>shasum -a 256 ~/Downloads/mncode-0.1.18-pr.16076.112-arm64.dmg</code></pre>
               </li>
               <li><h4>Install and open it</h4>
                 <p>Open the DMG, drag mncode into <strong>Applications</strong>, and launch it. The desktop app starts its own local server, so you can skip browser pairing.</p>
@@ -270,7 +271,7 @@ mn --version</code></pre>
             <h4>Get .110 and install dependencies</h4>
             <pre><code>git clone https://github.com/mneves75/mncode.git
 cd mncode
-git checkout v0.1.18-pr.16076.111
+git checkout v0.1.18-pr.16076.112
 pnpm install</code></pre>
             <p>To follow new work instead of this exact version, use <code>git checkout main</code>.</p>
             <h4>Start the server and web app</h4>
@@ -1183,9 +1184,10 @@ If something inside the request is missing, do it now.</code></pre>
         <h3>Connect an agent over MCP</h3>
         <p>For agents that support local MCP servers, run <code>relembra mcp-config</code> in the project. Use the settings it prints in your agent’s MCP configuration, then start a new session and repeat the search with the <code>find</code> tool.</p>
         <details>
-          <summary>How will the optional bot integration work?</summary>
-          <p>On the mncode server, <code>MNCODE_RELEMBRA_BIN</code> points to the executable’s absolute path. <code>MNCODE_RELEMBRA_BOT_IDS</code> selects <a href="#bots">bots</a> by their stable IDs, separated by commas. Each bot will have separate memory for each project.</p>
-          <p>The current mncode download does not include this integration. Resuming work outside Git will require a Relembra build that supports <code>RELEMBRA_HANDOFF_KEY</code>. Relembra 0.2.0 still requires Git for that operation.</p>
+          <summary>How do I enable Relembra for selected bots?</summary>
+          <p>In mncode <code>.112</code>, set two environment variables on the server. Set <code>MNCODE_RELEMBRA_BIN</code> to the absolute path of the executable and <code>MNCODE_RELEMBRA_BOT_IDS</code> to the stable IDs of the <a href="#bots">bots</a> you choose, separated by commas. Restart the server and open a new bot thread.</p>
+          <p>These bots use only Relembra for memory. Each bot has a separate store for each project. Ask the bot to look up a decision with <code>relembra_read</code>. It can save a note with <code>relembra_write</code> only in a turn you start. Scheduled routines can read notes.</p>
+          <p>To resume work outside Git, run <code>relembra handoff --help</code> on the server. If the help lists <code>RELEMBRA_HANDOFF_KEY</code>, the bot can save a checkpoint and resume it in the same project. Otherwise, this feature requires a different Relembra build.</p>
         </details>
       </section>
 
@@ -1460,7 +1462,7 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
           <dt>Source build</dt><dd>Stop the server with <code>Ctrl+C</code>, then get the tag you want, reinstall, and start again.</dd>
         </dl>
         <pre><code>git fetch --tags
-git checkout v0.1.18-pr.16076.111
+git checkout v0.1.18-pr.16076.112
 pnpm install
 ./node_modules/.bin/vp run dev --home-dir ~/.mncode-dev</code></pre>
         <h3>What happens to work in progress</h3>
@@ -1480,14 +1482,25 @@ mn doctor --dry-run</code></pre>
 
       <section id="release-notes">
         <h2>Release notes</h2>
-        <p>What changed for you in each version. The newest version to <a href="#install">download</a> is <code>v0.1.18-pr.16076.111</code>. <code>v0.1.18-pr.16076.109</code>, <code>v0.1.18-pr.16076.108</code>, <code>v0.1.18-pr.16076.105</code>, and <code>v0.1.17-pr.16076.101</code> are source-only tags. Skip .86 through .90, because threads can hang when you open them. For step-by-step tutorials, see <a href="#whats-new">What's new</a>.</p>
+        <p>What changed for you in each version. The newest version to <a href="#install">download</a> is <code>v0.1.18-pr.16076.112</code>. <code>v0.1.18-pr.16076.109</code>, <code>v0.1.18-pr.16076.108</code>, <code>v0.1.18-pr.16076.105</code>, and <code>v0.1.17-pr.16076.101</code> are source-only tags. Skip .86 through .90, because threads can hang when you open them. For step-by-step tutorials, see <a href="#whats-new">What's new</a>.</p>
         <div class="release-list">
           <div class="release-card is-latest">
+            <div class="release-head">
+              <h3>v0.1.18-pr.16076.112</h3>
+              <div class="release-meta">
+                <span>2026-12-29</span>
+                <span class="release-tag is-primary">Latest · download</span>
+              </div>
+            </div>
+            <p class="release-summary">Choose which bots use <a href="#relembra">Relembra for project memory</a>. Existing scripts can use 68 original T3 tool names, including <code>t3_thread_list</code>, with the same permissions as their <code>mn_*</code> equivalents.</p>
+          </div>
+
+          <div class="release-card">
             <div class="release-head">
               <h3>v0.1.18-pr.16076.111</h3>
               <div class="release-meta">
                 <span>2026-12-29</span>
-                <span class="release-tag is-primary">Latest · download</span>
+                <span class="release-tag">download</span>
               </div>
             </div>
             <p class="release-summary"><a href="#temporary-model">Temporary model</a>. Ask for a specialist if the same command fails twice. Keep your usual model for the next prompt.</p>
@@ -1523,7 +1536,7 @@ mn doctor --dry-run</code></pre>
               <li><strong>Project-less Scratch bots:</strong> create and run bots without assigning a repository first, using explicit project pinning or safe Scratch auto-assignment.</li>
               <li><strong>Per-bot &amp; workspace execution controls:</strong> configure <em>Use worker agents</em> and <em>Track tasks &amp; questions</em> globally or per bot with clean reset back to <em>Default</em> across UI and MCP (security approvals and blocking prompts remain active).</li>
               <li><strong>Amber attention status, jump pill &amp; issue dispatch:</strong> static amber <em>Needs you</em> / <em>Approval</em> / <em>Input</em> thread states, offscreen jump pill on Web and Mobile (Mobile-Nitro pins approvals above the composer outside the scrolling list), project-compatible <em>Send to bot</em>, and 11-locale translations.</li>
-              <li><strong>Includes .108:</strong> builds on <code>v0.1.18-pr.16076.108</code> (134 upstream T3 Code changes through <code>1a55a745089</code>, <code>mn bot send</code> retry fixes, and macOS LaunchAgent auto-restart). Source-only tag; included in the <code>v0.1.18-pr.16076.111</code> downloads.</li>
+              <li><strong>Includes .108:</strong> builds on <code>v0.1.18-pr.16076.108</code> (134 upstream T3 Code changes through <code>1a55a745089</code>, <code>mn bot send</code> retry fixes, and macOS LaunchAgent auto-restart). Source-only tag; included in the <code>v0.1.18-pr.16076.112</code> downloads.</li>
             </ul>
           </div>
 
@@ -2003,7 +2016,7 @@ mn doctor --dry-run</code></pre>
 
       <section id="comparison">
         <h2>How mncode compares</h2>
-        <p><strong>mncode v0.1.18-pr.16076.111 (MIT) is an independent, unofficial fork</strong> of the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
+        <p><strong>mncode v0.1.18-pr.16076.112 (MIT) is an independent, unofficial fork</strong> of the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
         <table>
           <caption>Shared foundation and fork additions in this release</caption>
           <thead><tr><th scope="col">Capability</th><th scope="col">T3 Code</th><th scope="col">mncode</th></tr></thead>
@@ -2036,7 +2049,7 @@ mn doctor --dry-run</code></pre>
       </div>
       <footer>
         <div class="signature"><a class="brand" href="#overview"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a><span><a href="https://github.com/mneves75">mneves75</a> · <a href="https://conhecendoia.com.br">Conhecendo IA</a></span></div>
-        <p>mncode v0.1.18-pr.16076.111 · MIT-licensed source code. Independent, unofficial fork derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. Not affiliated with, endorsed by, or maintained by T3 Tools, Inc. Official upstream site at <a href="https://t3.codes">t3.codes</a>.</p>
+        <p>mncode v0.1.18-pr.16076.112 · MIT-licensed source code. Independent, unofficial fork derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. Not affiliated with, endorsed by, or maintained by T3 Tools, Inc. Official upstream site at <a href="https://t3.codes">t3.codes</a>.</p>
       </footer>
     </main>
   </div>
