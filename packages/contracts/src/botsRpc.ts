@@ -56,6 +56,9 @@ import {
   BotProposalsListInput,
   BotProposalsListResult,
   BotProposalsResolveInput,
+  BotRoomMutationResult,
+  BotRoomSendResult,
+  BotRoomsListResult,
   BotRoutineDeleteInput,
   BotRoutineDeleteResult,
   BotRoutineListInput,
@@ -75,8 +78,20 @@ import {
   BotTodaySetOverrideInput,
   BotTodaySetOverrideResult,
   BotUpdateInput,
+  BotWorkListResult,
+  BotWorkMutationResult,
 } from "./bots.ts";
-import { BotTodayDigestResult } from "./botAutomation.ts";
+import {
+  BotRoomArchiveInput,
+  BotRoomCreateInput,
+  BotRoomListInput,
+  BotRoomSendInput,
+  BotRoomUpdateInput,
+  BotTodayDigestResult,
+  BotWorkCancelInput,
+  BotWorkListInput,
+  BotWorkSpawnInput,
+} from "./botAutomation.ts";
 
 export const BOT_WS_METHODS = {
   botsSubscribe: "bots.subscribe",
@@ -119,6 +134,14 @@ export const BOT_WS_METHODS = {
   botsChannelsUpsert: "bots.channels.upsert",
   botsChannelsApprovePairing: "bots.channels.approvePairing",
   botsChannelsRevoke: "bots.channels.revoke",
+  botsRoomsList: "bots.rooms.list",
+  botsRoomsCreate: "bots.rooms.create",
+  botsRoomsUpdate: "bots.rooms.update",
+  botsRoomsArchive: "bots.rooms.archive",
+  botsRoomsSend: "bots.rooms.send",
+  botsWorkList: "bots.work.list",
+  botsWorkSpawn: "bots.work.spawn",
+  botsWorkCancel: "bots.work.cancel",
 } as const;
 
 const BotRpcError = Schema.Union([BotOperationError, EnvironmentAuthorizationError]);
@@ -364,6 +387,54 @@ const WsBotsChannelsRevokeRpc = Rpc.make(BOT_WS_METHODS.botsChannelsRevoke, {
   error: BotRpcError,
 });
 
+const WsBotsRoomsListRpc = Rpc.make(BOT_WS_METHODS.botsRoomsList, {
+  payload: BotRoomListInput,
+  success: BotRoomsListResult,
+  error: BotRpcError,
+});
+
+const WsBotsRoomsCreateRpc = Rpc.make(BOT_WS_METHODS.botsRoomsCreate, {
+  payload: BotRoomCreateInput,
+  success: BotRoomMutationResult,
+  error: BotRpcError,
+});
+
+const WsBotsRoomsUpdateRpc = Rpc.make(BOT_WS_METHODS.botsRoomsUpdate, {
+  payload: BotRoomUpdateInput,
+  success: BotRoomMutationResult,
+  error: BotRpcError,
+});
+
+const WsBotsRoomsArchiveRpc = Rpc.make(BOT_WS_METHODS.botsRoomsArchive, {
+  payload: BotRoomArchiveInput,
+  success: BotRoomMutationResult,
+  error: BotRpcError,
+});
+
+const WsBotsRoomsSendRpc = Rpc.make(BOT_WS_METHODS.botsRoomsSend, {
+  payload: BotRoomSendInput,
+  success: BotRoomSendResult,
+  error: BotRpcError,
+});
+
+const WsBotsWorkListRpc = Rpc.make(BOT_WS_METHODS.botsWorkList, {
+  payload: BotWorkListInput,
+  success: BotWorkListResult,
+  error: BotRpcError,
+});
+
+const WsBotsWorkSpawnRpc = Rpc.make(BOT_WS_METHODS.botsWorkSpawn, {
+  payload: BotWorkSpawnInput,
+  success: BotWorkMutationResult,
+  error: BotRpcError,
+});
+
+const WsBotsWorkCancelRpc = Rpc.make(BOT_WS_METHODS.botsWorkCancel, {
+  payload: BotWorkCancelInput,
+  success: BotWorkMutationResult,
+  error: BotRpcError,
+});
+
 export const BotWsRpcs = [
   WsBotsSubscribeRpc,
   WsBotsListRpc,
@@ -405,4 +476,12 @@ export const BotWsRpcs = [
   WsBotsChannelsUpsertRpc,
   WsBotsChannelsApprovePairingRpc,
   WsBotsChannelsRevokeRpc,
+  WsBotsRoomsListRpc,
+  WsBotsRoomsCreateRpc,
+  WsBotsRoomsUpdateRpc,
+  WsBotsRoomsArchiveRpc,
+  WsBotsRoomsSendRpc,
+  WsBotsWorkListRpc,
+  WsBotsWorkSpawnRpc,
+  WsBotsWorkCancelRpc,
 ] as const;

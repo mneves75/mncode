@@ -1,8 +1,15 @@
 import { AuthOrchestrationOperateScope, AuthOrchestrationReadScope } from "@t3tools/contracts/auth";
-import type { BotId, BotInboxItemId, ScheduledTaskId } from "@t3tools/contracts/baseSchemas";
 import type {
+  BotId,
+  BotInboxItemId,
+  ScheduledTaskId,
+  ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import type {
+  BotChannelKind,
   BotInstructionProposalStatus,
   BotNotificationMode,
+  BotWorkStatus,
 } from "@t3tools/contracts/botAutomation";
 import type { BotInboxItemStatus } from "@t3tools/contracts/bots";
 import type { ProviderApprovalDecision } from "@t3tools/contracts/providerPolicy";
@@ -557,14 +564,21 @@ const botChannelsCommand = Command.make("channels").pipe(
     Command.make("list", {
       ...projectLocationFlags,
       botId: Argument.String("bot-id"),
+      kind: Flag.Literals("kind", ["telegram", "whatsapp", "slack", "discord"] as const).pipe(
+        Flag.optional,
+      ),
       json: jsonFlag,
     }).pipe(
       Command.withHandler((flags) =>
         withRunningClient(flags, [AuthOrchestrationReadScope], (client) =>
           Effect.gen(function* () {
+            const channelKind: BotChannelKind | undefined = Option.getOrUndefined(flags.kind);
             const result = yield* client.bots.channelsList({
               headers: {},
-              payload: { botId: flags.botId as BotId },
+              payload: {
+                botId: flags.botId as BotId,
+                ...(channelKind !== undefined ? { channelKind } : {}),
+              },
             });
             if (flags.json) {
               yield* Console.log(formatJson(result));
@@ -613,6 +627,138 @@ const botChannelsCommand = Command.make("channels").pipe(
                 return;
               }
               yield* Console.log(`telegram configured=${result.configured}`);
+            }),
+          );
+        }),
+      ),
+    ),
+    Command.make("whatsapp-setup", {
+      ...projectLocationFlags,
+      botId: Argument.String("bot-id"),
+      phoneNumberId: Flag.String("phone-number-id").pipe(Flag.optional),
+      verifyToken: Flag.String("verify-token").pipe(Flag.optional),
+      tokenStdin: Flag.Boolean("token-stdin").pipe(
+        Flag.withDescription("Read Meta access token from stdin (never argv)."),
+        Flag.withDefault(false),
+      ),
+      secretStdin: Flag.Boolean("secret-stdin").pipe(
+        Flag.withDescription("Read Meta app secret from stdin (never argv)."),
+        Flag.withDefault(false),
+      ),
+      clearSecrets: Flag.Boolean("clear-secrets").pipe(Flag.withDefault(false)),
+      json: jsonFlag,
+    }).pipe(
+      Command.withHandler((flags) =>
+        Effect.gen(function* () {
+          if (flags.tokenStdin && flags.secretStdin) {
+            return yield* new BotCliError({
+              message:
+                "Pass --token-stdin or --secret-stdin one at a time (credentials merge incrementally).",
+            });
+          }
+          const botToken = flags.tokenStdin ? yield* readBoundedStdin() : undefined;
+          const webhookSecret = flags.secretStdin ? yield* readBoundedStdin() : undefined;
+          yield* withRunningClient(flags, [AuthOrchestrationOperateScope], (client) =>
+            Effect.gen(function* () {
+              const result = yield* client.bots.channelsUpsert({
+                headers: {},
+                payload: {
+                  botId: flags.botId as BotId,
+                  channelKind: "whatsapp",
+                  ...(botToken !== undefined ? { botToken } : {}),
+                  ...(webhookSecret !== undefined ? { webhookSecret } : {}),
+                  ...(Option.isSome(flags.phoneNumberId)
+                    ? { phoneNumberId: flags.phoneNumberId.value }
+                    : {}),
+                  ...(Option.isSome(flags.verifyToken)
+                    ? { verifyToken: flags.verifyToken.value }
+                    : {}),
+                  ...(flags.clearSecrets ? { clearSecrets: true } : {}),
+                },
+              });
+              yield* Console.log(
+                flags.json ? formatJson(result) : `whatsapp configured=${result.configured}`,
+              );
+            }),
+          );
+        }),
+      ),
+    ),
+    Command.make("slack-setup", {
+      ...projectLocationFlags,
+      botId: Argument.String("bot-id"),
+      tokenStdin: Flag.Boolean("token-stdin").pipe(
+        Flag.withDescription("Read Slack bot token from stdin (never argv)."),
+        Flag.withDefault(false),
+      ),
+      secretStdin: Flag.Boolean("secret-stdin").pipe(
+        Flag.withDescription("Read Slack signing secret from stdin (never argv)."),
+        Flag.withDefault(false),
+      ),
+      clearSecrets: Flag.Boolean("clear-secrets").pipe(Flag.withDefault(false)),
+      json: jsonFlag,
+    }).pipe(
+      Command.withHandler((flags) =>
+        Effect.gen(function* () {
+          if (flags.tokenStdin && flags.secretStdin) {
+            return yield* new BotCliError({
+              message:
+                "Pass --token-stdin or --secret-stdin one at a time (credentials merge incrementally).",
+            });
+          }
+          const botToken = flags.tokenStdin ? yield* readBoundedStdin() : undefined;
+          const signingSecret = flags.secretStdin ? yield* readBoundedStdin() : undefined;
+          yield* withRunningClient(flags, [AuthOrchestrationOperateScope], (client) =>
+            Effect.gen(function* () {
+              const result = yield* client.bots.channelsUpsert({
+                headers: {},
+                payload: {
+                  botId: flags.botId as BotId,
+                  channelKind: "slack",
+                  ...(botToken !== undefined ? { botToken } : {}),
+                  ...(signingSecret !== undefined ? { signingSecret } : {}),
+                  ...(flags.clearSecrets ? { clearSecrets: true } : {}),
+                },
+              });
+              yield* Console.log(
+                flags.json ? formatJson(result) : `slack configured=${result.configured}`,
+              );
+            }),
+          );
+        }),
+      ),
+    ),
+    Command.make("discord-setup", {
+      ...projectLocationFlags,
+      botId: Argument.String("bot-id"),
+      applicationPublicKey: Flag.String("public-key").pipe(Flag.optional),
+      tokenStdin: Flag.Boolean("token-stdin").pipe(
+        Flag.withDescription("Read Discord bot token from stdin (never argv)."),
+        Flag.withDefault(false),
+      ),
+      clearSecrets: Flag.Boolean("clear-secrets").pipe(Flag.withDefault(false)),
+      json: jsonFlag,
+    }).pipe(
+      Command.withHandler((flags) =>
+        Effect.gen(function* () {
+          const botToken = flags.tokenStdin ? yield* readBoundedStdin() : undefined;
+          yield* withRunningClient(flags, [AuthOrchestrationOperateScope], (client) =>
+            Effect.gen(function* () {
+              const result = yield* client.bots.channelsUpsert({
+                headers: {},
+                payload: {
+                  botId: flags.botId as BotId,
+                  channelKind: "discord",
+                  ...(botToken !== undefined ? { botToken } : {}),
+                  ...(Option.isSome(flags.applicationPublicKey)
+                    ? { applicationPublicKey: flags.applicationPublicKey.value }
+                    : {}),
+                  ...(flags.clearSecrets ? { clearSecrets: true } : {}),
+                },
+              });
+              yield* Console.log(
+                flags.json ? formatJson(result) : `discord configured=${result.configured}`,
+              );
             }),
           );
         }),
@@ -784,9 +930,208 @@ const botStatusCommand = Command.make("status", {
   ),
 );
 
+const botRoomsCommand = Command.make("rooms").pipe(
+  Command.withDescription("Manage lead-owned multi-bot rooms."),
+  Command.withSubcommands([
+    Command.make("list", {
+      ...projectLocationFlags,
+      leadBotId: Flag.String("lead-bot-id").pipe(Flag.optional),
+      includeArchived: Flag.Boolean("include-archived").pipe(Flag.withDefault(false)),
+      json: jsonFlag,
+    }).pipe(
+      Command.withHandler((flags) =>
+        withRunningClient(flags, [AuthOrchestrationReadScope], (client) =>
+          Effect.gen(function* () {
+            const result = yield* client.bots.roomsList({
+              headers: {},
+              payload: {
+                ...(Option.isSome(flags.leadBotId)
+                  ? { leadBotId: flags.leadBotId.value as BotId }
+                  : {}),
+                ...(flags.includeArchived ? { includeArchived: true } : {}),
+              },
+            });
+            if (flags.json) {
+              yield* Console.log(formatJson(result));
+              return;
+            }
+            for (const room of result.rooms) {
+              yield* Console.log(
+                `${room.id}\tlead=${room.leadBotId}\tparticipants=${room.participantBotIds.length}\t${room.name}`,
+              );
+            }
+          }),
+        ),
+      ),
+    ),
+    Command.make("create", {
+      ...projectLocationFlags,
+      name: Argument.String("name"),
+      leadBotId: Flag.String("lead-bot-id"),
+      participants: Flag.String("participants").pipe(
+        Flag.withDescription("Comma-separated participant bot IDs."),
+        Flag.optional,
+      ),
+      projectId: Flag.String("project-id").pipe(Flag.optional),
+      json: jsonFlag,
+    }).pipe(
+      Command.withHandler((flags) =>
+        withRunningClient(flags, [AuthOrchestrationOperateScope], (client) =>
+          Effect.gen(function* () {
+            const participantBotIds = Option.isSome(flags.participants)
+              ? flags.participants.value
+                  .split(",")
+                  .map((s) => s.trim())
+                  .filter(Boolean)
+                  .map((s) => s as BotId)
+              : undefined;
+            const result = yield* client.bots.roomsCreate({
+              headers: {},
+              payload: {
+                name: flags.name,
+                leadBotId: flags.leadBotId as BotId,
+                ...(participantBotIds ? { participantBotIds } : {}),
+                ...(Option.isSome(flags.projectId) ? { projectId: flags.projectId.value } : {}),
+              },
+            });
+            yield* Console.log(
+              flags.json
+                ? formatJson(result)
+                : `created room ${result.room.id} (${result.room.name})`,
+            );
+          }),
+        ),
+      ),
+    ),
+    Command.make("send", {
+      ...projectLocationFlags,
+      roomId: Argument.String("room-id"),
+      message: Argument.String("message"),
+      json: jsonFlag,
+    }).pipe(
+      Command.withHandler((flags) =>
+        withRunningClient(flags, [AuthOrchestrationOperateScope], (client) =>
+          Effect.gen(function* () {
+            const result = yield* client.bots.roomsSend({
+              headers: {},
+              payload: { roomId: flags.roomId, message: flags.message },
+            });
+            yield* Console.log(
+              flags.json
+                ? formatJson(result)
+                : `dispatched lead=${result.dispatchedToLead} bots=${result.dispatchedBotIds.join(",")}`,
+            );
+          }),
+        ),
+      ),
+    ),
+  ]),
+);
+
+const botWorkCommand = Command.make("work").pipe(
+  Command.withDescription("Spawn and inspect isolated git-worktree bot workers."),
+  Command.withSubcommands([
+    Command.make("list", {
+      ...projectLocationFlags,
+      botId: Flag.String("bot-id").pipe(Flag.optional),
+      parentThreadId: Flag.String("parent-thread-id").pipe(Flag.optional),
+      status: Flag.Literals("status", [
+        "queued",
+        "running",
+        "waiting_approval",
+        "completed",
+        "failed",
+        "cancelled",
+      ] as const).pipe(Flag.optional),
+      json: jsonFlag,
+    }).pipe(
+      Command.withHandler((flags) =>
+        withRunningClient(flags, [AuthOrchestrationReadScope], (client) =>
+          Effect.gen(function* () {
+            const status: BotWorkStatus | undefined = Option.getOrUndefined(flags.status);
+            const result = yield* client.bots.workList({
+              headers: {},
+              payload: {
+                ...(Option.isSome(flags.botId) ? { botId: flags.botId.value as BotId } : {}),
+                ...(Option.isSome(flags.parentThreadId)
+                  ? { parentThreadId: flags.parentThreadId.value as ThreadId }
+                  : {}),
+                ...(status !== undefined ? { status } : {}),
+              },
+            });
+            if (flags.json) {
+              yield* Console.log(formatJson(result));
+              return;
+            }
+            for (const item of result.items) {
+              yield* Console.log(
+                `${item.id}\t${item.status}\t${item.workerThreadId}\t${item.title}`,
+              );
+            }
+          }),
+        ),
+      ),
+    ),
+    Command.make("spawn", {
+      ...projectLocationFlags,
+      botId: Argument.String("bot-id"),
+      parentThreadId: Flag.String("parent-thread-id"),
+      projectId: Flag.String("project-id"),
+      title: Flag.String("title"),
+      prompt: Flag.String("prompt"),
+      baseRef: Flag.String("base-ref").pipe(Flag.optional),
+      branch: Flag.String("branch").pipe(Flag.optional),
+      json: jsonFlag,
+    }).pipe(
+      Command.withHandler((flags) =>
+        withRunningClient(flags, [AuthOrchestrationOperateScope], (client) =>
+          Effect.gen(function* () {
+            const result = yield* client.bots.workSpawn({
+              headers: {},
+              payload: {
+                botId: flags.botId as BotId,
+                parentThreadId: flags.parentThreadId as ThreadId,
+                projectId: flags.projectId,
+                title: flags.title,
+                prompt: flags.prompt,
+                ...(Option.isSome(flags.baseRef) ? { baseRef: flags.baseRef.value } : {}),
+                ...(Option.isSome(flags.branch) ? { branch: flags.branch.value } : {}),
+              },
+            });
+            yield* Console.log(
+              flags.json
+                ? formatJson(result)
+                : `spawned ${result.item.id} thread=${result.item.workerThreadId}`,
+            );
+          }),
+        ),
+      ),
+    ),
+    Command.make("cancel", {
+      ...projectLocationFlags,
+      workId: Argument.String("work-id"),
+      json: jsonFlag,
+    }).pipe(
+      Command.withHandler((flags) =>
+        withRunningClient(flags, [AuthOrchestrationOperateScope], (client) =>
+          Effect.gen(function* () {
+            const result = yield* client.bots.workCancel({
+              headers: {},
+              payload: { workId: flags.workId },
+            });
+            yield* Console.log(
+              flags.json ? formatJson(result) : `${result.item.id}\t${result.item.status}`,
+            );
+          }),
+        ),
+      ),
+    ),
+  ]),
+);
+
 export const botCommand = Command.make("bot").pipe(
   Command.withDescription(
-    "Manage bots, Today digest, inbox, proposals, routines, memory, channels, and automation sends.",
+    "Manage bots, Today digest, inbox, proposals, routines, memory, channels, rooms, work, and automation sends.",
   ),
   Command.withSubcommands([
     botListCommand,
@@ -799,6 +1144,8 @@ export const botCommand = Command.make("bot").pipe(
     botRoutinesCommand,
     botMemoryCommand,
     botChannelsCommand,
+    botRoomsCommand,
+    botWorkCommand,
     botSendCommand,
     botStatusCommand,
   ]),

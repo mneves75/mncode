@@ -42,6 +42,16 @@ import {
   type BotTodaySetOverrideInput,
   type BotUpdateInput,
 } from "@t3tools/contracts/bots";
+import type {
+  BotRoomArchiveInput,
+  BotRoomCreateInput,
+  BotRoomListInput,
+  BotRoomSendInput,
+  BotRoomUpdateInput,
+  BotWorkCancelInput,
+  BotWorkListInput,
+  BotWorkSpawnInput,
+} from "@t3tools/contracts/botAutomation";
 import { BOT_WS_METHODS } from "@t3tools/contracts/botsRpc";
 import * as Effect from "effect/Effect";
 
@@ -50,9 +60,12 @@ import type * as BotEventRouter from "../bots/BotEventRouter.ts";
 import type * as BotHandoffService from "../bots/BotHandoffService.ts";
 import type * as BotMemoryService from "../bots/BotMemoryService.ts";
 import type * as BotProposalsService from "../bots/BotProposalsService.ts";
+import type * as BotRoomService from "../bots/BotRoomService.ts";
 import type * as BotService from "../bots/BotService.ts";
 import type * as BotStore from "../bots/BotStore.ts";
 import type * as BotTodayService from "../bots/BotTodayService.ts";
+import type * as BotWorkService from "../bots/BotWorkService.ts";
+import type * as BotChannelRouter from "../bots/channels/BotChannelRouter.ts";
 import type * as TelegramChannelService from "../bots/channels/TelegramChannelAdapter.ts";
 
 export interface BotsWsHandlerDeps {
@@ -65,6 +78,9 @@ export interface BotsWsHandlerDeps {
   readonly botToday: BotTodayService.BotTodayService["Service"];
   readonly botProposals: BotProposalsService.BotProposalsService["Service"];
   readonly telegramChannels: TelegramChannelService.TelegramChannelService["Service"];
+  readonly channelRouter?: BotChannelRouter.BotChannelRouter["Service"];
+  readonly botRooms?: BotRoomService.BotRoomService["Service"];
+  readonly botWork?: BotWorkService.BotWorkService["Service"];
   readonly canViewRoutineWebhooks: boolean;
 }
 
@@ -232,14 +248,94 @@ export function makeBotsWsHandlers(deps: BotsWsHandlerDeps) {
     [BOT_WS_METHODS.botsProposalsResolve]: (input: BotProposalsResolveInput) =>
       deps.botProposals.resolve(input).pipe(Effect.map((proposal) => ({ proposal }))),
     [BOT_WS_METHODS.botsChannelsList]: (input: BotChannelsListInput) =>
-      deps.telegramChannels.listBindings(input.botId),
+      deps.channelRouter
+        ? deps.channelRouter.listBindings(input.botId, input.channelKind)
+        : deps.telegramChannels.listBindings(input.botId),
     [BOT_WS_METHODS.botsChannelsUpsert]: (input: BotChannelsUpsertInput) =>
-      deps.telegramChannels.configure(input),
+      deps.channelRouter
+        ? deps.channelRouter.configure(input)
+        : deps.telegramChannels.configure(input),
     [BOT_WS_METHODS.botsChannelsApprovePairing]: (input: BotChannelsApprovePairingInput) =>
-      deps.telegramChannels.approvePairing(input).pipe(Effect.map((binding) => ({ binding }))),
+      (deps.channelRouter
+        ? deps.channelRouter.approvePairing(input)
+        : deps.telegramChannels.approvePairing(input)
+      ).pipe(Effect.map((binding) => ({ binding }))),
     [BOT_WS_METHODS.botsChannelsRevoke]: (input: BotChannelsRevokeInput) =>
-      deps.telegramChannels
-        .revokeBinding(input.bindingId)
-        .pipe(Effect.map((binding) => ({ binding }))),
+      (deps.channelRouter
+        ? deps.channelRouter.revokeBinding(input.bindingId)
+        : deps.telegramChannels.revokeBinding(input.bindingId)
+      ).pipe(Effect.map((binding) => ({ binding }))),
+    [BOT_WS_METHODS.botsRoomsList]: (input: BotRoomListInput) =>
+      deps.botRooms
+        ? deps.botRooms.listRooms(input).pipe(Effect.map((rooms) => ({ rooms })))
+        : Effect.fail(
+            new BotOperationError({
+              code: "internal_error",
+              message: "BotRoomService unavailable.",
+            }),
+          ),
+    [BOT_WS_METHODS.botsRoomsCreate]: (input: BotRoomCreateInput) =>
+      deps.botRooms
+        ? deps.botRooms.createRoom(input).pipe(Effect.map((room) => ({ room })))
+        : Effect.fail(
+            new BotOperationError({
+              code: "internal_error",
+              message: "BotRoomService unavailable.",
+            }),
+          ),
+    [BOT_WS_METHODS.botsRoomsUpdate]: (input: BotRoomUpdateInput) =>
+      deps.botRooms
+        ? deps.botRooms.updateRoom(input).pipe(Effect.map((room) => ({ room })))
+        : Effect.fail(
+            new BotOperationError({
+              code: "internal_error",
+              message: "BotRoomService unavailable.",
+            }),
+          ),
+    [BOT_WS_METHODS.botsRoomsArchive]: (input: BotRoomArchiveInput) =>
+      deps.botRooms
+        ? deps.botRooms.archiveRoom(input).pipe(Effect.map((room) => ({ room })))
+        : Effect.fail(
+            new BotOperationError({
+              code: "internal_error",
+              message: "BotRoomService unavailable.",
+            }),
+          ),
+    [BOT_WS_METHODS.botsRoomsSend]: (input: BotRoomSendInput) =>
+      deps.botRooms
+        ? deps.botRooms.sendRoomMessage(input)
+        : Effect.fail(
+            new BotOperationError({
+              code: "internal_error",
+              message: "BotRoomService unavailable.",
+            }),
+          ),
+    [BOT_WS_METHODS.botsWorkList]: (input: BotWorkListInput) =>
+      deps.botWork
+        ? deps.botWork.listWork(input).pipe(Effect.map((items) => ({ items })))
+        : Effect.fail(
+            new BotOperationError({
+              code: "internal_error",
+              message: "BotWorkService unavailable.",
+            }),
+          ),
+    [BOT_WS_METHODS.botsWorkSpawn]: (input: BotWorkSpawnInput) =>
+      deps.botWork
+        ? deps.botWork.spawnWorktreeWorker(input).pipe(Effect.map((item) => ({ item })))
+        : Effect.fail(
+            new BotOperationError({
+              code: "internal_error",
+              message: "BotWorkService unavailable.",
+            }),
+          ),
+    [BOT_WS_METHODS.botsWorkCancel]: (input: BotWorkCancelInput) =>
+      deps.botWork
+        ? deps.botWork.cancelWork(input).pipe(Effect.map((item) => ({ item })))
+        : Effect.fail(
+            new BotOperationError({
+              code: "internal_error",
+              message: "BotWorkService unavailable.",
+            }),
+          ),
   } as const;
 }

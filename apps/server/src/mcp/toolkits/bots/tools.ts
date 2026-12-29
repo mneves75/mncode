@@ -9,6 +9,13 @@ import {
   TrimmedNonEmptyString,
 } from "@t3tools/contracts/baseSchemas";
 import {
+  BotRoom,
+  BotRoomCreateInput,
+  BotWorkItem,
+  BotWorkListInput,
+  BotWorkSpawnInput,
+} from "@t3tools/contracts/botAutomation";
+import {
   BotConnectedAppCatalogEntry,
   BotFactoryCreateInput,
   BotFactoryUpdateInput,
@@ -251,6 +258,7 @@ const BotManageTool = Tool.make("bot_manage", {
     deliveryMode: Schema.optional(BotRoutineUpsertInput.fields.deliveryMode),
     notificationMode: Schema.optional(BotRoutineUpsertInput.fields.notificationMode),
     endsAt: Schema.optional(BotRoutineUpsertInput.fields.endsAt),
+    gateScript: Schema.optional(BotRoutineUpsertInput.fields.gateScript),
     handoffId: Schema.optional(BotHandoffId),
     reason: Schema.optional(Schema.String),
     itemId: Schema.optional(BotInboxItemId),
@@ -264,6 +272,45 @@ const BotManageTool = Tool.make("bot_manage", {
 })
   .annotate(Tool.Title, "Manage mncode bots")
   .annotate(Tool.Destructive, true);
+
+const BotWorkSpawnTool = Tool.make("bot_work_spawn", {
+  ...shared,
+  description: "Spawn an isolated git-worktree worker thread linked under the bot's chat.",
+  parameters: BotWorkSpawnInput,
+  success: Schema.Struct({ item: BotWorkItem }),
+})
+  .annotate(Tool.Title, "Spawn bot worktree worker")
+  .annotate(Tool.Destructive, false);
+
+const BotWorkListTool = Tool.make("bot_work_list", {
+  ...shared,
+  description: "List isolated git-worktree workers spawned for bots or threads.",
+  parameters: BotWorkListInput,
+  success: Schema.Struct({ items: Schema.Array(BotWorkItem) }),
+})
+  .annotate(Tool.Title, "List bot work items")
+  .annotate(Tool.Readonly, true);
+
+const BotRoomCreateTool = Tool.make("bot_room_create", {
+  ...shared,
+  description: "Create a lead-owned multi-bot room with an explicit participant allowlist.",
+  parameters: BotRoomCreateInput,
+  success: Schema.Struct({ room: BotRoom }),
+})
+  .annotate(Tool.Title, "Create bot room")
+  .annotate(Tool.Destructive, false);
+
+const BotRoomListTool = Tool.make("bot_room_list", {
+  ...shared,
+  description: "List multi-bot rooms.",
+  parameters: Schema.Struct({
+    includeArchived: Schema.optional(Schema.Boolean),
+    leadBotId: Schema.optional(BotId),
+  }),
+  success: Schema.Struct({ rooms: Schema.Array(BotRoom) }),
+})
+  .annotate(Tool.Title, "List bot rooms")
+  .annotate(Tool.Readonly, true);
 
 export const BotsToolkit = Toolkit.make(
   BotListTool,
@@ -280,5 +327,9 @@ export const BotsToolkit = Toolkit.make(
   BotPlaybookSaveTool,
   BotHandoffCreateTool,
   BotConnectedAppsListTool,
+  BotWorkSpawnTool,
+  BotWorkListTool,
+  BotRoomCreateTool,
+  BotRoomListTool,
   BotManageTool,
 );

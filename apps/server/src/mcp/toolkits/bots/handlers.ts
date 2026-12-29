@@ -19,8 +19,10 @@ import * as BotEventRouter from "../../../bots/BotEventRouter.ts";
 import type { BotFactoryCaller, BotMutationOrigin } from "../../../bots/BotFactoryPolicy.ts";
 import * as BotHandoffService from "../../../bots/BotHandoffService.ts";
 import * as BotMemoryService from "../../../bots/BotMemoryService.ts";
+import * as BotRoomService from "../../../bots/BotRoomService.ts";
 import * as BotService from "../../../bots/BotService.ts";
 import * as BotStore from "../../../bots/BotStore.ts";
+import * as BotWorkService from "../../../bots/BotWorkService.ts";
 import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
 import * as ProjectStore from "../../../orchestration-v2/ProjectStore.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
@@ -809,6 +811,7 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
                     ? {}
                     : { notificationMode: input.notificationMode }),
                   ...(input.endsAt === undefined ? {} : { endsAt: input.endsAt }),
+                  ...(input.gateScript === undefined ? {} : { gateScript: input.gateScript }),
                 },
                 ctx.origin,
               )
@@ -891,5 +894,47 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
         }
       }),
     ),
+  ),
+  bot_work_spawn: McpToolAccess.writesEnvironment((input) =>
+    Effect.gen(function* () {
+      const workOpt = yield* Effect.serviceOption(BotWorkService.BotWorkService);
+      if (Option.isNone(workOpt)) {
+        return yield* invalidBot("BotWorkService is unavailable.");
+      }
+      const item = yield* workOpt.value
+        .spawnWorktreeWorker(input)
+        .pipe(Effect.mapError(mapBotError));
+      return { item };
+    }),
+  ),
+  bot_work_list: McpToolAccess.reads((input) =>
+    Effect.gen(function* () {
+      const workOpt = yield* Effect.serviceOption(BotWorkService.BotWorkService);
+      if (Option.isNone(workOpt)) {
+        return { items: [] };
+      }
+      const items = yield* workOpt.value.listWork(input).pipe(Effect.mapError(mapBotError));
+      return { items };
+    }),
+  ),
+  bot_room_create: McpToolAccess.writesEnvironment((input) =>
+    Effect.gen(function* () {
+      const roomsOpt = yield* Effect.serviceOption(BotRoomService.BotRoomService);
+      if (Option.isNone(roomsOpt)) {
+        return yield* invalidBot("BotRoomService is unavailable.");
+      }
+      const room = yield* roomsOpt.value.createRoom(input).pipe(Effect.mapError(mapBotError));
+      return { room };
+    }),
+  ),
+  bot_room_list: McpToolAccess.reads((input) =>
+    Effect.gen(function* () {
+      const roomsOpt = yield* Effect.serviceOption(BotRoomService.BotRoomService);
+      if (Option.isNone(roomsOpt)) {
+        return { rooms: [] };
+      }
+      const rooms = yield* roomsOpt.value.listRooms(input).pipe(Effect.mapError(mapBotError));
+      return { rooms };
+    }),
   ),
 });

@@ -77,7 +77,7 @@ export const BotAutomationSendResult = Schema.Struct({
 });
 export type BotAutomationSendResult = typeof BotAutomationSendResult.Type;
 
-export const BotChannelKind = Schema.Literals(["telegram"]);
+export const BotChannelKind = Schema.Literals(["telegram", "whatsapp", "slack", "discord"]);
 export type BotChannelKind = typeof BotChannelKind.Type;
 
 export const BotChannelPairingStatus = Schema.Literals(["pending", "approved", "revoked"]);
@@ -161,3 +161,100 @@ export type BotRoutineMetadata = typeof BotRoutineMetadata.Type;
 export const BOT_CHANNEL_PAIRING_CODE_HINT_LEN = 2;
 export const BOT_TODAY_TOP_LIMIT = 3;
 export const BOT_MAX_SMART_ROUTES_PER_HOUR = 3;
+
+export const BotRoom = Schema.Struct({
+  id: TrimmedNonEmptyString.check(Schema.isMaxLength(128)),
+  name: TrimmedNonEmptyString.check(Schema.isMaxLength(120)),
+  leadBotId: BotId,
+  threadId: Schema.NullOr(ThreadId),
+  participantBotIds: Schema.Array(BotId),
+  createdAt: IsoDateTime,
+  updatedAt: IsoDateTime,
+  archivedAt: Schema.NullOr(IsoDateTime),
+});
+export type BotRoom = typeof BotRoom.Type;
+
+export const BotRoomCreateInput = Schema.Struct({
+  name: TrimmedNonEmptyString.check(Schema.isMaxLength(120)),
+  leadBotId: BotId,
+  participantBotIds: Schema.optional(Schema.Array(BotId).check(Schema.isMaxLength(32))),
+  projectId: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(128))),
+  threadId: Schema.optional(ThreadId),
+});
+export type BotRoomCreateInput = typeof BotRoomCreateInput.Type;
+
+export const BotRoomUpdateInput = Schema.Struct({
+  roomId: TrimmedNonEmptyString.check(Schema.isMaxLength(128)),
+  name: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(120))),
+  participantBotIds: Schema.optional(Schema.Array(BotId).check(Schema.isMaxLength(32))),
+});
+export type BotRoomUpdateInput = typeof BotRoomUpdateInput.Type;
+
+export const BotRoomArchiveInput = Schema.Struct({
+  roomId: TrimmedNonEmptyString.check(Schema.isMaxLength(128)),
+});
+export type BotRoomArchiveInput = typeof BotRoomArchiveInput.Type;
+
+export const BotRoomListInput = Schema.Struct({
+  includeArchived: Schema.optional(Schema.Boolean),
+  leadBotId: Schema.optional(BotId),
+});
+export type BotRoomListInput = typeof BotRoomListInput.Type;
+
+export const BotRoomSendInput = Schema.Struct({
+  roomId: TrimmedNonEmptyString.check(Schema.isMaxLength(128)),
+  message: NonBlankRawString,
+});
+export type BotRoomSendInput = typeof BotRoomSendInput.Type;
+
+export const BotWorkStatus = Schema.Literals([
+  "queued",
+  "running",
+  "waiting_approval",
+  "completed",
+  "failed",
+  "cancelled",
+]);
+export type BotWorkStatus = typeof BotWorkStatus.Type;
+
+export const BotWorkItem = Schema.Struct({
+  id: TrimmedNonEmptyString.check(Schema.isMaxLength(128)),
+  botId: BotId,
+  parentThreadId: ThreadId,
+  workerThreadId: ThreadId,
+  projectId: TrimmedNonEmptyString.check(Schema.isMaxLength(128)),
+  branchName: Schema.NullOr(Schema.String),
+  worktreePath: Schema.NullOr(Schema.String),
+  status: BotWorkStatus,
+  title: TrimmedNonEmptyString.check(Schema.isMaxLength(200)),
+  summary: Schema.NullOr(Schema.String),
+  prUrl: Schema.NullOr(Schema.String),
+  createdAt: IsoDateTime,
+  updatedAt: IsoDateTime,
+  completedAt: Schema.NullOr(IsoDateTime),
+});
+export type BotWorkItem = typeof BotWorkItem.Type;
+
+export const BotWorkSpawnInput = Schema.Struct({
+  botId: BotId,
+  parentThreadId: ThreadId,
+  projectId: TrimmedNonEmptyString.check(Schema.isMaxLength(128)),
+  title: TrimmedNonEmptyString.check(Schema.isMaxLength(200)),
+  prompt: NonBlankRawString,
+  baseRef: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(200))),
+  branch: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(200))),
+});
+export type BotWorkSpawnInput = typeof BotWorkSpawnInput.Type;
+
+export const BotWorkListInput = Schema.Struct({
+  botId: Schema.optional(BotId),
+  parentThreadId: Schema.optional(ThreadId),
+  status: Schema.optional(BotWorkStatus),
+  limit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 500 }))),
+});
+export type BotWorkListInput = typeof BotWorkListInput.Type;
+
+export const BotWorkCancelInput = Schema.Struct({
+  workId: TrimmedNonEmptyString.check(Schema.isMaxLength(128)),
+});
+export type BotWorkCancelInput = typeof BotWorkCancelInput.Type;
