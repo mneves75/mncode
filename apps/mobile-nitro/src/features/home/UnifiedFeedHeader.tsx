@@ -20,16 +20,35 @@ import {
 import { Button } from "../../ui/Button.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
+import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme } from "../../ui/theme.ts";
 import { chooseOption } from "../../ui/uikit.ts";
 
-export function UnifiedFeedHeader(props: {
+export interface UnifiedFeedHeaderProps {
   readonly environments: ReadonlyArray<UnifiedFeedEnvironmentInput>;
   readonly selectedEnvironmentId: EnvironmentId | null;
   readonly onSelectEnvironment: (environmentId: EnvironmentId | null) => void;
   readonly onOpenThread: (environmentId: EnvironmentId, threadId: ThreadId, title: string) => void;
   readonly onOpenNewBot: (environmentId: EnvironmentId) => void;
-}) {
+}
+
+/** Wraps `UnifiedFeedHeader` with top/side safe-area insets when rendered outside a List. */
+export function SafeUnifiedFeedHeader(props: UnifiedFeedHeaderProps) {
+  const insets = useSafeArea("top", "left", "right");
+  return (
+    <View
+      layout={{
+        paddingTop: insets.top,
+        paddingLeft: insets.left,
+        paddingRight: insets.right,
+      }}
+    >
+      <UnifiedFeedHeader {...props} />
+    </View>
+  );
+}
+
+export function UnifiedFeedHeader(props: UnifiedFeedHeaderProps) {
   const m = useMessages();
   const theme = useTheme();
   const botsByEnvironment = useAtomValue(unifiedBotsByEnvironmentAtom);

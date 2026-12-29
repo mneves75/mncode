@@ -18,6 +18,7 @@ import { useMessages } from "../../i18n/messages.ts";
 import { botEnvironment, runBotCommand, useBotQuery } from "../../state/bots.ts";
 import { Button } from "../../ui/Button.tsx";
 import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
+import { SecureTextField } from "../../ui/SecureTextField.tsx";
 import { SegmentedControl } from "../../ui/SegmentedControl.tsx";
 import { useTheme } from "../../ui/theme.ts";
 
@@ -780,6 +781,7 @@ export function BotMultiChannelSection(props: {
   const [verifyToken, setVerifyToken] = useState("");
   const [publicKey, setPublicKey] = useState("");
   const [pairingCodes, setPairingCodes] = useState<Record<string, string>>({});
+  const [clearEpoch, setClearEpoch] = useState(0);
   const [busy, setBusy] = useState(false);
 
   const channelsQuery = useBotQuery(
@@ -818,10 +820,11 @@ export function BotMultiChannelSection(props: {
           : {}),
       },
     });
-    // Clear secrets immediately from client component memory after submit.
+    // Clear secrets immediately from client component memory and native fields after submit.
     setBotToken("");
     setWebhookSecret("");
     setVerifyToken("");
+    setClearEpoch((n) => n + 1);
     setBusy(false);
   };
 
@@ -847,43 +850,65 @@ export function BotMultiChannelSection(props: {
         <Text fontSize={13} fontWeight="semibold" color={theme.foreground}>
           {channelsQuery.data?.configured ? m(msg("Configured")) : m(msg("Set up channel"))}
         </Text>
-        <TextInput
-          defaultValue={botToken}
-          placeholder={m(msg("Bot / Access token"))}
-          onTextChanged={(c) => setBotToken(c.text)}
-          layout={{ minHeight: 36 }}
-        />
+        <View
+          style={{ background: theme.screen, cornerRadius: 10 }}
+          layout={{ paddingLeft: 10, paddingRight: 6 }}
+        >
+          <SecureTextField
+            key={`token-${channelKind}-${clearEpoch}`}
+            placeholder={m(msg("Bot / Access token"))}
+            onChangeText={setBotToken}
+          />
+        </View>
         {channelKind !== "discord" ? (
-          <TextInput
-            defaultValue={webhookSecret}
-            placeholder={
-              channelKind === "slack" ? m(msg("Signing secret")) : m(msg("Webhook / App secret"))
-            }
-            onTextChanged={(c) => setWebhookSecret(c.text)}
-            layout={{ minHeight: 36 }}
-          />
+          <View
+            style={{ background: theme.screen, cornerRadius: 10 }}
+            layout={{ paddingLeft: 10, paddingRight: 6 }}
+          >
+            <SecureTextField
+              key={`secret-${channelKind}-${clearEpoch}`}
+              placeholder={
+                channelKind === "slack" ? m(msg("Signing secret")) : m(msg("Webhook / App secret"))
+              }
+              onChangeText={setWebhookSecret}
+            />
+          </View>
         ) : (
-          <TextInput
-            defaultValue={publicKey}
-            placeholder={m(msg("Application public key (hex)"))}
-            onTextChanged={(c) => setPublicKey(c.text)}
-            layout={{ minHeight: 36 }}
-          />
+          <View
+            style={{ background: theme.screen, cornerRadius: 10 }}
+            layout={{ paddingLeft: 10, paddingRight: 10 }}
+          >
+            <TextInput
+              defaultValue={publicKey}
+              placeholder={m(msg("Application public key (hex)"))}
+              onTextChanged={(c) => setPublicKey(c.text)}
+              layout={{ minHeight: 40 }}
+            />
+          </View>
         )}
         {channelKind === "whatsapp" ? (
           <>
-            <TextInput
-              defaultValue={phoneNumberId}
-              placeholder={m(msg("Phone number ID"))}
-              onTextChanged={(c) => setPhoneNumberId(c.text)}
-              layout={{ minHeight: 36 }}
-            />
-            <TextInput
-              defaultValue={verifyToken}
-              placeholder={m(msg("Verify token"))}
-              onTextChanged={(c) => setVerifyToken(c.text)}
-              layout={{ minHeight: 36 }}
-            />
+            <View
+              style={{ background: theme.screen, cornerRadius: 10 }}
+              layout={{ paddingLeft: 10, paddingRight: 10 }}
+            >
+              <TextInput
+                defaultValue={phoneNumberId}
+                placeholder={m(msg("Phone number ID"))}
+                onTextChanged={(c) => setPhoneNumberId(c.text)}
+                layout={{ minHeight: 40 }}
+              />
+            </View>
+            <View
+              style={{ background: theme.screen, cornerRadius: 10 }}
+              layout={{ paddingLeft: 10, paddingRight: 6 }}
+            >
+              <SecureTextField
+                key={`verify-${channelKind}-${clearEpoch}`}
+                placeholder={m(msg("Verify token"))}
+                onChangeText={setVerifyToken}
+              />
+            </View>
           </>
         ) : null}
         <Button
