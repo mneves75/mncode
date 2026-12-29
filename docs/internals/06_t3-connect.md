@@ -87,6 +87,11 @@ OpenConnect splits control-plane and environment origins:
 
 ## Link lifetimes
 
+- A machine linked from the CLI links itself again on every start, so a removal has to outlast that.
+  The link request a restart sends says `renewOnly`, and the relay refuses it once the link is gone.
+  Only an explicit link command makes a new link.
+- `linkedAt` names one link: renewing keeps it, linking again after a removal changes it. A removal
+  carries the one the user saw, so a confirmation left open cannot take a newer link.
 - CLI authorization, desired exposure, and a running uplink have separate lifetimes: linking can
   record intent while stopped, and logout revokes cloud credentials without uninstalling the
   background service.
