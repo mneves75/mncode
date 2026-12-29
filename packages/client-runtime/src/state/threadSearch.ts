@@ -28,7 +28,8 @@ import {
 import { foldLatinDiacritics } from "@t3tools/shared/path";
 import { threadSearchPullRequests } from "@t3tools/shared/threadPullRequests";
 
-import { scopeThreadRef } from "../environment/scoped.ts";
+import { scopeThreadRef, scopedThreadKey } from "../environment/scoped.ts";
+import type { ArchivedSnapshotEntry } from "./archivedThreads.ts";
 import { threadKey } from "./entities.ts";
 import { presentThreadShell, type EnvironmentThreadShell } from "./models.ts";
 import { getThreadSortTimestamp } from "./threadSort.ts";
@@ -232,6 +233,138 @@ export function filterSearchableThreads<
   );
 }
 
+export const THREAD_SEARCH_STATUS_FILTERS = ["all", "active", "settled", "archived"] as const;
+export const ThreadSearchStatusFilter = Schema.Literals(THREAD_SEARCH_STATUS_FILTERS);
+export type ThreadSearchStatusFilter = typeof ThreadSearchStatusFilter.Type;
+export type ThreadSearchStatus = Exclude<ThreadSearchStatusFilter, "all">;
+
+type ThreadSearchStatusInput = Pick<
+  EnvironmentThreadShell,
+  "archivedAt" | "settledOverride" | "environmentId" | "id"
+>;
+
+export function resolveThreadSearchStatus(
+  thread: ThreadSearchStatusInput,
+  queuedThreadKeys?: ReadonlySet<string>,
+): ThreadSearchStatus {
+  if (thread.archivedAt !== null) return "archived";
+  if (
+    thread.settledOverride === "settled" &&
+    queuedThreadKeys?.has(scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))) !== true
+  ) {
+    return "settled";
+  }
+  return "active";
+}
+
+export function filterThreadsBySearchStatus<T extends ThreadSearchStatusInput>(
+  threads: ReadonlyArray<T>,
+  statusFilter: ThreadSearchStatusFilter,
+  queuedThreadKeys?: ReadonlySet<string>,
+): T[] {
+  if (statusFilter === "all") return [...threads];
+  if (statusFilter === "archived") return threads.filter((thread) => thread.archivedAt !== null);
+  return threads.filter(
+    (thread) => resolveThreadSearchStatus(thread, queuedThreadKeys) === statusFilter,
+  );
+}
+
+export function sortArchivedThreadsForSearch<
+  T extends Pick<EnvironmentThreadShell, "archivedAt" | "updatedAt" | "createdAt" | "id">,
+>(threads: ReadonlyArray<T>): T[] {
+  const archivedTime = (thread: T) =>
+    Date.parse(thread.archivedAt ?? thread.updatedAt ?? thread.createdAt) || 0;
+  return [...threads].sort(
+    (left, right) => archivedTime(right) - archivedTime(left) || left.id.localeCompare(right.id),
+  );
+}
+
+export function archivedSnapshotThreads(
+  snapshots: ReadonlyArray<ArchivedSnapshotEntry>,
+): EnvironmentThreadShell[] {
+  const threads = snapshots.flatMap((entry) =>
+    entry.snapshot.threads.map((thread) => presentThreadShell(entry.environmentId, thread)),
+  );
+  return filterWithoutMovedCopies(
+    threads,
+    (thread) =>
+      thread.archivedAt !== null &&
+      thread.delegatedFrom == null &&
+      isListedThreadLineage(thread.lineage),
+  );
+}
+
+export function archivedSnapshotEnvironmentIds(
+  environmentIds: ReadonlyArray<EnvironmentId>,
+  query: string,
+  statusFilter: ThreadSearchStatusFilter,
+  supportsArchivedSearch: (environmentId: EnvironmentId) => boolean,
+): EnvironmentId[] {
+  if (statusFilter !== "archived" || environmentIds.length === 0) return [];
+  if (query.trim().length < 2) return [...environmentIds];
+  return environmentIds.filter((id) => !supportsArchivedSearch(id));
+}
+
+export function mergeArchivedSearchThreads(
+  serverThreads: ReadonlyArray<EnvironmentThreadShell>,
+  snapshotThreads: ReadonlyArray<EnvironmentThreadShell>,
+): EnvironmentThreadShell[] {
+  const seen = new Set<string>();
+  const merged: EnvironmentThreadShell[] = [];
+  for (const thread of [...serverThreads, ...snapshotThreads]) {
+    const key = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(thread);
+  }
+  return merged;
+}
+
+export type ArchivedSearchLoadState =
+  | "idle"
+  | "loading-snapshots"
+  | "failed-snapshots"
+  | "failed-search";
+
+export function resolveArchivedSearchLoadState(input: {
+  readonly browsingArchived: boolean;
+  readonly totalEnvCount: number;
+  readonly snapshotEnvCount: number;
+  readonly snapshotsLoading: boolean;
+  readonly snapshotsError: boolean;
+  readonly searchPending: boolean;
+  readonly searchFailed: boolean;
+  readonly hasResults: boolean;
+}): ArchivedSearchLoadState {
+  const hasModernEnvs = !input.browsingArchived && input.totalEnvCount > input.snapshotEnvCount;
+  const snapshotsActive = input.snapshotEnvCount > 0;
+  if (snapshotsActive && input.snapshotsLoading && (!hasModernEnvs || !input.searchPending)) {
+    return "loading-snapshots";
+  }
+  if (input.hasResults) return "idle";
+  if (snapshotsActive && input.snapshotsError && (!hasModernEnvs || input.searchFailed)) {
+    return "failed-snapshots";
+  }
+  if (hasModernEnvs && input.searchFailed) return "failed-search";
+  if (snapshotsActive && input.snapshotsError) return "failed-snapshots";
+  return "idle";
+}
+
+export function hasPartialArchivedSearchFailure(input: {
+  readonly browsingArchived: boolean;
+  readonly totalEnvCount: number;
+  readonly snapshotEnvCount: number;
+  readonly snapshotsError: boolean;
+  readonly searchFailed: boolean;
+  readonly hasResults: boolean;
+}): boolean {
+  const hasModernEnvs = !input.browsingArchived && input.totalEnvCount > input.snapshotEnvCount;
+  return (
+    input.hasResults &&
+    ((input.snapshotEnvCount > 0 && input.snapshotsError) || (hasModernEnvs && input.searchFailed))
+  );
+}
+
 /**
  * The caller's project scope, which limits message hits on every environment, and how a search
  * reaches environments whose shells omit older settled threads (others ignore it): its names for
@@ -246,6 +379,7 @@ export const ThreadSearchScope = Schema.Struct({
   titlesOnly: Schema.optionalKey(Schema.Boolean),
   includeArchived: Schema.optionalKey(Schema.Boolean),
   archivedOnly: Schema.optionalKey(Schema.Boolean),
+  status: Schema.optionalKey(ThreadSearchStatusFilter),
   /** Asks each environment that cut its results for the rest, showing the cut ones meanwhile. */
   expanded: Schema.optionalKey(Schema.Boolean),
 });
@@ -340,8 +474,15 @@ export function threadSearchRemainder(
   return search.isExpanded ? "narrow" : "more";
 }
 
-const resultsAreCut = (result: OrchestrationV2SearchThreadsResult) =>
-  result.hasMore === true || result.hasMoreArchived === true;
+const resultsAreCut = (
+  result: OrchestrationV2SearchThreadsResult,
+  status: ThreadSearchStatusFilter = "all",
+) =>
+  status === "archived"
+    ? result.hasMoreArchived === true
+    : status === "active" || status === "settled"
+      ? result.hasMore === true
+      : result.hasMore === true || result.hasMoreArchived === true;
 
 /**
  * Message matches from every environment, plus, from environments whose shells omit older settled
@@ -381,6 +522,7 @@ export function createThreadSearchResultsAtomFamily<E>(options: {
       }
 
       const [environmentIds, query, scope = {}] = parsedKey.value;
+      const status: ThreadSearchStatusFilter = scope.status ?? "all";
       // The server needs a word of three or more letters to match messages.
       const searchMessages =
         scope.titlesOnly !== true && messageSearchTokens(query).long.length > 0;
@@ -413,10 +555,18 @@ export function createThreadSearchResultsAtomFamily<E>(options: {
             ...(envProjectIds === undefined ? {} : { projectIds: envProjectIds }),
           };
         } else {
-          const before = options.olderSettledBefore
-            ? get(options.olderSettledBefore(environmentId))
-            : null;
-          const wantArchived = scope.includeArchived === true && supportsArchived;
+          const includeOlderSettled = status === "all" || status === "settled";
+          const before =
+            includeOlderSettled && options.olderSettledBefore
+              ? get(options.olderSettledBefore(environmentId))
+              : null;
+          const wantArchived =
+            (status === "all" || status === "archived") &&
+            scope.includeArchived === true &&
+            supportsArchived;
+          if (status === "archived" && !(wantArchived && query.length >= 2)) {
+            continue;
+          }
           if (!searchMessages && before === null && !(wantArchived && query.length >= 2)) {
             continue;
           }
@@ -444,20 +594,22 @@ export function createThreadSearchResultsAtomFamily<E>(options: {
         if (AsyncResult.isFailure(result)) failures += 1;
         let value = AsyncResult.getOrElse(result, () => null);
         // Only a server that reports a cut knows how to read on past it.
-        if (scope.expanded === true && value !== null && resultsAreCut(value)) {
+        if (scope.expanded === true && value !== null && resultsAreCut(value, status)) {
           const cut = value;
           const rest = get(options.getSearchAtom(environmentId, { ...input, expanded: true }));
           isLoading ||= rest.waiting;
           value = AsyncResult.getOrElse(rest, () => cut);
         }
         if (value !== null) {
-          hasMore ||= resultsAreCut(value);
-          matches.push(...value.matches.map((match) => ({ ...match, environmentId })));
-          if (value.threads !== undefined && value.threads.length > 0) {
-            rows.push({
-              environmentId,
-              read: { snapshotSequence: value.snapshotSequence ?? 0, threads: value.threads },
-            });
+          hasMore ||= resultsAreCut(value, status);
+          if (status !== "archived") {
+            matches.push(...value.matches.map((match) => ({ ...match, environmentId })));
+            if (value.threads !== undefined && value.threads.length > 0) {
+              rows.push({
+                environmentId,
+                read: { snapshotSequence: value.snapshotSequence ?? 0, threads: value.threads },
+              });
+            }
           }
           if (value.archivedMatches !== undefined && value.archivedMatches.length > 0) {
             archivedMatches.push(

@@ -178,7 +178,10 @@ import {
   waitForProject,
 } from "../state/entities";
 import { visibleLinkedThreads } from "@t3tools/client-runtime/state/threads";
-import { filterSearchableThreads } from "@t3tools/client-runtime/state/thread-search";
+import {
+  filterSearchableThreads,
+  type ThreadSearchStatusFilter,
+} from "@t3tools/client-runtime/state/thread-search";
 import {
   resolveThreadActionProjectRef,
   startNewThreadFromContext,
@@ -262,6 +265,7 @@ import {
 } from "./CommandPalette.logic";
 import { resolveEnvironmentOptionLabel } from "./BranchToolbar.logic";
 import { CommandPaletteContent, type PendingInputSelection } from "./CommandPaletteContent";
+import { SearchStatusFilter } from "./SearchStatusFilter";
 import {
   selectCommandPaletteClientSettings,
   useEnvironmentLookups,
@@ -491,6 +495,7 @@ function OpenCommandPaletteDialog(props: {
   const [enteredSearch, setEnteredSearch] = useState<typeof searchState | null>(null);
   const deferredQuery = enteredSearch === searchState ? query : lazyQuery;
   const isActionsOnly = deferredQuery.startsWith(">");
+  const [threadStatusFilter, setThreadStatusFilter] = useState<ThreadSearchStatusFilter>("all");
   const [highlight] = useState(createPaletteHighlight);
   const setHighlightedItemValue = (value: string | null) => highlight.setState({ value });
   const [interactedSearchQuery, setInteractedSearchQuery] = useState<string | null>(null);
@@ -1145,11 +1150,14 @@ function OpenCommandPaletteDialog(props: {
     remainder: threadSearchRemainder,
     leadingMessageValue,
     now: searchNow,
+    hasLegacyArchivedSearch,
+    archivedSearchFailure,
     isSearchPending: isThreadSearchPending,
     isSearchFailed: isThreadSearchFailed,
   } = useCommandPaletteThreadItems({
     activeThread: activeThread ?? null,
     threadSearchQuery,
+    statusFilter: threadStatusFilter,
     hasInteractedWithResults:
       threadSearchQuery.length > 0 && interactedSearchQuery === threadSearchQuery,
   });
@@ -1171,6 +1179,7 @@ function OpenCommandPaletteDialog(props: {
     viewGeneration.current += 1;
     browseNavigation.invalidate();
     setPendingBrowseItemValue(null);
+    setThreadStatusFilter("all");
     dispatchSearch({ type: "push", view });
     highlightClearedRef.current = true;
     setHighlightedItemValue(null);
@@ -1217,6 +1226,9 @@ function OpenCommandPaletteDialog(props: {
       };
     }
     setQuery(resolvedQuery);
+    if (resolvedQuery.startsWith(">") && threadStatusFilter !== "all") {
+      setThreadStatusFilter("all");
+    }
     if (nextQuery === "" && currentView?.initialQuery) {
       popView();
     }
@@ -2424,6 +2436,7 @@ function OpenCommandPaletteDialog(props: {
           : allThreadItems,
       threadMessageItems: isLinkedThreadSearch ? [] : threadMessageItems,
       archivedThreadItems: isLinkedThreadSearch ? [] : archivedThreadItems,
+      ...(isLinkedThreadSearch ? {} : { threadStatusFilter }),
       ...(isLinkedThreadSearch ? {} : { threadLimit, remainder: threadSearchRemainder }),
       leadingMessageValue,
       now: searchNow,
@@ -3670,6 +3683,19 @@ function OpenCommandPaletteDialog(props: {
     <span className="text-muted-foreground text-xs">
       <T>Searching messages…</T>
     </span>
+  ) : archivedSearchFailure !== null &&
+    !isLinkedThreadSearch &&
+    !isBrowsing &&
+    resultRows.rows.length > 0 ? (
+    <span className="text-muted-foreground text-xs">
+      {archivedSearchFailure === "snapshots"
+        ? gt`Couldn't load archived threads`
+        : gt`Couldn't search thread messages.`}
+    </span>
+  ) : hasLegacyArchivedSearch && !isLinkedThreadSearch && !isBrowsing ? (
+    <span className="text-muted-foreground text-xs">
+      <T>Archived message search requires a newer server. Matching titles only.</T>
+    </span>
   ) : null;
 
   return (
@@ -3760,6 +3786,23 @@ function OpenCommandPaletteDialog(props: {
           {workspaceFolderError}
         </div>
       ) : null}
+      {!isSubmenu &&
+      !isBrowsing &&
+      !isActionsOnly &&
+      !isLinkedThreadSearch &&
+      newProjectFlow === null &&
+      addProjectCloneFlow === null &&
+      workspaceFolder === null ? (
+        <SearchStatusFilter
+          className="border-b border-border/60 px-3 py-1.5"
+          value={threadStatusFilter}
+          onChange={(next) => {
+            setThreadStatusFilter(next);
+            clearTypedHighlight();
+            markSearchInteracted();
+          }}
+        />
+      ) : null}
       {browseAccessError ? (
         <div role="alert" className="px-4 py-3 text-sm text-muted-foreground">
           {browseAccessError}
@@ -3803,7 +3846,12 @@ function OpenCommandPaletteDialog(props: {
                   : isThreadSearchPending
                     ? { emptyStateMessage: gt`Searching thread messages…` }
                     : isThreadSearchFailed
-                      ? { emptyStateMessage: gt`Couldn't search thread messages.` }
+                      ? {
+                          emptyStateMessage:
+                            archivedSearchFailure === "snapshots"
+                              ? gt`Couldn't load archived threads`
+                              : gt`Couldn't search thread messages.`,
+                        }
                       : {})}
         />
       </CommandPaletteThreadQueryContext>

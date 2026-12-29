@@ -18,6 +18,7 @@ import {
   filterSearchableThreads,
   insertLead,
   threadSearchSubject,
+  type ThreadSearchStatusFilter,
 } from "@t3tools/client-runtime/state/thread-search";
 import type { CommandPaletteLinkedThreads } from "../commandPaletteBus";
 import type { DraftId } from "../composerDraftStore";
@@ -630,6 +631,8 @@ export function filterCommandPaletteGroups(
     threadMessageItems?: ReadonlyArray<CommandPaletteActionItem>;
     /** Archived threads matching the query by title or message content. */
     archivedThreadItems?: ReadonlyArray<CommandPaletteActionItem>;
+    /** Restricts root results to threads with the given status. */
+    threadStatusFilter?: ThreadSearchStatusFilter;
     threadLimit?: number;
     /** Closes the results when matching threads were left out of them. */
     remainder?: {
@@ -660,6 +663,118 @@ export function filterCommandPaletteGroups(
   const isActionsFilter = input.query.startsWith(">");
   const searchQuery = isActionsFilter ? input.query.slice(1) : input.query;
   const normalizedQuery = foldSearchQuery(searchQuery);
+  const statusFilter: ThreadSearchStatusFilter =
+    !input.isInSubmenu && !isActionsFilter ? (input.threadStatusFilter ?? "all") : "all";
+  const statusFiltered = statusFilter !== "all";
+
+  if (statusFiltered) {
+    const statusLabel =
+      statusFilter === "archived"
+        ? resolve(msg("Archived"))
+        : statusFilter === "settled"
+          ? resolve(msg("Settled"))
+          : resolve(msg("Active"));
+    const remainderGroups: CommandPaletteGroup[] = input.remainder?.threadsCut
+      ? [{ value: "threads-remainder", label: "", items: [input.remainder.item] }]
+      : [];
+    if (statusFilter === "archived") {
+      const archivedItems = input.archivedThreadItems ?? [];
+      return archivedItems.length > 0
+        ? [
+            { value: "threads-archived", label: statusLabel, items: archivedItems },
+            ...remainderGroups,
+          ]
+        : remainderGroups;
+    }
+    if (normalizedQuery.length === 0) {
+      const limit = input.threadLimit ?? PALETTE_THREAD_LIMIT;
+      const items = input.threadSearchItems.slice(0, limit);
+      return items.length > 0 ? [{ value: "threads-search", label: statusLabel, items }] : [];
+    }
+    const now = input.now ?? Date.now();
+    const threadLimit = input.threadLimit ?? PALETTE_THREAD_LIMIT;
+    const messageItems = input.threadMessageItems ?? [];
+    const currentQuery = searchQuery.trim();
+    const phraseItems = messageItems.filter(
+      (item) =>
+        item.threadContentMatch?.query === currentQuery &&
+        isMessagePhraseMatch(item.threadContentMatch.quality),
+    );
+    const phraseValues = new Set(phraseItems.map((item) => item.value));
+    let threadsCut = input.remainder?.threadsCut ?? false;
+    const ranked = rankSearchGroups(
+      [
+        {
+          group: { value: "threads-search", label: statusLabel, items: input.threadSearchItems },
+          items: input.threadSearchItems,
+          limit: threadLimit + phraseValues.size + 1,
+        },
+      ],
+      (item, options) => rankPaletteItem(item, normalizedQuery, now, options),
+    );
+    const namePhrases: CommandPaletteGroup[] = [];
+    const groups: CommandPaletteGroup[] = [];
+    const contextOnly = new Set<string>();
+    for (const { group, ranked: entries } of ranked) {
+      const exactItems: Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> = [];
+      const items: Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> = [];
+      for (const { item, match } of entries.toSorted(
+        (left, right) =>
+          Number(left.item.secondary ?? false) - Number(right.item.secondary ?? false),
+      )) {
+        const namePhrase =
+          !item.secondary && phraseValues.size > 0 && isNamePhraseMatch(match.quality);
+        if (!namePhrase && phraseValues.has(item.value)) continue;
+        if (exactItems.length + items.length >= threadLimit) {
+          threadsCut = true;
+          break;
+        }
+        const matchHint = match.ranges.length === 0 ? match.explain?.() : undefined;
+        const result = matchHint ? { ...item, matchHint } : item;
+        (namePhrase ? exactItems : items).push(result);
+        if (match.contextOnly) contextOnly.add(item.value);
+      }
+      if (exactItems.length > 0) {
+        namePhrases.push({ ...group, value: `${group.value}-exact`, items: exactItems });
+      }
+      if (items.length > 0) groups.push({ ...group, items });
+    }
+    const nextRemainder: CommandPaletteGroup[] =
+      threadsCut && input.remainder
+        ? [{ value: "threads-remainder", label: "", items: [input.remainder.item] }]
+        : [];
+    const listed = new Set(
+      [...namePhrases, ...groups].flatMap((group) => group.items.map((item) => item.value)),
+    );
+    const phrases = phraseItems.filter((item) => !listed.has(item.value));
+    const unlistedMessages = messageItems.filter(
+      (item) => !listed.has(item.value) && !phraseValues.has(item.value),
+    );
+    const lead =
+      contextOnly.size === 0
+        ? undefined
+        : unlistedMessages.find((item) => item.value === input.leadingMessageValue);
+    const otherMessages = unlistedMessages.filter((item) => item !== lead);
+    const messageLabel = resolve(msg("In messages"));
+    return [
+      ...namePhrases,
+      ...(phrases.length > 0
+        ? [{ value: "threads-message-phrases", label: messageLabel, items: phrases }]
+        : []),
+      ...groups.map((group) =>
+        lead === undefined
+          ? group
+          : {
+              ...group,
+              items: insertLead(group.items, lead, (item) => contextOnly.has(item.value)),
+            },
+      ),
+      ...(otherMessages.length > 0
+        ? [{ value: "threads-messages", label: messageLabel, items: otherMessages }]
+        : []),
+      ...nextRemainder,
+    ];
+  }
 
   if (normalizedQuery.length === 0) {
     if (isActionsFilter) {

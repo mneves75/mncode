@@ -2,9 +2,15 @@
 
 All notable changes to **mncode** are documented in this file.
 
-## [0.1.18-pr.16076.110] - 2026-12-29
+## [0.1.18-pr.16076.111] - 2026-12-29
 
 - **A specialist for one prompt.** Start a message with `[auto-model model-id]` to request a temporary switch after two failures of the same command. Compatible Codex and Claude sessions check cache usage before switching and request the original model again when the command passes. Other providers can consult a specialist through delegation. See the [composer guide](docs/user/composer.md#use-a-specialist-for-one-prompt).
+
+## [0.1.18-pr.16076.110] - 2026-12-29
+
+- **Search by thread status across all surfaces:** filter searches by **All**, **Active**, **Settled**, or **Archived** in the web/desktop Sidebar and Command Palette, `apps/mobile` Home, navigation sidebar, and Command Palette, `apps/mobile-nitro` Home and Command Palette, and the `mn_thread_search` MCP tool (`status` filter).
+- **Browse without typing and clear status cues:** switching to Active, Settled, or Archived works even with an empty query (without triggering infinite older-settled pagination or mixing in pending tasks), keeps the status selector accessible above recent search history, badges Settled and Archived results in All mode, resets cleanly on Escape or `>` command mode, and translates all new copy across all 11 locales.
+- **Safer archived results & legacy-server fallback:** archived rows stay out of multi-select and bulk actions, archived snapshot browsing excludes subagents, remote delegates, side chats, workflow steps, and moved copies, mobile palettes rank full archived snapshots before slicing and preserve branch/PR/issue and server hits, and older servers without `archivedThreadSearch` keep title/metadata matching with clear loading, partial-failure, and title-only notices.
 
 ## [0.1.18-pr.16076.109] - 2026-12-29
 

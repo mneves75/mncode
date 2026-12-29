@@ -6,6 +6,7 @@ import { cdp, page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 
 import * as primaryAuth from "~/environments/primary/auth";
+import { refreshArchivedThreadsForEnvironment } from "~/lib/archivedThreadsState";
 import { useSearchQueryHistoryStore } from "~/searchQueryHistoryStore";
 import {
   ENVIRONMENT_ID,
@@ -193,4 +194,136 @@ it("widens the header icon buttons' touch targets without covering each other", 
   expect(hit(box.left + box.width / 2, box.bottom + 8)).toBe(newThread);
   const edge = projects.getBoundingClientRect();
   expect(hit(edge.right - 2, edge.top + edge.height / 2)).toBe(projects);
+});
+
+it("filters sidebar search results across All, Active, Settled, and Archived and resets on Escape", async () => {
+  const activeThread = threadWithHistory("search-active", 1);
+  const settledThread = { ...threadWithHistory("search-settled", 1), settled: true as const };
+  const archivedThread = { ...threadWithHistory("search-archived", 1), archived: true as const };
+  await using stack = new AsyncDisposableStack();
+  useSearchQueryHistoryStore.getState().clear();
+  stack.use(installFakeEnvironment([activeThread, settledThread, archivedThread]));
+  stack.use(
+    vi
+      .spyOn(primaryAuth, "resolveInitialServerAuthGateState")
+      .mockResolvedValue({ status: "authenticated" }),
+  );
+  await page.viewport(1400, 900);
+  const screen = stack.use(await openApp(`/${ENVIRONMENT_ID}/${activeThread.id}`));
+  await vi.waitFor(() => {
+    expect(screen.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${activeThread.id}`);
+  });
+
+  const search = screen.getByRole("combobox", { name: "Search threads" });
+  const results = screen.getByRole("listbox", { name: "Thread search results" });
+  const statusGroup = screen.getByRole("group", { name: "Filter chats by status" });
+
+  await search.click();
+  await userEvent.fill(search, "search-");
+  await expect.element(statusGroup).toBeVisible();
+  await expect.element(results.getByRole("option")).toHaveLength(3);
+  await expect
+    .element(
+      results
+        .getByRole("option", { name: new RegExp(settledThread.title) })
+        .getByText("Settled", { exact: true }),
+    )
+    .toBeVisible();
+
+  await statusGroup.getByRole("button", { name: "Active" }).click();
+  await expect.element(results.getByRole("option")).toHaveLength(1);
+  await expect
+    .element(results.getByRole("option", { name: new RegExp(activeThread.title) }))
+    .toBeVisible();
+
+  await statusGroup.getByRole("button", { name: "Settled" }).click();
+  await expect.element(results.getByRole("option")).toHaveLength(1);
+  await expect
+    .element(results.getByRole("option", { name: new RegExp(settledThread.title) }))
+    .toBeVisible();
+
+  await statusGroup.getByRole("button", { name: "Archived" }).click();
+  await expect.element(results.getByRole("option")).toHaveLength(1);
+  await expect
+    .element(results.getByRole("option", { name: new RegExp(archivedThread.title) }))
+    .toBeVisible();
+
+  await userEvent.keyboard("{Escape}");
+  await expect.element(search).toHaveValue("");
+  await expect
+    .element(statusGroup.getByRole("button", { name: "All" }))
+    .toHaveAttribute("aria-pressed", "true");
+});
+
+it("shows an error when archived snapshot loading fails on a legacy server", async () => {
+  const activeThread = threadWithHistory("legacy-fail-active", 1);
+  const archivedThread = {
+    ...threadWithHistory("legacy-fail-archived", 1),
+    archived: true as const,
+  };
+  await using stack = new AsyncDisposableStack();
+  useSearchQueryHistoryStore.getState().clear();
+  stack.use(
+    installFakeEnvironment([activeThread, archivedThread], {
+      archivedThreadSearch: false,
+      failArchivedSnapshot: true,
+    }),
+  );
+  refreshArchivedThreadsForEnvironment(ENVIRONMENT_ID);
+  stack.use(
+    vi
+      .spyOn(primaryAuth, "resolveInitialServerAuthGateState")
+      .mockResolvedValue({ status: "authenticated" }),
+  );
+  await page.viewport(1400, 900);
+  const screen = stack.use(await openApp(`/${ENVIRONMENT_ID}/${activeThread.id}`));
+  await vi.waitFor(() => {
+    expect(screen.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${activeThread.id}`);
+  });
+
+  const search = screen.getByRole("combobox", { name: "Search threads" });
+  const statusGroup = screen.getByRole("group", { name: "Filter chats by status" });
+
+  await search.click();
+  await statusGroup.getByRole("button", { name: "Archived" }).click();
+  await userEvent.fill(search, "le");
+  await expect.element(screen.getByText("Couldn't load archived threads")).toBeVisible();
+});
+
+it("keeps archived snapshot title matches on legacy servers without archived message search", async () => {
+  const activeThread = threadWithHistory("legacy-active", 1);
+  const archivedThread = { ...threadWithHistory("legacy-archived", 1), archived: true as const };
+  await using stack = new AsyncDisposableStack();
+  useSearchQueryHistoryStore.getState().clear();
+  stack.use(
+    installFakeEnvironment([activeThread, archivedThread], { archivedThreadSearch: false }),
+  );
+  refreshArchivedThreadsForEnvironment(ENVIRONMENT_ID);
+  stack.use(
+    vi
+      .spyOn(primaryAuth, "resolveInitialServerAuthGateState")
+      .mockResolvedValue({ status: "authenticated" }),
+  );
+  await page.viewport(1400, 900);
+  const screen = stack.use(await openApp(`/${ENVIRONMENT_ID}/${activeThread.id}`));
+  await vi.waitFor(() => {
+    expect(screen.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${activeThread.id}`);
+  });
+
+  const search = screen.getByRole("combobox", { name: "Search threads" });
+  const results = screen.getByRole("listbox", { name: "Thread search results" });
+  const statusGroup = screen.getByRole("group", { name: "Filter chats by status" });
+
+  await search.click();
+  await statusGroup.getByRole("button", { name: "Archived" }).click();
+  await userEvent.fill(search, "legacy-archived");
+  await expect.element(results.getByRole("option")).toHaveLength(1);
+  await expect
+    .element(results.getByRole("option", { name: new RegExp(archivedThread.title) }))
+    .toBeVisible();
+  await expect
+    .element(
+      screen.getByText("Archived message search requires a newer server. Matching titles only."),
+    )
+    .toBeVisible();
 });

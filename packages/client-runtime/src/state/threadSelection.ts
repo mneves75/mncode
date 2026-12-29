@@ -164,7 +164,8 @@ export function resolveBulkThreadActions(input: {
   const archive: EnvironmentThreadShell[] = [];
   const deleteTargets: EnvironmentThreadShell[] = [];
 
-  for (const thread of input.threads) {
+  const selectableThreads = input.threads.filter((thread) => thread.archivedAt === null);
+  for (const thread of selectableThreads) {
     const envId = thread.environmentId;
     const key = threadSelectionKey(thread);
     const canOperate = input.canOperateEnvironment(envId);
@@ -210,17 +211,19 @@ export function resolveBulkThreadActions(input: {
       : unsettle.length > 0
         ? "unsettle"
         : archive.length > 0 &&
-            input.threads.every(
+            selectableThreads.every(
               (thread) => !input.settlementEnvironmentIds.has(thread.environmentId),
             )
           ? "archive"
           : null;
 
   const secondaryAction: BulkSecondaryThreadAction =
-    input.threads.length > 0 && unsnooze.length === input.threads.length ? "unsnooze" : "snooze";
+    selectableThreads.length > 0 && unsnooze.length === selectableThreads.length
+      ? "unsnooze"
+      : "snooze";
 
   return {
-    selectedThreads: input.threads,
+    selectedThreads: selectableThreads,
     settle,
     unsettle,
     snooze,

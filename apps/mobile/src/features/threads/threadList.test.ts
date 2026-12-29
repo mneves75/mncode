@@ -1549,6 +1549,12 @@ describe("thread multi-select state and bulk action planning", () => {
       environmentId: legacyEnv,
       title: "Legacy",
     });
+    const archived = makeThread({
+      id: ThreadId.make("archived"),
+      title: "Archived",
+      archivedAt: "2026-06-01T12:00:00.000Z",
+      latestRun: completedRun,
+    });
 
     const supported = new Set([environmentId, triageOnlyEnv, readOnlyEnv]);
     const plan = (threads: ReadonlyArray<EnvironmentThreadShell>) =>
@@ -1582,6 +1588,15 @@ describe("thread multi-select state and bulk action planning", () => {
     expect(queuedOnly.unsettle).toEqual([]);
     expect(queuedOnly.primaryAction).toBeNull();
 
+    const archivedOnly = plan([archived]);
+    expect(archivedOnly.selectedThreads).toEqual([]);
+    expect(archivedOnly.primaryAction).toBeNull();
+    expect(archivedOnly.settle).toEqual([]);
+    expect(archivedOnly.pin).toEqual([]);
+    expect(archivedOnly.regenerateTitle).toEqual([]);
+    expect(archivedOnly.archive).toEqual([]);
+    expect(archivedOnly.delete).toEqual([]);
+
     const mixed = plan([
       active,
       settled,
@@ -1591,6 +1606,7 @@ describe("thread multi-select state and bulk action planning", () => {
       triageOnly,
       readOnly,
       legacy,
+      archived,
     ]);
     expect(mixed.primaryAction).toBe("settle");
     expect(mixed.secondaryAction).toBe("snooze");

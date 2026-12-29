@@ -1,4 +1,5 @@
 import { useGT } from "gt-react-native";
+import type { ReactNode } from "react";
 import {
   I18nManager,
   Platform,
@@ -18,6 +19,7 @@ import { useThreadSearchHistory } from "./useThreadSearchHistory";
 export function RecentSearchList(props: {
   readonly active: boolean;
   readonly onSelect: (query: string) => void;
+  readonly header?: ReactNode;
   readonly surface?: "screen" | "drawer";
   readonly contentInset?: Insets;
   readonly contentInsetAdjustmentBehavior?: "automatic" | "never";
@@ -52,6 +54,7 @@ export function RecentSearchList(props: {
         contentInset={props.contentInset}
         contentContainerStyle={props.contentContainerStyle}
       >
+        {props.header}
         {queries.map((query) => (
           <Pressable
             key={query}

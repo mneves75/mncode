@@ -291,6 +291,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
             ? {}
             : { includeArchived: input.includeArchived }),
           ...(input.allProjects === undefined ? {} : { allProjects: input.allProjects }),
+          ...(input.status === undefined ? {} : { status: input.status }),
         })
         .pipe(Effect.mapError(unavailable));
       return {

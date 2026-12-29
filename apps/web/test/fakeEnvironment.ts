@@ -145,11 +145,16 @@ const makeServerConfig = (
   keybindings: DEFAULT_RESOLVED_KEYBINDINGS,
 });
 let baseServerConfig = makeServerConfig([CODEX_PROVIDER]);
+let archivedThreadSearchOverride: boolean | undefined;
+let failArchivedSnapshotOverride = false;
 // A server only leaves threads out of the shell when it serves their families.
-const serverConfig = (): ServerConfig =>
-  threads.some((thread) => thread.olderSettled)
-    ? { ...baseServerConfig, shellThreadFamilies: true }
-    : baseServerConfig;
+const serverConfig = (): ServerConfig => ({
+  ...baseServerConfig,
+  ...(threads.some((thread) => thread.olderSettled) ? { shellThreadFamilies: true } : {}),
+  ...((archivedThreadSearchOverride ?? threads.some((thread) => thread.archived))
+    ? { archivedThreadSearch: true }
+    : {}),
+});
 
 const project: OrchestrationProjectShell = {
   id: PROJECT_ID,
@@ -243,6 +248,10 @@ export interface FakeThread {
   readonly providerSubagentOf?: ThreadId;
   /** Makes this an older settled thread the shell leaves out; only its family read returns it. */
   readonly olderSettled?: true;
+  /** Marks this thread settled in the shell snapshot. */
+  readonly settled?: true;
+  /** Marks this thread archived so only archived endpoints return it. */
+  readonly archived?: true;
   /** Makes this a thread whose snooze has ended, which the sidebar marks Woke until it is visited. */
   readonly woke?: true;
   /** Makes this a thread deleted on the server: the shell leaves it out and its detail says so. */
@@ -335,9 +344,9 @@ function shellOf(thread: FakeThread): OrchestrationV2ThreadShell {
     visibleItemCount: thread.items.length,
     createdAt: AT,
     updatedAt: AT,
-    archivedAt: null,
-    settledOverride: thread.olderSettled ? "settled" : null,
-    settledAt: thread.olderSettled ? AT : null,
+    archivedAt: thread.archived ? AT : null,
+    settledOverride: thread.olderSettled || thread.settled ? "settled" : null,
+    settledAt: thread.olderSettled || thread.settled ? AT : null,
     lastVisitedAt: AT,
     deletedAt: null,
     ...(thread.woke ? { snoozedAt: AT, snoozedUntil: WOKE_AT } : {}),
@@ -429,7 +438,9 @@ const shellSnapshot = (): OrchestrationV2ShellStreamItem => ({
     schemaVersion: 1,
     snapshotSequence: sequence,
     projects,
-    threads: threads.filter((thread) => !thread.olderSettled && !thread.deleted).map(shellOf),
+    threads: threads
+      .filter((thread) => !thread.olderSettled && !thread.deleted && !thread.archived)
+      .map(shellOf),
     archivedThreads: [],
   },
 });
@@ -532,6 +543,31 @@ const handlers: Record<string, RpcHandler> = {
       },
     );
   },
+  [ORCHESTRATION_V2_WS_METHODS.getArchivedShellSnapshot]: () =>
+    failArchivedSnapshotOverride
+      ? Effect.fail({ message: "Snapshot unavailable" })
+      : Effect.succeed({
+          snapshotSequence: sequence,
+          threads: threads.filter((thread) => thread.archived && !thread.deleted).map(shellOf),
+        }),
+  [ORCHESTRATION_V2_WS_METHODS.searchThreads]: (input: {
+    readonly query: string;
+    readonly includeArchived?: boolean;
+  }) => {
+    const query = input.query.trim().toLowerCase();
+    const archivedThreads = input.includeArchived
+      ? threads
+          .filter(
+            (thread) =>
+              thread.archived && !thread.deleted && thread.title.toLowerCase().includes(query),
+          )
+          .map(shellOf)
+      : [];
+    return Effect.succeed({
+      matches: [],
+      ...(archivedThreads.length > 0 ? { archivedThreads } : {}),
+    });
+  },
   [ORCHESTRATION_V2_WS_METHODS.getThreadFamily]: (input: { readonly threadId: ThreadId }) => {
     const rootOf = (thread: FakeThread) => parentOf(thread) ?? thread.id;
     const requested = threads.find((candidate) => candidate.id === input.threadId);
@@ -633,9 +669,13 @@ export function installFakeEnvironment(
     readonly scratchWorkspaceRoot?: string;
     /** Groups the project with its copy on another machine. */
     readonly repositoryIdentity?: OrchestrationProjectShell["repositoryIdentity"];
+    readonly archivedThreadSearch?: boolean;
+    readonly failArchivedSnapshot?: boolean;
   },
 ): Disposable {
   threads = fixtures;
+  archivedThreadSearchOverride = options?.archivedThreadSearch;
+  failArchivedSnapshotOverride = options?.failArchivedSnapshot === true;
   baseServerConfig = {
     ...makeServerConfig(
       options?.providers ?? [CODEX_PROVIDER],

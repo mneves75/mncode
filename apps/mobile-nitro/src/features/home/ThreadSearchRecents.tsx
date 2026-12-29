@@ -1,4 +1,5 @@
 import { msg } from "gt-i18n";
+import type { ReactNode } from "react";
 import { Platform } from "nitro-ui-core";
 import { ScrollView, ScrollViewContent, Text, View } from "nitro-ui-renderer";
 
@@ -13,6 +14,7 @@ export function ThreadSearchRecents(props: {
   readonly searches: ReadonlyArray<string>;
   /** In the sidebar it takes the drawer's gutter and muted colour, like the rows it replaces. */
   readonly sidebarPane: boolean;
+  readonly header?: ReactNode;
   readonly onSelect: (query: string) => void;
   readonly onClear: () => void;
 }) {
@@ -30,6 +32,7 @@ export function ThreadSearchRecents(props: {
       {...(ios ? { contentInsetAdjustmentBehavior: "never" as const } : {})}
     >
       <ScrollViewContent layout={{ paddingTop: (ios ? insets.top : 0) + 8, paddingBottom: 24 }}>
+        {props.header}
         {props.searches.map((query) => (
           <Pressable key={query} onPress={() => props.onSelect(query)}>
             <View
