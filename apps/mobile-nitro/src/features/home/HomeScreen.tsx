@@ -177,6 +177,7 @@ import { useTheme } from "../../ui/theme.ts";
 import { impactHaptic, isListScrolling, waitForScrollIdle } from "../../ui/uikit.ts";
 import { reviewPrompt } from "../appStore/reviewPrompt.ts";
 import { HostPressurePill } from "./HostPressurePill.tsx";
+import { UnifiedFeedHeader } from "./UnifiedFeedHeader.tsx";
 import * as Actions from "./threadListActions.ts";
 import { ThreadListSelectionBar } from "./ThreadListSelectionBar.tsx";
 import { ThreadSearchRecents } from "./ThreadSearchRecents.tsx";
@@ -2194,6 +2195,30 @@ function ChatsContent() {
           : {})}
         railCompose
       />
+      {!searching && !selectionMode ? (
+        <UnifiedFeedHeader
+          environments={filterEnvironments.map((environment) => ({
+            environmentId: environment.environmentId,
+            name: environment.environmentLabel,
+            connectionState: environment.connectionState,
+          }))}
+          selectedEnvironmentId={environmentFilter === "all" ? null : environmentFilter}
+          onSelectEnvironment={(environmentId) => saveFilters({ environmentId, projectKey: null })}
+          onOpenThread={(environmentId, threadId, title) =>
+            selectSplitDetail<DetailRoutes, "Thread">(stackNavigation, splitRole, "Thread", {
+              environmentId,
+              threadId,
+              title,
+              subtitle: "",
+            })
+          }
+          onOpenNewBot={(environmentId) =>
+            selectSplitDetail<DetailRoutes, "BotEditor">(stackNavigation, splitRole, "BotEditor", {
+              environmentId,
+            })
+          }
+        />
+      ) : null}
       {hasAnyThreads ? (
         chatsList
       ) : (

@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { createBotEnvironmentAtoms } from "@t3tools/client-runtime/state/bots";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { BotTodayDigestResult } from "@t3tools/contracts/botAutomation";
 import type { BotListInput, BotSummary } from "@t3tools/contracts/bots";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
@@ -76,3 +77,36 @@ export function useEnvironmentBots(
 export function useEnvironmentBotsPending(environmentId: EnvironmentId | null): boolean {
   return useAtomValue(botEnvironment.summariesPendingAtom(environmentId));
 }
+
+export const unifiedBotsByEnvironmentAtom: Atom.Atom<
+  ReadonlyMap<EnvironmentId, ReadonlyArray<BotSummary>>
+> = Atom.make((get) => {
+  const enabledIds = get(botsEnabledEnvironmentIdsAtom);
+  const map = new Map<EnvironmentId, ReadonlyArray<BotSummary>>();
+  for (const environmentId of enabledIds) {
+    map.set(
+      environmentId,
+      get(botEnvironment.summariesAtom(environmentId, { includeArchived: true })),
+    );
+  }
+  return map;
+}).pipe(Atom.withLabel("mobile-nitro:unified-bots-by-environment"));
+
+export const unifiedDigestsByEnvironmentAtom: Atom.Atom<
+  ReadonlyMap<EnvironmentId, BotTodayDigestResult>
+> = Atom.make((get) => {
+  const enabledIds = get(botsEnabledEnvironmentIdsAtom);
+  const map = new Map<EnvironmentId, BotTodayDigestResult>();
+  for (const environmentId of enabledIds) {
+    const result = get(
+      botEnvironment.todayGet({
+        environmentId,
+        input: { limit: 3, includeSnoozed: false },
+      }),
+    );
+    if (AsyncResult.isSuccess(result)) {
+      map.set(environmentId, result.value);
+    }
+  }
+  return map;
+}).pipe(Atom.withLabel("mobile-nitro:unified-digests-by-environment"));

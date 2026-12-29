@@ -1,7 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
-import { filterBotSummaries } from "@t3tools/client-runtime/state/bots";
+import {
+  filterBotSummaries,
+  findHatchBot,
+  groupBotNestedThreads,
+} from "@t3tools/client-runtime/state/bots";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { BotTodayTopic } from "@t3tools/contracts/botAutomation";
+import type { BotSummary } from "@t3tools/contracts/bots";
 import { msg } from "gt-i18n";
 import { useState } from "react";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
@@ -17,6 +22,7 @@ import {
   useEnvironmentBots,
   useEnvironmentBotsPending,
 } from "../../state/bots.ts";
+import { environmentThreadShells } from "../../state/threads.ts";
 import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
 import { Button } from "../../ui/Button.tsx";
 import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
@@ -203,18 +209,44 @@ export function BotsScreen() {
   const allBots = useEnvironmentBots(activeEnvironmentId);
   const pending = useEnvironmentBotsPending(activeEnvironmentId);
   const canCreate = useAtomValue(botEnvironment.create.permissionAtom(activeEnvironmentId));
+  const canCreateRoom = useAtomValue(
+    botEnvironment.roomsCreate.permissionAtom(activeEnvironmentId),
+  );
+  const roomsQuery = useBotQuery(
+    activeEnvironmentId === null
+      ? null
+      : botEnvironment.roomsList({ environmentId: activeEnvironmentId, input: {} }),
+  );
+  const [expandedBotIds, setExpandedBotIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [roomName, setRoomName] = useState("");
+  const hatchBot = findHatchBot(allBots);
   const visibleBots = filterBotSummaries(allBots, {
     archived: filter === "archived",
     query,
   });
+  const rooms = roomsQuery.data?.rooms ?? [];
 
-  const openThread = (environmentId: EnvironmentId, threadId: ThreadId) => {
+  const openThread = (environmentId: EnvironmentId, threadId: ThreadId, title?: string) => {
     navigation.push("Thread", {
       environmentId,
       threadId,
-      title: m(msg("Bot")),
+      title: title ?? m(msg("Bot")),
       subtitle: "",
     });
+  };
+
+  const openBotMainThread = async (environmentId: EnvironmentId, bot: BotSummary) => {
+    if (bot.mainThreadId !== null) {
+      openThread(environmentId, bot.mainThreadId, bot.name);
+      return;
+    }
+    const result = await runBotCommand(botEnvironment.ensureMainThread, {
+      environmentId,
+      input: { botId: bot.id },
+    });
+    if (result._tag === "Success") {
+      openThread(environmentId, result.value.threadId, bot.name);
+    }
   };
 
   return (
@@ -239,7 +271,7 @@ export function BotsScreen() {
             />
           ) : null}
 
-          <View key="actions" layout={{ flexDirection: "row", gap: 8 }}>
+          <View key="actions" layout={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
             <Button
               compact
               tone="primary"
@@ -251,6 +283,19 @@ export function BotsScreen() {
                   environmentId: activeEnvironmentId,
                 })
               }
+            />
+            <Button
+              compact
+              tone="secondary"
+              icon="sparkles"
+              label={hatchBot !== null ? m(msg("Open Hatch")) : m(msg("Set up Hatch"))}
+              onPress={() => {
+                if (hatchBot !== null) {
+                  void openBotMainThread(activeEnvironmentId, hatchBot);
+                } else {
+                  navigation.push("BotEditor", { environmentId: activeEnvironmentId });
+                }
+              }}
             />
           </View>
 
@@ -306,27 +351,167 @@ export function BotsScreen() {
             </GroupedSection>
           ) : (
             <GroupedSection key="list" separated title={m(msg("Bots"))}>
-              {visibleBots.map((bot) => (
-                <GroupedRow
-                  key={bot.id}
-                  icon="sparkles"
-                  title={bot.name}
-                  subtitle={`@${bot.handle} · ${bot.activity.replaceAll("_", " ")}`}
-                  detail={bot.unreadCount > 0 ? String(bot.unreadCount) : undefined}
-                  chevron
-                  onPress={() =>
-                    navigation.push("BotDetail", {
-                      environmentId: activeEnvironmentId,
-                      botId: bot.id,
-                      title: bot.name,
-                    })
-                  }
-                />
-              ))}
+              {visibleBots.map((bot) => {
+                const expanded = expandedBotIds.has(bot.id);
+                return (
+                  <View key={bot.id}>
+                    <GroupedRow
+                      icon="sparkles"
+                      title={bot.name}
+                      subtitle={`@${bot.handle} · ${bot.activity.replaceAll("_", " ")}`}
+                      detail={bot.unreadCount > 0 ? String(bot.unreadCount) : undefined}
+                      chevron
+                      onPress={() =>
+                        navigation.push("BotDetail", {
+                          environmentId: activeEnvironmentId,
+                          botId: bot.id,
+                          title: bot.name,
+                        })
+                      }
+                    />
+                    <View
+                      layout={{
+                        flexDirection: "row",
+                        gap: 8,
+                        paddingLeft: 16,
+                        paddingRight: 16,
+                        paddingBottom: 8,
+                      }}
+                    >
+                      <Button
+                        compact
+                        tone="secondary"
+                        icon="text.bubble"
+                        label={m(msg("Chat"))}
+                        onPress={() => void openBotMainThread(activeEnvironmentId, bot)}
+                      />
+                      <Button
+                        compact
+                        tone="secondary"
+                        label={expanded ? m(msg("Hide threads")) : m(msg("Threads"))}
+                        onPress={() =>
+                          setExpandedBotIds((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(bot.id)) next.delete(bot.id);
+                            else next.add(bot.id);
+                            return next;
+                          })
+                        }
+                      />
+                    </View>
+                    {expanded ? (
+                      <BotRowNestedThreadsNitro
+                        environmentId={activeEnvironmentId}
+                        bot={bot}
+                        onOpenThread={(threadId, title) =>
+                          openThread(activeEnvironmentId, threadId, title)
+                        }
+                      />
+                    ) : null}
+                  </View>
+                );
+              })}
             </GroupedSection>
           )}
+          <GroupedSection key="rooms" separated title={m(msg("Rooms"))}>
+            {rooms.length === 0 ? (
+              <GroupedRow title={m(msg("No rooms yet"))} />
+            ) : (
+              rooms.map((room) => (
+                <GroupedRow
+                  key={room.id}
+                  title={room.name}
+                  subtitle={m(msg`${{ count: room.participantBotIds.length }} bots`)}
+                  chevron
+                  onPress={() =>
+                    room.threadId !== null &&
+                    openThread(activeEnvironmentId, room.threadId, room.name)
+                  }
+                />
+              ))
+            )}
+          </GroupedSection>
+          {allBots.some((b) => b.archivedAt === null) ? (
+            <View
+              key="room-create"
+              style={{ background: theme.groupedCard, cornerRadius: 14 }}
+              layout={{
+                gap: 8,
+                paddingLeft: 12,
+                paddingRight: 12,
+                paddingTop: 12,
+                paddingBottom: 12,
+              }}
+            >
+              <TextInput
+                defaultValue={roomName}
+                placeholder={m(msg("New room name..."))}
+                onTextChanged={(c) => setRoomName(c.text)}
+                layout={{ minHeight: 36 }}
+              />
+              <Button
+                compact
+                tone="secondary"
+                label={m(msg("Create room"))}
+                disabled={!canCreateRoom || !roomName.trim()}
+                onPress={async () => {
+                  const lead = allBots.find((b) => b.archivedAt === null);
+                  if (!lead) return;
+                  const res = await runBotCommand(botEnvironment.roomsCreate, {
+                    environmentId: activeEnvironmentId,
+                    input: {
+                      name: roomName.trim(),
+                      leadBotId: lead.id,
+                      participantBotIds: allBots
+                        .filter((b) => b.archivedAt === null)
+                        .slice(0, 6)
+                        .map((b) => b.id),
+                    },
+                  });
+                  if (res._tag === "Success") setRoomName("");
+                }}
+              />
+            </View>
+          ) : null}
         </>
       )}
     </ScrollPage>
+  );
+}
+
+function BotRowNestedThreadsNitro(props: {
+  readonly environmentId: EnvironmentId;
+  readonly bot: BotSummary;
+  readonly onOpenThread: (threadId: ThreadId, title: string) => void;
+}) {
+  const m = useMessages();
+  const threadsQuery = useBotQuery(
+    botEnvironment.threadsList({
+      environmentId: props.environmentId,
+      input: { botId: props.bot.id, limit: 25 },
+    }),
+  );
+  const shells = useAtomValue(environmentThreadShells.threadShellsAtom);
+  const envShells = shells.filter((shell) => shell.environmentId === props.environmentId);
+  const entries = groupBotNestedThreads(
+    props.bot,
+    threadsQuery.data?.threads ?? [],
+    envShells,
+  ).flatNestedThreads.slice(0, 5);
+  if (entries.length === 0) {
+    return <GroupedRow title={m(msg("No nested threads"))} />;
+  }
+  return (
+    <>
+      {entries.map((entry) => (
+        <GroupedRow
+          key={entry.threadId}
+          title={entry.thread?.title ?? String(entry.threadId)}
+          subtitle={entry.origin}
+          chevron
+          onPress={() => props.onOpenThread(entry.threadId, entry.thread?.title ?? props.bot.name)}
+        />
+      ))}
+    </>
   );
 }

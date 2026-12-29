@@ -6,8 +6,6 @@ import {
   executionControlValueFromMode,
   formatNotificationModeLabel,
   formatQuietHoursSummary,
-  isValidTelegramPairingCode,
-  normalizeTelegramPairingCode,
   type BotExecutionControlMode,
 } from "@t3tools/client-runtime/state/bots";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
@@ -15,7 +13,7 @@ import type { BotSummary } from "@t3tools/contracts/bots";
 import { msg } from "gt-i18n";
 import { useState } from "react";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
-import { Text, TextInput, View } from "nitro-ui-renderer";
+import { Text, View } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
 import type { DetailRoutes } from "../../routes.ts";
@@ -26,8 +24,25 @@ import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { SegmentedControl } from "../../ui/SegmentedControl.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import {
+  BotAppsSection,
+  BotMemorySection,
+  BotMultiChannelSection,
+  BotPlaybooksSection,
+  BotRoutinesWritableSection,
+  BotWorkAndHandoffsSection,
+} from "./BotDetailSections.tsx";
 
-type DetailSection = "inbox" | "threads" | "routines" | "handoffs" | "channels" | "settings";
+type DetailSection =
+  | "inbox"
+  | "threads"
+  | "memory"
+  | "playbooks"
+  | "routines"
+  | "apps"
+  | "handoffs"
+  | "channels"
+  | "settings";
 
 export function BotDetailScreen() {
   const m = useMessages();
@@ -42,7 +57,6 @@ export function BotDetailScreen() {
 
   const [section, setSection] = useState<DetailSection>("inbox");
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [pairingCodes, setPairingCodes] = useState<Record<string, string>>({});
   const [actionError, setActionError] = useState<string | null>(null);
 
   const botQuery = useBotQuery(botEnvironment.get({ environmentId, input: { botId } }));
@@ -55,15 +69,6 @@ export function BotDetailScreen() {
   const threadsQuery = useBotQuery(
     botEnvironment.threadsList({ environmentId, input: { botId, limit: 25 } }),
   );
-  const routinesQuery = useBotQuery(
-    botEnvironment.routinesList({ environmentId, input: { botId } }),
-  );
-  const handoffsQuery = useBotQuery(
-    botEnvironment.handoffsList({ environmentId, input: { botId, limit: 25 } }),
-  );
-  const channelsQuery = useBotQuery(
-    botEnvironment.channelsList({ environmentId, input: { botId } }),
-  );
   const settingsQuery = useBotQuery(botEnvironment.settingsGet({ environmentId, input: {} }));
 
   const canEnsureMain = useAtomValue(botEnvironment.ensureMainThread.permissionAtom(environmentId));
@@ -72,9 +77,6 @@ export function BotDetailScreen() {
   const canDismiss = useAtomValue(botEnvironment.inboxDismiss.permissionAtom(environmentId));
   const canResolveProposal = useAtomValue(
     botEnvironment.proposalsResolve.permissionAtom(environmentId),
-  );
-  const canConfigureChannels = useAtomValue(
-    botEnvironment.channelsUpsert.permissionAtom(environmentId),
   );
   const canUpdateSettings = useAtomValue(
     botEnvironment.settingsUpdate.permissionAtom(environmentId),
@@ -137,9 +139,6 @@ export function BotDetailScreen() {
   const inboxItems = inboxQuery.data?.items ?? [];
   const proposals = proposalsQuery.data?.proposals ?? [];
   const threads = threadsQuery.data?.threads ?? [];
-  const routines = routinesQuery.data?.routines ?? [];
-  const handoffs = handoffsQuery.data?.handoffs ?? [];
-  const bindings = channelsQuery.data?.bindings ?? [];
   const quietLabel = formatQuietHoursSummary(bot.quietHours);
 
   return (
@@ -186,10 +185,10 @@ export function BotDetailScreen() {
           options={[
             { value: "inbox" as const, label: m(msg("Inbox")) },
             { value: "threads" as const, label: m(msg("Threads")) },
-            { value: "routines" as const, label: m(msg("Routines")) },
+            { value: "memory" as const, label: m(msg("Memory")) },
           ]}
           selected={
-            section === "inbox" || section === "threads" || section === "routines"
+            section === "inbox" || section === "threads" || section === "memory"
               ? section
               : undefined
           }
@@ -198,7 +197,21 @@ export function BotDetailScreen() {
         <SegmentedControl
           compact
           options={[
-            { value: "handoffs" as const, label: m(msg("Handoffs")) },
+            { value: "playbooks" as const, label: m(msg("Playbooks")) },
+            { value: "routines" as const, label: m(msg("Routines")) },
+            { value: "apps" as const, label: m(msg("Apps")) },
+          ]}
+          selected={
+            section === "playbooks" || section === "routines" || section === "apps"
+              ? section
+              : undefined
+          }
+          onSelect={setSection}
+        />
+        <SegmentedControl
+          compact
+          options={[
+            { value: "handoffs" as const, label: m(msg("Work")) },
             { value: "channels" as const, label: m(msg("Channels")) },
             { value: "settings" as const, label: m(msg("Settings")) },
           ]}
@@ -398,182 +411,30 @@ export function BotDetailScreen() {
         </GroupedSection>
       ) : null}
 
-      {section === "routines" ? (
-        <GroupedSection key="routines" separated title={m(msg("Routines"))}>
-          {routines.length === 0 ? (
-            <GroupedRow title={m(msg("No routines configured"))} />
-          ) : (
-            routines.map((routine) => (
-              <GroupedRow
-                key={routine.scheduledTaskId}
-                title={routine.task.title}
-                subtitle={`${routine.deliveryMode ?? "alongside"} · ${routine.notificationMode ?? "inbox_only"}`}
-                detail={routine.task.enabled ? m(msg("On")) : m(msg("Off"))}
-              />
-            ))
-          )}
-        </GroupedSection>
+      {section === "memory" ? (
+        <BotMemorySection environmentId={environmentId} botId={bot.id} />
       ) : null}
 
+      {section === "playbooks" ? (
+        <BotPlaybooksSection environmentId={environmentId} botId={bot.id} />
+      ) : null}
+
+      {section === "routines" ? (
+        <BotRoutinesWritableSection environmentId={environmentId} bot={bot} />
+      ) : null}
+
+      {section === "apps" ? <BotAppsSection environmentId={environmentId} /> : null}
+
       {section === "handoffs" ? (
-        <GroupedSection key="handoffs" separated title={m(msg("Handoffs"))}>
-          {handoffs.length === 0 ? (
-            <GroupedRow title={m(msg("No handoffs yet"))} />
-          ) : (
-            handoffs.map((handoff) => (
-              <GroupedRow
-                key={handoff.id}
-                title={handoff.status}
-                subtitle={handoff.summary ?? handoff.prompt}
-              />
-            ))
-          )}
-        </GroupedSection>
+        <BotWorkAndHandoffsSection
+          environmentId={environmentId}
+          bot={bot}
+          onOpenThread={openThread}
+        />
       ) : null}
 
       {section === "channels" ? (
-        <GroupedSection
-          key="channels"
-          separated
-          title={m(msg("Telegram channel"))}
-          footer={
-            channelsQuery.data?.configured
-              ? m(
-                  msg(
-                    "Webhook and bot token configured. Enter the code sent to Telegram to approve a pending peer.",
-                  ),
-                )
-              : m(
-                  msg(
-                    "Configure Telegram bot token and webhook secret on web or desktop settings.",
-                  ),
-                )
-          }
-        >
-          {bindings.length === 0 ? (
-            <GroupedRow title={m(msg("No paired peers"))} />
-          ) : (
-            bindings.map((binding) => {
-              const codeValue = pairingCodes[binding.id] ?? "";
-              const isPending = binding.pairingStatus === "pending";
-              const isBusy = busyId === binding.id;
-              return (
-                <View
-                  key={binding.id}
-                  layout={{
-                    flexDirection: "column",
-                    gap: 8,
-                    paddingLeft: 14,
-                    paddingRight: 14,
-                    paddingTop: 10,
-                    paddingBottom: 10,
-                  }}
-                >
-                  <View layout={{ flex: 1 }}>
-                    <Text
-                      fontSize={14}
-                      fontWeight="medium"
-                      color={theme.foreground}
-                      numberOfLines={1}
-                    >
-                      {binding.displayName ?? binding.externalPeerId}
-                    </Text>
-                    <Text fontSize={12} color={theme.muted} numberOfLines={2}>
-                      {`${binding.externalPeerId} · ${binding.externalChatId} · `}
-                      {binding.pairingStatus === "approved"
-                        ? m(msg("Approved"))
-                        : binding.pairingStatus === "revoked"
-                          ? m(msg("Revoked"))
-                          : m(msg("Pending"))}
-                      {binding.pairingCodeHint ? ` · **${binding.pairingCodeHint}` : ""}
-                    </Text>
-                  </View>
-                  {isPending ? (
-                    <TextInput
-                      key={`${binding.id}:${section}`}
-                      placeholder={m(msg("Pairing code"))}
-                      defaultValue={codeValue}
-                      onTextChanged={(change) =>
-                        setPairingCodes((prev) => ({ ...prev, [binding.id]: change.text }))
-                      }
-                      onBeforeTextChange={(edit) =>
-                        canConfigureChannels && !isBusy && edit.proposedText.length <= 8
-                          ? edit.proposedText
-                          : edit.text
-                      }
-                      layout={{
-                        height: 44,
-                        paddingLeft: 12,
-                        paddingRight: 12,
-                        borderWidth: 1,
-                      }}
-                      style={{
-                        background: theme.inputBackground,
-                        cornerRadius: 10,
-                        borderColor: theme.inputBorder,
-                      }}
-                    />
-                  ) : null}
-                  <View layout={{ flexDirection: "row", gap: 6 }}>
-                    {isPending ? (
-                      <Button
-                        compact
-                        tone="primary"
-                        label={m(msg("Approve"))}
-                        disabled={
-                          !canConfigureChannels || isBusy || !isValidTelegramPairingCode(codeValue)
-                        }
-                        onPress={async () => {
-                          const code = normalizeTelegramPairingCode(codeValue);
-                          if (!isValidTelegramPairingCode(code)) return;
-                          setBusyId(binding.id);
-                          setActionError(null);
-                          const result = await runBotCommand(
-                            botEnvironment.channelsApprovePairing,
-                            {
-                              environmentId,
-                              input: { bindingId: binding.id, pairingCode: code },
-                            },
-                          );
-                          setBusyId(null);
-                          if (result._tag === "Failure") {
-                            setActionError(m(msg("Could not approve Telegram pairing.")));
-                            return;
-                          }
-                          setPairingCodes((prev) => {
-                            const next = { ...prev };
-                            delete next[binding.id];
-                            return next;
-                          });
-                        }}
-                      />
-                    ) : null}
-                    {binding.pairingStatus !== "revoked" ? (
-                      <Button
-                        compact
-                        tone="secondary"
-                        label={m(msg("Revoke"))}
-                        disabled={!canConfigureChannels || isBusy}
-                        onPress={async () => {
-                          setBusyId(binding.id);
-                          setActionError(null);
-                          const result = await runBotCommand(botEnvironment.channelsRevoke, {
-                            environmentId,
-                            input: { bindingId: binding.id },
-                          });
-                          setBusyId(null);
-                          if (result._tag === "Failure") {
-                            setActionError(m(msg("Could not revoke Telegram pairing.")));
-                          }
-                        }}
-                      />
-                    ) : null}
-                  </View>
-                </View>
-              );
-            })
-          )}
-        </GroupedSection>
+        <BotMultiChannelSection environmentId={environmentId} botId={bot.id} />
       ) : null}
 
       {section === "settings" ? (
