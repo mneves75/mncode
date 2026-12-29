@@ -476,3 +476,79 @@ describe("buildThreadListRowItems time labels", () => {
     expect(invalidatedRows(before, after)).toBe(2);
   });
 });
+
+describe("buildThreadListItems searchStatusFilter", () => {
+  it("filters by active, settled, archived, and inserts archived header in all mode", () => {
+    const activeThread = { ...active!, id: ThreadId.make("active-t"), title: "Alpha active" };
+    const settledThread = {
+      ...settledOther!,
+      id: ThreadId.make("settled-t"),
+      title: "Alpha settled",
+      settledOverride: "settled" as const,
+    };
+    const archivedThread = {
+      ...active!,
+      id: ThreadId.make("archived-t"),
+      title: "Alpha archived",
+      archivedAt: "2026-06-01T12:00:00.000Z",
+    };
+
+    const allLayout = buildThreadListItems({
+      threads: [activeThread, settledThread],
+      archivedThreads: [archivedThread],
+      environmentId: null,
+      searchQuery: "alpha",
+      searchStatusFilter: "all",
+      now: NOW,
+    });
+    expect(allLayout.archivedSectionHeaderIndex).toBe(2);
+    expect(allLayout.items.map((item) => [item.thread.id, item.settled, item.archived])).toEqual([
+      ["active-t", false, false],
+      ["settled-t", true, false],
+      ["archived-t", false, true],
+    ]);
+    const allRows = buildThreadListRowItems({
+      items: allLayout.items,
+      pendingTasks: [],
+      archivedSectionHeaderIndex: allLayout.archivedSectionHeaderIndex ?? null,
+    });
+    expect(allRows.map((row) => row.type)).toEqual([
+      "list-thread",
+      "list-thread",
+      "list-search-section",
+      "list-thread",
+    ]);
+
+    const activeLayout = buildThreadListItems({
+      threads: [activeThread, settledThread],
+      archivedThreads: [archivedThread],
+      environmentId: null,
+      searchQuery: "",
+      searchStatusFilter: "active",
+      now: NOW,
+    });
+    expect(activeLayout.items.map((item) => item.thread.id)).toEqual(["active-t"]);
+    expect(activeLayout.archivedSectionHeaderIndex).toBeNull();
+
+    const settledLayout = buildThreadListItems({
+      threads: [activeThread, settledThread],
+      archivedThreads: [archivedThread],
+      environmentId: null,
+      searchQuery: "",
+      searchStatusFilter: "settled",
+      now: NOW,
+    });
+    expect(settledLayout.items.map((item) => item.thread.id)).toEqual(["settled-t"]);
+
+    const archivedLayout = buildThreadListItems({
+      threads: [activeThread, settledThread],
+      archivedThreads: [archivedThread],
+      environmentId: null,
+      searchQuery: "",
+      searchStatusFilter: "archived",
+      now: NOW,
+    });
+    expect(archivedLayout.items.map((item) => item.thread.id)).toEqual(["archived-t"]);
+    expect(archivedLayout.archivedSectionHeaderIndex).toBeNull();
+  });
+});

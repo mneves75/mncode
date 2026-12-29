@@ -43,6 +43,7 @@ import {
   type ThreadSelectionState,
 } from "@t3tools/client-runtime/state/thread-selection";
 import {
+  archivedSnapshotThreads,
   filterSearchableThreads,
   groupProjectIdsByEnvironment,
   leadFor,
@@ -54,6 +55,7 @@ import {
   type EnvironmentThreadSearchMatch,
   type ShownOrder,
   type ThreadSearchRemainder,
+  type ThreadSearchStatusFilter,
 } from "@t3tools/client-runtime/state/thread-search";
 import {
   deriveHomeEmptyState,
@@ -187,12 +189,15 @@ import {
 } from "../keyboard/hardwareKeyboardCommands.ts";
 import { PendingTaskRow } from "./PendingTaskRow.tsx";
 import { useScreenSize } from "../thread/embedWidth.ts";
+import { useArchivedThreadSnapshots } from "../../state/archivedThreads.ts";
 import {
   HomeEmptyState,
   ListEmptyCard,
   ProjectFolderHeader,
   ProjectFolderMoreRow,
   SearchRemainderRow,
+  SearchSectionHeader,
+  SearchStatusBar,
   SHELF_MIN_HEIGHT,
   ShelfHeader,
   ShowMoreRow,
@@ -272,6 +277,15 @@ type Rows = {
     readonly onShowMore: () => void;
     readonly sidebarPane: boolean;
   };
+  searchStatus: {
+    readonly value: ThreadSearchStatusFilter;
+    readonly onChange: (value: ThreadSearchStatusFilter) => void;
+    readonly inset: number;
+  };
+  searchSection: {
+    readonly label: string;
+    readonly sidebarPane: boolean;
+  };
   empty: { readonly title: string; readonly detail: string };
 };
 
@@ -324,6 +338,8 @@ const chatRenderers: ListRenderers<Rows> = {
     />
   ),
   searchRemainder: ({ item }) => <SearchRemainderRow {...item.data} />,
+  searchStatus: ({ item }) => <SearchStatusBar {...item.data} />,
+  searchSection: ({ item }) => <SearchSectionHeader {...item.data} />,
   empty: ({ item }) => <ListEmptyCard title={item.data.title} detail={item.data.detail} />,
 };
 
@@ -458,6 +474,10 @@ const rowContent: NonNullable<ListDataSourceConfig<Rows>["isContentEqualByType"]
     left.data.remainder === right.data.remainder &&
     left.data.onShowMore === right.data.onShowMore &&
     left.data.sidebarPane === right.data.sidebarPane,
+  searchStatus: (left, right) =>
+    left.data.value === right.data.value && left.data.inset === right.data.inset,
+  searchSection: (left, right) =>
+    left.data.label === right.data.label && left.data.sidebarPane === right.data.sidebarPane,
   empty: (left, right) =>
     left.data.title === right.data.title && left.data.detail === right.data.detail,
 };
@@ -474,6 +494,8 @@ function sameListItem<Key extends keyof Rows & string>(
     rowContent[next.type]?.(previous, next) === true
   );
 }
+
+const EMPTY_ENVIRONMENT_IDS: ReadonlyArray<EnvironmentId> = [];
 
 const NO_MATCHES: ReadonlyMap<string, EnvironmentThreadSearchMatch & { readonly leads: boolean }> =
   new Map();
@@ -496,18 +518,21 @@ function useThreadListSearchMatches(input: {
   readonly selectedThreadKey: string | null;
   readonly projectTitleByKey: ReadonlyMap<string, string>;
   readonly environmentLabelById: ReadonlyMap<EnvironmentId, string> | undefined;
+  readonly statusFilter?: ThreadSearchStatusFilter;
 }) {
   const { threads, projectRefs, projectTitleByKey, environmentLabelById } = input;
+  const statusFilter = input.statusFilter ?? "all";
   const [now] = useState(() => Date.now());
   const [shownOrder, setShownOrder] = useState<ShownOrder | null>(null);
   const scope = useMemo(
     () => ({
-      includeArchived: true,
+      includeArchived: statusFilter === "all" || statusFilter === "archived",
+      ...(statusFilter === "all" ? {} : { status: statusFilter }),
       ...(projectRefs === null
         ? {}
         : { projectIdsByEnvironment: groupProjectIdsByEnvironment(projectRefs) }),
     }),
-    [projectRefs],
+    [projectRefs, statusFilter],
   );
   const search = useThreadSearch(input.environmentIds, input.query, scope);
   const hasMatches = search.matches.length > 0;
@@ -734,6 +759,16 @@ function ChatsContent() {
   }, []);
   const searchField = useSearchField();
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchStatusFilter, setSearchStatusFilter] = useState<ThreadSearchStatusFilter>("all");
+  const [wasSearchOpen, setWasSearchOpen] = useState(false);
+  if (wasSearchOpen !== searchOpen) {
+    setWasSearchOpen(searchOpen);
+    if (!searchOpen && !searching && searchStatusFilter !== "all") {
+      setSearchStatusFilter("all");
+    }
+  }
+  const showSearchStatusFilter = searchOpen || searching || searchStatusFilter !== "all";
+  const browseArchived = searchStatusFilter === "archived" && searchQuery.length < 2;
 
   // apps/mobile's list chips: one machine or all, one project group or all, saved across launches.
   const connectedEnvironments = environments.filter(
@@ -906,6 +941,9 @@ function ChatsContent() {
   );
   const environmentCount = environments.length;
   const searchEnvironmentLabelById = environmentCount > 1 ? labelByEnvironmentId : undefined;
+  const archivedSnapshots = useArchivedThreadSnapshots(
+    focused && browseArchived ? searchEnvironmentIds : EMPTY_ENVIRONMENT_IDS,
+  );
   const {
     search: threadSearch,
     searchMatches,
@@ -919,11 +957,17 @@ function ChatsContent() {
     selectedThreadKey,
     projectTitleByKey: searchProjectTitleByKey,
     environmentLabelById: searchEnvironmentLabelById,
+    statusFilter: searchStatusFilter,
   });
+  const archivedThreadsForList = useMemo(
+    () =>
+      browseArchived ? archivedSnapshotThreads(archivedSnapshots.snapshots) : archivedSearchThreads,
+    [archivedSearchThreads, archivedSnapshots.snapshots, browseArchived],
+  );
 
   const [settledVisibleCount, setSettledVisibleCount] = useState(THREAD_LIST_SETTLED_INITIAL_COUNT);
   const [selection, setSelection] = useState<ThreadSelectionState>(IDLE_THREAD_SELECTION);
-  const settledResetKey = `${environmentFilter}:${projectFilter}:${searchQuery}`;
+  const settledResetKey = `${environmentFilter}:${projectFilter}:${searchQuery}:${searchStatusFilter}`;
   const [lastSettledResetKey, setLastSettledResetKey] = useState(settledResetKey);
   const resetSelection = lastSettledResetKey !== settledResetKey;
   if (resetSelection) {
@@ -1058,8 +1102,9 @@ function ChatsContent() {
         environmentId: environmentFilter === "all" ? null : environmentFilter,
         projectRefs,
         searchQuery: query,
+        searchStatusFilter,
         messageMatches: searchMatches,
-        archivedThreads: archivedSearchThreads,
+        archivedThreads: archivedThreadsForList,
         archivedMatchedThreadKeys,
         projectTitleByKey: searchProjectTitleByKey,
         ...(searchEnvironmentLabelById === undefined
@@ -1085,8 +1130,9 @@ function ChatsContent() {
       environmentFilter,
       projectRefs,
       query,
+      searchStatusFilter,
       searchMatches,
-      archivedSearchThreads,
+      archivedThreadsForList,
       archivedMatchedThreadKeys,
       searchProjectTitleByKey,
       searchEnvironmentLabelById,
@@ -1138,6 +1184,7 @@ function ChatsContent() {
         settledCount: layout.settledCount,
         settledShelfExpanded,
         settledShelfHeaderIndex: layout.settledShelfHeaderIndex,
+        archivedSectionHeaderIndex: layout.archivedSectionHeaderIndex,
         snoozeLabelNow,
         moveAvailability,
         groupHeadings: layout.groupHeadings,
@@ -1363,6 +1410,7 @@ function ChatsContent() {
         searchMatch,
         // Only rows that show the query get it, so a new one does not render the others.
         searchQuery: searchMatch ? rowSearchQuery : "",
+        showStatusBadge: searchStatusFilter === "all" && searching,
         threadSwipes: preferences.threadSwipes,
         titleQuery: searchQuery,
         rowLayout: threadRowLayout,
@@ -1393,6 +1441,8 @@ function ChatsContent() {
       searchMatches,
       rowSearchQuery,
       searchQuery,
+      searchStatusFilter,
+      searching,
       threadRowLayout,
       preferences.threadSwipes,
       selectedThreadKey,
@@ -1452,40 +1502,67 @@ function ChatsContent() {
   const selectedEnvironmentLabel =
     environmentFilter === "all" ? null : (labelByEnvironmentId.get(environmentFilter) ?? null);
   const listEmpty =
-    searchQuery !== "" && threadSearch.isPending
+    browseArchived && archivedSnapshots.isLoading
       ? {
-          title: m(msg("Searching thread messages…")),
-          detail: m(msg`Looking for "${{ query: searchQuery }}" in messages.`),
+          title: m(msg("Loading archived threads…")),
+          detail: m(msg("Fetching archived threads from connected environments.")),
         }
-      : searchQuery !== "" && threadSearch.failed
+      : browseArchived && archivedSnapshots.error !== null
         ? {
-            title: m(msg("Search failed")),
-            detail: m(
-              msg`Couldn't search messages for "${{ query: searchQuery }}". Change the search to try again.`,
-            ),
+            title: m(msg("Couldn't load archived threads")),
+            detail: archivedSnapshots.error,
           }
-        : searchQuery !== ""
+        : searchQuery !== "" && threadSearch.isPending
           ? {
-              title: m(msg("No results")),
-              detail: m(msg`No threads matching "${{ query: searchQuery }}".`),
+              title: m(msg("Searching thread messages…")),
+              detail: m(msg`Looking for "${{ query: searchQuery }}" in messages.`),
             }
-          : projectScope !== null
+          : searchQuery !== "" && threadSearch.failed
             ? {
-                title: m(msg`No threads in ${{ name: projectScope.title }}`),
-                detail: m(msg("Choose another project or create a new task.")),
+                title: m(msg("Search failed")),
+                detail: m(
+                  msg`Couldn't search messages for "${{ query: searchQuery }}". Change the search to try again.`,
+                ),
               }
-            : environmentFilter !== "all"
+            : searchQuery !== ""
               ? {
-                  title:
-                    selectedEnvironmentLabel === null
-                      ? m(msg("No threads in this environment"))
-                      : m(msg`No threads in ${{ name: selectedEnvironmentLabel }}`),
-                  detail: m(msg("Choose another environment or create a new task.")),
+                  title: m(msg("No results")),
+                  detail:
+                    searchStatusFilter === "active"
+                      ? m(msg`No active threads matching "${{ query: searchQuery }}".`)
+                      : searchStatusFilter === "settled"
+                        ? m(msg`No settled threads matching "${{ query: searchQuery }}".`)
+                        : searchStatusFilter === "archived"
+                          ? m(msg`No archived threads matching "${{ query: searchQuery }}".`)
+                          : m(msg`No threads matching "${{ query: searchQuery }}".`),
                 }
-              : {
-                  title: m(msg("No threads yet")),
-                  detail: m(msg("Create a task to start a new coding session.")),
-                };
+              : searchStatusFilter !== "all"
+                ? {
+                    title:
+                      searchStatusFilter === "active"
+                        ? m(msg("No active threads"))
+                        : searchStatusFilter === "settled"
+                          ? m(msg("No settled threads"))
+                          : m(msg("No archived threads")),
+                    detail: m(msg("Try another status filter or clear the search.")),
+                  }
+                : projectScope !== null
+                  ? {
+                      title: m(msg`No threads in ${{ name: projectScope.title }}`),
+                      detail: m(msg("Choose another project or create a new task.")),
+                    }
+                  : environmentFilter !== "all"
+                    ? {
+                        title:
+                          selectedEnvironmentLabel === null
+                            ? m(msg("No threads in this environment"))
+                            : m(msg`No threads in ${{ name: selectedEnvironmentLabel }}`),
+                        detail: m(msg("Choose another environment or create a new task.")),
+                      }
+                    : {
+                        title: m(msg("No threads yet")),
+                        detail: m(msg("Create a task to start a new coding session.")),
+                      };
 
   const [rows] = useState(() => new ListDataSource<Rows>({ isContentEqualByType: rowContent }));
   const [noticeClearance, setNoticeClearance] = useState(0);
@@ -1537,6 +1614,7 @@ function ChatsContent() {
   );
 
   const hasAnyThreads =
+    showSearchStatusFilter ||
     threads.some((thread) => thread.archivedAt === null) ||
     allPendingTasks.length > 0 ||
     layout.settledCount > 0 ||
@@ -1663,6 +1741,15 @@ function ChatsContent() {
             onPress: () => toggleProjectFolderShowAll(entry.folderKey),
           },
         });
+      } else if (entry.type === "list-search-section") {
+        listRows.push({
+          type: "searchSection",
+          key: entry.key,
+          data: {
+            label: m(msg({ context: "thread search status filter" })`Archived`),
+            sidebarPane: inSidebar,
+          },
+        });
       } else {
         const kind: ShelfKind =
           entry.type === "list-working-shelf"
@@ -1712,7 +1799,20 @@ function ChatsContent() {
         },
       });
     }
-    const next: ListItem<Rows>[] = [...chips, ...listRows];
+    const statusRow: ListItem<Rows>[] = showSearchStatusFilter
+      ? [
+          {
+            type: "searchStatus",
+            key: "search-status",
+            data: {
+              value: searchStatusFilter,
+              onChange: setSearchStatusFilter,
+              inset: inSidebar ? 12 : 16,
+            },
+          },
+        ]
+      : [];
+    const next: ListItem<Rows>[] = [...chips, ...statusRow, ...listRows];
     if (gap > 0) {
       const firstShelf = next.findIndex((row) => row.type === "shelf");
       if (firstShelf >= 0) {
@@ -1774,8 +1874,11 @@ function ChatsContent() {
     showMoreSettled,
     searchRemainder,
     showMoreSearchResults,
+    showSearchStatusFilter,
+    searchStatusFilter,
     rows,
     inSidebar,
+    m,
   ]);
 
   // Cancel and the clear button empty the field in one step; apps/mobile remembers the search then.
@@ -1788,7 +1891,8 @@ function ChatsContent() {
   // Android keeps Environment and Project in this menu; iOS shows them as chips above the list.
   const headerFilterGroups = Platform.OS === "android" && environmentCount > 0 ? chipGroups : [];
   const searchHistory = preferences.threadSearchHistory;
-  const showSearchRecents = searchOpen && query === "" && searchHistory.length > 0;
+  const showSearchRecents =
+    searchOpen && query === "" && searchStatusFilter === "all" && searchHistory.length > 0;
   const openEnvironments = () =>
     openAppLink({ kind: "settings", screen: { name: "Environments" } });
   const openAddEnvironment = () =>

@@ -59,15 +59,19 @@ import {
   threadGroupPinTargets,
 } from "@t3tools/client-runtime/state/thread-groups";
 import {
+  archivedSnapshotThreads,
   filterSearchableThreads,
+  filterThreadsBySearchStatus,
   groupProjectIdsByEnvironment,
   leadFor,
   nextShownOrder,
+  sortArchivedThreadsForSearch,
   threadSearchMatchKey,
   threadSearchMatchThread,
   threadSearchRemainder,
   threadSearchSubject,
   type ShownOrder,
+  type ThreadSearchStatusFilter,
 } from "@t3tools/client-runtime/state/thread-search";
 import { foldSearchQuery, rankMessageMatches } from "@t3tools/shared/paletteSearch";
 import { openThreadSearchMatch } from "./chat/threadFindStore";
@@ -181,7 +185,11 @@ import {
   useQuietThreadShells,
   readEnvironmentThreadGroupsEnabled,
 } from "../state/entities";
-import { refreshArchivedThreadsForEnvironment } from "../lib/archivedThreadsState";
+import {
+  refreshArchivedThreadsForEnvironment,
+  useArchivedThreadSnapshots,
+} from "../lib/archivedThreadsState";
+import { SearchStatusFilter } from "./SearchStatusFilter";
 import { usePagePanelRef } from "../state/pagePanel";
 import { environmentPresentations } from "../state/presentation";
 import { primaryServerKeybindingsAtom } from "../state/server";
@@ -435,6 +443,7 @@ function SidebarSortableContext({
 const EMPTY_PROVIDER_ENTRIES: ReadonlyMap<string, SidebarProviderEntry> = new Map();
 const EMPTY_THREADS: readonly EnvironmentThreadShell[] = [];
 const EMPTY_DRAFT_IDS: readonly DraftId[] = [];
+const EMPTY_ENVIRONMENT_IDS: readonly EnvironmentId[] = [];
 
 const REVEAL_ROW_CLASS_NAME =
   "flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground aria-disabled:cursor-default";
@@ -1202,6 +1211,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const projectScopeTriggerRef = useRef<HTMLButtonElement>(null);
   const [searchFocused, setSearchFocused] = useState(false);
   const [threadSearchQuery, setThreadSearchQuery] = useState("");
+  const [threadSearchStatus, setThreadSearchStatus] = useState<ThreadSearchStatusFilter>("all");
   const recentSearches = useSearchQueryHistoryStore((state) => state.queries);
   const [searchHighlight] = useState(createSearchHighlight);
   const isSearchHighlightMoved = useStore(searchHighlight, ({ key }) => key !== null);
@@ -1290,7 +1300,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       canClearMissingScope: allProjectSnapshotsReady && allProjectConfigsReady,
     });
   const chosenProjectScope = resolveProjectScope(persistedProjectScopeKeys);
-  const isSearchingThreads = threadSearchQuery.trim().length > 0;
+  const hasThreadSearchQuery = threadSearchQuery.trim().length > 0;
+  const isSearchingThreads = hasThreadSearchQuery || threadSearchStatus !== "all";
+  const showSearchStatusFilter = searchFocused || isSearchingThreads;
   const rawThreads = useQuietThreadShells(isSearchingThreads);
   const botsEnabled = useBotsEnabled();
   const botOwnedThreadIds = useAllBotOwnedThreadIds();
@@ -1450,15 +1462,27 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           }),
         )
       : undefined;
-  const threadSearch = useThreadSearch(connectedEnvironmentIds, threadSearchQuery, {
-    includeArchived: true,
-    ...(scopedProjectGroups.length === 0
-      ? {}
-      : { projectIdsByEnvironment: groupProjectIdsByEnvironment(scopedProjectRefs) }),
-    ...(searchEnvironmentLabels === undefined
-      ? {}
-      : { environmentLabels: searchEnvironmentLabels }),
-  });
+  const browsingArchivedThreads =
+    threadSearchStatus === "archived" && threadSearchQuery.trim().length < 2;
+  const archivedSnapshots = useArchivedThreadSnapshots(
+    browsingArchivedThreads ? connectedEnvironmentIds : EMPTY_ENVIRONMENT_IDS,
+  );
+  const threadSearch = useThreadSearch(
+    connectedEnvironmentIds,
+    hasThreadSearchQuery ? threadSearchQuery : "",
+    {
+      status: threadSearchStatus,
+      ...(threadSearchStatus === "all" || threadSearchStatus === "archived"
+        ? { includeArchived: true }
+        : {}),
+      ...(scopedProjectGroups.length === 0
+        ? {}
+        : { projectIdsByEnvironment: groupProjectIdsByEnvironment(scopedProjectRefs) }),
+      ...(searchEnvironmentLabels === undefined
+        ? {}
+        : { environmentLabels: searchEnvironmentLabels }),
+    },
+  );
   const routeDraftIdForRows = routeTarget?.kind === "draft" ? routeTarget.draftId : null;
   const draftTerminalLabels = useDraftTerminalLabels();
 
@@ -1667,9 +1691,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // Ranked across environments as the palette ranks them, so one
   // environment's list does not sit above another's better matches; rows
   // lock in place once multi-environment responses settle or the user navigates.
-  const searchCandidates = isSearchingThreads
-    ? filterSearchableThreads(searchableThreads)
-    : searchableThreads;
+  const searchCandidates =
+    hasThreadSearchQuery && threadSearchStatus !== "archived"
+      ? filterThreadsBySearchStatus(filterSearchableThreads(searchableThreads), threadSearchStatus)
+      : isSearchingThreads && threadSearchStatus !== "archived"
+        ? filterSearchableThreads(
+            threadSearchStatus === "settled"
+              ? settledThreads
+              : [...pinnedThreads, ...activeThreads, ...workingThreads, ...snoozedThreads],
+          )
+        : searchableThreads;
   const searchProjectTitleOf = (thread: EnvironmentThreadShell) => {
     const key = `${thread.environmentId}:${thread.projectId}` as const;
     const project = projectByKey.get(key);
@@ -1737,23 +1768,34 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   if (messageOrder !== shownMessageOrder) setShownMessageOrder(messageOrder);
   const leadKey = leadFor(messageOrder, threadSearchQuery);
   const {
-    results: threadSearchResults,
+    results: activeSearchResults,
     contentMatches: threadContentResults,
     titlesCut: threadTitlesCut,
-  } = searchThreadList(
-    searchCandidates,
-    threadSearchQuery,
-    new Map(messageOrder.keys.map((key) => [key, { leads: key === leadKey }])),
-    undefined,
-    {
-      projectTitleOf: searchProjectTitleOf,
-      ...(searchEnvironmentLabelOf === undefined
-        ? {}
-        : { environmentLabelOf: searchEnvironmentLabelOf }),
-      // Keep the unvirtualized sidebar search list bounded when a query matches a large project name.
-      titleLimit: threadSearch.isExpanded ? THREAD_SEARCH_EXPANDED_LIMIT : 50,
-    },
-  );
+  } = hasThreadSearchQuery && threadSearchStatus !== "archived"
+    ? searchThreadList(
+        searchCandidates,
+        threadSearchQuery,
+        new Map(messageOrder.keys.map((key) => [key, { leads: key === leadKey }])),
+        undefined,
+        {
+          projectTitleOf: searchProjectTitleOf,
+          ...(searchEnvironmentLabelOf === undefined
+            ? {}
+            : { environmentLabelOf: searchEnvironmentLabelOf }),
+          // Keep the unvirtualized sidebar search list bounded when a query matches a large project name.
+          titleLimit: threadSearch.isExpanded ? THREAD_SEARCH_EXPANDED_LIMIT : 50,
+        },
+      )
+    : {
+        results:
+          isSearchingThreads && threadSearchStatus !== "archived"
+            ? searchCandidates
+            : EMPTY_THREADS,
+        contentMatches: [] as EnvironmentThreadShell[],
+        titlesCut: false,
+      };
+  const threadSearchResults =
+    threadSearchStatus === "archived" ? EMPTY_THREADS : activeSearchResults;
   // Only rows listed for their messages show one, and open find on it.
   const threadSearchMatchByKey = new Map(
     threadContentResults.flatMap((thread) => {
@@ -1770,23 +1812,29 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
     ),
   );
-  const archivedCandidates = isSearchingThreads
-    ? threadSearch.archivedThreads.filter((thread) => {
-        if (thread.archivedAt === null) return false;
-        const ref = scopeThreadRef(thread.environmentId, thread.id);
-        if (hiddenThreadKeys.has(threadKey(ref))) return false;
-        if (activeSearchKeySet.has(scopedThreadKey(ref))) return false;
-        if (
-          scopedProjectKeys !== null &&
-          !scopedProjectKeys.has(`${thread.environmentId}:${thread.projectId}`)
-        ) {
-          return false;
-        }
-        return true;
-      })
-    : [];
+  const archivedSourceThreads = browsingArchivedThreads
+    ? archivedSnapshotThreads(archivedSnapshots.snapshots)
+    : threadSearch.archivedThreads;
+  const archivedCandidates =
+    isSearchingThreads && (threadSearchStatus === "all" || threadSearchStatus === "archived")
+      ? archivedSourceThreads.filter((thread) => {
+          if (thread.archivedAt === null) return false;
+          const ref = scopeThreadRef(thread.environmentId, thread.id);
+          if (hiddenThreadKeys.has(threadKey(ref))) return false;
+          if (activeSearchKeySet.has(scopedThreadKey(ref))) return false;
+          if (
+            scopedProjectKeys !== null &&
+            !scopedProjectKeys.has(`${thread.environmentId}:${thread.projectId}`)
+          ) {
+            return false;
+          }
+          return true;
+        })
+      : [];
   const archivedCandidateByMatchKey =
-    archivedCandidates.length === 0 || threadSearch.archivedMatches.length === 0
+    browsingArchivedThreads ||
+    archivedCandidates.length === 0 ||
+    threadSearch.archivedMatches.length === 0
       ? null
       : new Map(
           archivedCandidates.map((thread) => [
@@ -1821,19 +1869,32 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     results: archivedSearchResults,
     contentMatches: archivedContentResults,
     titlesCut: archivedTitlesCut,
-  } = searchThreadList(
-    archivedCandidates,
-    threadSearchQuery,
-    new Map([...archivedServerMatchByKey.keys()].map((key) => [key, {}])),
-    undefined,
-    {
-      projectTitleOf: searchProjectTitleOf,
-      ...(searchEnvironmentLabelOf === undefined
-        ? {}
-        : { environmentLabelOf: searchEnvironmentLabelOf }),
-      titleLimit: threadSearch.isExpanded ? THREAD_SEARCH_EXPANDED_LIMIT : 25,
-    },
-  );
+  } = hasThreadSearchQuery
+    ? searchThreadList(
+        archivedCandidates,
+        threadSearchQuery,
+        new Map([...archivedServerMatchByKey.keys()].map((key) => [key, {}])),
+        undefined,
+        {
+          projectTitleOf: searchProjectTitleOf,
+          ...(searchEnvironmentLabelOf === undefined
+            ? {}
+            : { environmentLabelOf: searchEnvironmentLabelOf }),
+          titleLimit: threadSearch.isExpanded
+            ? THREAD_SEARCH_EXPANDED_LIMIT
+            : threadSearchStatus === "archived"
+              ? 50
+              : 25,
+        },
+      )
+    : {
+        results:
+          threadSearchStatus === "archived"
+            ? sortArchivedThreadsForSearch(archivedCandidates)
+            : EMPTY_THREADS,
+        contentMatches: [] as EnvironmentThreadShell[],
+        titlesCut: false,
+      };
   const archivedSearchMatchByKey = new Map(
     archivedContentResults.flatMap((thread) => {
       const key = threadSearchMatchKey({
@@ -1845,9 +1906,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     }),
   );
   const allSearchResults = [...threadSearchResults, ...archivedSearchResults];
-  const searchRemainder = isSearchingThreads
-    ? threadSearchRemainder(threadSearch, threadTitlesCut || archivedTitlesCut)
-    : null;
+  const searchRemainder =
+    hasThreadSearchQuery && !browsingArchivedThreads
+      ? threadSearchRemainder(threadSearch, threadTitlesCut || archivedTitlesCut)
+      : null;
   const searchResultKeys = showRecentSearches
     ? recentSearches
     : allSearchResults.map((thread) =>
@@ -1976,7 +2038,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     searchHighlight.setState({ key: null, isKeyboard: false, scrollIntoView: true });
   };
   const clearThreadSearch = () => {
-    useSearchQueryHistoryStore.getState().remember(threadSearchQuery);
+    if (hasThreadSearchQuery) useSearchQueryHistoryStore.getState().remember(threadSearchQuery);
+    setThreadSearchStatus("all");
     changeThreadSearch("");
   };
   const selectThreadSearchResult = useStableCallback(
@@ -4343,6 +4406,22 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 hasSelectableThreads={orderedThreadKeys.length > 0}
                 onToggleSelectionMode={handleToggleSelectionMode}
               />
+              {showSearchStatusFilter ? (
+                <SearchStatusFilter
+                  className="mt-1.5"
+                  value={threadSearchStatus}
+                  onChange={(next) => {
+                    if (next !== "all" && !isSearchingThreads) clearSelection();
+                    setThreadSearchStatus(next);
+                    searchHighlight.setState({
+                      key: null,
+                      isKeyboard: false,
+                      scrollIntoView: true,
+                    });
+                    threadSearchInputRef.current?.focus();
+                  }}
+                />
+              ) : null}
               {scopedProjectGroups.length > 0 && !showEmptyState ? (
                 <div className="mt-1 flex px-2">
                   <SharedTooltipTrigger
@@ -4420,6 +4499,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     listRef={searchResultsListRef}
                     results={threadSearchResults}
                     archivedResults={archivedSearchResults}
+                    showArchivedHeader={threadSearchStatus === "all"}
+                    showStatusBadges={threadSearchStatus === "all"}
                     resultKeys={searchResultKeys}
                     highlight={searchHighlight}
                     lostHighlightKey={lostSearchHighlightKey}
@@ -4447,11 +4528,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   role="status"
                   className="px-2 py-6 text-center text-xs text-sidebar-muted-foreground"
                 >
-                  {threadSearch.isPending
-                    ? gt`Searching thread messages…`
-                    : threadSearch.failed
-                      ? gt`Couldn't search thread messages`
-                      : gt`No threads found`}
+                  {browsingArchivedThreads && archivedSnapshots.isLoading
+                    ? gt`Loading archived threads…`
+                    : browsingArchivedThreads && archivedSnapshots.error !== null
+                      ? gt`Couldn't load archived threads`
+                      : threadSearch.isPending
+                        ? gt`Searching thread messages…`
+                        : threadSearch.failed
+                          ? gt`Couldn't search thread messages`
+                          : threadSearchStatus === "active"
+                            ? gt`No active threads found`
+                            : threadSearchStatus === "settled"
+                              ? gt`No settled threads found`
+                              : threadSearchStatus === "archived"
+                                ? gt`No archived threads found`
+                                : gt`No threads found`}
                 </p>
               )
             ) : null}

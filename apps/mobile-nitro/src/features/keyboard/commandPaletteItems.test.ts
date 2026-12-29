@@ -60,4 +60,88 @@ describe("commandPaletteItems & hardwareKeyboardCommands & triageTarget", () => 
     unregister();
     expect(dispatchHardwareKeyboardCommand("cycleHost")).toBe(false);
   });
+
+  it("filters by status, browses on empty query, and retains archived message hits", () => {
+    const statusItems: CommandPaletteItem[] = [
+      { key: "settings", kind: "action", title: "Open settings", searchTerms: [], run: noop },
+      {
+        key: "active:1",
+        kind: "thread",
+        status: "active",
+        title: "Alpha active",
+        searchTerms: [],
+        run: noop,
+      },
+      {
+        key: "settled:1",
+        kind: "thread",
+        status: "settled",
+        title: "Alpha settled",
+        searchTerms: [],
+        run: noop,
+      },
+    ];
+    const archivedTitle = {
+      key: "archived:title",
+      kind: "thread" as const,
+      status: "archived" as const,
+      archived: true,
+      title: "Alpha archived",
+      searchTerms: [],
+      run: noop,
+    };
+    const archivedMessage = {
+      key: "archived:msg",
+      kind: "thread" as const,
+      status: "archived" as const,
+      archived: true,
+      fromMessages: true,
+      title: "Older chat",
+      searchTerms: [],
+      run: noop,
+    };
+
+    expect(
+      filterCommandPaletteItems(
+        statusItems,
+        "",
+        [],
+        0,
+        undefined,
+        null,
+        [],
+        20,
+        undefined,
+        "active",
+      ).map((entry) => entry.key),
+    ).toEqual(["active:1"]);
+    expect(
+      filterCommandPaletteItems(
+        statusItems,
+        "",
+        [],
+        0,
+        undefined,
+        null,
+        [],
+        20,
+        undefined,
+        "settled",
+      ).map((entry) => entry.key),
+    ).toEqual(["settled:1"]);
+    expect(
+      filterCommandPaletteItems(
+        statusItems,
+        "alpha",
+        [],
+        0,
+        undefined,
+        null,
+        [archivedTitle, archivedMessage],
+        20,
+        undefined,
+        "archived",
+      ).map((entry) => entry.key),
+    ).toEqual(["archived:title", "archived:msg"]);
+  });
 });

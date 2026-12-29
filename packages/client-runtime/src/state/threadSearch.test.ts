@@ -748,3 +748,133 @@ it("clears previous search results when scopeKey changes even for the same query
     matches: [],
   });
 });
+
+it("scopes search requests, rows, matches, and hasMore by status filter", () => {
+  const stamp = DateTime.makeUnsafe("2026-10-05T00:00:00.000Z");
+  const archivedShell = {
+    id: ThreadId.make("archived-status-1"),
+    projectId: ProjectId.make("project-a"),
+    title: "Archived status",
+    providerInstanceId: "codex",
+    modelSelection: { instanceId: "codex", model: "gpt-5" },
+    runtimeMode: "full-access",
+    interactionMode: "default",
+    branch: null,
+    worktreePath: null,
+    tags: [],
+    lineage: {
+      rootThreadId: ThreadId.make("archived-status-1"),
+      parentThreadId: null,
+      relationshipToParent: null,
+    },
+    forkedFrom: null,
+    activeProviderThreadId: null,
+    latestRunId: null,
+    status: "idle",
+    latestUserMessageAt: stamp,
+    pendingRuntimeRequest: null,
+    hasActionableProposedPlan: false,
+    itemCount: 1,
+    visibleItemCount: 1,
+    createdAt: stamp,
+    updatedAt: stamp,
+    archivedAt: stamp,
+    settledOverride: null,
+    settledAt: null,
+    deletedAt: null,
+  } as unknown as OrchestrationV2ThreadShell;
+  const activeMatch = {
+    threadId: ThreadId.make("active-1"),
+    projectId: ProjectId.make("project-a"),
+    source: "assistant" as const,
+    snippet: "status hit",
+    messageCreatedAt: "2026-10-04T00:00:00.000Z",
+  };
+  const archivedMatch = {
+    threadId: archivedShell.id,
+    projectId: archivedShell.projectId,
+    source: "assistant" as const,
+    snippet: "archived status hit",
+    messageCreatedAt: "2026-10-04T00:00:00.000Z",
+  };
+  const inputs: Array<[EnvironmentId, OrchestrationV2SearchThreadsInput]> = [];
+  const search = createThreadSearchResultsAtomFamily<Error>({
+    getSearchAtom: (environmentId, input) => {
+      inputs.push([environmentId, input]);
+      return Atom.make(
+        AsyncResult.success({
+          matches: [activeMatch],
+          hasMore: true,
+          snapshotSequence: 1,
+          threads: [archivedShell],
+          ...(input.includeArchived === true
+            ? {
+                archivedMatches: [archivedMatch],
+                archivedThreads: [archivedShell],
+                hasMoreArchived: false,
+              }
+            : {}),
+        }),
+      );
+    },
+    olderSettledBefore: () => Atom.make("2026-10-01T00:00:00.000Z"),
+    supportsArchivedSearch: () => Atom.make(true),
+    labelPrefix: "test:thread-search-status",
+  });
+  const registry = AtomRegistry.make();
+  try {
+    const activeState = registry.get(
+      search.results(
+        makeThreadSearchKey([envA], "release", { includeArchived: true, status: "active" }),
+      ),
+    );
+    expect(inputs).toEqual([
+      [envA, { query: "release", includeSubagents: true, includeCommands: true }],
+    ]);
+    expect(activeState.hasMore).toBe(true);
+    expect(activeState.matches).toHaveLength(1);
+
+    inputs.length = 0;
+    registry.get(
+      search.results(
+        makeThreadSearchKey([envA], "release", { includeArchived: true, status: "settled" }),
+      ),
+    );
+    expect(inputs).toEqual([
+      [
+        envA,
+        {
+          query: "release",
+          olderSettledBefore: "2026-10-01T00:00:00.000Z",
+          includeSubagents: true,
+          includeCommands: true,
+        },
+      ],
+    ]);
+
+    inputs.length = 0;
+    const archivedState = registry.get(
+      search.results(
+        makeThreadSearchKey([envA], "release", { includeArchived: true, status: "archived" }),
+      ),
+    );
+    expect(inputs).toEqual([
+      [
+        envA,
+        {
+          query: "release",
+          includeSubagents: true,
+          includeCommands: true,
+          includeArchived: true,
+        },
+      ],
+    ]);
+    expect(archivedState.matches).toEqual([]);
+    expect(archivedState.rows).toEqual([]);
+    expect(archivedState.archivedMatches).toEqual([{ ...archivedMatch, environmentId: envA }]);
+    expect(archivedState.archivedThreads.map((thread) => thread.id)).toEqual([archivedShell.id]);
+    expect(archivedState.hasMore).toBe(false);
+  } finally {
+    registry.dispose();
+  }
+});

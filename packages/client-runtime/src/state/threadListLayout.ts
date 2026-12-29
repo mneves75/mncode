@@ -49,7 +49,13 @@ import {
   type ThreadMoveAvailability,
 } from "./threadOrder.ts";
 import type { ThreadListProvider } from "./threadListEnvironments.ts";
-import { filterSearchableThreads, threadSearchMatchKey } from "./threadSearch.ts";
+import {
+  filterSearchableThreads,
+  filterThreadsBySearchStatus,
+  sortArchivedThreadsForSearch,
+  threadSearchMatchKey,
+  type ThreadSearchStatusFilter,
+} from "./threadSearch.ts";
 import {
   canSnooze,
   effectiveSnoozed,
@@ -799,6 +805,8 @@ export interface ThreadListItem {
   readonly variant: ThreadListVariant;
   readonly snoozed: boolean;
   readonly pinned: boolean;
+  readonly settled?: boolean;
+  readonly archived?: boolean;
   readonly wokeAt: string | null;
   readonly isLast: boolean;
 }
@@ -815,6 +823,7 @@ export interface ThreadListLayout {
   readonly snoozedShelfHeaderIndex: number | null;
   readonly settledCount: number;
   readonly settledShelfHeaderIndex: number | null;
+  readonly archivedSectionHeaderIndex?: number | null;
   /** Arm a timeout here to repartition at snooze expiry rather than the next minute tick. */
   readonly nextSnoozeWakeAt: string | null;
   /** Threads listed only because their messages match the search. */
@@ -896,6 +905,12 @@ export interface ThreadListProjectFolderMoreListItem {
   readonly hiddenCount: number;
 }
 
+export interface ThreadListSearchSectionListItem {
+  readonly type: "list-search-section";
+  readonly key: string;
+  readonly section: "archived";
+}
+
 export type ThreadListRowItem<P extends ThreadListPendingTask = ThreadListPendingTask> =
   | ThreadListThreadRow
   | ThreadListGroupListItem
@@ -904,7 +919,8 @@ export type ThreadListRowItem<P extends ThreadListPendingTask = ThreadListPendin
   | ThreadListProjectFolderMoreListItem
   | ThreadListWorkingShelfListItem
   | ThreadListSnoozedShelfListItem
-  | ThreadListSettledShelfListItem;
+  | ThreadListSettledShelfListItem
+  | ThreadListSearchSectionListItem;
 
 function spliceProjectFolderListItems<Item>(
   threadItems: ReadonlyArray<Item>,
@@ -1003,6 +1019,8 @@ export function threadListRowsAreEqual<P extends ThreadListPendingTask>(
         previous.item.variant === item.item.variant &&
         previous.item.snoozed === item.item.snoozed &&
         previous.item.pinned === item.item.pinned &&
+        previous.item.settled === item.item.settled &&
+        previous.item.archived === item.item.archived &&
         previous.item.wokeAt === item.item.wokeAt &&
         previous.snoozeWakeLabelText === item.snoozeWakeLabelText &&
         previous.timeLabel === item.timeLabel &&
@@ -1049,6 +1067,12 @@ export function threadListRowsAreEqual<P extends ThreadListPendingTask>(
         previous.count === item.count &&
         previous.expanded === item.expanded &&
         previous.disabled === item.disabled
+      );
+    case "list-search-section":
+      return (
+        previous.type === "list-search-section" &&
+        previous.key === item.key &&
+        previous.section === item.section
       );
   }
 }
@@ -1118,6 +1142,7 @@ export function buildThreadListRowItems<P extends ThreadListPendingTask>(input: 
   readonly settledCount?: number;
   readonly settledShelfExpanded?: boolean;
   readonly settledShelfHeaderIndex?: number | null;
+  readonly archivedSectionHeaderIndex?: number | null;
   readonly snoozeLabelNow?: string;
   /** Rows report `reorderSupported` only when the app passes these. */
   readonly pinReorderEnvironmentIds?: ReadonlySet<EnvironmentId>;
@@ -1241,6 +1266,22 @@ export function buildThreadListRowItems<P extends ThreadListPendingTask>(input: 
     });
     result.push(...section(settledShelfHeaderIndex, threadItems.length, ["settled"]));
   }
+  const archivedSectionHeaderIndex = input.archivedSectionHeaderIndex ?? null;
+  if (
+    archivedSectionHeaderIndex !== null &&
+    archivedSectionHeaderIndex >= 0 &&
+    archivedSectionHeaderIndex < threadItems.length &&
+    settledShelfHeaderIndex === null &&
+    snoozedShelfHeaderIndex === null &&
+    workingShelfHeaderIndex === null
+  ) {
+    const insertAt = pendingItems.length + archivedSectionHeaderIndex;
+    result.splice(insertAt, 0, {
+      type: "list-search-section",
+      key: "list-search-section:archived",
+      section: "archived",
+    });
+  }
   return result.map((entry, index) => {
     if (entry.type !== "list-thread" && entry.type !== "list-pending") return entry;
     const next = result[index + 1];
@@ -1270,6 +1311,7 @@ export function buildThreadListItems(input: {
   }> | null;
   readonly delegatedUnderParent?: ReadonlySet<string>;
   readonly searchQuery: string;
+  readonly searchStatusFilter?: ThreadSearchStatusFilter;
   readonly archivedThreads?: ReadonlyArray<EnvironmentThreadShell>;
   readonly archivedMatchedThreadKeys?: ReadonlySet<string>;
   readonly messageMatches?: ThreadListMessageMatches;
@@ -1328,8 +1370,10 @@ export function buildThreadListItems(input: {
     sortSections: sortSectionsReusingLast,
   });
 
-  if (foldSearchQuery(input.searchQuery).length > 0) {
-    // Searching lists every match across shelves, in the order the palette and
+  const statusFilter: ThreadSearchStatusFilter = input.searchStatusFilter ?? "all";
+  const hasQuery = foldSearchQuery(input.searchQuery).length > 0;
+  if (hasQuery || statusFilter !== "all") {
+    // Searching or filtering by status lists matches across shelves in the order the palette and
     // the web sidebar use. Each row keeps its shelf's look.
     const { projectTitleByKey, environmentLabelById } = input;
     const searchOpts = {
@@ -1346,73 +1390,106 @@ export function buildThreadListItems(input: {
               environmentLabelById.get(thread.environmentId) ?? null,
           }),
     };
-    const { results: activeResults, contentMatches } = searchThreadList(
-      filterSearchableThreads(partition.searchableThreads),
-      input.searchQuery,
-      input.messageMatches,
-      Date.parse(now),
-      searchOpts,
-    );
-    const contentOnlyThreadKeys = new Set(
-      contentMatches.map((thread) =>
-        threadSearchMatchKey({ environmentId: thread.environmentId, threadId: thread.id }),
-      ),
-    );
     const slim = new Set([...partition.snoozedThreads, ...partition.settledThreads]);
     const snoozedThreads = new Set(partition.snoozedThreads);
     const pinnedThreads = new Set(partition.pinnedThreads);
+    const settledThreads = new Set(partition.settledThreads);
+    const contentOnlyThreadKeys = new Set<string>();
+    let activeResults: ReadonlyArray<EnvironmentThreadShell> = [];
+    if (statusFilter !== "archived") {
+      if (hasQuery) {
+        const candidates = filterThreadsBySearchStatus(
+          filterSearchableThreads(partition.searchableThreads),
+          statusFilter,
+          input.queuedThreadKeys,
+        );
+        const searched = searchThreadList(
+          candidates,
+          input.searchQuery,
+          input.messageMatches,
+          Date.parse(now),
+          searchOpts,
+        );
+        activeResults = searched.results;
+        for (const thread of searched.contentMatches) {
+          contentOnlyThreadKeys.add(
+            threadSearchMatchKey({ environmentId: thread.environmentId, threadId: thread.id }),
+          );
+        }
+      } else {
+        activeResults = filterSearchableThreads(
+          statusFilter === "settled"
+            ? partition.settledThreads
+            : [
+                ...partition.pinnedThreads,
+                ...partition.activeThreads,
+                ...partition.workingThreads,
+                ...partition.snoozedThreads,
+              ],
+        );
+      }
+    }
     const activeKeys = new Set(
       activeResults.map((thread) =>
         threadSearchMatchKey({ environmentId: thread.environmentId, threadId: thread.id }),
       ),
     );
-    const archivedCandidates = (input.archivedThreads ?? []).filter(
-      (thread) =>
-        thread.archivedAt !== null &&
-        !activeKeys.has(
-          threadSearchMatchKey({ environmentId: thread.environmentId, threadId: thread.id }),
-        ) &&
-        (input.environmentId === null || thread.environmentId === input.environmentId) &&
-        (scopedProjectKeys === null ||
-          scopedProjectKeys.has(`${thread.environmentId}:${thread.projectId}`)),
-    );
+    const archivedCandidates =
+      statusFilter === "all" || statusFilter === "archived"
+        ? (input.archivedThreads ?? []).filter(
+            (thread) =>
+              thread.archivedAt !== null &&
+              !activeKeys.has(
+                threadSearchMatchKey({ environmentId: thread.environmentId, threadId: thread.id }),
+              ) &&
+              (input.environmentId === null || thread.environmentId === input.environmentId) &&
+              (scopedProjectKeys === null ||
+                scopedProjectKeys.has(`${thread.environmentId}:${thread.projectId}`)),
+          )
+        : [];
     const archivedMessageMatches: ThreadListMessageMatches | undefined =
       input.archivedMatchedThreadKeys === undefined
         ? undefined
         : new Map([...input.archivedMatchedThreadKeys].map((key) => [key, {}]));
-    const archivedSearch =
-      archivedCandidates.length === 0
-        ? {
-            results: [] as EnvironmentThreadShell[],
-            contentMatches: [] as EnvironmentThreadShell[],
-          }
-        : searchThreadList(
-            archivedCandidates,
-            input.searchQuery,
-            archivedMessageMatches,
-            Date.parse(now),
-            searchOpts,
+    let archivedResults: ReadonlyArray<EnvironmentThreadShell> = [];
+    if (archivedCandidates.length > 0) {
+      if (hasQuery) {
+        const archivedSearch = searchThreadList(
+          archivedCandidates,
+          input.searchQuery,
+          archivedMessageMatches,
+          Date.parse(now),
+          searchOpts,
+        );
+        for (const thread of archivedSearch.contentMatches) {
+          contentOnlyThreadKeys.add(
+            threadSearchMatchKey({ environmentId: thread.environmentId, threadId: thread.id }),
           );
-    for (const thread of archivedSearch.contentMatches) {
-      contentOnlyThreadKeys.add(
-        threadSearchMatchKey({ environmentId: thread.environmentId, threadId: thread.id }),
-      );
+        }
+        archivedResults = archivedSearch.results;
+      } else {
+        archivedResults = sortArchivedThreadsForSearch(archivedCandidates);
+      }
     }
-    const archivedResults = archivedSearch.results;
     const results = [...activeResults, ...archivedResults];
     const archivedSet = new Set(archivedResults);
+    const archivedSectionHeaderIndex =
+      statusFilter === "all" && archivedResults.length > 0 ? activeResults.length : null;
     return {
-      items: results.map((thread, index) => ({
-        thread,
-        variant: slim.has(thread) || archivedSet.has(thread) ? "slim" : "card",
-        snoozed: snoozedThreads.has(thread),
-        pinned: pinnedThreads.has(thread),
-        wokeAt:
-          slim.has(thread) || archivedSet.has(thread)
-            ? null
-            : resolveThreadListWokeAt(thread, { now }),
-        isLast: index === results.length - 1,
-      })),
+      items: results.map((thread, index) => {
+        const isArchived = archivedSet.has(thread);
+        const isSlim = slim.has(thread) || isArchived;
+        return {
+          thread,
+          variant: isSlim ? "slim" : "card",
+          snoozed: !isArchived && snoozedThreads.has(thread),
+          pinned: !isArchived && pinnedThreads.has(thread),
+          settled: !isArchived && settledThreads.has(thread),
+          archived: isArchived,
+          wokeAt: isSlim ? null : resolveThreadListWokeAt(thread, { now }),
+          isLast: index === results.length - 1,
+        };
+      }),
       hiddenSettledCount: 0,
       listedSettledThreads: [],
       workingCount: 0,
@@ -1421,6 +1498,7 @@ export function buildThreadListItems(input: {
       snoozedShelfHeaderIndex: null,
       settledCount: 0,
       settledShelfHeaderIndex: null,
+      archivedSectionHeaderIndex,
       nextSnoozeWakeAt: partition.nextSnoozeWakeAt,
       contentOnlyThreadKeys,
     };

@@ -508,3 +508,141 @@ describe("command palette search return", () => {
     expect(state.views).toHaveLength(0);
   });
 });
+
+describe("filterCommandPaletteGroups threadStatusFilter", () => {
+  const actionItem = {
+    kind: "action" as const,
+    value: "action:settings",
+    searchTerms: ["settings"],
+    title: "Open settings",
+    icon: null,
+    run: async () => undefined,
+  };
+  const threadItems = buildThreadActionItems({
+    threads: [
+      makeThread({ id: ThreadId.make("active-1"), title: "Alpha active" }),
+      makeThread({
+        id: ThreadId.make("settled-1"),
+        title: "Alpha settled",
+        settledOverride: "settled",
+      }),
+    ],
+    projectByKey: new Map(),
+    icon: null,
+    runThread: async () => undefined,
+  });
+  const archivedItem = {
+    kind: "action" as const,
+    value: `thread:${LOCAL_ENVIRONMENT_ID}:archived-1`,
+    searchTerms: [],
+    title: "Alpha archived",
+    icon: null,
+    archived: true,
+    run: async () => undefined,
+  };
+  const contextOnlyThread = buildThreadActionItems({
+    threads: [makeThread({ id: ThreadId.make("context-1"), title: "Other work" })],
+    projectByKey: new Map([
+      [
+        `${LOCAL_ENVIRONMENT_ID}:${PROJECT_ID}`,
+        {
+          id: PROJECT_ID,
+          environmentId: LOCAL_ENVIRONMENT_ID,
+          title: "Alpha repo",
+          workspaceRoot: "/workspace/alpha",
+          repositoryIdentity: null,
+          defaultModelSelection: null,
+          scripts: [],
+          createdAt: "2026-03-01T00:00:00.000Z",
+          updatedAt: "2026-03-01T00:00:00.000Z",
+        },
+      ],
+    ]),
+    icon: null,
+    runThread: async () => undefined,
+  })[0]!;
+  const msgOnlyItem = buildThreadActionItems({
+    threads: [makeThread({ id: ThreadId.make("msg-1"), title: "Beta details" })],
+    projectByKey: new Map(),
+    icon: null,
+    runThread: async () => undefined,
+  })[0]!;
+  const messageLead = {
+    ...msgOnlyItem,
+    threadContentMatch: {
+      source: "assistant" as const,
+      snippet: "alpha details",
+      query: "alpha",
+      quality: 100,
+    },
+  };
+
+  it("restricts root results by status, allows empty-query browsing, and lets > override", () => {
+    const emptyActive = filterCommandPaletteGroups({
+      activeGroups: [{ value: "actions", label: "Actions", items: [actionItem] }],
+      query: "",
+      isInSubmenu: false,
+      projectSearchItems: [],
+      threadSearchItems: [threadItems[0]!],
+      archivedThreadItems: [archivedItem],
+      threadStatusFilter: "active",
+    });
+    expect(emptyActive.flatMap((group) => group.items.map((item) => item.title))).toEqual([
+      "Alpha active",
+    ]);
+
+    const settledOnly = filterCommandPaletteGroups({
+      activeGroups: [{ value: "actions", label: "Actions", items: [actionItem] }],
+      query: "alpha",
+      isInSubmenu: false,
+      projectSearchItems: [],
+      threadSearchItems: [threadItems[1]!],
+      archivedThreadItems: [archivedItem],
+      threadStatusFilter: "settled",
+    });
+    expect(settledOnly.flatMap((group) => group.items.map((item) => item.title))).toEqual([
+      "Alpha settled",
+    ]);
+
+    const archivedOnly = filterCommandPaletteGroups({
+      activeGroups: [{ value: "actions", label: "Actions", items: [actionItem] }],
+      query: "alpha",
+      isInSubmenu: false,
+      projectSearchItems: [],
+      threadSearchItems: threadItems,
+      archivedThreadItems: [archivedItem],
+      threadStatusFilter: "archived",
+    });
+    expect(archivedOnly.flatMap((group) => group.items.map((item) => item.title))).toEqual([
+      "Alpha archived",
+    ]);
+
+    const withActionsOverride = filterCommandPaletteGroups({
+      activeGroups: [{ value: "actions", label: "Actions", items: [actionItem] }],
+      query: ">settings",
+      isInSubmenu: false,
+      projectSearchItems: [],
+      threadSearchItems: threadItems,
+      archivedThreadItems: [archivedItem],
+      threadStatusFilter: "archived",
+    });
+    expect(withActionsOverride.flatMap((group) => group.items.map((item) => item.title))).toEqual([
+      "Open settings",
+    ]);
+
+    const withMessageLead = filterCommandPaletteGroups({
+      activeGroups: [],
+      query: "alpha",
+      isInSubmenu: false,
+      projectSearchItems: [],
+      threadSearchItems: [contextOnlyThread],
+      threadMessageItems: [messageLead],
+      leadingMessageValue: messageLead.value,
+      threadStatusFilter: "active",
+    });
+    expect(withMessageLead.flatMap((group) => group.items.map((item) => item.title))).toEqual([
+      "Beta details",
+      "Other work",
+    ]);
+  });
+});

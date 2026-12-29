@@ -1,7 +1,7 @@
 import { foldSearchText } from "@t3tools/shared/path";
 import { useAtomValue } from "@effect/atom-react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { createOrchestrationEnvironmentAtoms } from "@t3tools/client-runtime/state/orchestration";
+import { archivedSnapshotAtom, archivedSnapshotsAtom } from "../../state/archivedThreads.ts";
 import { orderPinnedEnvironmentsFirst } from "@t3tools/client-runtime/state/presentation";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
@@ -12,7 +12,6 @@ import {
 } from "@t3tools/client-runtime/state/shell";
 import {
   type ArchivedSnapshotEntry,
-  createArchivedThreadSnapshotsAtomFamily,
   makeArchivedThreadsEnvironmentKey,
 } from "@t3tools/client-runtime/state/threads";
 import {
@@ -30,7 +29,6 @@ import {
 } from "@t3tools/shared/paletteSearch";
 import * as Arr from "effect/Array";
 import * as Order from "effect/Order";
-import * as Atom from "effect/reactivity/Atom";
 import { Fragment, useEffect, useState } from "react";
 import { msg } from "gt-i18n";
 import { Platform } from "nitro-ui-core";
@@ -38,13 +36,11 @@ import { Text, View } from "nitro-ui-renderer";
 
 import { openAppLink } from "../../navigation/rootNavigation.ts";
 import { threadSearchMatchDetail, useThreadSearch } from "../../state/threadList.ts";
-import { connectionAtomRuntime } from "../../connection/runtime.ts";
-import { m as mNow, type MessageResolver, useMessages } from "../../i18n/messages.ts";
 import { useEnvironmentSymbol } from "../../state/environmentSymbol.ts";
-import { environmentPresentations, environmentShell } from "../../state/environments.ts";
+import { environmentPresentations } from "../../state/environments.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { readEnvironmentScope } from "../../state/server.ts";
-import { environmentThreadShells, threadEnvironment } from "../../state/threads.ts";
+import { threadEnvironment } from "../../state/threads.ts";
 import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
 import { type SwipeActionSpec, SwipeActions } from "../../ui/SwipeActions.tsx";
 import { filterGroup, filterMenu, NavigationBar } from "../../ui/NavigationBar.tsx";
@@ -53,26 +49,8 @@ import { rem, useTextRoles } from "../../ui/typography.ts";
 import { chooseOption, confirmAlert, showAlert } from "../../ui/uikit.ts";
 import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import { useNowMinuteMs } from "../usage/UsageLimits.tsx";
+import { m as mNow, type MessageResolver, useMessages } from "../../i18n/messages.ts";
 import { Note, SETTINGS_SECTION_GAP, SettingsPage } from "./controls.tsx";
-
-const orchestration = createOrchestrationEnvironmentAtoms(connectionAtomRuntime, {
-  shellState: environmentShell.stateValueAtom,
-});
-
-const archivedSnapshotAtom = (environmentId: EnvironmentId) =>
-  orchestration.archivedShellSnapshot({ environmentId, input: {} });
-
-// The trial has no thread-tag filter setting, so no tag hides a thread.
-const NO_HIDDEN_TAGS = Atom.make<ReadonlyArray<string> | null>(null);
-
-const archivedSnapshotsAtom = createArchivedThreadSnapshotsAtomFamily({
-  getSnapshotAtom: archivedSnapshotAtom,
-  hiddenThreadTagsAtom: () => NO_HIDDEN_TAGS,
-  hiddenThreadKeysAtom: environmentThreadShells.hiddenThreadKeysAtom,
-  liveThreadRefsAtom: environmentThreadShells.threadRefsAtom,
-  anyEnvironmentHidingAtom: environmentThreadShells.anyEnvironmentHidingAtom,
-  labelPrefix: "nitro:archived-thread-snapshots",
-});
 
 type SortOrder = "newest" | "oldest";
 

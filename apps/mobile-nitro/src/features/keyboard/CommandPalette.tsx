@@ -13,15 +13,19 @@ import { quietThreadShellList } from "@t3tools/client-runtime/state/threads";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
+  archivedSnapshotThreads,
   claimThreadOpen,
   filterSearchableThreads,
   leadFor,
   nextShownOrder,
+  resolveThreadSearchStatus,
+  sortArchivedThreadsForSearch,
   threadSearchMatchThread,
   threadSearchRemainder,
   threadSearchSubject,
   type EnvironmentThreadSearchMatch,
   type ShownOrder,
+  type ThreadSearchStatusFilter,
 } from "@t3tools/client-runtime/state/thread-search";
 import { pickTriageEnvironment } from "@t3tools/client-runtime/state/triage-target";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
@@ -80,7 +84,8 @@ import { readNewThreadProject } from "../../state/newThreadProject.ts";
 import { preferencesAtom, savePreferences } from "../../state/preferences.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { readEnvironmentScope, serverEnvironment } from "../../state/server.ts";
-import { threadSearchMatchDetail, useThreadSearch } from "../../state/threadList.ts";
+import { useArchivedThreadSnapshots } from "../../state/archivedThreads.ts";
+import { SearchStatusBar } from "../home/ThreadListParts.tsx";
 import {
   environmentProjects,
   environmentThreadShells,
@@ -123,9 +128,13 @@ export const commandPaletteOpenAtom = Atom.make(false).pipe(
   Atom.withLabel("nitro:command-palette-open"),
 );
 
+import { threadSearchMatchDetail, useThreadSearch } from "../../state/threadList.ts";
 const queryAtom = Atom.make("").pipe(Atom.keepAlive);
+const statusFilterAtom = Atom.make<ThreadSearchStatusFilter>("all").pipe(Atom.keepAlive);
 const openedAtAtom = Atom.make(0).pipe(Atom.keepAlive);
 const selectionAtom = Atom.make<string | null>(null).pipe(Atom.keepAlive);
+
+const EMPTY_ENVIRONMENT_IDS: ReadonlyArray<EnvironmentId> = [];
 
 const SHOW_MORE_KEY = "showMoreResults";
 
@@ -321,6 +330,7 @@ function OpenCommandPaletteContent() {
   const insets = useSafeArea("left", "right");
   const bottomInset = useBottomInset();
   const query = useAtomValue(queryAtom);
+  const statusFilter = useAtomValue(statusFilterAtom);
   const now = useAtomValue(openedAtAtom);
   const activeRoute = useAtomValue(activeNavigationRouteAtom);
   const presentationById = useAtomValue(environmentPresentations.presentationsAtom);
@@ -375,8 +385,14 @@ function OpenCommandPaletteContent() {
     [labelByEnvironmentId, presentations.length, searchEnvironmentIds],
   );
 
-  const search = useThreadSearch(searchEnvironmentIds, query.startsWith(">") ? "" : query, {
-    includeArchived: true,
+  const isActionsOnly = query.startsWith(">");
+  const browseArchived = !isActionsOnly && statusFilter === "archived" && query.trim().length < 2;
+  const archivedSnapshots = useArchivedThreadSnapshots(
+    browseArchived ? searchEnvironmentIds : EMPTY_ENVIRONMENT_IDS,
+  );
+  const search = useThreadSearch(searchEnvironmentIds, isActionsOnly ? "" : query, {
+    includeArchived: statusFilter === "all" || statusFilter === "archived",
+    ...(statusFilter === "all" ? {} : { status: statusFilter }),
     ...(environmentLabels ? { environmentLabels } : {}),
   });
 
@@ -668,12 +684,16 @@ function OpenCommandPaletteContent() {
       const project = projectByKey.get(scopedKey(thread.environmentId, thread.projectId));
       const environment =
         labelByEnvironmentId.get(thread.environmentId) ?? String(thread.environmentId);
+      const status = resolveThreadSearchStatus(thread);
+      const statusPrefix =
+        status === "settled" ? m(msg({ context: "thread search status filter" })`Settled`) : null;
       return {
         key: scopedKey(thread.environmentId, thread.id),
         kind: "thread",
+        status,
         title: thread.title || m(msg("Untitled thread")),
         // First-strong isolates keep right-to-left names from reordering across the dot.
-        detail: [project?.title, environment]
+        detail: [statusPrefix, project?.title, environment]
           .filter(Boolean)
           .map((label) => `\u2068${label}\u2069`)
           .join(" · "),
@@ -749,7 +769,13 @@ function OpenCommandPaletteContent() {
   );
 
   const archivedItems = useMemo((): CommandPaletteResult[] => {
-    if (!query.trim() || query.startsWith(">") || search.archivedThreads.length === 0) return [];
+    if (isActionsOnly) return [];
+    const sourceThreads = browseArchived
+      ? sortArchivedThreadsForSearch(archivedSnapshotThreads(archivedSnapshots.snapshots))
+      : query.trim()
+        ? search.archivedThreads
+        : [];
+    if (sourceThreads.length === 0) return [];
     const activeKeys = new Set(
       items.filter((item) => item.kind === "thread").map((item) => item.key),
     );
@@ -763,7 +789,7 @@ function OpenCommandPaletteContent() {
       projects.map((project) => [scopedKey(project.environmentId, project.id), project]),
     );
     const seen = new Set<string>();
-    return search.archivedThreads.flatMap((thread): CommandPaletteResult[] => {
+    return sourceThreads.flatMap((thread): CommandPaletteResult[] => {
       const key = scopedKey(thread.environmentId, thread.id);
       if (thread.archivedAt === null || activeKeys.has(key) || seen.has(key)) return [];
       seen.add(key);
@@ -775,6 +801,7 @@ function OpenCommandPaletteContent() {
         {
           key,
           kind: "thread",
+          status: "archived",
           title: thread.title || m(msg("Untitled thread")),
           detail: match
             ? threadSearchMatchDetail(match, m)
@@ -796,6 +823,9 @@ function OpenCommandPaletteContent() {
       ];
     });
   }, [
+    archivedSnapshots.snapshots,
+    browseArchived,
+    isActionsOnly,
     items,
     labelByEnvironmentId,
     m,
@@ -817,7 +847,10 @@ function OpenCommandPaletteContent() {
       now,
       search.query === query.trim() ? contentMatchByKey : undefined,
       leadKey,
-      archivedItems.slice(0, messageLimit),
+      archivedItems.slice(
+        0,
+        statusFilter === "archived" ? THREAD_SEARCH_EXPANDED_LIMIT : messageLimit,
+      ),
       isExpanded ? THREAD_SEARCH_EXPANDED_LIMIT : PALETTE_THREAD_LIMIT,
       isExpanded
         ? undefined
@@ -832,9 +865,12 @@ function OpenCommandPaletteContent() {
             },
             threadsCut: remainder === "more",
           },
+      statusFilter,
     );
     const activeKey = activeThread ? scopedKey(activeThread.environmentId, activeThread.id) : null;
-    return query.trim() ? ranked : ranked.filter((item) => item.key !== activeKey);
+    return query.trim() || statusFilter !== "all"
+      ? ranked
+      : ranked.filter((item) => item.key !== activeKey);
   }, [
     activeThread,
     archivedItems,
@@ -850,6 +886,7 @@ function OpenCommandPaletteContent() {
     remainder,
     search.query,
     showMore,
+    statusFilter,
   ]);
 
   const selectedIndex = Math.max(
@@ -968,11 +1005,22 @@ function OpenCommandPaletteContent() {
         type: "status",
         key: "empty",
         data: {
-          text: search.isPending
-            ? m(msg("Searching…"))
-            : search.failed
-              ? m(msg("Couldn't search messages"))
-              : m(msg("No results")),
+          text:
+            browseArchived && archivedSnapshots.isLoading
+              ? m(msg("Loading archived threads…"))
+              : browseArchived && archivedSnapshots.error !== null
+                ? m(msg("Couldn't load archived threads"))
+                : search.isPending
+                  ? m(msg("Searching…"))
+                  : search.failed
+                    ? m(msg("Couldn't search messages"))
+                    : statusFilter === "active"
+                      ? m(msg("No active threads"))
+                      : statusFilter === "settled"
+                        ? m(msg("No settled threads"))
+                        : statusFilter === "archived"
+                          ? m(msg("No archived threads"))
+                          : m(msg("No results")),
           footer: false,
         },
       });
@@ -1015,6 +1063,9 @@ function OpenCommandPaletteContent() {
     }
     return rows;
   }, [
+    archivedSnapshots.error,
+    archivedSnapshots.isLoading,
+    browseArchived,
     contentMatchByKey,
     m,
     query,
@@ -1023,6 +1074,7 @@ function OpenCommandPaletteContent() {
     search.failed,
     search.isPending,
     selectedIndex,
+    statusFilter,
   ]);
 
   useEffect(() => {
@@ -1060,11 +1112,24 @@ function OpenCommandPaletteContent() {
             placeholder={m(msg("Search commands, projects, and threads…"))}
             onTextChanged={(change) => {
               appAtomRegistry.set(queryAtom, change.text);
+              if (change.text.startsWith(">") && appAtomRegistry.get(statusFilterAtom) !== "all") {
+                appAtomRegistry.set(statusFilterAtom, "all");
+              }
               appAtomRegistry.set(selectionAtom, null);
             }}
             layout={{ flex: 1, height: 34 }}
           />
         </View>
+        {isActionsOnly ? null : (
+          <SearchStatusBar
+            value={statusFilter}
+            onChange={(next) => {
+              appAtomRegistry.set(statusFilterAtom, next);
+              appAtomRegistry.set(selectionAtom, null);
+            }}
+            inset={16}
+          />
+        )}
         <List
           dataSource={dataSource}
           renderers={renderers}
@@ -1122,6 +1187,7 @@ export function handleCommandPaletteKey(command: HardwareKeyboardCommand): boole
 export function openCommandPalette(): void {
   if (appAtomRegistry.get(commandPaletteOpenAtom)) return;
   appAtomRegistry.set(queryAtom, "");
+  appAtomRegistry.set(statusFilterAtom, "all");
   appAtomRegistry.set(selectionAtom, null);
   appAtomRegistry.set(openedAtAtom, Date.now());
   appAtomRegistry.set(commandPaletteOpenAtom, true);
@@ -1142,6 +1208,7 @@ export function openCommandPalette(): void {
     () => {
       appAtomRegistry.set(commandPaletteOpenAtom, false);
       appAtomRegistry.set(queryAtom, "");
+      appAtomRegistry.set(statusFilterAtom, "all");
       const next = pendingAfterDismiss;
       pendingAfterDismiss = null;
       next?.();

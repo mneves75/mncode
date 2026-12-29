@@ -8,6 +8,7 @@ import {
   threadSearchSubject,
   type EnvironmentThreadSearchMatch,
   type ShownOrder,
+  type ThreadSearchStatusFilter,
 } from "@t3tools/client-runtime/state/thread-search";
 import type {
   EnvironmentProject,
@@ -42,7 +43,9 @@ export function useThreadListSearchMatches(input: {
   }> | null;
   readonly query: string;
   readonly selectedThreadKey: string | null;
+  readonly statusFilter?: ThreadSearchStatusFilter;
 }) {
+  const statusFilter = input.statusFilter ?? "all";
   const [now] = useState(() => Date.now());
   const [shownOrder, setShownOrder] = useState<ShownOrder | null>(null);
   const environmentLabelById =
@@ -70,7 +73,8 @@ export function useThreadListSearchMatches(input: {
           }),
         );
   const search = useThreadSearch(input.environmentIds, input.query, {
-    includeArchived: true,
+    includeArchived: statusFilter === "all" || statusFilter === "archived",
+    ...(statusFilter === "all" ? {} : { status: statusFilter }),
     ...(input.projectRefs === null
       ? {}
       : { projectIdsByEnvironment: groupProjectIdsByEnvironment(input.projectRefs) }),

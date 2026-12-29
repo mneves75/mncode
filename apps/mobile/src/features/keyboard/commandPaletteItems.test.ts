@@ -44,4 +44,88 @@ describe("filterCommandPaletteItems", () => {
     ]);
     expect(keys(filterCommandPaletteItems(items, "keyboard short", [], NOW))).toEqual(["siva:one"]);
   });
+
+  it("filters by status, browses on empty query, and retains archived message hits", () => {
+    const statusItems: CommandPaletteItem[] = [
+      item("new", "New thread in…", "action", ["create"]),
+      { ...item("active:1", "Alpha active", "thread"), status: "active" },
+      { ...item("settled:1", "Alpha settled", "thread"), status: "settled" },
+    ];
+    const archivedTitle = {
+      ...item("archived:title", "Alpha archived", "thread"),
+      archived: true,
+      status: "archived" as const,
+    };
+    const archivedMessage = {
+      ...item("archived:msg", "Older chat", "thread"),
+      archived: true,
+      status: "archived" as const,
+      fromMessages: true,
+    };
+
+    expect(
+      keys(
+        filterCommandPaletteItems(
+          statusItems,
+          "",
+          [],
+          NOW,
+          undefined,
+          null,
+          [],
+          20,
+          undefined,
+          "active",
+        ),
+      ),
+    ).toEqual(["active:1"]);
+    expect(
+      keys(
+        filterCommandPaletteItems(
+          statusItems,
+          "",
+          [],
+          NOW,
+          undefined,
+          null,
+          [],
+          20,
+          undefined,
+          "settled",
+        ),
+      ),
+    ).toEqual(["settled:1"]);
+    expect(
+      keys(
+        filterCommandPaletteItems(
+          statusItems,
+          "",
+          [],
+          NOW,
+          undefined,
+          null,
+          [archivedTitle, archivedMessage],
+          20,
+          undefined,
+          "archived",
+        ),
+      ),
+    ).toEqual(["archived:title", "archived:msg"]);
+    expect(
+      keys(
+        filterCommandPaletteItems(
+          statusItems,
+          "alpha",
+          [],
+          NOW,
+          undefined,
+          null,
+          [archivedTitle, archivedMessage],
+          20,
+          undefined,
+          "archived",
+        ),
+      ),
+    ).toEqual(["archived:title", "archived:msg"]);
+  });
 });

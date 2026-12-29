@@ -1,5 +1,9 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import { insertLead } from "@t3tools/client-runtime/state/thread-search";
+import {
+  insertLead,
+  type ThreadSearchStatus,
+  type ThreadSearchStatusFilter,
+} from "@t3tools/client-runtime/state/thread-search";
 import {
   foldSearchQuery,
   isMessagePhraseMatch,
@@ -24,6 +28,8 @@ export interface CommandPaletteItem {
   readonly searchTerms: ReadonlyArray<string>;
   /** Thread rows rank by match quality and use instead of by `searchTerms`. */
   readonly threadSearch?: ThreadSearchSubject;
+  /** Thread status for search status filtering. */
+  readonly status?: ThreadSearchStatus;
   /** Listed last in its group, as the thread already open. */
   readonly secondary?: boolean;
   /** Runs without closing the palette. */
@@ -62,10 +68,36 @@ export function filterCommandPaletteItems(
   threadLimit = PALETTE_THREAD_LIMIT,
   /** Closes the results when matching threads were left out, here or already (`threadsCut`). */
   remainder?: { readonly item: CommandPaletteResult; readonly threadsCut: boolean },
+  statusFilter: ThreadSearchStatusFilter = "all",
 ): CommandPaletteResult[] {
   const actionsOnly = query.startsWith(">");
   const normalizedQuery = foldSearchQuery(actionsOnly ? query.slice(1) : query);
-  const candidates = actionsOnly ? items.filter((item) => item.kind === "action") : items;
+  if (!actionsOnly && statusFilter === "archived") {
+    const archived = archivedItems ?? [];
+    const last = remainder?.threadsCut ? [remainder.item] : [];
+    if (!normalizedQuery) return [...archived, ...last];
+    const ranked = rankSearchGroups(
+      [{ group: "thread" as const, items: archived }],
+      (item, options) =>
+        scoreSearchTerms(
+          normalizedQuery,
+          [item.title, item.detail ?? "", ...item.searchTerms],
+          options,
+        ),
+    ).flatMap(({ ranked: entries }) =>
+      entries.map(({ item, match }) => ({ ...item, titleRanges: match.ranges })),
+    );
+    const listedKeys = new Set(ranked.map((item) => item.key));
+    const messageOnly = archived.filter(
+      (item) => item.fromMessages === true && !listedKeys.has(item.key),
+    );
+    return [...ranked, ...messageOnly, ...last];
+  }
+  const candidates = actionsOnly
+    ? items.filter((item) => item.kind === "action")
+    : statusFilter === "all"
+      ? items
+      : items.filter((item) => item.kind === "thread" && item.status === statusFilter);
   if (!normalizedQuery) return candidates.filter((item) => item.kind !== "project");
 
   const kinds = ["action", "thread", "project"] as const;
@@ -126,14 +158,17 @@ export function filterCommandPaletteItems(
     }
   }
   const last = !actionsOnly && threadsCut && remainder ? [remainder.item] : [];
-  const archived = !actionsOnly && archivedItems && archivedItems.length > 0 ? archivedItems : [];
+  const archived =
+    !actionsOnly && statusFilter === "all" && archivedItems && archivedItems.length > 0
+      ? archivedItems
+      : [];
   if (actionsOnly || (messageMatchKeys.length === 0 && archived.length === 0)) {
     return [...ranked, ...last];
   }
 
   const listed = new Set([...namePhrases, ...ranked].map((item) => item.key));
   const threadByKey = new Map(
-    items.filter((item) => item.kind === "thread").map((item) => [item.key, item]),
+    candidates.filter((item) => item.kind === "thread").map((item) => [item.key, item]),
   );
   const phrases: CommandPaletteResult[] = [];
   const fromMessages: CommandPaletteResult[] = [];

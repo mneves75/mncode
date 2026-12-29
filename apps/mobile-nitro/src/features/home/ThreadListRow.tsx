@@ -401,6 +401,7 @@ export interface ThreadRowContext {
   readonly reorderSupported: boolean;
   readonly searchMatch: EnvironmentThreadSearchMatch | undefined;
   readonly searchQuery: string;
+  readonly showStatusBadge?: boolean;
   /** The typed search, which titles bold at once; searchQuery lags it until messages answer. */
   readonly titleQuery: string;
   readonly rowLayout: SidebarRowLayout;
@@ -1538,7 +1539,9 @@ function ThreadListRowView(props: ThreadRowData) {
         canOperate,
         context.pinningSupported,
       );
+  const isArchived = thread.archivedAt !== null;
   const canSwipe =
+    !isArchived &&
     (customButtons?.primary !== null || customButtons.secondary !== null) &&
     (canOperate || (triageOnly && TRIAGE_ACTION_IDS.has(resolveSwipeActions().primary)));
   const swipeActionSpecs = (): SwipeActionSpec[] => {
@@ -1853,9 +1856,18 @@ function ThreadListRowView(props: ThreadRowData) {
             </Text>
           </View>
         ) : (
-          <Text fontSize={14} color={tone.tertiary}>
-            {item.timeLabel}
-          </Text>
+          <View layout={SLIM_WAKE_LAYOUT}>
+            {thread.archivedAt !== null ? (
+              <Icon name="archivebox" size={12} color={tone.muted} />
+            ) : context.showStatusBadge === true && !snoozedRow ? (
+              <Text fontSize={12} color={tone.tertiary}>
+                {m(msg({ context: "thread search status filter" })`Settled`)}
+              </Text>
+            ) : null}
+            <Text fontSize={14} color={tone.tertiary}>
+              {item.snoozeWakeLabelText !== undefined ? item.snoozeWakeLabelText : item.timeLabel}
+            </Text>
+          </View>
         )}
       </View>
     );
@@ -1949,9 +1961,16 @@ function ThreadListRowView(props: ThreadRowData) {
         return handleAction(id, shownPresets("swipe")) ?? Promise.resolve(false);
       }}
     >
-      <ContextMenu items={menuItems} onSelect={(id) => void handleAction(id, shownPresets("menu"))}>
-        {row}
-      </ContextMenu>
+      {isArchived ? (
+        row
+      ) : (
+        <ContextMenu
+          items={menuItems}
+          onSelect={(id) => void handleAction(id, shownPresets("menu"))}
+        >
+          {row}
+        </ContextMenu>
+      )}
     </SwipeActions>
   );
 }
@@ -2223,7 +2242,7 @@ function threadRowMenu(input: {
       trailing: copy,
     });
   }
-  if (input.variant === "slim") {
+  if (input.variant === "slim" && input.thread.archivedAt === null) {
     return layout({
       ...shared,
       direct: [

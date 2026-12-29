@@ -194,3 +194,62 @@ it("widens the header icon buttons' touch targets without covering each other", 
   const edge = projects.getBoundingClientRect();
   expect(hit(edge.right - 2, edge.top + edge.height / 2)).toBe(projects);
 });
+
+it("filters sidebar search results across All, Active, Settled, and Archived and resets on Escape", async () => {
+  const activeThread = threadWithHistory("search-active", 1);
+  const settledThread = { ...threadWithHistory("search-settled", 1), settled: true as const };
+  const archivedThread = { ...threadWithHistory("search-archived", 1), archived: true as const };
+  await using stack = new AsyncDisposableStack();
+  useSearchQueryHistoryStore.getState().clear();
+  stack.use(installFakeEnvironment([activeThread, settledThread, archivedThread]));
+  stack.use(
+    vi
+      .spyOn(primaryAuth, "resolveInitialServerAuthGateState")
+      .mockResolvedValue({ status: "authenticated" }),
+  );
+  await page.viewport(1400, 900);
+  const screen = stack.use(await openApp(`/${ENVIRONMENT_ID}/${activeThread.id}`));
+  await vi.waitFor(() => {
+    expect(screen.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${activeThread.id}`);
+  });
+
+  const search = screen.getByRole("combobox", { name: "Search threads" });
+  const results = screen.getByRole("listbox", { name: "Thread search results" });
+  const statusGroup = screen.getByRole("group", { name: "Filter chats by status" });
+
+  await search.click();
+  await userEvent.fill(search, "search-");
+  await expect.element(statusGroup).toBeVisible();
+  await expect.element(results.getByRole("option")).toHaveLength(3);
+  await expect
+    .element(
+      results
+        .getByRole("option", { name: new RegExp(settledThread.title) })
+        .getByText("Settled", { exact: true }),
+    )
+    .toBeVisible();
+
+  await statusGroup.getByRole("button", { name: "Active" }).click();
+  await expect.element(results.getByRole("option")).toHaveLength(1);
+  await expect
+    .element(results.getByRole("option", { name: new RegExp(activeThread.title) }))
+    .toBeVisible();
+
+  await statusGroup.getByRole("button", { name: "Settled" }).click();
+  await expect.element(results.getByRole("option")).toHaveLength(1);
+  await expect
+    .element(results.getByRole("option", { name: new RegExp(settledThread.title) }))
+    .toBeVisible();
+
+  await statusGroup.getByRole("button", { name: "Archived" }).click();
+  await expect.element(results.getByRole("option")).toHaveLength(1);
+  await expect
+    .element(results.getByRole("option", { name: new RegExp(archivedThread.title) }))
+    .toBeVisible();
+
+  await userEvent.keyboard("{Escape}");
+  await expect.element(search).toHaveValue("");
+  await expect
+    .element(statusGroup.getByRole("button", { name: "All" }))
+    .toHaveAttribute("aria-pressed", "true");
+});

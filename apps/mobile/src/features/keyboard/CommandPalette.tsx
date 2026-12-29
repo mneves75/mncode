@@ -3,15 +3,20 @@ import { useAtomValue } from "@effect/atom-react";
 import { uuidv4 } from "../../lib/uuid";
 import { useNavigation } from "@react-navigation/native";
 import {
+  archivedSnapshotThreads,
   filterSearchableThreads,
   leadFor,
   nextShownOrder,
+  resolveThreadSearchStatus,
+  sortArchivedThreadsForSearch,
   threadSearchMatchThread,
   threadSearchRemainder,
   type EnvironmentThreadSearchMatch,
   type ShownOrder,
+  type ThreadSearchStatusFilter,
 } from "@t3tools/client-runtime/state/thread-search";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { THREAD_JUMP_KEYBINDING_COMMANDS } from "@t3tools/contracts/keybindings";
 import { THREAD_SEARCH_EXPANDED_LIMIT } from "@t3tools/contracts/threadSearch";
 import {
@@ -89,6 +94,8 @@ import { useWorkspaceEnvironments } from "../../state/workspace";
 import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { ThreadSearchMatchExcerpt } from "../threads/thread-search-match";
+import { ThreadSearchStatusBar } from "../threads/ThreadSearchStatusBar";
+import { useArchivedThreadSnapshots } from "../archive/useArchivedThreadSnapshots";
 import { useStartTriage } from "../triage/useStartTriage";
 import { useActiveNewTaskEnvironmentId } from "../../state/active-new-task";
 import {
@@ -105,6 +112,8 @@ import { useSelectWorkspaceTab } from "../layout/workspace/useSelectWorkspaceTab
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { useProjectsInSidebarOrder } from "../home/projects-in-sidebar-order";
 import { threadOpens } from "../../state/threadOpens";
+
+const EMPTY_ENVIRONMENT_IDS: ReadonlyArray<EnvironmentId> = [];
 
 const PALETTE_COMMANDS: ReadonlyArray<HardwareKeyboardCommand> = [
   "commandPalette",
@@ -287,6 +296,7 @@ export function CommandPalette(props: {
   const environments = useWorkspaceEnvironments();
   const { savedConnectionsById } = useSavedRemoteConnections();
   const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<ThreadSearchStatusFilter>("all");
   // Ranking is relative to when the palette opened, so rows do not reorder as time passes.
   const [now] = useState(() => Date.now());
   const [selection, setSelection] = useState<string | null>(null);
@@ -320,8 +330,14 @@ export function CommandPalette(props: {
         : undefined,
     [environments.length, savedConnectionsById, searchEnvironmentIds],
   );
-  const search = useThreadSearch(searchEnvironmentIds, query.startsWith(">") ? "" : query, {
-    includeArchived: true,
+  const isActionsOnly = query.startsWith(">");
+  const browseArchived = !isActionsOnly && statusFilter === "archived" && query.trim().length < 2;
+  const archivedSnapshots = useArchivedThreadSnapshots(
+    browseArchived ? searchEnvironmentIds : EMPTY_ENVIRONMENT_IDS,
+  );
+  const search = useThreadSearch(searchEnvironmentIds, isActionsOnly ? "" : query, {
+    includeArchived: statusFilter === "all" || statusFilter === "archived",
+    ...(statusFilter === "all" ? {} : { status: statusFilter }),
     ...(environmentLabels === undefined ? {} : { environmentLabels }),
   });
   // Without providers, so a provider status push leaves the palette alone.
@@ -599,12 +615,16 @@ export function CommandPalette(props: {
       const project = projectByKey.get(scopedProjectKey(thread.environmentId, thread.projectId));
       const environment =
         savedConnectionsById[thread.environmentId]?.environmentLabel ?? thread.environmentId;
+      const status = resolveThreadSearchStatus(thread);
+      const statusPrefix =
+        status === "settled" ? gt({ context: "thread search status filter" })`Settled` : null;
       return {
         key: scopedThreadKey(thread.environmentId, thread.id),
         kind: "thread",
+        status,
         title: thread.title || gt`Untitled thread`,
         // First-strong isolates keep right-to-left names from reordering across the dot.
-        detail: [project?.title, environment]
+        detail: [statusPrefix, project?.title, environment]
           .filter(Boolean)
           .map((label) => `\u2068${label}\u2069`)
           .join(" · "),
@@ -685,7 +705,13 @@ export function CommandPalette(props: {
     [messageOrder.keys, messageOrder.shown],
   );
   const archivedItems = useMemo((): CommandPaletteResult[] => {
-    if (!query.trim() || query.startsWith(">") || search.archivedThreads.length === 0) return [];
+    if (isActionsOnly) return [];
+    const sourceThreads = browseArchived
+      ? sortArchivedThreadsForSearch(archivedSnapshotThreads(archivedSnapshots.snapshots))
+      : query.trim()
+        ? search.archivedThreads
+        : [];
+    if (sourceThreads.length === 0) return [];
     const activeKeys = new Set(
       items.filter((item) => item.kind === "thread").map((item) => item.key),
     );
@@ -699,7 +725,7 @@ export function CommandPalette(props: {
       projects.map((project) => [scopedProjectKey(project.environmentId, project.id), project]),
     );
     const seen = new Set<string>();
-    return search.archivedThreads.flatMap((thread): CommandPaletteResult[] => {
+    return sourceThreads.flatMap((thread): CommandPaletteResult[] => {
       const key = scopedThreadKey(thread.environmentId, thread.id);
       if (thread.archivedAt === null || activeKeys.has(key) || seen.has(key)) return [];
       seen.add(key);
@@ -713,6 +739,7 @@ export function CommandPalette(props: {
         {
           key,
           kind: "thread",
+          status: "archived",
           title: thread.title || gt`Untitled thread`,
           detail: [gt`Archived`, project?.title, environment]
             .filter(Boolean)
@@ -733,7 +760,10 @@ export function CommandPalette(props: {
       ];
     });
   }, [
+    archivedSnapshots.snapshots,
+    browseArchived,
     gt,
+    isActionsOnly,
     items,
     projects,
     query,
@@ -755,7 +785,10 @@ export function CommandPalette(props: {
       now,
       search.query === query.trim() ? contentMatchByKey : undefined,
       leadKey,
-      archivedItems.slice(0, messageLimit),
+      archivedItems.slice(
+        0,
+        statusFilter === "archived" ? THREAD_SEARCH_EXPANDED_LIMIT : messageLimit,
+      ),
       isExpanded ? THREAD_SEARCH_EXPANDED_LIMIT : PALETTE_THREAD_LIMIT,
       isExpanded
         ? undefined
@@ -770,12 +803,15 @@ export function CommandPalette(props: {
             },
             threadsCut: remainder === "more",
           },
+      statusFilter,
     );
     // Recent threads leave out the open one, which would always lead them.
     const activeKey = activeThread
       ? scopedThreadKey(activeThread.environmentId, activeThread.id)
       : null;
-    return query.trim() ? ranked : ranked.filter((item) => item.key !== activeKey);
+    return query.trim() || statusFilter !== "all"
+      ? ranked
+      : ranked.filter((item) => item.key !== activeKey);
   }, [
     activeThread,
     archivedItems,
@@ -791,6 +827,7 @@ export function CommandPalette(props: {
     remainder,
     search.query,
     showMore,
+    statusFilter,
   ]);
   const runResult = (item: CommandPaletteResult) => {
     const thread =
@@ -950,6 +987,9 @@ export function CommandPalette(props: {
                     value={query}
                     onChangeText={(value) => {
                       setQuery(value);
+                      if (value.startsWith(">") && statusFilter !== "all") {
+                        setStatusFilter("all");
+                      }
                       setSelection(null);
                       // The follow effect stays idle when the top row and its key are unchanged,
                       // so a touch-scrolled list would otherwise keep its old offset.
@@ -963,6 +1003,17 @@ export function CommandPalette(props: {
                     }}
                   />
                 </View>
+                {isActionsOnly ? null : (
+                  <ThreadSearchStatusBar
+                    value={statusFilter}
+                    onChange={(next) => {
+                      setStatusFilter(next);
+                      setSelection(null);
+                      listRef.current?.scrollToOffset({ offset: 0, animated: false });
+                    }}
+                    className="mt-2"
+                  />
+                )}
               </View>
               {/* oxlint-disable-next-line t3code/require-registered-list-scroll -- The palette is a modal with no navigation header to register with. */}
               <LegendList
@@ -980,11 +1031,21 @@ export function CommandPalette(props: {
                 contentContainerStyle={{ paddingBottom: 8 }}
                 ListEmptyComponent={
                   <Text className="p-5 text-center text-foreground-muted">
-                    {search.isPending
-                      ? gt`Searching…`
-                      : search.failed
-                        ? gt`Couldn't search messages`
-                        : gt`No results`}
+                    {browseArchived && archivedSnapshots.isLoading
+                      ? gt`Loading archived threads…`
+                      : browseArchived && archivedSnapshots.error !== null
+                        ? gt`Couldn't load archived threads`
+                        : search.isPending
+                          ? gt`Searching…`
+                          : search.failed
+                            ? gt`Couldn't search messages`
+                            : statusFilter === "active"
+                              ? gt`No active threads`
+                              : statusFilter === "settled"
+                                ? gt`No settled threads`
+                                : statusFilter === "archived"
+                                  ? gt`No archived threads`
+                                  : gt`No results`}
                   </Text>
                 }
                 // Message results from slower environments may still arrive below.

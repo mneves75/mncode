@@ -1,13 +1,17 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { openThreadSearchMatch } from "./chat/threadFindStore";
 import {
+  archivedSnapshotThreads,
+  filterThreadsBySearchStatus,
   leadFor,
   nextShownOrder,
+  sortArchivedThreadsForSearch,
   threadSearchMatchThread,
   threadSearchRemainder,
   threadSearchSubject,
   type EnvironmentThreadSearchMatch,
   type ShownOrder,
+  type ThreadSearchStatusFilter,
 } from "@t3tools/client-runtime/state/thread-search";
 import {
   foldSearchQuery,
@@ -52,12 +56,16 @@ import {
 } from "./CommandPalette.logic";
 import { useEnvironmentLookups, useProjectLookups } from "./CommandPaletteLookups";
 import { ThreadCommandSubtitle } from "./ThreadCommandSubtitle";
+import { useArchivedThreadSnapshots } from "../lib/archivedThreadsState";
+import { Badge } from "./ui/badge";
 import {
   ThreadRowLeadingStatus,
   ThreadRowTrailingStatus,
   ThreadSearchPullRequestNumber,
 } from "./ThreadStatusIndicators";
 import { threadOpens } from "~/state/threadOpens";
+
+const EMPTY_ENVIRONMENT_IDS: ReadonlyArray<EnvironmentId> = [];
 
 type PaletteProviderEntry = Pick<
   ProviderInstanceEntry,
@@ -126,7 +134,7 @@ function PaletteThreadPullRequestNumber({ thread }: { thread: SidebarThreadSumma
   );
 }
 
-function useConnectedThreadSearch(query: string) {
+function useConnectedThreadSearch(query: string, statusFilter: ThreadSearchStatusFilter) {
   const { environments } = useEnvironments();
   const { projectEnvironmentLocationById } = useEnvironmentLookups();
   const environmentIds: ReadonlyArray<EnvironmentId> = environments
@@ -143,7 +151,8 @@ function useConnectedThreadSearch(query: string) {
         )
       : undefined;
   return useThreadSearch(environmentIds, query, {
-    includeArchived: true,
+    status: statusFilter,
+    ...(statusFilter === "all" || statusFilter === "archived" ? { includeArchived: true } : {}),
     ...(environmentLabels === undefined ? {} : { environmentLabels }),
   });
 }
@@ -159,12 +168,15 @@ type PaletteActiveThread = {
  */
 function useThreadActionItems(input: {
   readonly activeThread: PaletteActiveThread | null;
+  readonly statusFilter: ThreadSearchStatusFilter;
   readonly runThread: (thread: SidebarThreadSummary) => Promise<void>;
 }) {
-  const { activeThread, runThread } = input;
+  const { activeThread, statusFilter, runThread } = input;
   const messages = useMessages();
   const gt = useGT();
-  const threads = usePaletteThreadShells();
+  const allThreads = usePaletteThreadShells();
+  const threads =
+    statusFilter === "archived" ? [] : filterThreadsBySearchStatus(allThreads, statusFilter);
   const { projectEnvironmentLocationById } = useEnvironmentLookups();
   const providerEntryByEnvironmentAndInstanceId = useAtomValue(
     providerEntryByEnvironmentAndInstanceIdAtom,
@@ -186,6 +198,11 @@ function useThreadActionItems(input: {
       renderTrailingContent: (thread) => (
         <>
           <PaletteThreadPullRequestNumber thread={thread} />
+          {statusFilter === "all" && thread.settledOverride === "settled" ? (
+            <Badge variant="secondary" size="sm">
+              {gt({ context: "thread status badge" })`Settled`}
+            </Badge>
+          ) : null}
           <ThreadRowTrailingStatus thread={thread} />
         </>
       ),
@@ -233,15 +250,28 @@ function useThreadActionItems(input: {
 export function useCommandPaletteThreadItems(input: {
   readonly activeThread: PaletteActiveThread | null;
   readonly threadSearchQuery: string;
+  readonly statusFilter?: ThreadSearchStatusFilter;
   readonly hasInteractedWithResults?: boolean;
 }) {
-  const { activeThread, threadSearchQuery, hasInteractedWithResults = false } = input;
+  const {
+    activeThread,
+    threadSearchQuery,
+    statusFilter = "all",
+    hasInteractedWithResults = false,
+  } = input;
   const gt = useGT();
   const messages = useMessages();
   const navigate = useNavigate();
-  const messageSearch = useConnectedThreadSearch(threadSearchQuery);
+  const messageSearch = useConnectedThreadSearch(threadSearchQuery, statusFilter);
   const hiddenKeys = useHiddenThreadKeys();
   const { environments } = useEnvironments();
+  const connectedEnvironmentIds = environments
+    .filter((environment) => environment.connection.phase === "connected")
+    .map((environment) => environment.environmentId);
+  const browsingArchived = statusFilter === "archived" && threadSearchQuery.trim().length < 2;
+  const archivedSnapshots = useArchivedThreadSnapshots(
+    browsingArchived ? connectedEnvironmentIds : EMPTY_ENVIRONMENT_IDS,
+  );
   const { projectEnvironmentLocationById } = useEnvironmentLookups();
   const { projectByKey, projectIconFallbacksByKey } = useProjectLookups();
   const providerEntryByEnvironmentAndInstanceId = useAtomValue(
@@ -287,7 +317,7 @@ export function useCommandPaletteThreadItems(input: {
       });
     },
   );
-  const threadItems = useThreadActionItems({ activeThread, runThread });
+  const threadItems = useThreadActionItems({ activeThread, statusFilter, runThread });
 
   const itemByValue = new Map(threadItems.map((item) => [item.value, item]));
   const itemForMatch = (match: EnvironmentThreadSearchMatch) =>
@@ -355,93 +385,105 @@ export function useCommandPaletteThreadItems(input: {
       match,
     ]),
   );
-  const seenArchivedKeys = new Set<string>();
-  const archivedItems: CommandPaletteActionItem[] = messageSearch.archivedThreads.flatMap(
-    (thread) => {
-      const value = `thread:${thread.environmentId}:${thread.id}`;
-      const key = `${thread.environmentId}:${thread.id}`;
-      const ref = scopeThreadRef(thread.environmentId, thread.id);
-      if (
-        itemByValue.has(value) ||
-        hiddenKeys.has(threadKey(ref)) ||
-        seenArchivedKeys.has(value) ||
-        thread.archivedAt === null
-      ) {
-        return [];
-      }
-      seenArchivedKeys.add(value);
-      const projectKey = `${thread.environmentId}:${thread.projectId}`;
-      const project = projectByKey.get(projectKey) ?? null;
-      const projectTitle = project?.title;
-      const modelInstanceId =
-        thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
-      const providerEntry =
-        providerEntryByEnvironmentAndInstanceId.get(`${thread.environmentId}:${modelInstanceId}`) ??
-        null;
-      const match = archivedMatchByKey.get(key);
-      const environmentLabel =
-        projectEnvironmentLocationById.get(thread.environmentId)?.label ??
-        gt({ context: "machine location" })`Remote`;
-      const baseItem: CommandPaletteActionItem = {
-        kind: "action",
-        value,
-        threadRef: ref,
-        searchTerms: [thread.title],
-        threadSearch: threadSearchSubject(
-          thread,
-          project?.isScratch ? null : projectTitle,
-          environments.length > 1 ? environmentLabel : null,
-        ),
-        title: thread.title,
-        timestamp: formatRelativeTimeLabel(
-          match?.messageCreatedAt ?? thread.archivedAt ?? thread.updatedAt ?? thread.createdAt,
-          messages,
-        ),
-        icon: <ArchiveIcon className={ITEM_ICON_CLASS} />,
-        ...(match
-          ? {
-              threadContentMatch: {
-                source: match.source,
-                snippet: match.snippet,
-                query: messageSearch.query,
-                quality: match.quality,
-                subagentThreadId: match.subagentThreadId,
-              },
-            }
-          : {
-              description: (
-                <ThreadCommandSubtitle
-                  project={project}
-                  projectIconFallbacks={projectIconFallbacksByKey.get(projectKey) ?? []}
-                  projectTitle={projectTitle ?? null}
-                  environmentLabel={environmentLabel}
-                  branch={thread.branch}
-                  worktreePath={thread.worktreePath}
-                  isCurrent={false}
-                  driverKind={providerEntry?.driverKind ?? null}
-                  providerDisplayName={
-                    thread.runtime?.providerName ?? providerEntry?.displayName ?? modelInstanceId
-                  }
-                  acpRegistryAgentId={providerEntry?.acpRegistryAgentId}
-                  acpRegistryIconUrl={providerEntry?.acpRegistryIconUrl}
-                />
-              ),
-              descriptionBelow: true,
-            }),
-        run: async () => {
-          const target = match ? threadSearchMatchThread(match) : ref;
-          await navigate({
-            to: "/$environmentId/$threadId",
-            params: buildThreadRouteParams(target),
-          });
-          if (match) {
-            openThreadSearchMatch(scopedThreadKey(target), match, messageSearch.query);
-          }
+  const archivedSourceThreads = browsingArchived
+    ? sortArchivedThreadsForSearch(archivedSnapshotThreads(archivedSnapshots.snapshots)).filter(
+        (thread) => {
+          const trimmed = foldSearchQuery(threadSearchQuery);
+          return trimmed.length === 0 || foldSearchQuery(thread.title).includes(trimmed);
         },
-      };
-      return [baseItem];
-    },
-  );
+      )
+    : messageSearch.archivedThreads;
+  const seenArchivedKeys = new Set<string>();
+  const archivedItems: CommandPaletteActionItem[] =
+    statusFilter === "active" || statusFilter === "settled"
+      ? []
+      : archivedSourceThreads.flatMap((thread) => {
+          const value = `thread:${thread.environmentId}:${thread.id}`;
+          const key = `${thread.environmentId}:${thread.id}`;
+          const ref = scopeThreadRef(thread.environmentId, thread.id);
+          if (
+            itemByValue.has(value) ||
+            hiddenKeys.has(threadKey(ref)) ||
+            seenArchivedKeys.has(value) ||
+            thread.archivedAt === null
+          ) {
+            return [];
+          }
+          seenArchivedKeys.add(value);
+          const projectKey = `${thread.environmentId}:${thread.projectId}`;
+          const project = projectByKey.get(projectKey) ?? null;
+          const projectTitle = project?.title;
+          const modelInstanceId =
+            thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
+          const providerEntry =
+            providerEntryByEnvironmentAndInstanceId.get(
+              `${thread.environmentId}:${modelInstanceId}`,
+            ) ?? null;
+          const match = archivedMatchByKey.get(key);
+          const environmentLabel =
+            projectEnvironmentLocationById.get(thread.environmentId)?.label ??
+            gt({ context: "machine location" })`Remote`;
+          const baseItem: CommandPaletteActionItem = {
+            kind: "action",
+            value,
+            threadRef: ref,
+            searchTerms: [thread.title],
+            threadSearch: threadSearchSubject(
+              thread,
+              project?.isScratch ? null : projectTitle,
+              environments.length > 1 ? environmentLabel : null,
+            ),
+            title: thread.title,
+            timestamp: formatRelativeTimeLabel(
+              match?.messageCreatedAt ?? thread.archivedAt ?? thread.updatedAt ?? thread.createdAt,
+              messages,
+            ),
+            icon: <ArchiveIcon className={ITEM_ICON_CLASS} />,
+            ...(match
+              ? {
+                  threadContentMatch: {
+                    source: match.source,
+                    snippet: match.snippet,
+                    query: messageSearch.query,
+                    quality: match.quality,
+                    subagentThreadId: match.subagentThreadId,
+                  },
+                }
+              : {
+                  description: (
+                    <ThreadCommandSubtitle
+                      project={project}
+                      projectIconFallbacks={projectIconFallbacksByKey.get(projectKey) ?? []}
+                      projectTitle={projectTitle ?? null}
+                      environmentLabel={environmentLabel}
+                      branch={thread.branch}
+                      worktreePath={thread.worktreePath}
+                      isCurrent={false}
+                      driverKind={providerEntry?.driverKind ?? null}
+                      providerDisplayName={
+                        thread.runtime?.providerName ??
+                        providerEntry?.displayName ??
+                        modelInstanceId
+                      }
+                      acpRegistryAgentId={providerEntry?.acpRegistryAgentId}
+                      acpRegistryIconUrl={providerEntry?.acpRegistryIconUrl}
+                    />
+                  ),
+                  descriptionBelow: true,
+                }),
+            run: async () => {
+              const target = match ? threadSearchMatchThread(match) : ref;
+              await navigate({
+                to: "/$environmentId/$threadId",
+                params: buildThreadRouteParams(target),
+              });
+              if (match) {
+                openThreadSearchMatch(scopedThreadKey(target), match, messageSearch.query);
+              }
+            },
+          };
+          return [baseItem];
+        });
   const remainderItem: CommandPaletteActionItem = {
     kind: "action",
     value: "thread-search:remainder",
@@ -470,7 +512,7 @@ export function useCommandPaletteThreadItems(input: {
     },
     leadingMessageValue: leadFor(order, threadSearchQuery),
     now,
-    isSearchPending: messageSearch.isPending,
-    isSearchFailed: messageSearch.failed,
+    isSearchPending: browsingArchived ? archivedSnapshots.isLoading : messageSearch.isPending,
+    isSearchFailed: browsingArchived ? archivedSnapshots.error !== null : messageSearch.failed,
   };
 }
