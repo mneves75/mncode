@@ -7,7 +7,7 @@ import * as Base64Url from "effect/encoding/Base64Url";
 
 import { getEdgeE2eeCryptoProvider } from "./edgeMux.ts";
 
-export const PUSH_SEAL_VERSION = "openconnect-push-v1" as const;
+const PUSH_SEAL_VERSION = "openconnect-push-v1" as const;
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder("utf-8", { fatal: true });

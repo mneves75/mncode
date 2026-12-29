@@ -542,6 +542,10 @@ const T3_MCP_TOOL_DEFINITIONS = {
     ["List", "Listing", "Listed", "connected bot apps"],
     "environment-links",
   ),
+  bot_work_spawn: tool(["Spawn", "Spawning", "Spawned", "a bot worker"], "thread-create"),
+  bot_work_list: tool(["List", "Listing", "Listed", "bot work items"], "thread-list"),
+  bot_room_create: tool(["Create", "Creating", "Created", "a bot room"], "thread-create"),
+  bot_room_list: tool(["List", "Listing", "Listed", "bot rooms"], "thread-list"),
   mn_thread_move_workspace: tool(["Move", "Moving", "Moved", "thread workspace"], "thread-update"),
   mn_thread_diff: tool(["Inspect", "Inspecting", "Inspected", "thread diffs"], "thread-read"),
   mn_thread_checkpoint_rollback: tool(

@@ -74,11 +74,13 @@ describe("MncodeMigrations", () => {
             "bot_handoffs",
             "bot_inbox_items",
             "bot_instruction_proposals",
+            "bot_rooms",
             "bot_router_cursor",
             "bot_routine_metadata",
             "bot_schedule_links",
             "bot_settings",
             "bot_thread_links",
+            "bot_work_items",
             "bots",
           ],
         );
@@ -92,6 +94,7 @@ describe("MncodeMigrations", () => {
         assert.deepEqual(
           perfIndexes.map((row) => row.name),
           [
+            "mncode_background_compaction_app_thread_idx",
             "mncode_bot_automation_deliveries_status_idx",
             "mncode_bot_automation_deliveries_thread_run_idx",
             "mncode_bot_channel_bindings_bot_idx",
@@ -103,8 +106,12 @@ describe("MncodeMigrations", () => {
             "mncode_bot_inbox_pending_idx",
             "mncode_bot_inbox_pending_questions_idx",
             "mncode_bot_instruction_proposals_bot_status_idx",
+            "mncode_bot_rooms_lead_idx",
+            "mncode_bot_rooms_thread_idx",
             "mncode_bot_thread_links_bot_created_idx",
             "mncode_bot_thread_links_bot_idx",
+            "mncode_bot_work_bot_status_idx",
+            "mncode_bot_work_parent_idx",
             "mncode_bots_active_updated_idx",
             "mncode_mcp_audit_occurred_id_idx",
             "mncode_projection_messages_search_text_idx",
@@ -160,6 +167,8 @@ describe("MncodeMigrations", () => {
           [15, "WebhookSigning"],
           [16, "CommandSearch"],
           [17, "BotAutomation"],
+          [18, "BotChannelsRoomsAndWork"],
+          [19, "BackgroundCompactionState"],
         ],
       );
       const ledger = yield* sql<{ readonly migration_id: number; readonly name: string }>`
@@ -185,6 +194,8 @@ describe("MncodeMigrations", () => {
           [15, "WebhookSigning"],
           [16, "CommandSearch"],
           [17, "BotAutomation"],
+          [18, "BotChannelsRoomsAndWork"],
+          [19, "BackgroundCompactionState"],
         ],
       );
       const continuityTables = yield* sql<{ readonly name: string }>`

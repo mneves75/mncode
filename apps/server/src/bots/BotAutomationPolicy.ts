@@ -139,11 +139,6 @@ export function sha256Hex(value: string): string {
 export const telegramSecretKeyFor = (botId: BotId, field: "botToken" | "webhookSecret") =>
   `bot:channel:telegram:${botId}:${field}`;
 
-export const telegramSecretKeysForBot = (botId: BotId): readonly [string, string] => [
-  telegramSecretKeyFor(botId, "botToken"),
-  telegramSecretKeyFor(botId, "webhookSecret"),
-];
-
 export type ChannelSecretField =
   | "botToken"
   | "webhookSecret"

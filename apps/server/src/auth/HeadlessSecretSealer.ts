@@ -27,7 +27,7 @@ function deriveSealingKey(masterKey: Uint8Array, hostBinding: string): Uint8Arra
  * Returns a stable host binding string for headless secret sealing so copied profiles fail closed
  * on another machine. Falls back to hostname + arch + platform when no machine ID file exists.
  */
-export function readHostBinding(override?: string): string {
+function readHostBinding(override?: string): string {
   if (override !== undefined && override.trim().length > 0) {
     return override.trim();
   }

@@ -158,15 +158,6 @@ export const make = Effect.fn("LocalPushDispatcher.make")(function* (config: Loc
   return LocalPushDispatcher.of({ isConfigured, alsoWhenLinked, dispatch });
 });
 
-export const layerNoop = Layer.succeed(
-  LocalPushDispatcher,
-  LocalPushDispatcher.of({
-    isConfigured: false,
-    alsoWhenLinked: false,
-    dispatch: Effect.fn("LocalPushDispatcher.noopDispatch")(() => Effect.void),
-  }),
-);
-
 const localPushConfig = Config.all({
   ntfyUrl: Config.String("MNCODE_NTFY_URL").pipe(Config.option),
   ntfyTopic: Config.String("MNCODE_NTFY_TOPIC").pipe(Config.option),
