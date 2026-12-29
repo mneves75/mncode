@@ -16,6 +16,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ServerConfig from "../config.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
+import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import { runMncodeMigrations } from "../persistence/MncodeMigrations.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
@@ -440,4 +441,79 @@ describe("BotAutomationService (Phase 0 vertical slice)", () => {
     });
     assert.equal(picked?.handle, "deploy-bot");
   });
+
+  it.effect(
+    "settles a replayed delivery from the persisted run outcome when the terminal cache misses",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const dir = yield* fs.makeTempDirectoryScoped({ prefix: "bot-auto-replay-run-" });
+          const { layer, dispatchedMessages } = makeTestLayer(dir);
+          const persistedStatuses = new Map<string, "completed" | "failed">([
+            ["run-auto-1", "completed"],
+          ]);
+          const projectionLayer = Layer.succeed(
+            ProjectionStore.ProjectionStoreV2,
+            ProjectionStore.ProjectionStoreV2.of({
+              getRun: (_threadId: ThreadId, runId: string) => {
+                const status = persistedStatuses.get(runId);
+                return Effect.succeed(
+                  status === undefined ? undefined : ({ id: runId, status } as never),
+                );
+              },
+            } as unknown as ProjectionStore.ProjectionStoreV2["Service"]),
+          );
+
+          yield* Effect.gen(function* () {
+            yield* runMncodeMigrations();
+            const botService = yield* BotService.BotService;
+            const automation = yield* BotAutomationService.BotAutomationService;
+            yield* botService.create({
+              name: "Ops Assistant",
+              handle: "ops",
+              rolePrompt: "Assist with ops.",
+              assignedProjectIds: [ProjectId.make("proj-1")],
+            });
+
+            // Never call recordRunTerminal (simulating restart or LRU eviction).
+            const completed = yield* automation.sendDelivery({
+              botHandleOrId: "ops",
+              idempotencyKey: "req-replay-completed",
+              message: "Check health",
+              source: "cli",
+              threadMode: "main",
+            });
+            assert.isFalse(completed.deduplicated);
+            assert.equal(completed.delivery.status, "completed");
+            assert.isNotNull(completed.delivery.completedAt);
+            assert.equal(dispatchedMessages.length, 1);
+
+            const replay = yield* automation.sendDelivery({
+              botHandleOrId: "ops",
+              idempotencyKey: "req-replay-completed",
+              message: "Check health",
+              source: "cli",
+              threadMode: "main",
+            });
+            assert.isTrue(replay.deduplicated);
+            assert.equal(replay.delivery.status, "completed");
+            assert.equal(dispatchedMessages.length, 1);
+
+            persistedStatuses.set("run-auto-1", "failed");
+            const failed = yield* automation.sendDelivery({
+              botHandleOrId: "ops",
+              idempotencyKey: "req-replay-failed",
+              message: "Check failing run",
+              source: "cli",
+              threadMode: "main",
+            });
+            assert.isFalse(failed.deduplicated);
+            assert.equal(failed.delivery.status, "failed");
+            assert.equal(failed.delivery.errorMessage, "Run failed.");
+            assert.isNotNull(failed.delivery.completedAt);
+          }).pipe(Effect.provide(layer.pipe(Layer.provideMerge(projectionLayer))));
+        }),
+      ).pipe(Effect.provide(NodeServices.layer)),
+  );
 });

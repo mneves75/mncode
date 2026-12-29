@@ -1382,13 +1382,43 @@ export const layer = Layer.effect(
       threadId: ThreadId,
       messageId: MessageId,
     ) {
-      const finished = sql`
+      const finished = sql<{
+        readonly task_id: string;
+        readonly disabled_spent_once: number;
+      }>`
         UPDATE scheduled_tasks
         SET next_run_at = CASE WHEN ${awaitsPreparationRetry} THEN NULL ELSE next_run_at END,
-            pending_outcome_thread_id = NULL, pending_outcome_message_id = NULL
+            pending_outcome_thread_id = NULL,
+            pending_outcome_message_id = NULL,
+            enabled = CASE
+              WHEN enabled = 1
+                AND last_run_at = ${startedAtIso}
+                AND last_run_status = 'failed'
+                AND json_extract(schedule_json, '$.type') = 'once'
+                AND (next_run_at IS NULL OR ${awaitsPreparationRetry})
+              THEN 0
+              ELSE enabled
+            END
         WHERE task_id = ${taskId} AND pending_outcome_message_id = ${messageId}
-        RETURNING task_id
-      `.pipe(Effect.flatMap((rows) => (rows.length > 0 ? notifyChanged : Effect.void)));
+        RETURNING
+          task_id,
+          CASE
+            WHEN enabled = 0
+              AND last_run_at = ${startedAtIso}
+              AND last_run_status = 'failed'
+              AND json_extract(schedule_json, '$.type') = 'once'
+              AND next_run_at IS NULL
+            THEN 1
+            ELSE 0
+          END AS disabled_spent_once
+      `.pipe(
+        Effect.flatMap((rows) => {
+          if (rows.length === 0) return Effect.void;
+          return (
+            rows[0]?.disabled_spent_once === 1 ? clearConsecutiveFailures(taskId) : Effect.void
+          ).pipe(Effect.andThen(notifyChanged));
+        }),
+      );
       const shell = yield* threadManagement.getThreadShell(threadId);
       if (shell === null) return yield* finished;
       const thread = { projectId: shell.projectId, threadId };
@@ -2455,6 +2485,7 @@ export const layer = Layer.effect(
       runError?: string,
     ) {
       const next = nextRunAt(task, now, task.nextRunAt);
+      const disableOnce = task.schedule.type === "once" && next === null;
       yield* Effect.logInfo("Skipping schedule task run", {
         taskId: task.id,
         reason,
@@ -2465,6 +2496,7 @@ export const layer = Layer.effect(
       const updated = yield* sql`
         UPDATE scheduled_tasks
         SET next_run_at = ${next},
+            enabled = CASE WHEN ${disableOnce ? 1 : 0} = 1 THEN 0 ELSE enabled END,
             updated_at = ${iso(now)}
             ${
               runError === undefined
@@ -2486,7 +2518,10 @@ export const layer = Layer.effect(
           taskError("Could not reschedule missed schedule task run.", { taskId: task.id, cause }),
         ),
       );
-      if (updated.length > 0) yield* notifyChanged;
+      if (updated.length > 0) {
+        if (disableOnce) yield* clearConsecutiveFailures(task.id);
+        yield* notifyChanged;
+      }
     });
 
     const slotCorrections = makeSlotCorrections();
@@ -3413,7 +3448,16 @@ export const layer = Layer.effect(
       threadId: ThreadId,
     ) {
       const candidates = yield* sql<{ readonly task_id: ScheduledTaskId }>`
-        SELECT task_id FROM scheduled_tasks WHERE thread_id = ${threadId} AND enabled = 1
+        SELECT task_id FROM scheduled_tasks
+        WHERE thread_id = ${threadId}
+          AND enabled = 1
+          AND EXISTS (
+            SELECT 1
+            FROM orchestration_v2_projection_threads
+            WHERE thread_id = ${threadId}
+              AND deleted_at IS NULL
+              AND archived_at IS NOT NULL
+          )
       `.pipe(
         Effect.mapError((cause) =>
           taskError("Could not pause thread's schedule tasks.", { cause }),
@@ -3432,6 +3476,13 @@ export const layer = Layer.effect(
             WHERE task_id = ${task_id}
               AND thread_id = ${threadId}
               AND enabled = 1
+              AND EXISTS (
+                SELECT 1
+                FROM orchestration_v2_projection_threads
+                WHERE thread_id = ${threadId}
+                  AND deleted_at IS NULL
+                  AND archived_at IS NOT NULL
+              )
             RETURNING task_id
           `.pipe(
             Effect.map((rows) => rows.length > 0),

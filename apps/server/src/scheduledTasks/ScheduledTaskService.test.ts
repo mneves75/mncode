@@ -2561,3 +2561,213 @@ it.effect("auto-pauses on archived thread dispatch and clears stale errors on re
     }).pipe(Effect.provide(layer));
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
+
+it.effect("delayed pauseForThread does not disable tasks after a thread is unarchived", () =>
+  Effect.gen(function* () {
+    const project = ProjectId.make("project:pause-guard");
+    const threadId = ThreadId.make("thread:pause-guard");
+    const t0 = DateTime.makeUnsafe("2026-11-01T08:00:00.000Z");
+    const t1 = DateTime.makeUnsafe("2026-11-01T08:01:00.000Z");
+    const t2 = DateTime.makeUnsafe("2026-11-01T08:02:00.000Z");
+    const t3 = DateTime.makeUnsafe("2026-11-01T08:03:00.000Z");
+    yield* TestClock.setTime(DateTime.toEpochMillis(t0));
+    const sql = yield* SqlClient.SqlClient;
+    const layer = makeScheduledTaskServiceLayer({
+      sql,
+      scheduler: { register: () => Effect.void },
+    });
+    yield* Effect.gen(function* () {
+      const eventSink = yield* EventSink.EventSinkV2;
+      const service = yield* ScheduledTaskService.ScheduledTaskService;
+      yield* seedThread(threadId, project);
+
+      const firstId = ScheduledTaskId.make("task:pause-guard-1");
+      yield* service.upsert({
+        id: firstId,
+        title: "First",
+        prompt: "Check",
+        enabled: true,
+        schedule: { type: "interval", everyMs: 60_000 },
+        projectId: project,
+        threadId,
+        workspaceStrategy: { type: "root" },
+        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+        runtimeMode: "full-access",
+        interactionMode: "default",
+      });
+
+      // Archive then unarchive before the delayed pause effect runs.
+      yield* eventSink.write({
+        events: [
+          {
+            id: EventId.make("seed:pause-guard:archive-1"),
+            type: "thread.archived",
+            threadId,
+            occurredAt: t1,
+            payload: makeThread(threadId, t1, { projectId: project, archivedAt: t1 }),
+          },
+        ],
+      });
+      yield* eventSink.write({
+        events: [
+          {
+            id: EventId.make("seed:pause-guard:unarchive-1"),
+            type: "thread.unarchived",
+            threadId,
+            occurredAt: t2,
+            payload: makeThread(threadId, t2, { projectId: project, archivedAt: null }),
+          },
+        ],
+      });
+
+      const secondId = ScheduledTaskId.make("task:pause-guard-2");
+      yield* service.upsert({
+        id: secondId,
+        title: "Second",
+        prompt: "Check again",
+        enabled: true,
+        schedule: { type: "interval", everyMs: 60_000 },
+        projectId: project,
+        threadId,
+        workspaceStrategy: { type: "root" },
+        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+        runtimeMode: "full-access",
+        interactionMode: "default",
+      });
+
+      yield* service.pauseForThread(threadId);
+      const afterStalePause = (yield* service.list()).tasks;
+      for (const id of [firstId, secondId]) {
+        const entry = afterStalePause.find((task) => task.id === id);
+        assert.equal(entry?.enabled, true);
+        assert.isNotNull(entry?.nextRunAt);
+      }
+
+      // A pause while the thread is genuinely archived still disables both tasks.
+      yield* eventSink.write({
+        events: [
+          {
+            id: EventId.make("seed:pause-guard:archive-2"),
+            type: "thread.archived",
+            threadId,
+            occurredAt: t3,
+            payload: makeThread(threadId, t3, { projectId: project, archivedAt: t3 }),
+          },
+        ],
+      });
+      yield* service.pauseForThread(threadId);
+      const afterRealPause = (yield* service.list()).tasks;
+      for (const id of [firstId, secondId]) {
+        const entry = afterRealPause.find((task) => task.id === id);
+        assert.equal(entry?.enabled, false);
+        assert.isNull(entry?.nextRunAt);
+      }
+    }).pipe(Effect.provide(layer));
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
+it.effect("disables a spent once task when usage-limit recovery grace expires", () =>
+  Effect.gen(function* () {
+    const project = ProjectId.make("project:once-limit");
+    const threadId = ThreadId.make("thread:once-limit");
+    const runAt = "2026-11-01T08:00:00.000Z";
+    const expiredAt = DateTime.makeUnsafe("2026-10-30T08:00:00.000Z");
+    const shellTime = DateTime.makeUnsafe(runAt);
+    yield* TestClock.setTime(Date.parse("2026-11-01T07:59:00.000Z"));
+    const sent = yield* Ref.make(MessageId.make("message:pending"));
+    const sql = yield* SqlClient.SqlClient;
+    const makeFailedRun = (userMessageId: MessageId) => ({
+      ...makeRun(threadId, RunId.make("run:once-limit"), expiredAt, {
+        ordinal: 1,
+        status: "failed",
+        userMessageId,
+        startedAt: expiredAt,
+        completedAt: expiredAt,
+      }),
+    });
+    const layer = makeScheduledTaskServiceLayer({
+      sql,
+      scheduler: { register: () => Effect.void },
+      decorateThreadManagement: (real) => ({
+        ...real,
+        getThreadShell: (id) =>
+          Effect.succeed(makeThreadShell(id, shellTime, { projectId: project })),
+        sendToThread: (input) =>
+          Ref.set(sent, input.messageId).pipe(
+            Effect.as({ threadId: input.threadId, queued: false } as never),
+          ),
+        getProjectThreadRecords: () =>
+          Effect.map(Ref.get(sent), (userMessageId) => {
+            const run = makeFailedRun(userMessageId);
+            return {
+              runs: [run],
+              messages: [{ id: userMessageId, runId: run.id }],
+              turnItems: [
+                {
+                  type: "error",
+                  status: "failed",
+                  runId: run.id,
+                  nodeId: run.rootNodeId,
+                  failure: {
+                    class: "usage_limit",
+                    message: "Weekly usage limit reached",
+                    code: null,
+                    retryable: true,
+                  },
+                },
+              ],
+            } as never;
+          }),
+        waitForThread: (input) =>
+          Effect.map(
+            Ref.get(sent),
+            (userMessageId) =>
+              ({
+                threadId: input.threadId,
+                run: makeFailedRun(userMessageId),
+                timedOut: false,
+              }) as never,
+          ),
+      }),
+    });
+
+    yield* Effect.gen(function* () {
+      const service = yield* ScheduledTaskService.ScheduledTaskService;
+      const taskId = ScheduledTaskId.make("once:usage-limit-expired");
+      yield* service.upsert({
+        id: taskId,
+        title: "Once usage limit",
+        prompt: "Run",
+        enabled: true,
+        schedule: { type: "once", runAt },
+        projectId: project,
+        threadId,
+        workspaceStrategy: { type: "root" },
+        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+        runtimeMode: "full-access",
+        interactionMode: "default",
+      });
+
+      const settled = yield* Effect.forkChild(
+        service.subscribeList().pipe(
+          Stream.map(({ tasks }) => tasks.find((entry) => entry.id === taskId)),
+          Stream.filter((entry) => entry?.lastRunStatus === "failed" && entry.enabled === false),
+          Stream.runHead,
+        ),
+      );
+      yield* TestClock.setTime(Date.parse("2026-11-01T08:01:00.000Z"));
+      yield* service.runNow({ id: taskId });
+      const finalTask = Option.getOrThrow(yield* Fiber.join(settled));
+      assert.isDefined(finalTask);
+      assert.equal(finalTask!.enabled, false);
+      assert.isNull(finalTask!.nextRunAt);
+      assert.equal(finalTask!.lastRunStatus, "failed");
+      assert.equal(finalTask!.lastRunError, "Weekly usage limit reached");
+      assert.isFalse(finalTask!.lastRunInProgress === true);
+      const [row] = yield* sql<{ readonly pending_outcome_message_id: string | null }>`
+        SELECT pending_outcome_message_id FROM scheduled_tasks WHERE task_id = ${taskId}
+      `;
+      assert.isNull(row?.pending_outcome_message_id);
+    }).pipe(Effect.provide(layer));
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
