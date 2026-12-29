@@ -232,9 +232,13 @@ export const make = Effect.fnUntraced(function* (
   const resolveBound = Effect.fn("DirectEndpoints.resolveBound")(function* (
     host: string | undefined,
   ) {
-    const isCloudVm = isLoopbackHost(host) ? false : yield* onCloudVm;
+    if (isLoopbackHost(host)) return [];
+    const isCloudVm = yield* onCloudVm;
     const captureSeq = ++boundCaptureSeq;
-    const interfaces = networkInterfaces();
+    // A sandbox (e.g. systemd RestrictAddressFamilies without AF_NETLINK) can forbid interface enumeration.
+    const interfaces = yield* Effect.sync(networkInterfaces).pipe(
+      Effect.catchCause((): Effect.Effect<NetworkInterfacesMap> => Effect.succeed({})),
+    );
     const isolatedBridges =
       platform === "linux" && isWildcardHost(host)
         ? yield* readIsolatedLinuxBridges(Object.keys(interfaces)).pipe(
