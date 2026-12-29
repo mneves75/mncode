@@ -73,6 +73,22 @@ Mobile keeps local copies of draft attachments so you can preview them and queue
 }
 ```
 
+## Use a specialist for one prompt
+
+Pick the starting model as usual, for example GPT-6.2 Sol. In a new message, put the specialist's model ID in brackets before your task and send both together.
+
+```text
+[auto-model gpt-6.3-astra] Fix the failing sync test and rerun it.
+```
+
+You can also paste the task on the next line. The prefix works in the web, desktop and mobile composers. Omit it on the next message to use your usual model. A prefix in a quote, a scheduled run or a message sent while steering an active turn doesn't enable routing.
+
+In a compatible Codex session (CLI 0.180.0 or later, without a linked inference server) or Claude Code session, mncode requests the specialist after two separate failures of the same shell command. When that exact command succeeds, it requests your starting model again. This happens at most once per prompt. An accepted switch can only affect requests that haven't started yet. A notice reports the provider's response. Your saved model stays the same.
+
+Switching models can make the provider charge for reading the full prompt again. To limit that risk, mncode skips the automatic switch if cache usage is unavailable or exceeds 32,768 tokens. Claude's measurement includes cache writes. Providers can expire or separate cache entries, so switching back doesn't guarantee a cache hit or lower cost.
+
+For another provider, specify its configured instance ID before the model ID, for example `[auto-model claudeAgent:claude-opus-5-5] Fix the sync test.` This also works as a request for help when the current provider lacks native switching. The agent is asked to consult one specialist through mncode delegation and continue itself. This depends on the agent following the request and having access to the delegation tools. The specialist gets a separate session and can access the workspace under its own permissions. Its brief and relevant errors can go to the selected provider. Only choose providers trusted with that project. This consultation has its own usage and cache.
+
 ## Rotate accounts and auto-switch on usage limits
 
 With several accounts for one provider (or a cross-provider fallback), turn on

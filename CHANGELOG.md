@@ -2,6 +2,10 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.18-pr.16076.109] - 2026-12-29
+
+- **A specialist for one prompt.** Start a message with `[auto-model model-id]` to request a temporary switch after two failures of the same command. Compatible Codex and Claude sessions check cache usage before switching and request the original model again when the command passes. Other providers can consult a specialist through delegation. See the [composer guide](docs/user/composer.md#use-a-specialist-for-one-prompt).
+
 ## [0.1.18-pr.16076.108] - 2026-12-28
 
 - **From T3 Code** (134 changes, through `1a55a745089`): `vite-plus` 1.12.0 and `react-native-screens` 5.0.0-t3.65 upgrades, restoring branch or commit when continuing cleaned-up threads, preserving agent-chosen fork names, keeping a custom text generator selection when turning off a provider, single-line `t3 serve` already-running message, keeping voice notes with drafts across composer changes, silencing Usage limits warnings for agents with usage disabled, Wayland URL handler activation on Linux, starting mobile-nitro project threads in the project folder, and i18n/UI/reliability fixes.
