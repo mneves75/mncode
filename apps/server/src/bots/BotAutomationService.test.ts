@@ -516,4 +516,92 @@ describe("BotAutomationService (Phase 0 vertical slice)", () => {
         }),
       ).pipe(Effect.provide(NodeServices.layer)),
   );
+
+  it.effect(
+    "preserves the first terminal settlement when recordRunTerminal races the persisted fallback",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const dir = yield* fs.makeTempDirectoryScoped({ prefix: "bot-auto-concurrent-settle-" });
+          const { layer } = makeTestLayer(dir);
+          const enteredGetRun = yield* Deferred.make<void>();
+          const releaseGetRun = yield* Deferred.make<void>();
+          const projectionLayer = Layer.succeed(
+            ProjectionStore.ProjectionStoreV2,
+            ProjectionStore.ProjectionStoreV2.of({
+              getRun: (_threadId: ThreadId, runId: string) =>
+                Deferred.succeed(enteredGetRun, undefined).pipe(
+                  Effect.andThen(Deferred.await(releaseGetRun)),
+                  Effect.as({ id: runId, status: "failed" } as never),
+                ),
+            } as unknown as ProjectionStore.ProjectionStoreV2["Service"]),
+          );
+
+          yield* Effect.gen(function* () {
+            yield* runMncodeMigrations();
+            const botService = yield* BotService.BotService;
+            const botStore = yield* BotStore.BotStore;
+            const automation = yield* BotAutomationService.BotAutomationService;
+            const automationStore = yield* BotAutomationStore.BotAutomationStore;
+            const bot = yield* botService.create({
+              name: "Ops Assistant",
+              handle: "ops",
+              rolePrompt: "Assist with ops.",
+              assignedProjectIds: [ProjectId.make("proj-1")],
+            });
+            const mainThread = yield* botService.ensureMainThread({ botId: bot.id });
+
+            const sending = yield* Effect.forkChild(
+              automation.sendDelivery({
+                botHandleOrId: "ops",
+                idempotencyKey: "req-concurrent-settle",
+                message: "Concurrent check",
+                source: "cli",
+                threadMode: "main",
+              }),
+            );
+            yield* Deferred.await(enteredGetRun);
+
+            const settledCount = yield* automation.recordRunTerminal({
+              threadId: mainThread.threadId,
+              runId: "run-auto-1" as never,
+              status: "completed",
+              summary: "Authoritative summary",
+            });
+            assert.equal(settledCount, 1);
+
+            const deliveries = yield* automationStore.findDeliveriesByThreadRun({
+              threadId: mainThread.threadId,
+              runId: "run-auto-1" as never,
+            });
+            const authoritativeDelivery = deliveries[0]!;
+            assert.equal(authoritativeDelivery.status, "completed");
+            assert.equal(authoritativeDelivery.receiptSummary, "Authoritative summary");
+            assert.isNotNull(authoritativeDelivery.completedAt);
+
+            yield* Deferred.succeed(releaseGetRun, undefined);
+            const result = yield* Fiber.join(sending);
+            assert.equal(result.delivery.status, "completed");
+            assert.equal(result.delivery.receiptSummary, "Authoritative summary");
+            assert.isNull(result.delivery.errorMessage);
+            assert.equal(result.delivery.completedAt, authoritativeDelivery.completedAt);
+
+            const secondSettle = yield* automation.recordRunTerminal({
+              threadId: mainThread.threadId,
+              runId: "run-auto-1" as never,
+              status: "failed",
+              summary: "Late competing failure",
+            });
+            assert.equal(secondSettle, 0);
+            const unchanged = yield* automation.getDelivery(result.delivery.id);
+            assert.equal(unchanged.status, "completed");
+            assert.equal(unchanged.receiptSummary, "Authoritative summary");
+            assert.isNull(unchanged.errorMessage);
+            assert.equal(unchanged.completedAt, authoritativeDelivery.completedAt);
+            assert.isNotNull(yield* botStore.getBot(bot.id));
+          }).pipe(Effect.provide(layer.pipe(Layer.provideMerge(projectionLayer))));
+        }),
+      ).pipe(Effect.provide(NodeServices.layer)),
+  );
 });

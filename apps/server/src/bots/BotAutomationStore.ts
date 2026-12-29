@@ -196,6 +196,19 @@ export class BotAutomationStore extends Context.Service<
       readonly nowIso: string;
     }) => Effect.Effect<void, BotAutomationStoreError>;
     /**
+     * Atomically settles a delivery only if it has not already reached a terminal state.
+     * Returns true when this call transitioned the row.
+     */
+    readonly settleDelivery: (input: {
+      readonly id: string;
+      readonly status: "completed" | "failed";
+      readonly runId?: RunId | null | undefined;
+      readonly receiptSummary?: string | null | undefined;
+      readonly errorMessage?: string | null | undefined;
+      readonly completedAt: string;
+      readonly nowIso: string;
+    }) => Effect.Effect<boolean, BotAutomationStoreError>;
+    /**
      * Claims a delivery that failed before it reached a thread, so its sender can try again.
      * False when it reached one, failed with `keepErrorMessage`, or another retry claimed it.
      */
@@ -352,6 +365,25 @@ const make = Effect.gen(function* () {
         updated_at = ${input.nowIso}
       WHERE id = ${input.id}
     `.pipe(Effect.mapError(mapError("updateDelivery")));
+  });
+
+  const settleDelivery: BotAutomationStore["Service"]["settleDelivery"] = Effect.fn(
+    "BotAutomationStore.settleDelivery",
+  )(function* (input) {
+    const settled = yield* sql<{ readonly id: string }>`
+      UPDATE bot_automation_deliveries
+      SET
+        status = ${input.status},
+        run_id = COALESCE(${input.runId ?? null}, run_id),
+        receipt_summary = COALESCE(${input.receiptSummary ?? null}, receipt_summary),
+        error_message = COALESCE(${input.errorMessage ?? null}, error_message),
+        completed_at = COALESCE(${input.completedAt}, completed_at),
+        updated_at = ${input.nowIso}
+      WHERE id = ${input.id}
+        AND status NOT IN ('completed', 'failed')
+      RETURNING id
+    `.pipe(Effect.mapError(mapError("settleDelivery")));
+    return settled.length > 0;
   });
 
   const reopenUnsentDelivery: BotAutomationStore["Service"]["reopenUnsentDelivery"] = Effect.fn(
@@ -728,6 +760,7 @@ const make = Effect.gen(function* () {
     insertOrGetDelivery,
     getDelivery,
     updateDelivery,
+    settleDelivery,
     reopenUnsentDelivery,
     findDeliveriesByThreadRun,
     reconcileStaleDeliveries,

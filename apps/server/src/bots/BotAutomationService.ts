@@ -407,27 +407,22 @@ const make = Effect.gen(function* () {
       }
     }
     if (earlyTerminal !== undefined) {
-      const latest = yield* automationStore
-        .getDelivery(delivery.id)
+      const safeSummary =
+        earlyTerminal.summary === null
+          ? null
+          : redactBotSummaryText(earlyTerminal.summary).slice(0, MAX_RECEIPT_CHARS);
+      yield* automationStore
+        .settleDelivery({
+          id: delivery.id,
+          status: earlyTerminal.status,
+          ...(dispatchResult.runId === null ? { runId: earlyTerminal.runId } : {}),
+          ...(earlyTerminal.status === "completed"
+            ? { receiptSummary: safeSummary }
+            : { errorMessage: safeSummary ?? "Run failed." }),
+          completedAt: updatedAt,
+          nowIso: updatedAt,
+        })
         .pipe(Effect.mapError(mapStoreError));
-      if (latest !== null && latest.status !== "completed" && latest.status !== "failed") {
-        const safeSummary =
-          earlyTerminal.summary === null
-            ? null
-            : redactBotSummaryText(earlyTerminal.summary).slice(0, MAX_RECEIPT_CHARS);
-        yield* automationStore
-          .updateDelivery({
-            id: delivery.id,
-            status: earlyTerminal.status,
-            ...(dispatchResult.runId === null ? { runId: earlyTerminal.runId } : {}),
-            ...(earlyTerminal.status === "completed"
-              ? { receiptSummary: safeSummary }
-              : { errorMessage: safeSummary ?? "Run failed." }),
-            completedAt: updatedAt,
-            nowIso: updatedAt,
-          })
-          .pipe(Effect.mapError(mapStoreError));
-      }
     }
     yield* botStore.notifyChanged();
 
@@ -457,10 +452,11 @@ const make = Effect.gen(function* () {
       input.summary !== undefined && input.summary !== null && input.summary.trim().length > 0
         ? redactBotSummaryText(input.summary).slice(0, MAX_RECEIPT_CHARS)
         : null;
+    let settledCount = 0;
     for (const row of deliveries) {
       if (row.status === "completed" || row.status === "failed") continue;
-      yield* automationStore
-        .updateDelivery({
+      const settled = yield* automationStore
+        .settleDelivery({
           id: row.id,
           status: input.status,
           receiptSummary: input.status === "completed" ? (safeSummary ?? "Completed.") : null,
@@ -469,9 +465,10 @@ const make = Effect.gen(function* () {
           nowIso,
         })
         .pipe(Effect.mapError(mapStoreError));
+      if (settled) settledCount += 1;
     }
-    yield* botStore.notifyChanged();
-    return deliveries.length;
+    if (settledCount > 0) yield* botStore.notifyChanged();
+    return settledCount;
   });
 
   const reconcileStaleDeliveries: BotAutomationService["Service"]["reconcileStaleDeliveries"] =
