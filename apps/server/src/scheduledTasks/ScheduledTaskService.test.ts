@@ -14,7 +14,10 @@ import {
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
-import { ORCHESTRATION_V2_WORKSPACE_PREPARATION_FAILURE_CODE } from "@t3tools/contracts/orchestrationV2";
+import {
+  ORCHESTRATION_V2_WORKSPACE_PREPARATION_FAILURE_CODE,
+  type OrchestrationV2ThreadShell,
+} from "@t3tools/contracts/orchestrationV2";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   reportedScheduledRunStatus,
@@ -50,6 +53,7 @@ import * as ServerConfig from "../config.ts";
 import * as EffectWorker from "../orchestration-v2/EffectWorker.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
+import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -2273,4 +2277,287 @@ it.effect(
         );
       }).pipe(Effect.provide(layer));
     }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
+const makeThreadShell = (
+  threadId: ThreadId,
+  now: DateTime.Utc,
+  overrides: Parameters<typeof makeThread>[2] = {},
+): OrchestrationV2ThreadShell => ({
+  ...makeThread(threadId, now, overrides),
+  latestRunId: null,
+  activeRunId: null,
+  status: "idle",
+  pendingRuntimeRequest: null,
+  latestVisibleMessage: null,
+  latestUserMessageAt: null,
+  hasActionableProposedPlan: false,
+  itemCount: 0,
+  visibleItemCount: 0,
+});
+
+it.effect("disables spent failed once tasks and reconciles legacy state on startup", () =>
+  Effect.gen(function* () {
+    const project = ProjectId.make("project:once-disable");
+    const runAt = "2026-11-01T07:01:00.000Z";
+    const shellTime = DateTime.makeUnsafe(runAt);
+    yield* TestClock.setTime(Date.parse("2026-11-01T07:02:00.000Z"));
+    const ended = yield* Deferred.make<void>();
+    const sent = yield* Ref.make("");
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`
+      INSERT INTO scheduled_tasks (
+        task_id, title, prompt, enabled, schedule_json, project_id, thread_id,
+        workspace_strategy_json, model_selection_json, runtime_mode, interaction_mode,
+        created_by, creation_source, created_at, updated_at, next_run_at,
+        last_run_at, last_run_status, last_run_error, run_count
+      ) VALUES
+        (
+          'once-stranded', 'Stranded once', 'Check', 1, ${JSON.stringify({ type: "once", runAt })},
+          ${project}, NULL, '{"type":"root"}', '{"instanceId":"codex","model":"gpt-5.4"}',
+          'full-access', 'default', 'user', 'web', ${runAt}, ${runAt}, NULL,
+          ${runAt}, 'failed', 'Thread 2d4b6521-d625-4f92-a76f-1273468c82fb is archived and cannot receive messages.', 1
+        ),
+        (
+          'legacy-auto-disabled', 'Legacy auto', 'Check', 0, '{"type":"interval","everyMs":1800000}',
+          ${project}, NULL, '{"type":"root"}', '{"instanceId":"codex","model":"gpt-5.4"}',
+          'full-access', 'default', 'user', 'web', ${runAt}, ${runAt}, NULL,
+          ${runAt}, 'failed', '[auto-disabled] Auto-disabled after 10 consecutive failures (limit: 10).', 10
+        )
+    `;
+    const layer = makeScheduledTaskServiceLayer({
+      sql,
+      scheduler: { register: () => Effect.void },
+      decorateLaunch: (real) => ({
+        ...real,
+        launch: (input) =>
+          Effect.fail(
+            new ThreadLaunchService.ThreadLaunchError({
+              operation: "resolve-project",
+              commandId: input.commandId,
+              projectId: input.projectId,
+              cause: "Project no longer exists.",
+            }),
+          ),
+      }),
+      decorateThreadManagement: (real) => ({
+        ...real,
+        getThreadShell: (threadId) =>
+          Effect.succeed(makeThreadShell(threadId, shellTime, { projectId: project })),
+        sendToThread: (input) =>
+          Ref.set(sent, input.messageId).pipe(
+            Effect.as({ threadId: input.threadId, queued: false } as never),
+          ),
+        getProjectThreadRecords: () =>
+          Effect.map(
+            Ref.get(sent),
+            (userMessageId) =>
+              ({
+                runs: [
+                  {
+                    id: "run:once-fail",
+                    status: "failed",
+                    rootNodeId: "node:root",
+                    userMessageId,
+                  },
+                ],
+                messages: [{ id: userMessageId, runId: "run:once-fail" }],
+                turnItems: [
+                  {
+                    type: "error",
+                    status: "failed",
+                    runId: "run:once-fail",
+                    nodeId: "node:root",
+                    failure: { message: "Provider crashed" },
+                  },
+                ],
+              }) as never,
+          ),
+        waitForThread: (input) =>
+          Deferred.await(ended).pipe(
+            Effect.as({
+              threadId: input.threadId,
+              run: {
+                id: input.runId,
+                status: "failed",
+                rootNodeId: "node:root",
+                userMessageId: "",
+              },
+              timedOut: false,
+            } as never),
+          ),
+      }),
+    });
+
+    yield* Effect.gen(function* () {
+      const service = yield* ScheduledTaskService.ScheduledTaskService;
+      const tasks = (yield* service.list()).tasks;
+      const stranded = tasks.find((entry) => entry.id === "once-stranded");
+      assert.equal(stranded?.enabled, false);
+      assert.equal(
+        stranded?.lastRunError,
+        "That thread is archived. Unarchive it or pick another destination.",
+      );
+      const legacy = tasks.find((entry) => entry.id === "legacy-auto-disabled");
+      assert.equal(legacy?.lastRunError, "Paused after 10 consecutive failures.");
+
+      // Spent once task whose dispatch fails disables itself immediately.
+      const onceDispatchFailId = ScheduledTaskId.make("once:dispatch-fail");
+      yield* service.upsert({
+        id: onceDispatchFailId,
+        title: "Once dispatch fail",
+        prompt: "Run",
+        enabled: true,
+        schedule: { type: "once", runAt: "2026-11-01T08:00:00.000Z" },
+        projectId: project,
+        workspaceStrategy: { type: "root" },
+        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+        runtimeMode: "full-access",
+        interactionMode: "default",
+      });
+      yield* TestClock.setTime(Date.parse("2026-11-01T08:01:00.000Z"));
+      const dispatchedFail = yield* service.runNow({ id: onceDispatchFailId });
+      assert.equal(dispatchedFail.task.enabled, false);
+      assert.isNull(dispatchedFail.task.nextRunAt);
+      assert.equal(dispatchedFail.task.lastRunError, "Project no longer exists.");
+
+      // Spent once task whose turn ends non-completed disables itself when outcome arrives.
+      const onceOutcomeFailId = ScheduledTaskId.make("once:outcome-fail");
+      yield* service.upsert({
+        id: onceOutcomeFailId,
+        title: "Once outcome fail",
+        prompt: "Run",
+        enabled: true,
+        schedule: { type: "once", runAt: "2026-11-01T09:00:00.000Z" },
+        projectId: project,
+        threadId: ThreadId.make("thread:once-outcome"),
+        workspaceStrategy: { type: "root" },
+        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+        runtimeMode: "full-access",
+        interactionMode: "default",
+      });
+      yield* TestClock.setTime(Date.parse("2026-11-01T09:01:00.000Z"));
+      const outcomeDisabled = yield* Effect.forkChild(
+        service.subscribeList().pipe(
+          Stream.map(({ tasks: list }) => list.find((entry) => entry.id === onceOutcomeFailId)),
+          Stream.filter((entry) => entry?.lastRunStatus === "failed" && entry.enabled === false),
+          Stream.runHead,
+        ),
+      );
+      yield* service.runNow({ id: onceOutcomeFailId });
+      yield* Deferred.succeed(ended, undefined);
+      const finishedOnce = Option.getOrThrow(yield* Fiber.join(outcomeDisabled));
+      assert.isDefined(finishedOnce);
+      assert.equal(finishedOnce.enabled, false);
+      assert.equal(finishedOnce.lastRunError, "Provider crashed");
+    }).pipe(Effect.provide(layer));
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
+it.effect("auto-pauses on archived thread dispatch and clears stale errors on re-enable", () =>
+  Effect.gen(function* () {
+    const project = ProjectId.make("project:archived-pause");
+    const archivedThreadId = ThreadId.make("thread:archived-pause");
+    const healthyThreadId = ThreadId.make("thread:healthy");
+    const archivedState = yield* Ref.make(false);
+    const sql = yield* SqlClient.SqlClient;
+    const shellTime = DateTime.makeUnsafe("2026-11-01T00:00:00.000Z");
+    const archivedTime = DateTime.makeUnsafe("2026-11-05T00:00:00.000Z");
+    const layer = makeScheduledTaskServiceLayer({
+      sql,
+      scheduler: { register: () => Effect.void },
+      decorateThreadManagement: (real) => ({
+        ...real,
+        getThreadShell: (threadId) =>
+          Ref.get(archivedState).pipe(
+            Effect.map((archived) =>
+              makeThreadShell(threadId, shellTime, {
+                projectId: project,
+                archivedAt: threadId === archivedThreadId && archived ? archivedTime : null,
+              }),
+            ),
+          ),
+        sendToThread: (input) =>
+          Effect.gen(function* () {
+            const archived = yield* Ref.get(archivedState);
+            if (input.threadId === archivedThreadId && archived) {
+              return yield* new ThreadManagementService.ThreadManagementThreadArchivedError({
+                threadId: input.threadId,
+              });
+            }
+            return yield* new ThreadManagementService.ThreadManagementRunOutputRejectedError({
+              threadId: input.threadId,
+              problem: "Gateway 502",
+            });
+          }),
+      }),
+    });
+    yield* Effect.gen(function* () {
+      const service = yield* ScheduledTaskService.ScheduledTaskService;
+      const archivedTaskId = ScheduledTaskId.make("task:archived-dispatch");
+      yield* service.upsert({
+        id: archivedTaskId,
+        title: "Archived target",
+        prompt: "Check",
+        enabled: true,
+        schedule: { type: "interval", everyMs: 60_000 },
+        projectId: project,
+        threadId: archivedThreadId,
+        workspaceStrategy: { type: "root" },
+        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+        runtimeMode: "full-access",
+        interactionMode: "default",
+      });
+      yield* Ref.set(archivedState, true);
+      const failed = yield* service.runNow({ id: archivedTaskId });
+      assert.equal(failed.task.enabled, false);
+      assert.isNull(failed.task.nextRunAt);
+      assert.equal(
+        failed.task.lastRunError,
+        "That thread is archived. Unarchive it or pick another destination.",
+      );
+
+      const refusedEnable = yield* service
+        .setEnabled({ id: archivedTaskId, enabled: true })
+        .pipe(Effect.flip);
+      assert.equal(
+        refusedEnable.message,
+        "That thread is archived. Unarchive it or pick another destination.",
+      );
+
+      yield* Ref.set(archivedState, false);
+      const reenabled = yield* service.setEnabled({ id: archivedTaskId, enabled: true });
+      assert.equal(reenabled.task.enabled, true);
+      assert.isNull(reenabled.task.lastRunError);
+
+      // Failure fatigue preserves root error and clears when re-enabled.
+      const fatigueId = ScheduledTaskId.make("task:fatigue");
+      yield* service.upsert({
+        id: fatigueId,
+        title: "Fatigue",
+        prompt: "Check",
+        enabled: true,
+        schedule: { type: "interval", everyMs: 60_000 },
+        projectId: project,
+        threadId: healthyThreadId,
+        workspaceStrategy: { type: "root" },
+        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+        runtimeMode: "full-access",
+        interactionMode: "default",
+      });
+      let lastResult = yield* service.runNow({ id: fatigueId });
+      for (let i = 1; i < 10; i += 1) {
+        lastResult = yield* service.runNow({ id: fatigueId });
+      }
+      assert.equal(lastResult.task.enabled, false);
+      assert.equal(
+        lastResult.task.lastRunError,
+        "Paused after 10 consecutive failures. Last error: Gateway 502",
+      );
+
+      const resumedFatigue = yield* service.setEnabled({ id: fatigueId, enabled: true });
+      assert.equal(resumedFatigue.task.enabled, true);
+      assert.isNull(resumedFatigue.task.lastRunError);
+    }).pipe(Effect.provide(layer));
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
