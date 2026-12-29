@@ -2,6 +2,12 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.18-pr.16076.109] - 2026-12-29
+
+- **Project-less Scratch bots:** bots can now be created and run without assigned projects, using explicit project pinning when provided and safe Scratch auto-assignment otherwise.
+- **Granular execution controls:** workspace defaults and per-bot overrides for `Use worker agents` and `Track tasks & questions` with clean reset back to `Default` inheritance, MCP enforcement in `bot_create`, `bot_spawn_thread`, `bot_handoff_create`, and `delegate_task`, quiet-reply normalization, and budget-protected `<bot_execution_policy>` injection in long identities (security approvals and blocking prompts remain active).
+- **Cross-surface UX & polish (Web, Desktop, Mobile, Mobile-Nitro):** elevated static amber `Needs you` / `Approval` / `Input` states across thread rows, offscreen `Needs you` jump pill on Web and `apps/mobile` (`mobile-nitro` keeps approvals and user input pinned above the composer outside the scrolling list), shared Issue → "Send to bot" helper limited to compatible active bots so issues never silently route to another project, 5-step UI/layout/mobile/animation polish, and translations across all 11 locales.
+
 ## [0.1.18-pr.16076.108] - 2026-12-28
 
 - **From T3 Code** (134 changes, through `1a55a745089`): `vite-plus` 1.12.0 and `react-native-screens` 5.0.0-t3.65 upgrades, restoring branch or commit when continuing cleaned-up threads, preserving agent-chosen fork names, keeping a custom text generator selection when turning off a provider, single-line `t3 serve` already-running message, keeping voice notes with drafts across composer changes, silencing Usage limits warnings for agents with usage disabled, Wayland URL handler activation on Linux, starting mobile-nitro project threads in the project folder, and i18n/UI/reliability fixes.
