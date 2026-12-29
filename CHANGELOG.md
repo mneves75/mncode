@@ -2,6 +2,11 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.18-pr.16076.108] - 2026-12-28
+
+- **Reliable Pi branch naming and text generation fallback:** Pi text generation now reuses its cached compatible version from provider snapshots, skips unnecessary version-check calls, waits up to 10s by default for `pi --version` (respecting `T3CODE_PI_PROBE_TIMEOUT_MS`), and reports distinct timeout/exit/parse errors. Server text generation now also falls back when an installed selected provider is in `error` state instead of failing immediately, while preserving explicit cloud provider behavior under the `local` fallback policy.
+- **Bot message delivery retries (PR #44):** a bot message that never reached its destination can now be sent again reliably, repeated launches answer with their existing thread, and a dropped sender still delivers.
+
 ## [0.1.18-pr.16076.107] - 2026-12-28
 
 - **From T3 Code** (536 changes, through `ed42e797543`): faster chat rendering while tools run in the background, SQLite migrations 188–190 (multi-line inline code search, subagent indexes, launch notices), Antigravity usage cache compaction and subagent/inbox reliability fixes, Command Palette search and keyboard fixes, RTF/EPUB/UTF-16 preview and Git review fixes, cleaner `t3 update` / `t3 uninstall` refusal messages, and provider session release / restart continuation fixes.
