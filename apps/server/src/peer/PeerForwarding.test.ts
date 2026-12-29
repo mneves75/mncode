@@ -638,7 +638,7 @@ it.effect("the links list says the machine it runs on is left out, not unlinked"
     Effect.gen(function* () {
       const { a } = yield* setupLinked("full-access");
 
-      const listed = yield* a.call("thread:laptop-full", "t3_environment_links", {});
+      const listed = yield* a.call("thread:laptop-full", "mn_environment_links", {});
       expect(listed.structuredContent).toMatchObject({
         environmentId: laptop.environmentId,
         links: [{ environmentId: box.environmentId }],

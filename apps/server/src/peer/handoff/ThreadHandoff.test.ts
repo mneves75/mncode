@@ -370,13 +370,13 @@ const makeLaptop = (
               return PeerForwarding.PeerForwarding.of({
                 ...peer,
                 call: (scope, tool, environmentId, input) =>
-                  (tool.name === "t3_thread_import" &&
+                  (tool.name === "mn_thread_import" &&
                   unknownImportArgument !== undefined &&
                   Predicate.hasProperty(input, unknownImportArgument)
                     ? Effect.fail(
                         new OrchestratorMcpFailure({
                           code: "invalid_request",
-                          message: `Invalid parameters for tool 't3_thread_import': Unknown argument "${unknownImportArgument}". Accepted arguments: source, messages.`,
+                          message: `Invalid parameters for tool 'mn_thread_import': Unknown argument "${unknownImportArgument}". Accepted arguments: source, messages.`,
                         }),
                       )
                     : peer.call(scope, tool, environmentId, input)
@@ -896,7 +896,7 @@ it.live("a move to an older machine leaves the context behind, not the messages"
       const arrived = new Set(there.messages.map(({ text }) => text));
       expect(messages.filter(({ text }) => !arrived.has(text))).toEqual([]);
       const [firstTurn] = yield* Ref.get(boxTurns);
-      expect(firstTurn?.text).toContain("T3 Code on this machine is older");
+      expect(firstTurn?.text).toContain("mncode on this machine is older");
     }),
   ).pipe(Effect.provide(layerTestHost)),
 );

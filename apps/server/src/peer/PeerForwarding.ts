@@ -96,7 +96,7 @@ export const linkedEnvironmentsOff = new OrchestratorMcpFailure({
  * looking for the machine it is on takes that one for unlinked.
  */
 export const notListedHint = (hereLabel: string) =>
-  `This machine, ${JSON.stringify(hereLabel)}, is left out: you are already running on it. Any other machine not listed is not linked yet: call t3_environment_link with a hint from the user's words.`;
+  `This machine, ${JSON.stringify(hereLabel)}, is left out: you are already running on it. Any other machine not listed is not linked yet: call mn_environment_link with a hint from the user's words.`;
 
 const isRuntimeMode = Schema.is(RuntimeMode);
 
