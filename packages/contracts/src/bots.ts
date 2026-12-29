@@ -879,8 +879,12 @@ export const BotFactoryUpdateInput = Schema.Struct({
   smartRouteParticipants: Schema.optional(
     Schema.Array(BotHandle).pipe(Schema.check(Schema.isMaxLength(32))),
   ),
-  useWorkerAgents: Schema.optional(Schema.NullOr(Schema.Boolean)),
-  trackTasksAndQuestions: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  useWorkerAgents: Schema.optional(Schema.NullOr(Schema.Boolean)).annotateKey({
+    advertiseNull: true,
+  }),
+  trackTasksAndQuestions: Schema.optional(Schema.NullOr(Schema.Boolean)).annotateKey({
+    advertiseNull: true,
+  }),
   archived: Schema.optional(Schema.Boolean),
 });
 export type BotFactoryUpdateInput = typeof BotFactoryUpdateInput.Type;

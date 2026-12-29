@@ -199,7 +199,8 @@ function botMemoryLineInsideCodeFence(lines: readonly string[]): ReadonlyArray<b
   return inside;
 }
 
-const TRUST_BOUNDARY_TAG_RE = /<(\/?)(bot_identity|bot_memory|task_prompt|handoff_result)\b/gi;
+const TRUST_BOUNDARY_TAG_RE =
+  /<(\/?)(bot_identity|bot_memory|bot_execution_policy|task_prompt|handoff_result)\b/gi;
 
 function escapeTrustBoundaryTags(value: string): string {
   return value.replace(TRUST_BOUNDARY_TAG_RE, "&lt;$1$2");

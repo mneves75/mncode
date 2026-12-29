@@ -28,6 +28,7 @@ import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as McpToolAccessTestkit from "../../McpToolAccess.testkit.ts";
+import { advertisedJsonSchema } from "../../advertisedJsonSchema.ts";
 import * as BotsHandlers from "./handlers.ts";
 import { BotsToolkit } from "./tools.ts";
 
@@ -641,6 +642,29 @@ describe("Bots MCP toolkit adversarial security guards (B-01, B-02, B-03)", () =
             const persistedDirect = yield* bots.get(BotId.make(createdDirect.id!));
             assert.equal(persistedDirect.useWorkerAgents, false);
             assert.equal(persistedDirect.trackTasksAndQuestions, false);
+
+            // bot_update advertised MCP schema must keep null so agents know how to reset to Default.
+            const updateSchema = advertisedJsonSchema(BotsToolkit.tools.bot_update) as {
+              properties?: Record<
+                string,
+                { type?: string | ReadonlyArray<string>; anyOf?: ReadonlyArray<{ type?: string }> }
+              >;
+            };
+            const acceptsNull = (
+              prop:
+                | {
+                    type?: string | ReadonlyArray<string>;
+                    anyOf?: ReadonlyArray<{ type?: string }>;
+                  }
+                | undefined,
+            ) => {
+              if (!prop) return false;
+              if (prop.type === "null") return true;
+              if (Array.isArray(prop.type) && prop.type.includes("null")) return true;
+              return prop.anyOf?.some((branch) => branch.type === "null") ?? false;
+            };
+            assert.isTrue(acceptsNull(updateSchema.properties?.useWorkerAgents));
+            assert.isTrue(acceptsNull(updateSchema.properties?.trackTasksAndQuestions));
           }).pipe(
             Effect.provide(
               makeServerLayer(

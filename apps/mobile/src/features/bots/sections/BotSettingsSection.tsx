@@ -18,6 +18,7 @@ import { ListSection } from "../../../components/ui/ListSection";
 import { ThemedSwitch } from "../../../components/ui/ThemedSwitch";
 import { cn } from "../../../lib/cn";
 import {
+  cycleExecutionControlMode,
   executionControlModeFromValue,
   executionControlValueFromMode,
   type BotExecutionControlMode,
@@ -102,8 +103,6 @@ export function BotSettingsSection(props: {
 
   const botWorkersMode = executionControlModeFromValue(props.bot.useWorkerAgents);
   const botTrackTasksMode = executionControlModeFromValue(props.bot.trackTasksAndQuestions);
-  const nextMode = (mode: BotExecutionControlMode): BotExecutionControlMode =>
-    mode === "inherit" ? "on" : mode === "on" ? "off" : "inherit";
   const modeLabel = (mode: BotExecutionControlMode, fallback: boolean) =>
     mode === "on"
       ? gt`On`
@@ -271,7 +270,12 @@ export function BotSettingsSection(props: {
         <Pressable
           accessibilityRole="button"
           disabled={!canUpdateBot || saving}
-          onPress={() => void updateExecutionControl("useWorkerAgents", nextMode(botWorkersMode))}
+          onPress={() =>
+            void updateExecutionControl(
+              "useWorkerAgents",
+              cycleExecutionControlMode(botWorkersMode),
+            )
+          }
           className="min-h-11 flex-row items-center justify-between gap-3 px-4 py-3 active:opacity-70"
         >
           <View className="min-w-0 flex-1">
@@ -290,7 +294,10 @@ export function BotSettingsSection(props: {
           accessibilityRole="button"
           disabled={!canUpdateBot || saving}
           onPress={() =>
-            void updateExecutionControl("trackTasksAndQuestions", nextMode(botTrackTasksMode))
+            void updateExecutionControl(
+              "trackTasksAndQuestions",
+              cycleExecutionControlMode(botTrackTasksMode),
+            )
           }
           className="min-h-11 flex-row items-center justify-between gap-3 border-t border-border px-4 py-3 active:opacity-70"
         >
