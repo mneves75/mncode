@@ -442,7 +442,7 @@ describe("orchestrator MCP toolkit", () => {
         ).toBe(true);
 
         const beforeProgress = threadRecordReads.length;
-        const progress = yield* invoke("t3_thread_read", {
+        const progress = yield* invoke("mn_thread_read", {
           threadId: delegated.childThreadId,
           limit: 1,
         });

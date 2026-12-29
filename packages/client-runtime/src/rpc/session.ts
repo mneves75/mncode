@@ -553,7 +553,10 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
 
     const connected = yield* Deferred.make<void>();
     const disconnected = yield* Deferred.make<never, ConnectionTransientError>();
-    const pingTimeout = pingTimeoutFor(connection);
+    const pingTimeout =
+      options.pingTimeout === undefined
+        ? pingTimeoutFor(connection)
+        : Duration.fromInputUnsafe(options.pingTimeout);
     let pingTimedOutAfter: Duration.Duration | undefined;
     const socketFailure = () =>
       new ConnectionTransientErrorClass({

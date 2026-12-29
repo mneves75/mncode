@@ -5,10 +5,13 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ServerConfig from "../config.ts";
@@ -27,6 +30,9 @@ import * as BotStore from "./BotStore.ts";
 const makeTestLayer = (stateDir: string) => {
   const dispatchedMessages: Array<{ readonly threadId: ThreadId; readonly text: string }> = [];
   const launchedMessages: Array<{ readonly text: string }> = [];
+  const outage = { launch: false, dispatch: false };
+  const hooks: { beforeDispatch: Effect.Effect<void> } = { beforeDispatch: Effect.void };
+  const rejectedCommandIds = new Set<string>();
   const sqlite = NodeSqliteClient.layer({ filename: ":memory:" });
   const configLayer = Layer.succeed(ServerConfig.ServerConfig, {
     stateDir,
@@ -52,6 +58,7 @@ const makeTestLayer = (stateDir: string) => {
       launch: (
         input: Parameters<ThreadLaunchService.ThreadLaunchService["Service"]["launch"]>[0],
       ) => {
+        if (outage.launch) return Effect.fail(new Error("Provider is not ready.") as never);
         threadSeq += 1;
         if (input.initialMessage !== undefined) {
           launchedMessages.push({ text: input.initialMessage.text });
@@ -66,10 +73,24 @@ const makeTestLayer = (stateDir: string) => {
     Orchestrator.OrchestratorV2,
     Orchestrator.OrchestratorV2.of({
       dispatch: (command: Parameters<Orchestrator.OrchestratorV2["Service"]["dispatch"]>[0]) => {
+        // A rejected command keeps its receipt, so its id is refused from then on.
+        if (rejectedCommandIds.has(command.commandId)) {
+          return Effect.fail(
+            new Orchestrator.OrchestratorCommandPreviouslyRejectedError({
+              commandId: command.commandId,
+              commandType: command.type,
+              detail: "Thread is archived.",
+            }),
+          );
+        }
+        if (outage.dispatch) {
+          rejectedCommandIds.add(command.commandId);
+          return Effect.fail(new Error("Thread is archived.") as never);
+        }
         if (command.type === "message.dispatch") {
           dispatchedMessages.push({ threadId: command.threadId, text: command.text });
         }
-        return Effect.succeed({
+        return Effect.as(hooks.beforeDispatch, {
           storedEvents: [
             {
               event: {
@@ -102,7 +123,7 @@ const makeTestLayer = (stateDir: string) => {
     BotProposalsService.layer,
   ).pipe(Layer.provideMerge(Layer.mergeAll(botServiceLayer, orchestratorLayer)));
 
-  return { layer: automationLayer, dispatchedMessages, launchedMessages };
+  return { layer: automationLayer, dispatchedMessages, launchedMessages, outage, hooks };
 };
 
 describe("BotAutomationService (Phase 0 vertical slice)", () => {
@@ -199,6 +220,126 @@ describe("BotAutomationService (Phase 0 vertical slice)", () => {
           }).pipe(Effect.provide(layer));
         }),
       ).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("sends a message again only while it has not reached the bot", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "bot-auto-retry-" });
+        const { layer, dispatchedMessages, launchedMessages, outage } = makeTestLayer(dir);
+
+        yield* Effect.gen(function* () {
+          yield* runMncodeMigrations();
+          const sql = yield* SqlClient.SqlClient;
+          const botService = yield* BotService.BotService;
+          const automation = yield* BotAutomationService.BotAutomationService;
+          yield* botService.create({
+            name: "Ops Assistant",
+            handle: "ops",
+            rolePrompt: "Assist with ops.",
+            assignedProjectIds: [ProjectId.make("proj-1")],
+          });
+          const send = automation.sendDelivery({
+            botHandleOrId: "ops",
+            idempotencyKey: "req-outage",
+            message: "Are you there?",
+          });
+
+          outage.launch = true;
+          assert.isTrue(Exit.isFailure(yield* Effect.exit(send)));
+          outage.launch = false;
+          outage.dispatch = true;
+          assert.isTrue(Exit.isFailure(yield* Effect.exit(send)));
+          outage.dispatch = false;
+
+          const delivered = yield* send;
+          assert.isFalse(delivered.deduplicated);
+          assert.equal(delivered.delivery.status, "queued");
+          assert.isNull(delivered.delivery.errorMessage);
+          assert.equal(dispatchedMessages.length, 1);
+
+          yield* automation.recordRunTerminal({
+            threadId: delivered.delivery.threadId!,
+            runId: delivered.delivery.runId!,
+            status: "failed",
+            summary: "Usage limit reached.",
+          });
+          const afterRunFailed = yield* send;
+          assert.isTrue(afterRunFailed.deduplicated);
+          assert.equal(afterRunFailed.delivery.status, "failed");
+
+          // A restart cannot tell whether the message went out, so sending again could repeat it.
+          yield* sql`
+            UPDATE bot_automation_deliveries
+            SET status = 'accepted', thread_id = NULL, run_id = NULL, error_message = NULL
+          `;
+          yield* automation.reconcileStaleDeliveries();
+          assert.isTrue((yield* send).deduplicated);
+          assert.equal(dispatchedMessages.length, 1);
+
+          // A launch can fail after its thread already has the message.
+          const sendToNewThread = automation.sendDelivery({
+            botHandleOrId: "ops",
+            idempotencyKey: "req-new-thread",
+            message: "Start here.",
+            threadMode: "new",
+          });
+          outage.launch = true;
+          assert.isTrue(Exit.isFailure(yield* Effect.exit(sendToNewThread)));
+          outage.launch = false;
+          const launchedOnce = yield* sendToNewThread;
+          assert.isTrue(launchedOnce.deduplicated);
+          assert.equal(launchedOnce.delivery.status, "failed");
+          assert.equal(launchedMessages.length, 0);
+        }).pipe(Effect.provide(layer));
+      }),
+    ).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("finishes sending when the sender disconnects halfway", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "bot-auto-disconnect-" });
+        const { layer, hooks } = makeTestLayer(dir);
+
+        yield* Effect.gen(function* () {
+          yield* runMncodeMigrations();
+          const botService = yield* BotService.BotService;
+          const automation = yield* BotAutomationService.BotAutomationService;
+          yield* botService.create({
+            name: "Ops Assistant",
+            handle: "ops",
+            rolePrompt: "Assist with ops.",
+            assignedProjectIds: [ProjectId.make("proj-1")],
+          });
+          const send = automation.sendDelivery({
+            botHandleOrId: "ops",
+            idempotencyKey: "req-disconnect",
+            message: "Are you there?",
+          });
+          const sending = yield* Deferred.make<void>();
+          const release = yield* Deferred.make<void>();
+          // Some steps of a send can be interrupted even when their caller cannot.
+          hooks.beforeDispatch = Effect.andThen(
+            Deferred.succeed(sending, undefined),
+            Effect.interruptible(Deferred.await(release)),
+          );
+          const changes = yield* (yield* BotStore.BotStore).subscribeChanges;
+
+          const sender = yield* Effect.forkChild(send);
+          yield* Deferred.await(sending);
+          yield* Fiber.interrupt(sender);
+          yield* Deferred.succeed(release, undefined);
+          yield* changes.pipe(Stream.take(1), Stream.runDrain);
+
+          const again = yield* send;
+          assert.isTrue(again.deduplicated);
+          assert.equal(again.delivery.status, "queued");
+        }).pipe(Effect.provide(layer));
+      }),
+    ).pipe(Effect.provide(NodeServices.layer)),
   );
 
   it.effect("reconciles all orphaned accepted deliveries immediately on startup", () =>

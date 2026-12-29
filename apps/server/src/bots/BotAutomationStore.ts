@@ -195,6 +195,15 @@ export class BotAutomationStore extends Context.Service<
       readonly completedAt?: string | null | undefined;
       readonly nowIso: string;
     }) => Effect.Effect<void, BotAutomationStoreError>;
+    /**
+     * Claims a delivery that failed before it reached a thread, so its sender can try again.
+     * False when it reached one, failed with `keepErrorMessage`, or another retry claimed it.
+     */
+    readonly reopenUnsentDelivery: (input: {
+      readonly id: string;
+      readonly keepErrorMessage: string;
+      readonly nowIso: string;
+    }) => Effect.Effect<boolean, BotAutomationStoreError>;
     readonly findDeliveriesByThreadRun: (input: {
       readonly threadId: ThreadId;
       readonly runId: RunId;
@@ -343,6 +352,19 @@ const make = Effect.gen(function* () {
         updated_at = ${input.nowIso}
       WHERE id = ${input.id}
     `.pipe(Effect.mapError(mapError("updateDelivery")));
+  });
+
+  const reopenUnsentDelivery: BotAutomationStore["Service"]["reopenUnsentDelivery"] = Effect.fn(
+    "BotAutomationStore.reopenUnsentDelivery",
+  )(function* (input) {
+    const reopened = yield* sql<{ readonly id: string }>`
+      UPDATE bot_automation_deliveries
+      SET status = 'accepted', error_message = NULL, completed_at = NULL, updated_at = ${input.nowIso}
+      WHERE id = ${input.id} AND status = 'failed' AND thread_id IS NULL AND run_id IS NULL
+        AND error_message IS NOT ${input.keepErrorMessage}
+      RETURNING id
+    `.pipe(Effect.mapError(mapError("reopenUnsentDelivery")));
+    return reopened.length > 0;
   });
 
   const findDeliveriesByThreadRun: BotAutomationStore["Service"]["findDeliveriesByThreadRun"] =
@@ -706,6 +728,7 @@ const make = Effect.gen(function* () {
     insertOrGetDelivery,
     getDelivery,
     updateDelivery,
+    reopenUnsentDelivery,
     findDeliveriesByThreadRun,
     reconcileStaleDeliveries,
     getRoutineMetadata,

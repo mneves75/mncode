@@ -93,7 +93,9 @@ const botSendCommand = Command.make("send", {
     Argument.optional,
   ),
   id: Flag.String("id").pipe(
-    Flag.withDescription("Idempotency key. Reusing a key with the same payload deduplicates."),
+    Flag.withDescription(
+      "Idempotency key. The same key and message are sent once. If it never reached the bot's conversation, it is sent again; with --new-thread, use a new key.",
+    ),
     Flag.optional,
   ),
   file: Flag.String("file").pipe(
@@ -153,10 +155,16 @@ const botSendCommand = Command.make("send", {
             if (flags.json) {
               yield* Console.log(formatJson(result));
             } else {
-              const label = result.deduplicated ? "deduplicated" : result.delivery.status;
+              const label =
+                result.deduplicated && result.delivery.status !== "failed"
+                  ? "deduplicated"
+                  : result.delivery.status;
               yield* Console.log(`delivery ${result.delivery.id} (${label})`);
             }
-            if (flags.wait && result.delivery.status !== "completed") {
+            if (
+              result.delivery.status === "failed" ||
+              (flags.wait && result.delivery.status !== "completed")
+            ) {
               return yield* new BotCliError({
                 message:
                   result.delivery.status === "failed"
