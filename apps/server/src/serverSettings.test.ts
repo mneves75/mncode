@@ -2742,7 +2742,8 @@ it.effect("publishes edits made before the restored settings watch is registered
                     );
                   }
                   if (directory !== active) {
-                    // Avoid real OS fs.watch events from the pre-start symlink creation racing the test clock.
+                    // The symlink itself never changes. A late native event for its creation
+                    // would publish the old value before the simulated replacement.
                     options?.onReady?.();
                     return Stream.never;
                   }

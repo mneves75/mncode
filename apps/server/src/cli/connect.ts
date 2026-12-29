@@ -633,6 +633,7 @@ const linkEnvironmentForConnect = Effect.fn("cloud.cli.link_environment")(functi
 
   const identity = yield* authorizeCli(options);
   yield* CliState.setCliDesiredCloudLink(true, publishOnly ? "publish_only" : "managed");
+  yield* secrets.set(CliState.CLOUD_CLI_LINK_REQUESTED_SECRET, stringToBytes("true"));
   if (yield* CliState.dropRevokedCloudLink) {
     yield* Console.log("Replacing the link OpenConnect revoked.");
   }
