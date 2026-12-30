@@ -32,8 +32,21 @@ const makeTestLayer = (stateDir: string) => {
   const dispatchedMessages: Array<{ readonly threadId: ThreadId; readonly text: string }> = [];
   const launchedMessages: Array<{ readonly text: string }> = [];
   const outage = { launch: false, dispatch: false };
-  const hooks: { beforeDispatch: Effect.Effect<void> } = { beforeDispatch: Effect.void };
+  const hooks: {
+    beforeDispatch: Effect.Effect<void>;
+    onSubscribeChanges: Effect.Effect<void>;
+    beforeReopenUnsentDelivery: Effect.Effect<void>;
+  } = {
+    beforeDispatch: Effect.void,
+    onSubscribeChanges: Effect.void,
+    beforeReopenUnsentDelivery: Effect.void,
+  };
   const rejectedCommandIds = new Set<string>();
+  const acceptedReceipts = new Map<
+    string,
+    { readonly threadId: ThreadId; readonly runId: string }
+  >();
+  let runSeq = 0;
   const sqlite = NodeSqliteClient.layer({ filename: ":memory:" });
   const configLayer = Layer.succeed(ServerConfig.ServerConfig, {
     stateDir,
@@ -84,34 +97,86 @@ const makeTestLayer = (stateDir: string) => {
             }),
           );
         }
-        if (outage.dispatch) {
-          rejectedCommandIds.add(command.commandId);
-          return Effect.fail(new Error("Thread is archived.") as never);
-        }
-        if (command.type === "message.dispatch") {
-          dispatchedMessages.push({ threadId: command.threadId, text: command.text });
-        }
-        return Effect.as(hooks.beforeDispatch, {
-          storedEvents: [
-            {
-              event: {
-                type: "run.created",
-                threadId: "threadId" in command ? command.threadId : ThreadId.make("thread-auto-1"),
-                payload: { id: "run-auto-1" },
+        const dispatchThreadId =
+          "threadId" in command ? command.threadId : ThreadId.make("thread-auto-1");
+        const existingReceipt = acceptedReceipts.get(command.commandId);
+        if (existingReceipt !== undefined) {
+          if (existingReceipt.threadId !== dispatchThreadId) {
+            return Effect.fail(
+              new Orchestrator.OrchestratorCommandIdConflictError({
+                commandId: command.commandId,
+                commandType: command.type,
+                receiptThreadId: existingReceipt.threadId,
+                commandThreadId: dispatchThreadId,
+              }),
+            );
+          }
+          return Effect.succeed({
+            storedEvents: [
+              {
+                event: {
+                  type: "run.created",
+                  threadId: existingReceipt.threadId,
+                  payload: { id: existingReceipt.runId },
+                },
               },
-            },
-          ],
-        } as never);
+            ],
+          } as never);
+        }
+        return hooks.beforeDispatch.pipe(
+          Effect.flatMap(() => {
+            if (outage.dispatch) {
+              rejectedCommandIds.add(command.commandId);
+              return Effect.fail(new Error("Thread is archived.") as never);
+            }
+            if (command.type === "message.dispatch") {
+              dispatchedMessages.push({ threadId: command.threadId, text: command.text });
+            }
+            runSeq += 1;
+            const runId = `run-auto-${runSeq}`;
+            acceptedReceipts.set(command.commandId, { threadId: dispatchThreadId, runId });
+            return Effect.succeed({
+              storedEvents: [
+                {
+                  event: {
+                    type: "run.created",
+                    threadId: dispatchThreadId,
+                    payload: { id: runId },
+                  },
+                },
+              ],
+            } as never);
+          }),
+        );
       },
       getThreadShell: () => Effect.succeed(null as never),
     } as unknown as Orchestrator.OrchestratorV2["Service"]),
   );
 
-  const base = Layer.mergeAll(
-    BotStore.layer,
-    BotAutomationStore.layer,
-    BotMemoryService.layer,
-  ).pipe(
+  const botStoreLayer = Layer.effect(
+    BotStore.BotStore,
+    Effect.gen(function* () {
+      const store = yield* BotStore.BotStore;
+      return BotStore.BotStore.of({
+        ...store,
+        subscribeChanges: Effect.tap(store.subscribeChanges, () => hooks.onSubscribeChanges),
+      });
+    }),
+  ).pipe(Layer.provide(BotStore.layer));
+
+  const botAutomationStoreLayer = Layer.effect(
+    BotAutomationStore.BotAutomationStore,
+    Effect.gen(function* () {
+      const store = yield* BotAutomationStore.BotAutomationStore;
+      return BotAutomationStore.BotAutomationStore.of({
+        ...store,
+        reopenUnsentDelivery: (input) =>
+          hooks.beforeReopenUnsentDelivery.pipe(Effect.andThen(store.reopenUnsentDelivery(input))),
+      });
+    }),
+  ).pipe(Layer.provide(BotAutomationStore.layer));
+
+  const base = Layer.mergeAll(botStoreLayer, botAutomationStoreLayer, BotMemoryService.layer).pipe(
     Layer.provideMerge(Layer.mergeAll(sqlite, configLayer, NodeCrypto.layer, NodeServices.layer)),
   );
 
@@ -343,6 +408,205 @@ describe("BotAutomationService (Phase 0 vertical slice)", () => {
     ).pipe(Effect.provide(NodeServices.layer)),
   );
 
+  it.effect(
+    "replays same-thread receipts and surfaces conflict without resending when the main thread changed",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const dir = yield* fs.makeTempDirectoryScoped({ prefix: "bot-auto-receipt-" });
+          const { layer, dispatchedMessages } = makeTestLayer(dir);
+
+          yield* Effect.gen(function* () {
+            yield* runMncodeMigrations();
+            const sql = yield* SqlClient.SqlClient;
+            const botService = yield* BotService.BotService;
+            const botStore = yield* BotStore.BotStore;
+            const automation = yield* BotAutomationService.BotAutomationService;
+            const bot = yield* botService.create({
+              name: "Ops Assistant",
+              handle: "ops",
+              rolePrompt: "Assist with ops.",
+              assignedProjectIds: [ProjectId.make("proj-1")],
+            });
+            const send = automation.sendDelivery({
+              botHandleOrId: "ops",
+              idempotencyKey: "req-receipt",
+              message: "Check deployment",
+            });
+
+            const first = yield* send;
+            assert.equal(first.delivery.status, "queued");
+            assert.equal(dispatchedMessages.length, 1);
+
+            yield* sql`
+              UPDATE bot_automation_deliveries
+              SET status = 'failed', thread_id = NULL, run_id = NULL, error_message = 'transient'
+              WHERE id = ${first.delivery.id}
+            `;
+            const sameThreadReplay = yield* send;
+            assert.isFalse(sameThreadReplay.deduplicated);
+            assert.equal(sameThreadReplay.delivery.threadId, first.delivery.threadId);
+            assert.equal(sameThreadReplay.delivery.runId, first.delivery.runId);
+            assert.equal(dispatchedMessages.length, 1);
+
+            const storedBot = yield* botStore.getBot(bot.id);
+            assert.isNotNull(storedBot);
+            yield* botStore.upsertBot({
+              ...storedBot!,
+              mainThreadId: ThreadId.make("thread-auto-replaced"),
+            });
+            yield* sql`
+              UPDATE bot_automation_deliveries
+              SET status = 'failed', thread_id = NULL, run_id = NULL, error_message = 'transient'
+              WHERE id = ${first.delivery.id}
+            `;
+            const conflictErr = yield* Effect.flip(send);
+            assert.equal(conflictErr.code, "conflict");
+            assert.equal(dispatchedMessages.length, 1);
+
+            const afterConflict = yield* send;
+            assert.isTrue(afterConflict.deduplicated);
+            assert.equal(afterConflict.delivery.status, "failed");
+            assert.include(afterConflict.delivery.errorMessage ?? "", "different conversation");
+            assert.equal(dispatchedMessages.length, 1);
+          }).pipe(Effect.provide(layer));
+        }),
+      ).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect(
+    "does not reopen a conflict delivery for a concurrent retry that read a stale transient error",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const dir = yield* fs.makeTempDirectoryScoped({ prefix: "bot-auto-r201-" });
+          const { layer, dispatchedMessages, hooks } = makeTestLayer(dir);
+
+          yield* Effect.gen(function* () {
+            yield* runMncodeMigrations();
+            const sql = yield* SqlClient.SqlClient;
+            const botService = yield* BotService.BotService;
+            const botStore = yield* BotStore.BotStore;
+            const automation = yield* BotAutomationService.BotAutomationService;
+            const bot = yield* botService.create({
+              name: "Ops Assistant",
+              handle: "ops",
+              rolePrompt: "Assist with ops.",
+              assignedProjectIds: [ProjectId.make("proj-1")],
+            });
+            const send = automation.sendDelivery({
+              botHandleOrId: "ops",
+              idempotencyKey: "req-r201",
+              message: "Check deployment",
+            });
+
+            const first = yield* send;
+            assert.equal(dispatchedMessages.length, 1);
+            const storedBot = yield* botStore.getBot(bot.id);
+            assert.isNotNull(storedBot);
+            yield* botStore.upsertBot({
+              ...storedBot!,
+              mainThreadId: ThreadId.make("thread-auto-replaced"),
+            });
+            yield* sql`
+              UPDATE bot_automation_deliveries
+              SET status = 'failed', thread_id = NULL, run_id = NULL, error_message = 'transient'
+              WHERE id = ${first.delivery.id}
+            `;
+
+            const staleCallerEntered = yield* Deferred.make<void>();
+            const conflictPersisted = yield* Deferred.make<void>();
+            let reopenCalls = 0;
+            hooks.beforeReopenUnsentDelivery = Effect.suspend(() => {
+              reopenCalls += 1;
+              return reopenCalls === 1
+                ? Effect.andThen(
+                    Deferred.succeed(staleCallerEntered, undefined),
+                    Deferred.await(conflictPersisted),
+                  )
+                : Effect.void;
+            });
+
+            const staleCaller = yield* Effect.forkChild(send);
+            yield* Deferred.await(staleCallerEntered);
+
+            const conflictErr = yield* Effect.flip(send);
+            assert.equal(conflictErr.code, "conflict");
+            yield* Deferred.succeed(conflictPersisted, undefined);
+
+            const staleResult = yield* Fiber.join(staleCaller);
+            assert.isTrue(staleResult.deduplicated);
+            assert.equal(staleResult.delivery.status, "failed");
+            assert.include(staleResult.delivery.errorMessage ?? "", "different conversation");
+            assert.equal(dispatchedMessages.length, 1);
+          }).pipe(Effect.provide(layer));
+        }),
+      ).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("wakes a concurrent waiting caller immediately when dispatch fails", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "bot-auto-wait-fail-" });
+        const { layer, outage, hooks } = makeTestLayer(dir);
+
+        yield* Effect.gen(function* () {
+          yield* runMncodeMigrations();
+          const botService = yield* BotService.BotService;
+          const automation = yield* BotAutomationService.BotAutomationService;
+          yield* botService.create({
+            name: "Ops Assistant",
+            handle: "ops",
+            rolePrompt: "Assist with ops.",
+            assignedProjectIds: [ProjectId.make("proj-1")],
+          });
+          const dispatching = yield* Deferred.make<void>();
+          const release = yield* Deferred.make<void>();
+          const subscribed = yield* Deferred.make<void>();
+          hooks.beforeDispatch = Effect.andThen(
+            Deferred.succeed(dispatching, undefined),
+            Deferred.await(release),
+          );
+          hooks.onSubscribeChanges = Effect.asVoid(Deferred.succeed(subscribed, undefined));
+          outage.dispatch = true;
+
+          const firstSender = yield* Effect.forkChild(
+            Effect.exit(
+              automation.sendDelivery({
+                botHandleOrId: "ops",
+                idempotencyKey: "req-wait-fail",
+                message: "Ping",
+              }),
+            ),
+          );
+          yield* Deferred.await(dispatching);
+
+          const waiter = yield* Effect.forkChild(
+            automation.sendDelivery({
+              botHandleOrId: "ops",
+              idempotencyKey: "req-wait-fail",
+              message: "Ping",
+              wait: true,
+            }),
+          );
+          yield* Deferred.await(subscribed);
+          yield* Effect.yieldNow;
+          assert.isUndefined(waiter.pollUnsafe());
+          yield* Deferred.succeed(release, undefined);
+
+          const firstExit = yield* Fiber.join(firstSender);
+          assert.isTrue(Exit.isFailure(firstExit));
+          const waited = yield* Fiber.join(waiter);
+          assert.isTrue(waited.deduplicated);
+          assert.equal(waited.delivery.status, "failed");
+        }).pipe(Effect.provide(layer));
+      }),
+    ).pipe(Effect.provide(NodeServices.layer)),
+  );
+
   it.effect("reconciles all orphaned accepted deliveries immediately on startup", () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -500,7 +764,7 @@ describe("BotAutomationService (Phase 0 vertical slice)", () => {
             assert.equal(replay.delivery.status, "completed");
             assert.equal(dispatchedMessages.length, 1);
 
-            persistedStatuses.set("run-auto-1", "failed");
+            persistedStatuses.set("run-auto-2", "failed");
             const failed = yield* automation.sendDelivery({
               botHandleOrId: "ops",
               idempotencyKey: "req-replay-failed",

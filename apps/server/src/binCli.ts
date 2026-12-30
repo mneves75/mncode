@@ -224,7 +224,8 @@ function makeSubcommandEntries(
     },
     {
       name: "bot",
-      description: "List bots, send idempotent automation messages, and check delivery status.",
+      description:
+        "Manage bots, Today digest, inbox, proposals, routines, memory, channels, rooms, work, and automation sends.",
       load: () => import("./cli/bot.ts").then((m) => m.botCommand),
     },
     {

@@ -35,8 +35,11 @@ const encodeCanonicalJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unkno
 const MAX_RECEIPT_CHARS = 500;
 const RESTART_ERROR_MESSAGE =
   "Server restarted before dispatch completed; inspect the target thread or retry with a new idempotency key.";
+const CONFLICT_ERROR_MESSAGE =
+  "Delivery already reached a different conversation; inspect the bot's threads or retry with a new idempotency key.";
 const MAX_COMMAND_ATTEMPTS = 100;
 const isRejectedCommand = Schema.is(Orchestrator.OrchestratorCommandPreviouslyRejectedError);
+const isCommandIdConflict = Schema.is(Orchestrator.OrchestratorCommandIdConflictError);
 
 /**
  * Runs a command under an id its sender can repeat. A rejected command keeps its id for good, so
@@ -197,19 +200,22 @@ const make = Effect.gen(function* () {
         dispatchMode: { type: "start_immediately" },
       }),
     ).pipe(
-      Effect.mapError(
-        (err) =>
-          new BotOperationError({
-            code: "io_error",
-            message: err.message || "Failed to dispatch message to bot thread.",
-          }),
+      Effect.mapError((err) =>
+        isCommandIdConflict(err)
+          ? new BotOperationError({
+              code: "conflict",
+              message: CONFLICT_ERROR_MESSAGE,
+            })
+          : new BotOperationError({
+              code: "io_error",
+              message: err.message || "Failed to dispatch message to bot thread.",
+            }),
       ),
     );
     const runCreated = dispatched.storedEvents.find((entry) => entry.event.type === "run.created");
     if (runCreated === undefined || runCreated.event.type !== "run.created") {
       return { threadId: targetThreadId, runId: null };
     }
-    // An earlier try may have reached the bot in a conversation it has since replaced.
     return {
       threadId: runCreated.event.threadId,
       runId: RunId.make(runCreated.event.payload.id),
@@ -310,6 +316,7 @@ const make = Effect.gen(function* () {
           .reopenUnsentDelivery({
             id: delivery.id,
             keepErrorMessage: RESTART_ERROR_MESSAGE,
+            keepConflictErrorMessage: CONFLICT_ERROR_MESSAGE,
             nowIso,
           })
           .pipe(Effect.mapError(mapStoreError)));
@@ -358,6 +365,7 @@ const make = Effect.gen(function* () {
               nowIso: failedAt,
             });
           }),
+          Effect.andThen(botStore.notifyChanged()),
           Effect.ignore,
         ),
       ),

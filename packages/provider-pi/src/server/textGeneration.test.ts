@@ -3,12 +3,14 @@ import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { createModelSelection } from "@t3tools/shared/model";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import * as TestClock from "effect/testing/TestClock";
 
 import { makePiTextGeneration } from "./textGeneration.ts";
 
@@ -281,4 +283,194 @@ it.effect.each([
         expected,
       );
     }),
+);
+
+const BROKEN_PI_ADVISORY = {
+  status: "broken" as const,
+  message: null,
+  recommendedVersion: null,
+  recommendedRange: ">=1.0.0",
+};
+
+const basePiSettings = {
+  enabled: true,
+  binaryPath: "pi",
+  launchArgs: "",
+  toolProfile: "auto" as const,
+  customModels: [],
+};
+
+const commitInput = (thinking = "low") => ({
+  cwd: process.cwd(),
+  branch: "main",
+  stagedSummary: "M README.md",
+  stagedPatch: "diff --git a/README.md b/README.md",
+  modelSelection: createModelSelection(ProviderInstanceId.make("pi"), "default", [
+    { id: "thinking", value: thinking },
+  ]),
+});
+
+it.effect("rejects a broken getCachedVersion without spawning Pi", () =>
+  Effect.gen(function* () {
+    const brokenPi = yield* makeFakePi(JSON.stringify({ subject: "Nope", body: "" }));
+    const brokenSpawns: Array<ReadonlyArray<string>> = [];
+    const brokenSpawner = ChildProcessSpawner.make((command) => {
+      if (ChildProcess.isStandardCommand(command)) brokenSpawns.push(command.args.map(String));
+      return brokenPi.spawner.spawn(command);
+    });
+    const brokenGen = yield* makePiTextGeneration(
+      basePiSettings,
+      {},
+      (_driver, detected) => Effect.succeed(detected === "0.84.2" ? BROKEN_PI_ADVISORY : undefined),
+      undefined,
+      { getCachedVersion: Effect.succeed("0.84.2") },
+    ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, brokenSpawner));
+
+    const error = yield* brokenGen.generateCommitMessage(commitInput()).pipe(Effect.flip);
+    assert.include(error.detail, "Pi 0.84.2 does not work");
+    assert.deepEqual(brokenSpawns, []);
+  }),
+);
+
+it.effect("reuses compatible getCachedVersion and re-probes when invalidated to null", () =>
+  Effect.gen(function* () {
+    let snapshotVersion: string | null = "1.12.0";
+    const pi = yield* makeFakePi(
+      JSON.stringify({ subject: "Update README", body: "" }),
+      undefined,
+      [],
+      undefined,
+      "0.84.2",
+    );
+    const versionSpawns: Array<ReadonlyArray<string>> = [];
+    const spawner = ChildProcessSpawner.make((command) => {
+      if (ChildProcess.isStandardCommand(command) && command.args.includes("--version")) {
+        versionSpawns.push(command.args.map(String));
+      }
+      return pi.spawner.spawn(command);
+    });
+    const textGeneration = yield* makePiTextGeneration(
+      basePiSettings,
+      {},
+      (_driver, detected) => Effect.succeed(detected === "0.84.2" ? BROKEN_PI_ADVISORY : undefined),
+      undefined,
+      { getCachedVersion: Effect.sync(() => snapshotVersion) },
+    ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
+
+    const first = yield* textGeneration.generateCommitMessage(commitInput());
+    assert.equal(first.subject, "Update README");
+    assert.deepEqual(versionSpawns, []);
+
+    snapshotVersion = null;
+    const error = yield* textGeneration.generateCommitMessage(commitInput()).pipe(Effect.flip);
+    assert.include(error.detail, "Pi 0.84.2 does not work");
+    assert.equal(versionSpawns.length, 1);
+  }),
+);
+
+it.effect("caches a probed compatible version and sets PI_SKIP_VERSION_CHECK=1", () =>
+  Effect.gen(function* () {
+    const pi = yield* makeFakePi(
+      JSON.stringify({ subject: "Update README", body: "" }),
+      undefined,
+      [],
+      undefined,
+      "1.12.0",
+    );
+    const versionEnvs: Array<Record<string, unknown> | undefined> = [];
+    const spawner = ChildProcessSpawner.make((command) => {
+      if (ChildProcess.isStandardCommand(command) && command.args.includes("--version")) {
+        versionEnvs.push(command.options.env);
+      }
+      return pi.spawner.spawn(command);
+    });
+    const textGeneration = yield* makePiTextGeneration(basePiSettings, {}).pipe(
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+    );
+
+    assert.equal(
+      (yield* textGeneration.generateCommitMessage(commitInput())).subject,
+      "Update README",
+    );
+    assert.equal(
+      (yield* textGeneration.generateCommitMessage(commitInput())).subject,
+      "Update README",
+    );
+    assert.equal(versionEnvs.length, 1);
+    assert.equal(versionEnvs[0]?.["PI_SKIP_VERSION_CHECK"], "1");
+  }),
+);
+
+it.effect("reports non-zero `pi --version` exit distinctly", () =>
+  Effect.gen(function* () {
+    const spawner = ChildProcessSpawner.make(() =>
+      Effect.succeed(
+        ChildProcessSpawner.makeHandle({
+          pid: ChildProcessSpawner.ProcessId(999_999_999),
+          exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(1)),
+          exitStatus: Effect.succeed({ _tag: "Exited", code: ChildProcessSpawner.ExitCode(1) }),
+          isRunning: Effect.succeed(false),
+          kill: () => Effect.void,
+          unref: Effect.succeed(Effect.void),
+          stdin: Sink.drain,
+          stdout: Stream.empty,
+          stderr: Stream.make(new TextEncoder().encode("boom")),
+          all: Stream.empty,
+          getInputFd: () => Sink.drain,
+          getOutputFd: () => Stream.empty,
+        }),
+      ),
+    );
+    const textGeneration = yield* makePiTextGeneration(basePiSettings, {}).pipe(
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+    );
+
+    const error = yield* textGeneration.generateCommitMessage(commitInput()).pipe(Effect.flip);
+    assert.equal(error.detail, "Pi CLI failed while checking its version (`pi --version`).");
+  }),
+);
+
+it.effect.each([
+  { label: "default 10s timeout", env: {}, advance: "10 seconds" as const },
+  {
+    label: "T3CODE_PI_PROBE_TIMEOUT_MS override",
+    env: { T3CODE_PI_PROBE_TIMEOUT_MS: "15000" },
+    advance: "15 seconds" as const,
+  },
+])("times out `pi --version` using $label", ({ env, advance }) =>
+  Effect.gen(function* () {
+    const spawner = ChildProcessSpawner.make(() =>
+      Effect.succeed(
+        ChildProcessSpawner.makeHandle({
+          pid: ChildProcessSpawner.ProcessId(999_999_999),
+          exitCode: Effect.never,
+          exitStatus: Effect.never,
+          isRunning: Effect.succeed(true),
+          kill: () => Effect.void,
+          unref: Effect.succeed(Effect.void),
+          stdin: Sink.drain,
+          stdout: Stream.never,
+          stderr: Stream.empty,
+          all: Stream.empty,
+          getInputFd: () => Sink.drain,
+          getOutputFd: () => Stream.empty,
+        }),
+      ),
+    );
+    const textGeneration = yield* makePiTextGeneration(basePiSettings, env).pipe(
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+    );
+    const fiber = yield* textGeneration
+      .generateCommitMessage(commitInput())
+      .pipe(Effect.flip, Effect.forkChild);
+    if (advance === "15 seconds") {
+      yield* TestClock.adjust("10 seconds");
+      assert.isUndefined(fiber.pollUnsafe());
+      yield* TestClock.adjust("5 seconds");
+    } else {
+      yield* TestClock.adjust(advance);
+    }
+    const error = yield* Fiber.join(fiber);
+    assert.equal(error.detail, "Timed out while checking the Pi version (`pi --version`).");
+  }),
 );

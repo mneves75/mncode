@@ -71,8 +71,6 @@ const TEXT_GENERATION_FALLBACK_DRIVERS = [
   "claudeAgent",
   "cursor",
   "muse",
-  "pi",
-  "opencode",
   "githubCopilot",
   "antigravity",
 ].map((driver) => ProviderDriverKind.make(driver));
