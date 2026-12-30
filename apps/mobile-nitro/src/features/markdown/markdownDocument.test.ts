@@ -14,6 +14,7 @@ import {
   markdownLinksJson,
   markdownLinkUrls,
   markdownParts,
+  markdownPartsWithRunnableCodeBlocks,
   markdownCitationRange,
   markdownWithMultilineFileLinks,
   markdownWithNativeAutolinks,
@@ -483,6 +484,115 @@ describe("a streaming reply", () => {
       "/tmp/app.ts:12",
       "src/index.ts",
       "src/other.ts",
+    ]);
+  });
+});
+
+describe("markdownPartsWithRunnableCodeBlocks", () => {
+  it("splits closed top-level runnable fences while keeping images when requested or unsplit", () => {
+    const md = [
+      "Before",
+      "![shot](./shot.png)",
+      "```console",
+      "$ echo one",
+      "one",
+      "```",
+      "```ts",
+      "const x = 1;",
+      "```",
+      "> ```bash",
+      "> echo quoted",
+      "> ```",
+      "```bash",
+      "echo unclosed",
+    ].join("\n");
+
+    expect(markdownPartsWithRunnableCodeBlocks(md, { splitImages: true })).toEqual([
+      { kind: "markdown", line: 0, text: "Before" },
+      { kind: "image", line: 1, image: { alt: "shot", url: "./shot.png" } },
+      {
+        kind: "codeBlock",
+        line: 2,
+        language: "console",
+        code: "$ echo one\none",
+        command: "echo one",
+      },
+      {
+        kind: "markdown",
+        line: 6,
+        text: "```ts\nconst x = 1;\n```\n> ```bash\n> echo quoted\n> ```\n```bash\necho unclosed",
+      },
+    ]);
+
+    expect(markdownPartsWithRunnableCodeBlocks(md, { splitImages: false })).toEqual([
+      { kind: "markdown", line: 0, text: "Before\n![shot](./shot.png)" },
+      {
+        kind: "codeBlock",
+        line: 2,
+        language: "console",
+        code: "$ echo one\none",
+        command: "echo one",
+      },
+      {
+        kind: "markdown",
+        line: 6,
+        text: "```ts\nconst x = 1;\n```\n> ```bash\n> echo quoted\n> ```\n```bash\necho unclosed",
+      },
+    ]);
+  });
+
+  it("handles list-nested fences, preceding list fences, and indented heredocs", () => {
+    const md = [
+      "- item",
+      "",
+      "  ```bash",
+      "  echo list",
+      "  ```",
+      "",
+      "- ```text",
+      "  hello",
+      "  ```",
+      "",
+      "```bash",
+      "echo standalone",
+      "```",
+      "",
+      "  ```bash",
+      "  cat <<EOF",
+      "  hi",
+      "  EOF",
+      "  ```",
+      "",
+      "  ```bash",
+      "\techo tab",
+      "  ```",
+    ].join("\n");
+
+    expect(markdownPartsWithRunnableCodeBlocks(md)).toEqual([
+      {
+        kind: "markdown",
+        line: 0,
+        text: "- item\n\n  ```bash\n  echo list\n  ```\n\n- ```text\n  hello\n  ```",
+      },
+      {
+        kind: "codeBlock",
+        line: 10,
+        language: "bash",
+        code: "echo standalone",
+        command: "echo standalone",
+      },
+      {
+        kind: "codeBlock",
+        line: 14,
+        language: "bash",
+        code: "cat <<EOF\nhi\nEOF",
+        command: "cat <<EOF\nhi\nEOF",
+      },
+      {
+        kind: "markdown",
+        line: 20,
+        text: "  ```bash\n\techo tab\n  ```",
+      },
     ]);
   });
 });

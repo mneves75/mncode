@@ -2,11 +2,17 @@
 
 All notable changes to **mncode** are documented in this file.
 
-## [0.1.18-pr.16076.115] - 2026-12-29
+## [0.1.18-pr.16076.116] - 2026-12-29
 
 - **Synced with T3 Code** (233 changes, through `5469e9c19c3`): includes the simplified mobile Environments list and per-machine page, pinned-thread reordering with Boring sidebar, restored **New thread on branch**, BetterOffice `0.8.0` Markdown export updates, and chat/terminal/performance fixes while keeping OpenConnect (zero Clerk), `MncodeMigrations`, Liquid Glass `AppIcon`, `AuthProvidersManageScope`, and search status filters.
 - **Prompt suggestions for all providers.** Providers without native next-prompt predictions now fall back to your configured background writing / title generation model (`textGenerationModelSelection`) when **Suggest next prompt** is enabled. Codex, Claude Code, and Pi (including OpenKodo when running those harnesses) keep using session predictions, OpenKodo on the OpenCode harness falls back to the configured writing model, and ACP providers keep using native suggestions when emitted.
 - **OpenConnect relay workflow & Relembra stdin hardening.** Updated `.github/workflows/deploy-relay.yml` to target `main` and fail fast on missing/unreadable config, and ignored harmless `EPIPE` errors when fast-exiting Relembra subcommands close stdin.
+
+## [0.1.18-pr.16076.115] - 2026-12-29
+
+- **Terminal Play button across all clients and shells:** runnable shell code blocks now show **Run in terminal** on web, desktop, mobile, and mobile-nitro across POSIX shells (`sh`, `bash`, `zsh`, `fish`, `dash`, `ash`, `ksh`, `csh`, `tcsh`), modern shells (`nu`, `nushell`, `elvish`, `xonsh`, `ion`, `osh`, `ysh`, `oil`), Windows shells (`powershell`, `pwsh`, `ps1`, `posh`, `cmd`, `bat`, `batch`, `dos`, `dosbatch`, `winbatch`), session transcripts (`console`, `terminal`, `term`, `cli`, `shellsession`, `bash-session`, `zsh-session`), and prompted plain-text blocks (`$ `, `❯ `, `PS ...> `, `C:\...> `), with translations in all 11 locales.
+- **Multiline, bracketed paste & continuation support:** strips shell prompts and continuation markers (`> `, `>> `, `More? `) on prompted transcripts while preserving genuine unprompted redirections and escaped trailing spaces, uses chunk-safe bracketed paste when the terminal enables DECSET 2004, and keeps CommonMark heredoc indentation intact on mobile-nitro without promoting list-nested or blockquoted fences.
+- **Safer execution & streaming guards:** rejects control characters (including literal TAB, ESC/ANSI sequences, bare CR, bidi overrides, zero-width controls, and U+2028/U+2029), incomplete dangling continuations (`\`, `` ` ``, `^`), comment-only blocks, and suppresses Play while messages or reasoning traces are still streaming on web, mobile, and mobile-nitro.
 
 ## [0.1.18-pr.16076.114] - 2026-12-29
 

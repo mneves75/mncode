@@ -52,6 +52,7 @@ import {
   projectScriptRuntimeEnv,
   projectScriptTerminalInput,
   resolveProjectScripts,
+  shellCommandTerminalInput,
 } from "@t3tools/shared/projectScripts";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { useConnectionsReady, workspaceConnections } from "../../state/workspace";
@@ -1229,7 +1230,7 @@ function ThreadRouteContent(
     });
   };
 
-  const handleRunProjectScript = async (script: ProjectScript) => {
+  const launchTerminalCommand = (initialInput: string, stopOnSettle: boolean) => {
     if (
       !selectedThread ||
       !selectedThreadProject?.workspaceRoot ||
@@ -1270,8 +1271,8 @@ function ThreadRouteContent(
         cwd,
         worktreePath: preferredWorktreePath,
         env,
-        initialInput: projectScriptTerminalInput(script.command),
-        stopOnSettle: script.stopOnSettle ?? false,
+        initialInput,
+        stopOnSettle,
       },
     });
 
@@ -1280,6 +1281,14 @@ function ThreadRouteContent(
       threadId: String(selectedThread.id),
       terminalId: targetTerminalId,
     });
+  };
+
+  const handleRunProjectScript = async (script: ProjectScript) => {
+    launchTerminalCommand(projectScriptTerminalInput(script.command), script.stopOnSettle ?? false);
+  };
+
+  const handleRunShellCommand = (command: string) => {
+    launchTerminalCommand(shellCommandTerminalInput(command, { preserveHistory: true }), false);
   };
   const threadGitControlProps = {
     environmentId: environmentIdRaw ?? "",
@@ -1785,6 +1794,11 @@ function ThreadRouteContent(
         onSendMessage={composer.onSendMessage}
         offersSideChat={composer.sideChatUnavailableReason === null}
         onSendCommand={composer.onSendCommand}
+        onRunShellCommand={
+          selectedThreadProject?.workspaceRoot && canOperateTerminal
+            ? handleRunShellCommand
+            : undefined
+        }
         onReconnectEnvironment={handleReconnectEnvironment}
         canSwitchThreadProvider={composer.canSwitchThreadProvider}
         onRespondToApproval={requests.onRespondToApproval}

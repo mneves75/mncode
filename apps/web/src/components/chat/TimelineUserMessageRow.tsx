@@ -1643,6 +1643,7 @@ const UserMessageBody = memo(function UserMessageBody(props: {
       extensions={USER_MESSAGE_MARKDOWN}
       renderContextReference={secrets.length ? renderReference : props.renderContextReference}
       headingLevelOffset={MESSAGE_HEADING_LEVEL}
+      onRunShellCommand={ctx.onRunShellCommand}
     />
   );
 });

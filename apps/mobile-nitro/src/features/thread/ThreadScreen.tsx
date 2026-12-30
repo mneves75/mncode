@@ -168,7 +168,10 @@ import { PendingReviewComments } from "../review/PendingReviewComments.tsx";
 import { ThreadReviewScreen } from "../review/ThreadReviewScreen.tsx";
 import { settingsTargetsAtom } from "../settings/EnvironmentPicker.tsx";
 import { ThreadTerminalScreen } from "../terminal/ThreadTerminalScreen.tsx";
-import { useThreadTerminalMenu } from "../terminal/useThreadTerminalMenu.ts";
+import {
+  useRunThreadShellCommand,
+  useThreadTerminalMenu,
+} from "../terminal/useThreadTerminalMenu.ts";
 import { ChildThreadApprovals } from "./ChildThreadApprovals.tsx";
 import { Composer, insertComposerCitation, useComposerQuoteLocked } from "./Composer.tsx";
 import { useThreadContentInsets, useTimelineEmbedWidth } from "./embedWidth.ts";
@@ -707,6 +710,18 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
       : {}),
   });
   const terminalMenuItems = useThreadTerminalMenu({
+    threadRef,
+    navigation,
+    ...(canUseInspectorColumn
+      ? {
+          onOpenTerminal: (terminalId?: string) => {
+            setInspectorTerminalId(terminalId);
+            openInspectorMode("terminal");
+          },
+        }
+      : {}),
+  });
+  const onRunShellCommand = useRunThreadShellCommand({
     threadRef,
     navigation,
     ...(canUseInspectorColumn
@@ -1476,6 +1491,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
           hasSubagents={hasSubagents}
           cwd={cwd}
           canQuoteBase={hasComposer && canOperate}
+          onRunShellCommand={onRunShellCommand}
           openAgents={openAgents}
           contentSidesLeft={contentSides.left}
           contentSidesRight={contentSides.right}
@@ -1621,6 +1637,7 @@ interface ThreadTimelinePaneProps {
   readonly hasSubagents: boolean;
   readonly cwd: string | null;
   readonly canQuoteBase: boolean;
+  readonly onRunShellCommand?: ((command: string) => void) | undefined;
   readonly openAgents: () => void;
   readonly contentSidesLeft: number;
   readonly contentSidesRight: number;
@@ -1645,6 +1662,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     hasSubagents,
     cwd,
     canQuoteBase,
+    onRunShellCommand,
     openAgents,
     contentSidesLeft,
     contentSidesRight,
@@ -2232,6 +2250,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
       canQuote,
       canQuoteBase,
       onQuote: (citation) => insertComposerCitation(threadRef, citation),
+      onRunShellCommand,
       copyWorkRow: (request, onCopied) => {
         let coordinator = workRowCopyRef.current;
         if (coordinator === null) {
@@ -2270,7 +2289,17 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
           input: { threadId },
         }),
     }),
-    [canQuote, canQuoteBase, cwd, environmentId, foldExpansion, openAgents, threadId, threadRef],
+    [
+      canQuote,
+      canQuoteBase,
+      cwd,
+      environmentId,
+      foldExpansion,
+      onRunShellCommand,
+      openAgents,
+      threadId,
+      threadRef,
+    ],
   );
 
   const timeline = useMemo(

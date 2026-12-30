@@ -846,6 +846,26 @@ export function extractInlineCodeSpans(text: string): string[] {
  * with that container. A full parse would be exact but costs about 100x this scan, which runs on
  * every streamed chunk.
  */
+export interface TopLevelClosedCodeFence {
+  readonly startLine: number;
+  readonly endLine: number;
+  readonly indent: number;
+  readonly info: string;
+}
+
+export function findTopLevelClosedCodeFences(text: string): ReadonlyArray<TopLevelClosedCodeFence> {
+  const fences: Array<TopLevelClosedCodeFence> = [];
+  visitMarkdownLines(
+    text,
+    () => {},
+    true,
+    (fence) => {
+      fences.push(fence);
+    },
+  );
+  return fences;
+}
+
 export function visitMarkdownLines(
   text: string,
   visit: (
@@ -856,10 +876,15 @@ export function visitMarkdownLines(
     containerLine?: number,
   ) => void,
   blankHtmlComments = false,
+  onClosedTopLevelFence?: (fence: TopLevelClosedCodeFence) => void,
 ) {
   // Open containers, outermost first: blockquotes, indented content, and recovered list code.
   const containers: number[] = [];
-  let fence: { marker: string; indented: boolean } | null = null;
+  let fence: {
+    marker: string;
+    indented: boolean;
+    topLevel?: { startLine: number; indent: number; info: string };
+  } | null = null;
   // An HTML block comment runs to its `-->`, past blank lines and fences.
   let comment = false;
   // Whether the previous line left a paragraph open, and whether indented code is still open:
@@ -929,6 +954,9 @@ export function visitMarkdownLines(
           if ((fence.indented || indent <= 3) && content[0] === fence.marker[0]) {
             const closer = FENCE_CLOSER_PATTERN.exec(content)?.[1];
             if (closer && closer.length >= fence.marker.length) {
+              if (fence.topLevel) {
+                onClosedTopLevelFence?.({ ...fence.topLevel, endLine: index });
+              }
               fence = null;
               paragraph = false;
             }
@@ -982,7 +1010,13 @@ export function visitMarkdownLines(
       }
       indentedCode = false;
       if (opener) {
-        fence = { marker: opener, indented: false };
+        fence = {
+          marker: opener,
+          indented: false,
+          ...(containers.length === 0
+            ? { topLevel: { startLine: index, indent, info: content.slice(opener.length) } }
+            : {}),
+        };
         visit(line, start, true);
         break;
       }

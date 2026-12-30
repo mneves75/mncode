@@ -2396,9 +2396,15 @@ function PreviewableMarkdownFence({
   const gt = useGT();
   const [showPreview, setShowPreview] = useState(false);
   const rendered = showPreview && !isStreaming;
-  const { agentDirectories, cwd, expandMedia, headingLevelOffset, resolvedTheme, threadRef } = use(
-    ChatMarkdownRendererContext,
-  );
+  const {
+    agentDirectories,
+    cwd,
+    expandMedia,
+    headingLevelOffset,
+    onRunShellCommand,
+    resolvedTheme,
+    threadRef,
+  } = use(ChatMarkdownRendererContext);
   const label = rendered ? gt`Show markdown source` : gt`Show rendered markdown`;
 
   return (
@@ -2436,6 +2442,7 @@ function PreviewableMarkdownFence({
           agentDirectories={agentDirectories}
           threadRef={threadRef}
           headingLevelOffset={headingLevelOffset}
+          onRunShellCommand={onRunShellCommand}
           onImageExpand={expandMedia}
           className="mt-1 border-t border-border/70 bg-background px-3 py-3"
         />

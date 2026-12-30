@@ -845,6 +845,7 @@ function InlineResolvedMarkdown(props: {
   readonly windowsDrivePaths: boolean | undefined;
   readonly onImagePress: (url: string) => void;
   readonly renderImage: (image: MarkdownImage, index: number) => React.ReactNode;
+  readonly onRunShellCommand?: ((command: string) => void) | undefined;
 }) {
   const [signedByHref, setSignedByHref] = useState<ReadonlyMap<string, string>>(() => new Map());
   const onResolved = useCallback((href: string, signedUrl: string | null) => {
@@ -892,6 +893,7 @@ function InlineResolvedMarkdown(props: {
         windowsDrivePaths={props.windowsDrivePaths}
         onImagePress={props.onImagePress}
         renderImage={props.renderImage}
+        onRunShellCommand={props.onRunShellCommand}
       />
     </>
   );
@@ -899,6 +901,7 @@ function InlineResolvedMarkdown(props: {
 
 interface MessageMarkdownProps {
   readonly onCite?: ((text: string, start: number, end: number) => void) | undefined;
+  readonly onRunShellCommand?: ((command: string) => void) | undefined;
   readonly threadRef: ScopedThreadRef;
   readonly text: string;
   readonly streaming?: boolean;
@@ -1209,6 +1212,7 @@ const MessageMarkdownContent = memo(function MessageMarkdownContent(
         windowsDrivePaths={windowsDrivePaths}
         onImagePress={onImagePress}
         renderImage={renderImage}
+        onRunShellCommand={props.onRunShellCommand}
       />
     );
   }
@@ -1227,6 +1231,7 @@ const MessageMarkdownContent = memo(function MessageMarkdownContent(
       windowsDrivePaths={windowsDrivePaths}
       onImagePress={onImagePress}
       renderImage={renderImage}
+      onRunShellCommand={props.onRunShellCommand}
     />
   );
 });

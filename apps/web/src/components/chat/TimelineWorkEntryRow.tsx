@@ -307,6 +307,7 @@ function ReasoningTraceEntry({
           streamingId={entry.id}
           headingLevelOffset={MESSAGE_HEADING_LEVEL}
           onUseArtifactTemplate={ctx.onUseArtifactTemplate}
+          onRunShellCommand={ctx.onRunShellCommand}
           onImageExpand={ctx.onImageExpand}
           lineBreaks
         />
