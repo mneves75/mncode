@@ -230,6 +230,7 @@ export function useSelectedThreadRequests() {
   const pendingRequests = useSelectedThreadPendingRequests();
   const userInputDraftsByRequestKey = useAtomValue(userInputDraftsByRequestKeyAtom);
   const userInputResponsesInFlight = useRef(new Set<string>());
+  const approvalResponsesInFlight = useRef(new Set<string>());
   const [respondingApprovalId, setRespondingApprovalId] = useState<RuntimeRequestId | null>(null);
   const [respondingUserInputId, setRespondingUserInputId] = useState<RuntimeRequestId | null>(null);
 
@@ -392,18 +393,23 @@ export function useSelectedThreadRequests() {
       return;
     }
 
+    const { environmentId, id: threadId } = selectedThreadShell;
+    const key = JSON.stringify([environmentId, threadId, requestId]);
+    if (approvalResponsesInFlight.current.has(key)) return;
+    approvalResponsesInFlight.current.add(key);
     setRespondingApprovalId(requestId);
-    const result = await respondToApproval({
-      environmentId: selectedThreadShell.environmentId,
+    return respondToApproval({
+      environmentId,
       input: {
-        threadId: selectedThreadShell.id,
+        threadId,
         requestId,
         decision,
         ...(feedback === undefined ? {} : { feedback }),
       },
+    }).finally(() => {
+      approvalResponsesInFlight.current.delete(key);
+      setRespondingApprovalId((current) => (current === requestId ? null : current));
     });
-    setRespondingApprovalId((current) => (current === requestId ? null : current));
-    return result;
   };
 
   const onSubmitUserInput = async () => {

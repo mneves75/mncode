@@ -16,6 +16,8 @@ This app has three variants:
 
 Run commands from `apps/mobile`.
 
+For an iOS release, follow the [mncode release runbook](../../docs/operations/03_release.md#mobile-releases). A local Release build installs on a paired device. TestFlight and the App Store require a separate distribution archive and an App Store Connect app record.
+
 T3 Connect is optional and disabled in a fresh clone. Public configuration belongs in the
 repository-root `.env` or `.env.local`, not an `apps/mobile/.env` file. See
 [`../../.env.example`](../../.env.example).

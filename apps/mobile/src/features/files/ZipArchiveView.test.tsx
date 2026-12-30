@@ -29,10 +29,15 @@ vi.mock("react-native", () => {
     Text: Slot,
     ScrollView: Slot,
     ActivityIndicator: () => null,
+    AppState: { currentState: "active", addEventListener: () => ({ remove: vi.fn() }) },
+    AccessibilityInfo: {
+      addEventListener: vi.fn(),
+      isReduceMotionEnabled: async () => true,
+    },
     Platform: { OS: "ios" },
     Keyboard: { dismiss: vi.fn() },
     Pressable: (props: {
-      readonly children?: ReactNode;
+      readonly children?: ReactNode | ((state: { pressed: boolean }) => ReactNode);
       readonly accessibilityLabel?: string;
       readonly disabled?: boolean;
       readonly onPress?: () => void;
@@ -42,7 +47,7 @@ vi.mock("react-native", () => {
         disabled={props.disabled}
         onClick={props.onPress}
       >
-        {props.children}
+        {typeof props.children === "function" ? props.children({ pressed: false }) : props.children}
       </button>
     ),
     TextInput: (props: {

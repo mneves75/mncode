@@ -20,6 +20,7 @@ import { Linking, Pressable, StyleSheet, View } from "react-native";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { cn } from "../../lib/cn";
+import { useDelayedStatus } from "../../lib/useDelayedStatus";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
@@ -101,6 +102,7 @@ function PairingForm({
   const [initialPairing] = useState(() => parsePairingUrl(routePairingUrl || connectionPairingUrl));
   const [hostInput, setHostInput] = useState(linked?.host ?? initialPairing.host);
   const [codeInput, setCodeInput] = useState(initialPairing.code);
+  const submitting = useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   // The user's own edit or submit dismisses the dev auto-connect report.
@@ -111,6 +113,11 @@ function PairingForm({
     ownAttempt,
   );
   const connecting = isSubmitting || autoConnect.connecting;
+  const showProgress = useDelayedStatus(
+    connecting ? "pairing" : "idle",
+    connecting ? true : null,
+    180,
+  );
   const pairingConnectionError = submitError ?? autoConnect.error;
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
   const screenFocused = useIsFocused();
@@ -202,12 +209,18 @@ function PairingForm({
   };
 
   const handleSubmit = async () => {
+    if (connectDisabled || submitting.current) return;
     const pairingUrl = buildPairingUrl(hostInput, codeInput);
+    submitting.current = true;
     setOwnAttempt(true);
     setSubmitError(null);
     setIsSubmitting(true);
     onChangeConnectionPairingUrl(pairingUrl);
-    const outcome = await onConnectPress(pairingUrl, routeFor);
+    const outcome = await onConnectPress(pairingUrl, routeFor).catch((error: unknown) => ({
+      ok: false,
+      error: errorDisplayMessage(error, m) ?? gt`Failed to pair with the environment.`,
+    }));
+    submitting.current = false;
     if (!mountedRef.current) return;
     setIsSubmitting(false);
     setSubmitError(outcome.error);
@@ -216,7 +229,7 @@ function PairingForm({
       outcome.ok
         ? Haptics.NotificationFeedbackType.Success
         : Haptics.NotificationFeedbackType.Error,
-    );
+    ).catch(() => undefined);
     if (outcome.ok) {
       // Replacing with Home would nest it inside any sheet below; return to the opener.
       if (!navigation.canGoBack()) {
@@ -259,7 +272,7 @@ function PairingForm({
             : addsRoute
               ? gt`Add route`
               : gt`Add environment`,
-          loading: connecting,
+          loading: connecting && Boolean(showProgress),
           icon: "checkmark",
           tintColor: headerIconColor,
           disabled: connectDisabled,
