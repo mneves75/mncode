@@ -2,6 +2,13 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.18-pr.16076.113] - 2026-12-29
+
+- **Always-on server & appliance packaging:** run mncode headlessly with `deploy/docker` (loopback-bound by default, secret-safe `.dockerignore`) and `deploy/systemd`, alongside `mn bot` CLI parity and SQLite-backed background compaction state (`Mncode019`).
+- **Multi-channel bots, rooms & worktree workers:** bidirectional Telegram, WhatsApp, Slack, and Discord adapters with raw-body signature verification and replay protection, allowlisted multi-bot rooms, worktree workers that interrupt active runs on cancellation and reject option-like git refs, pre-LLM routine `gateScript` (`full-access` guarded via MCP), and escalation timers (`Mncode018`).
+- **E2EE mobile notifications & iOS/Nitro polish:** sealed push notifications decrypted inside `ReactNitroNotificationService` with Keychain App Group sharing, cross-device dismissal watermarks, sticky approval dock, iOS biometric app lock (fail-closed on Android with Keystore push-key storage and legacy plaintext cleanup), bot App Intents, unified bot feed with promoted Bots tab, and a 5-step mobile polish pass (`44pt` touch targets, single horizontal tab/channel strips, rounded input wells, and inline mutation error feedback across `pt-BR` and English).
+- **OpenConnect relay v2 & security hardening:** `SpliceRelayDO`, `ConnectorHostDO`, 350 ms presence timeout with D1 fallback (`0004_environment_presence_cache.sql`), per-IP/per-account rate limiting (`429` + `Retry-After`) and WebSocket pre-DO validation, redacted structured security audit logs (`openconnect.security`), bounded PEM key caches, 80-bit recovery codes with full session revocation, per-user pending host-request caps, `/v1/splice` internal header stripping, safe URI decoding, and `nosniff` + HTTPS HSTS headers.
+
 ## [0.1.18-pr.16076.112] - 2026-12-29
 
 - **T3 tool names work again.** Older skills can call the 68 historical `t3_*` names. Both spellings use the current mncode contracts, permissions and approvals.

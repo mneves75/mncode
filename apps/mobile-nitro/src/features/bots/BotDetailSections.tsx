@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
   isProtectedBotMemoryFile,
   isValidBotRoutineTime,
@@ -18,8 +19,8 @@ import { useMessages } from "../../i18n/messages.ts";
 import { botEnvironment, runBotCommand, useBotQuery } from "../../state/bots.ts";
 import { Button } from "../../ui/Button.tsx";
 import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
+import { ButtonChip, ChipRow } from "../../ui/MenuChips.tsx";
 import { SecureTextField } from "../../ui/SecureTextField.tsx";
-import { SegmentedControl } from "../../ui/SegmentedControl.tsx";
 import { useTheme } from "../../ui/theme.ts";
 
 export function BotMemorySection(props: {
@@ -137,12 +138,17 @@ export function BotMemorySection(props: {
         <Text fontSize={13} fontWeight="semibold" color={theme.foreground}>
           {m(msg("New topic file"))}
         </Text>
-        <TextInput
-          defaultValue={newTopicName}
-          placeholder={m(msg("Topic name (e.g. deploy-rules)"))}
-          onTextChanged={(c) => setNewTopicName(c.text)}
-          layout={{ minHeight: 36 }}
-        />
+        <View
+          style={{ background: theme.screen, cornerRadius: 10 }}
+          layout={{ paddingLeft: 10, paddingRight: 10 }}
+        >
+          <TextInput
+            defaultValue={newTopicName}
+            placeholder={m(msg("Topic name (e.g. deploy-rules)"))}
+            onTextChanged={(c) => setNewTopicName(c.text)}
+            layout={{ minHeight: 44 }}
+          />
+        </View>
         <Button
           compact
           tone="secondary"
@@ -160,12 +166,17 @@ export function BotMemorySection(props: {
           <Text fontSize={13} fontWeight="semibold" color={theme.foreground}>
             {selectedPath}
           </Text>
-          <TextInput
-            defaultValue={activeFile?.content ?? draftContent}
-            placeholder={m(msg("Markdown notes..."))}
-            onTextChanged={(c) => setDraftContent(c.text)}
-            layout={{ minHeight: 120 }}
-          />
+          <View
+            style={{ background: theme.screen, cornerRadius: 10 }}
+            layout={{ paddingLeft: 10, paddingRight: 10, paddingTop: 6, paddingBottom: 6 }}
+          >
+            <TextInput
+              defaultValue={activeFile?.content ?? draftContent}
+              placeholder={m(msg("Markdown notes..."))}
+              onTextChanged={(c) => setDraftContent(c.text)}
+              layout={{ minHeight: 120 }}
+            />
+          </View>
           {error ? (
             <Text fontSize={12} color={theme.danger}>
               {error}
@@ -221,6 +232,7 @@ export function BotPlaybooksSection(props: {
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const playbooks = listQuery.data?.playbooks ?? [];
 
@@ -228,6 +240,7 @@ export function BotPlaybooksSection(props: {
     const cleanSlug = normalizePlaybookSlug(slug || title);
     if (!cleanSlug || !title.trim() || !content.trim() || !canSave || busy) return;
     setBusy(true);
+    setError(null);
     const res = await runBotCommand(botEnvironment.playbooksSave, {
       environmentId: props.environmentId,
       input: {
@@ -242,7 +255,10 @@ export function BotPlaybooksSection(props: {
       setSlug("");
       setTitle("");
       setContent("");
+      return;
     }
+    const failure = squashAtomCommandFailure(res);
+    setError(failure instanceof Error ? failure.message : m(msg("Could not save playbook.")));
   };
 
   return (
@@ -262,10 +278,10 @@ export function BotPlaybooksSection(props: {
                 paddingBottom: 10,
               }}
             >
-              <Text fontSize={14} fontWeight="semibold" color={theme.foreground}>
+              <Text fontSize={14} fontWeight="semibold" color={theme.foreground} numberOfLines={2}>
                 {pb.title}
               </Text>
-              <Text fontSize={12} color={theme.muted}>
+              <Text fontSize={12} color={theme.muted} numberOfLines={1}>
                 {pb.slug}
               </Text>
               <View layout={{ flexDirection: "row", gap: 8 }}>
@@ -286,11 +302,20 @@ export function BotPlaybooksSection(props: {
                   disabled={!canDelete || busy}
                   onPress={async () => {
                     setBusy(true);
-                    await runBotCommand(botEnvironment.playbooksDelete, {
+                    setError(null);
+                    const res = await runBotCommand(botEnvironment.playbooksDelete, {
                       environmentId: props.environmentId,
                       input: { botId: props.botId, slug: pb.slug },
                     });
                     setBusy(false);
+                    if (res._tag === "Failure") {
+                      const failure = squashAtomCommandFailure(res);
+                      setError(
+                        failure instanceof Error
+                          ? failure.message
+                          : m(msg("Could not delete playbook.")),
+                      );
+                    }
                   }}
                 />
               </View>
@@ -306,24 +331,39 @@ export function BotPlaybooksSection(props: {
         <Text fontSize={13} fontWeight="semibold" color={theme.foreground}>
           {m(msg("Save playbook"))}
         </Text>
-        <TextInput
-          defaultValue={slug}
-          placeholder={m(msg("Slug (e.g. deploy-check)"))}
-          onTextChanged={(c) => setSlug(c.text)}
-          layout={{ minHeight: 36 }}
-        />
-        <TextInput
-          defaultValue={title}
-          placeholder={m(msg("Title"))}
-          onTextChanged={(c) => setTitle(c.text)}
-          layout={{ minHeight: 36 }}
-        />
-        <TextInput
-          defaultValue={content}
-          placeholder={m(msg("Playbook Markdown instructions..."))}
-          onTextChanged={(c) => setContent(c.text)}
-          layout={{ minHeight: 88 }}
-        />
+        <View
+          style={{ background: theme.screen, cornerRadius: 10 }}
+          layout={{ paddingLeft: 10, paddingRight: 10 }}
+        >
+          <TextInput
+            defaultValue={slug}
+            placeholder={m(msg("Slug (e.g. deploy-check)"))}
+            onTextChanged={(c) => setSlug(c.text)}
+            layout={{ minHeight: 44 }}
+          />
+        </View>
+        <View
+          style={{ background: theme.screen, cornerRadius: 10 }}
+          layout={{ paddingLeft: 10, paddingRight: 10 }}
+        >
+          <TextInput
+            defaultValue={title}
+            placeholder={m(msg("Title"))}
+            onTextChanged={(c) => setTitle(c.text)}
+            layout={{ minHeight: 44 }}
+          />
+        </View>
+        <View
+          style={{ background: theme.screen, cornerRadius: 10 }}
+          layout={{ paddingLeft: 10, paddingRight: 10, paddingTop: 6, paddingBottom: 6 }}
+        >
+          <TextInput
+            defaultValue={content}
+            placeholder={m(msg("Playbook Markdown instructions..."))}
+            onTextChanged={(c) => setContent(c.text)}
+            layout={{ minHeight: 88 }}
+          />
+        </View>
         <Button
           compact
           tone="primary"
@@ -331,6 +371,11 @@ export function BotPlaybooksSection(props: {
           disabled={!canSave || busy || !title.trim() || !content.trim()}
           onPress={() => void handleSave()}
         />
+        {error ? (
+          <Text fontSize={12} color={theme.danger} numberOfLines={3}>
+            {error}
+          </Text>
+        ) : null}
       </View>
     </>
   );
@@ -441,6 +486,7 @@ export function BotRoutinesWritableSection(props: {
   const [gateScript, setGateScript] = useState("");
   const [escalateSeconds, setEscalateSeconds] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const routines = routinesQuery.data?.routines ?? [];
   const defaultProjectId = props.bot.assignedProjectIds[0] as ProjectId | undefined;
@@ -450,6 +496,7 @@ export function BotRoutinesWritableSection(props: {
       return;
     }
     setBusyId("new");
+    setError(null);
     const parsedEscalate = Number.parseInt(escalateSeconds.trim(), 10);
     const res = await runBotCommand(botEnvironment.routinesUpsert, {
       environmentId: props.environmentId,
@@ -472,7 +519,10 @@ export function BotRoutinesWritableSection(props: {
       setPrompt("");
       setGateScript("");
       setEscalateSeconds("");
+      return;
     }
+    const failure = squashAtomCommandFailure(res);
+    setError(failure instanceof Error ? failure.message : m(msg("Could not save routine.")));
   };
 
   return (
@@ -492,10 +542,10 @@ export function BotRoutinesWritableSection(props: {
                 paddingBottom: 10,
               }}
             >
-              <Text fontSize={14} fontWeight="semibold" color={theme.foreground}>
+              <Text fontSize={14} fontWeight="semibold" color={theme.foreground} numberOfLines={2}>
                 {routine.task.title}
               </Text>
-              <Text fontSize={12} color={theme.muted}>
+              <Text fontSize={12} color={theme.muted} numberOfLines={1}>
                 {routine.task.enabled ? m(msg("Enabled")) : m(msg("Paused"))}
                 {routine.gateScript ? ` · ${m(msg("gate"))}` : ""}
                 {routine.escalateAfterSeconds ? ` · ${routine.escalateAfterSeconds}s` : ""}
@@ -508,11 +558,20 @@ export function BotRoutinesWritableSection(props: {
                   disabled={!canRun || busyId === routine.scheduledTaskId}
                   onPress={async () => {
                     setBusyId(routine.scheduledTaskId);
-                    await runBotCommand(botEnvironment.routinesRunTest, {
+                    setError(null);
+                    const res = await runBotCommand(botEnvironment.routinesRunTest, {
                       environmentId: props.environmentId,
                       input: { botId: props.bot.id, scheduledTaskId: routine.scheduledTaskId },
                     });
                     setBusyId(null);
+                    if (res._tag === "Failure") {
+                      const failure = squashAtomCommandFailure(res);
+                      setError(
+                        failure instanceof Error
+                          ? failure.message
+                          : m(msg("Could not run routine test.")),
+                      );
+                    }
                   }}
                 />
                 <Button
@@ -522,11 +581,20 @@ export function BotRoutinesWritableSection(props: {
                   disabled={!canDelete || busyId === routine.scheduledTaskId}
                   onPress={async () => {
                     setBusyId(routine.scheduledTaskId);
-                    await runBotCommand(botEnvironment.routinesDelete, {
+                    setError(null);
+                    const res = await runBotCommand(botEnvironment.routinesDelete, {
                       environmentId: props.environmentId,
                       input: { botId: props.bot.id, scheduledTaskId: routine.scheduledTaskId },
                     });
                     setBusyId(null);
+                    if (res._tag === "Failure") {
+                      const failure = squashAtomCommandFailure(res);
+                      setError(
+                        failure instanceof Error
+                          ? failure.message
+                          : m(msg("Could not delete routine.")),
+                      );
+                    }
                   }}
                 />
               </View>
@@ -543,36 +611,61 @@ export function BotRoutinesWritableSection(props: {
           <Text fontSize={13} fontWeight="semibold" color={theme.foreground}>
             {m(msg("New daily routine"))}
           </Text>
-          <TextInput
-            defaultValue={title}
-            placeholder={m(msg("Title"))}
-            onTextChanged={(c) => setTitle(c.text)}
-            layout={{ minHeight: 36 }}
-          />
-          <TextInput
-            defaultValue={prompt}
-            placeholder={m(msg("Prompt"))}
-            onTextChanged={(c) => setPrompt(c.text)}
-            layout={{ minHeight: 60 }}
-          />
-          <TextInput
-            defaultValue={timeOfDay}
-            placeholder="09:00"
-            onTextChanged={(c) => setTimeOfDay(c.text)}
-            layout={{ minHeight: 36 }}
-          />
-          <TextInput
-            defaultValue={gateScript}
-            placeholder={m(msg("Optional pre-LLM gateScript"))}
-            onTextChanged={(c) => setGateScript(c.text)}
-            layout={{ minHeight: 36 }}
-          />
-          <TextInput
-            defaultValue={escalateSeconds}
-            placeholder={m(msg("Escalate after seconds (30-86400)"))}
-            onTextChanged={(c) => setEscalateSeconds(c.text)}
-            layout={{ minHeight: 36 }}
-          />
+          <View
+            style={{ background: theme.screen, cornerRadius: 10 }}
+            layout={{ paddingLeft: 10, paddingRight: 10 }}
+          >
+            <TextInput
+              defaultValue={title}
+              placeholder={m(msg("Title"))}
+              onTextChanged={(c) => setTitle(c.text)}
+              layout={{ minHeight: 44 }}
+            />
+          </View>
+          <View
+            style={{ background: theme.screen, cornerRadius: 10 }}
+            layout={{ paddingLeft: 10, paddingRight: 10, paddingTop: 6, paddingBottom: 6 }}
+          >
+            <TextInput
+              defaultValue={prompt}
+              placeholder={m(msg("Prompt"))}
+              onTextChanged={(c) => setPrompt(c.text)}
+              layout={{ minHeight: 60 }}
+            />
+          </View>
+          <View
+            style={{ background: theme.screen, cornerRadius: 10 }}
+            layout={{ paddingLeft: 10, paddingRight: 10 }}
+          >
+            <TextInput
+              defaultValue={timeOfDay}
+              placeholder="09:00"
+              onTextChanged={(c) => setTimeOfDay(c.text)}
+              layout={{ minHeight: 44 }}
+            />
+          </View>
+          <View
+            style={{ background: theme.screen, cornerRadius: 10 }}
+            layout={{ paddingLeft: 10, paddingRight: 10 }}
+          >
+            <TextInput
+              defaultValue={gateScript}
+              placeholder={m(msg("Optional pre-LLM gateScript"))}
+              onTextChanged={(c) => setGateScript(c.text)}
+              layout={{ minHeight: 44 }}
+            />
+          </View>
+          <View
+            style={{ background: theme.screen, cornerRadius: 10 }}
+            layout={{ paddingLeft: 10, paddingRight: 10 }}
+          >
+            <TextInput
+              defaultValue={escalateSeconds}
+              placeholder={m(msg("Escalate after seconds (30-86400)"))}
+              onTextChanged={(c) => setEscalateSeconds(c.text)}
+              layout={{ minHeight: 44 }}
+            />
+          </View>
           <Button
             compact
             tone="primary"
@@ -586,6 +679,11 @@ export function BotRoutinesWritableSection(props: {
             }
             onPress={() => void handleCreate()}
           />
+          {error ? (
+            <Text fontSize={12} color={theme.danger} numberOfLines={3}>
+              {error}
+            </Text>
+          ) : null}
         </View>
       ) : null}
     </>
@@ -619,6 +717,7 @@ export function BotWorkAndHandoffsSection(props: {
   const [workTitle, setWorkTitle] = useState("");
   const [workPrompt, setWorkPrompt] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const handoffs = handoffsQuery.data?.handoffs ?? [];
   const workItems = workQuery.data?.items ?? [];
@@ -642,13 +741,13 @@ export function BotWorkAndHandoffsSection(props: {
                 paddingBottom: 10,
               }}
             >
-              <Text fontSize={14} fontWeight="semibold" color={theme.foreground}>
+              <Text fontSize={14} fontWeight="semibold" color={theme.foreground} numberOfLines={2}>
                 {item.title}
               </Text>
-              <Text fontSize={12} color={theme.muted}>
+              <Text fontSize={12} color={theme.muted} numberOfLines={1}>
                 {item.branchName ? `${item.status} · ${item.branchName}` : item.status}
               </Text>
-              <View layout={{ flexDirection: "row", gap: 6 }}>
+              <View layout={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
                 <Button
                   compact
                   tone="secondary"
@@ -663,11 +762,20 @@ export function BotWorkAndHandoffsSection(props: {
                     disabled={!canCancelWork || busyId === item.id}
                     onPress={async () => {
                       setBusyId(item.id);
-                      await runBotCommand(botEnvironment.workCancel, {
+                      setError(null);
+                      const res = await runBotCommand(botEnvironment.workCancel, {
                         environmentId: props.environmentId,
                         input: { workId: item.id },
                       });
                       setBusyId(null);
+                      if (res._tag === "Failure") {
+                        const failure = squashAtomCommandFailure(res);
+                        setError(
+                          failure instanceof Error
+                            ? failure.message
+                            : m(msg("Could not cancel work item.")),
+                        );
+                      }
                     }}
                   />
                 ) : null}
@@ -685,18 +793,28 @@ export function BotWorkAndHandoffsSection(props: {
           <Text fontSize={13} fontWeight="semibold" color={theme.foreground}>
             {m(msg("Spawn worktree worker"))}
           </Text>
-          <TextInput
-            defaultValue={workTitle}
-            placeholder={m(msg("Task title"))}
-            onTextChanged={(c) => setWorkTitle(c.text)}
-            layout={{ minHeight: 36 }}
-          />
-          <TextInput
-            defaultValue={workPrompt}
-            placeholder={m(msg("Instructions for isolated worker"))}
-            onTextChanged={(c) => setWorkPrompt(c.text)}
-            layout={{ minHeight: 60 }}
-          />
+          <View
+            style={{ background: theme.screen, cornerRadius: 10 }}
+            layout={{ paddingLeft: 10, paddingRight: 10 }}
+          >
+            <TextInput
+              defaultValue={workTitle}
+              placeholder={m(msg("Task title"))}
+              onTextChanged={(c) => setWorkTitle(c.text)}
+              layout={{ minHeight: 44 }}
+            />
+          </View>
+          <View
+            style={{ background: theme.screen, cornerRadius: 10 }}
+            layout={{ paddingLeft: 10, paddingRight: 10, paddingTop: 6, paddingBottom: 6 }}
+          >
+            <TextInput
+              defaultValue={workPrompt}
+              placeholder={m(msg("Instructions for isolated worker"))}
+              onTextChanged={(c) => setWorkPrompt(c.text)}
+              layout={{ minHeight: 60 }}
+            />
+          </View>
           <Button
             compact
             tone="primary"
@@ -704,6 +822,7 @@ export function BotWorkAndHandoffsSection(props: {
             disabled={!canSpawn || busyId === "spawn" || !workTitle.trim() || !workPrompt.trim()}
             onPress={async () => {
               setBusyId("spawn");
+              setError(null);
               const res = await runBotCommand(botEnvironment.workSpawn, {
                 environmentId: props.environmentId,
                 input: {
@@ -718,9 +837,19 @@ export function BotWorkAndHandoffsSection(props: {
               if (res._tag === "Success") {
                 setWorkTitle("");
                 setWorkPrompt("");
+                return;
               }
+              const failure = squashAtomCommandFailure(res);
+              setError(
+                failure instanceof Error ? failure.message : m(msg("Could not spawn worker.")),
+              );
             }}
           />
+          {error ? (
+            <Text fontSize={12} color={theme.danger} numberOfLines={3}>
+              {error}
+            </Text>
+          ) : null}
         </View>
       ) : null}
       <GroupedSection key="handoffs" separated title={m(msg("Handoffs"))}>
@@ -738,10 +867,10 @@ export function BotWorkAndHandoffsSection(props: {
                 paddingBottom: 10,
               }}
             >
-              <Text fontSize={14} fontWeight="medium" color={theme.foreground}>
+              <Text fontSize={14} fontWeight="medium" color={theme.foreground} numberOfLines={3}>
                 {handoff.prompt}
               </Text>
-              <Text fontSize={12} color={theme.muted}>
+              <Text fontSize={12} color={theme.muted} numberOfLines={1}>
                 {handoff.status}
               </Text>
               {handoff.status === "pending" || handoff.status === "working" ? (
@@ -752,11 +881,20 @@ export function BotWorkAndHandoffsSection(props: {
                   disabled={!canCancelHandoff || busyId === handoff.id}
                   onPress={async () => {
                     setBusyId(handoff.id);
-                    await runBotCommand(botEnvironment.handoffsCancel, {
+                    setError(null);
+                    const res = await runBotCommand(botEnvironment.handoffsCancel, {
                       environmentId: props.environmentId,
                       input: { handoffId: handoff.id },
                     });
                     setBusyId(null);
+                    if (res._tag === "Failure") {
+                      const failure = squashAtomCommandFailure(res);
+                      setError(
+                        failure instanceof Error
+                          ? failure.message
+                          : m(msg("Could not cancel handoff.")),
+                      );
+                    }
                   }}
                 />
               ) : null}
@@ -783,6 +921,7 @@ export function BotMultiChannelSection(props: {
   const [pairingCodes, setPairingCodes] = useState<Record<string, string>>({});
   const [clearEpoch, setClearEpoch] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const channelsQuery = useBotQuery(
     botEnvironment.channelsList({
@@ -798,7 +937,8 @@ export function BotMultiChannelSection(props: {
   const handleSave = async () => {
     if (!canConfigure || busy) return;
     setBusy(true);
-    await runBotCommand(botEnvironment.channelsUpsert, {
+    setError(null);
+    const res = await runBotCommand(botEnvironment.channelsUpsert, {
       environmentId: props.environmentId,
       input: {
         botId: props.botId,
@@ -826,22 +966,36 @@ export function BotMultiChannelSection(props: {
     setVerifyToken("");
     setClearEpoch((n) => n + 1);
     setBusy(false);
+    if (res._tag === "Failure") {
+      const failure = squashAtomCommandFailure(res);
+      setError(
+        failure instanceof Error ? failure.message : m(msg("Could not save channel credentials.")),
+      );
+    }
   };
 
   return (
     <>
-      <SegmentedControl
-        key="channel-kind"
-        compact
-        options={[
-          { value: "telegram" as const, label: m(msg("Telegram")) },
-          { value: "whatsapp" as const, label: m(msg("WhatsApp")) },
-          { value: "slack" as const, label: m(msg("Slack")) },
-          { value: "discord" as const, label: m(msg("Discord")) },
-        ]}
-        selected={channelKind}
-        onSelect={setChannelKind}
-      />
+      <ChipRow key="channel-kind" inset={0}>
+        {(
+          [
+            ["telegram", m(msg("Telegram"))],
+            ["whatsapp", m(msg("WhatsApp"))],
+            ["slack", m(msg("Slack"))],
+            ["discord", m(msg("Discord"))],
+          ] as const
+        ).map(([id, label]) => (
+          <ButtonChip
+            key={id}
+            chip={{
+              id,
+              label,
+              active: channelKind === id,
+              onPress: () => setChannelKind(id),
+            }}
+          />
+        ))}
+      </ChipRow>
       <View
         key="channel-setup"
         style={{ background: theme.groupedCard, cornerRadius: 14 }}
@@ -882,7 +1036,7 @@ export function BotMultiChannelSection(props: {
               defaultValue={publicKey}
               placeholder={m(msg("Application public key (hex)"))}
               onTextChanged={(c) => setPublicKey(c.text)}
-              layout={{ minHeight: 40 }}
+              layout={{ minHeight: 44 }}
             />
           </View>
         )}
@@ -896,7 +1050,7 @@ export function BotMultiChannelSection(props: {
                 defaultValue={phoneNumberId}
                 placeholder={m(msg("Phone number ID"))}
                 onTextChanged={(c) => setPhoneNumberId(c.text)}
-                layout={{ minHeight: 40 }}
+                layout={{ minHeight: 44 }}
               />
             </View>
             <View
@@ -912,12 +1066,16 @@ export function BotMultiChannelSection(props: {
           </>
         ) : null}
         <Button
-          compact
           tone="primary"
           label={m(msg("Save credentials"))}
           disabled={!canConfigure || busy}
           onPress={() => void handleSave()}
         />
+        {error ? (
+          <Text fontSize={12} color={theme.danger} numberOfLines={3}>
+            {error}
+          </Text>
+        ) : null}
       </View>
       <GroupedSection key="channel-bindings" separated title={m(msg("Paired chats"))}>
         {bindings.length === 0 ? (
@@ -936,22 +1094,27 @@ export function BotMultiChannelSection(props: {
                   paddingBottom: 10,
                 }}
               >
-                <Text fontSize={14} fontWeight="medium" color={theme.foreground}>
+                <Text fontSize={14} fontWeight="medium" color={theme.foreground} numberOfLines={2}>
                   {binding.displayName ?? binding.externalChatId}
                 </Text>
-                <Text fontSize={12} color={theme.muted}>
+                <Text fontSize={12} color={theme.muted} numberOfLines={1}>
                   {binding.pairingStatus}
                 </Text>
                 {binding.pairingStatus === "pending" ? (
                   <>
-                    <TextInput
-                      defaultValue={pairingCodes[binding.id] ?? ""}
-                      placeholder={m(msg("8-char pairing code"))}
-                      onTextChanged={(c) =>
-                        setPairingCodes((prev) => ({ ...prev, [binding.id]: c.text }))
-                      }
-                      layout={{ minHeight: 36 }}
-                    />
+                    <View
+                      style={{ background: theme.screen, cornerRadius: 10 }}
+                      layout={{ paddingLeft: 10, paddingRight: 10 }}
+                    >
+                      <TextInput
+                        defaultValue={pairingCodes[binding.id] ?? ""}
+                        placeholder={m(msg("8-char pairing code"))}
+                        onTextChanged={(c) =>
+                          setPairingCodes((prev) => ({ ...prev, [binding.id]: c.text }))
+                        }
+                        layout={{ minHeight: 44 }}
+                      />
+                    </View>
                     <Button
                       compact
                       tone="primary"

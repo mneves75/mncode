@@ -21,8 +21,8 @@ import { botEnvironment, runBotCommand, useBotQuery } from "../../state/bots.ts"
 import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
 import { Button } from "../../ui/Button.tsx";
 import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
+import { ButtonChip, ChipRow } from "../../ui/MenuChips.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
-import { SegmentedControl } from "../../ui/SegmentedControl.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import {
   BotAppsSection,
@@ -146,22 +146,28 @@ export function BotDetailScreen() {
       <View
         key="hero"
         style={{ background: theme.groupedCard, cornerRadius: 16 }}
-        layout={{ gap: 10, paddingLeft: 14, paddingRight: 14, paddingTop: 14, paddingBottom: 14 }}
+        layout={{
+          gap: 10,
+          minHeight: 112,
+          paddingLeft: 14,
+          paddingRight: 14,
+          paddingTop: 14,
+          paddingBottom: 14,
+        }}
       >
-        <Text fontSize={18} fontWeight="bold" color={theme.foreground}>
+        <Text fontSize={18} fontWeight="bold" color={theme.foreground} numberOfLines={2}>
           {bot.name}
         </Text>
-        <Text fontSize={13} color={theme.muted}>
+        <Text fontSize={13} color={theme.muted} numberOfLines={1}>
           {`@${bot.handle} · ${bot.activity.replaceAll("_", " ")}`}
         </Text>
         {bot.description ? (
-          <Text fontSize={13} color={theme.secondary}>
+          <Text fontSize={13} color={theme.secondary} numberOfLines={4}>
             {bot.description}
           </Text>
         ) : null}
         <View layout={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
           <Button
-            compact
             tone="primary"
             icon="text.bubble"
             label={m(msg("Main thread"))}
@@ -169,7 +175,6 @@ export function BotDetailScreen() {
             onPress={() => void handleOpenMain()}
           />
           <Button
-            compact
             tone="secondary"
             icon="pencil"
             label={m(msg("Edit"))}
@@ -179,50 +184,31 @@ export function BotDetailScreen() {
         </View>
       </View>
 
-      <View key="tabs" layout={{ gap: 6 }}>
-        <SegmentedControl
-          compact
-          options={[
-            { value: "inbox" as const, label: m(msg("Inbox")) },
-            { value: "threads" as const, label: m(msg("Threads")) },
-            { value: "memory" as const, label: m(msg("Memory")) },
-          ]}
-          selected={
-            section === "inbox" || section === "threads" || section === "memory"
-              ? section
-              : undefined
-          }
-          onSelect={setSection}
-        />
-        <SegmentedControl
-          compact
-          options={[
-            { value: "playbooks" as const, label: m(msg("Playbooks")) },
-            { value: "routines" as const, label: m(msg("Routines")) },
-            { value: "apps" as const, label: m(msg("Apps")) },
-          ]}
-          selected={
-            section === "playbooks" || section === "routines" || section === "apps"
-              ? section
-              : undefined
-          }
-          onSelect={setSection}
-        />
-        <SegmentedControl
-          compact
-          options={[
-            { value: "handoffs" as const, label: m(msg("Work")) },
-            { value: "channels" as const, label: m(msg("Channels")) },
-            { value: "settings" as const, label: m(msg("Settings")) },
-          ]}
-          selected={
-            section === "handoffs" || section === "channels" || section === "settings"
-              ? section
-              : undefined
-          }
-          onSelect={setSection}
-        />
-      </View>
+      <ChipRow key="tabs" inset={0}>
+        {(
+          [
+            ["inbox", m(msg("Inbox"))],
+            ["threads", m(msg("Threads"))],
+            ["memory", m(msg("Memory"))],
+            ["playbooks", m(msg("Playbooks"))],
+            ["routines", m(msg("Routines"))],
+            ["apps", m(msg("Apps"))],
+            ["handoffs", m(msg("Work"))],
+            ["channels", m(msg("Channels"))],
+            ["settings", m(msg("Settings"))],
+          ] as const
+        ).map(([id, label]) => (
+          <ButtonChip
+            key={id}
+            chip={{
+              id,
+              label,
+              active: section === id,
+              onPress: () => setSection(id),
+            }}
+          />
+        ))}
+      </ChipRow>
 
       {actionError ? (
         <Text key="action-error" fontSize={13} color={theme.danger}>
@@ -245,10 +231,15 @@ export function BotDetailScreen() {
                     paddingBottom: 12,
                   }}
                 >
-                  <Text fontSize={14} fontWeight="semibold" color={theme.foreground}>
+                  <Text
+                    fontSize={14}
+                    fontWeight="semibold"
+                    color={theme.foreground}
+                    numberOfLines={2}
+                  >
                     {proposal.title}
                   </Text>
-                  <Text fontSize={12} color={theme.muted}>
+                  <Text fontSize={12} color={theme.muted} numberOfLines={1}>
                     {proposal.targetPath}
                   </Text>
                   <Text fontSize={12} color={theme.secondary} numberOfLines={6}>
@@ -312,11 +303,16 @@ export function BotDetailScreen() {
                     paddingBottom: 12,
                   }}
                 >
-                  <Text fontSize={14} fontWeight="semibold" color={theme.foreground}>
+                  <Text
+                    fontSize={14}
+                    fontWeight="semibold"
+                    color={theme.foreground}
+                    numberOfLines={2}
+                  >
                     {item.title}
                   </Text>
                   {item.summary ? (
-                    <Text fontSize={13} color={theme.muted}>
+                    <Text fontSize={13} color={theme.muted} numberOfLines={4}>
                       {item.summary}
                     </Text>
                   ) : null}

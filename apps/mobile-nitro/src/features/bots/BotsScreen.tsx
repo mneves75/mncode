@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
   filterBotSummaries,
   findHatchBot,
@@ -219,6 +220,7 @@ export function BotsScreen() {
   );
   const [expandedBotIds, setExpandedBotIds] = useState<ReadonlySet<string>>(() => new Set());
   const [roomName, setRoomName] = useState("");
+  const [roomError, setRoomError] = useState<string | null>(null);
   const hatchBot = findHatchBot(allBots);
   const visibleBots = filterBotSummaries(allBots, {
     archived: filter === "archived",
@@ -302,13 +304,13 @@ export function BotsScreen() {
           <View
             key="search"
             style={{ background: theme.groupedCard, cornerRadius: 12 }}
-            layout={{ paddingLeft: 12, paddingRight: 12, paddingTop: 6, paddingBottom: 6 }}
+            layout={{ paddingLeft: 12, paddingRight: 12 }}
           >
             <TextInput
               defaultValue={query}
               placeholder={m(msg("Search bots..."))}
               onTextChanged={(change) => setQuery(change.text)}
-              layout={{ minHeight: 36 }}
+              layout={{ minHeight: 44 }}
             />
           </View>
 
@@ -421,7 +423,11 @@ export function BotsScreen() {
                 <GroupedRow
                   key={room.id}
                   title={room.name}
-                  subtitle={m(msg`${{ count: room.participantBotIds.length }} bots`)}
+                  subtitle={
+                    room.participantBotIds.length === 1
+                      ? m(msg("1 bot"))
+                      : m(msg`${{ count: room.participantBotIds.length }} bots`)
+                  }
                   chevron
                   onPress={() =>
                     room.threadId !== null &&
@@ -443,12 +449,17 @@ export function BotsScreen() {
                 paddingBottom: 12,
               }}
             >
-              <TextInput
-                defaultValue={roomName}
-                placeholder={m(msg("New room name..."))}
-                onTextChanged={(c) => setRoomName(c.text)}
-                layout={{ minHeight: 36 }}
-              />
+              <View
+                style={{ background: theme.screen, cornerRadius: 10 }}
+                layout={{ paddingLeft: 10, paddingRight: 10 }}
+              >
+                <TextInput
+                  defaultValue={roomName}
+                  placeholder={m(msg("New room name..."))}
+                  onTextChanged={(c) => setRoomName(c.text)}
+                  layout={{ minHeight: 44 }}
+                />
+              </View>
               <Button
                 compact
                 tone="secondary"
@@ -457,6 +468,7 @@ export function BotsScreen() {
                 onPress={async () => {
                   const lead = allBots.find((b) => b.archivedAt === null);
                   if (!lead) return;
+                  setRoomError(null);
                   const res = await runBotCommand(botEnvironment.roomsCreate, {
                     environmentId: activeEnvironmentId,
                     input: {
@@ -468,9 +480,21 @@ export function BotsScreen() {
                         .map((b) => b.id),
                     },
                   });
-                  if (res._tag === "Success") setRoomName("");
+                  if (res._tag === "Success") {
+                    setRoomName("");
+                    return;
+                  }
+                  const failure = squashAtomCommandFailure(res);
+                  setRoomError(
+                    failure instanceof Error ? failure.message : m(msg("Could not create room.")),
+                  );
                 }}
               />
+              {roomError ? (
+                <Text fontSize={12} color={theme.danger} numberOfLines={3}>
+                  {roomError}
+                </Text>
+              ) : null}
             </View>
           ) : null}
         </>

@@ -17,7 +17,6 @@ import {
   unifiedBotsByEnvironmentAtom,
   unifiedDigestsByEnvironmentAtom,
 } from "../../state/bots.ts";
-import { Button } from "../../ui/Button.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useSafeArea } from "../../ui/safeArea.ts";
@@ -165,10 +164,10 @@ export function UnifiedFeedHeader(props: UnifiedFeedHeaderProps) {
             flexDirection: "row",
             alignItems: "center",
             gap: 8,
-            paddingLeft: 10,
-            paddingRight: 10,
-            paddingTop: 6,
-            paddingBottom: 6,
+            minHeight: 44,
+            paddingLeft: 12,
+            paddingRight: 12,
+            flexShrink: 1,
           }}
           style={{ background: theme.groupedCard, cornerRadius: 12 }}
         >
@@ -186,12 +185,24 @@ export function UnifiedFeedHeader(props: UnifiedFeedHeaderProps) {
               cornerRadius: 4,
             }}
           />
-          <Text fontSize={13} fontWeight="semibold" color={theme.foreground} numberOfLines={1}>
+          <Text
+            fontSize={13}
+            fontWeight="semibold"
+            color={theme.foreground}
+            numberOfLines={1}
+            layout={{ flexShrink: 1 }}
+          >
             {activeServer !== null ? activeServer.name : m(msg("All servers"))}
           </Text>
           {totalPending > 0 ? (
-            <Text fontSize={12} fontWeight="semibold" color={theme.warning}>
-              {String(totalPending)}
+            <Text
+              fontSize={12}
+              fontWeight="semibold"
+              color={theme.warning}
+              textAlign="end"
+              layout={{ minWidth: 16 }}
+            >
+              {totalPending > 99 ? "99+" : String(totalPending)}
             </Text>
           ) : null}
           <Icon name="chevron.down" size={12} color={theme.muted} />
@@ -234,7 +245,7 @@ export function UnifiedFeedHeader(props: UnifiedFeedHeaderProps) {
                 </View>
                 <Text fontSize={11} color={theme.foreground} numberOfLines={1}>
                   {entry.bot.unreadCount > 0
-                    ? `${entry.bot.name} (${entry.bot.unreadCount})`
+                    ? `${entry.bot.name} (${entry.bot.unreadCount > 99 ? "99+" : entry.bot.unreadCount})`
                     : entry.bot.name}
                 </Text>
               </Pressable>
@@ -304,7 +315,7 @@ export function UnifiedFeedHeader(props: UnifiedFeedHeaderProps) {
                   item.threadId !== null &&
                   props.onOpenThread(environmentId, item.threadId, item.title)
                 }
-                layout={{ flex: 1, gap: 1 }}
+                layout={{ flex: 1, minWidth: 0, gap: 1 }}
               >
                 <Text fontSize={13} fontWeight="medium" color={theme.foreground} numberOfLines={1}>
                   {item.title}
@@ -314,28 +325,48 @@ export function UnifiedFeedHeader(props: UnifiedFeedHeaderProps) {
                 </Text>
               </Pressable>
               <View layout={{ flexDirection: "row", gap: 6 }}>
-                <Button
-                  compact
-                  tone="secondary"
-                  label={item.pinned ? m(msg("Unpin")) : m(msg("Pin"))}
+                <Pressable
                   onPress={() =>
                     void runBotCommand(botEnvironment.todaySetOverride, {
                       environmentId,
                       input: { itemId: item.id, state: item.pinned ? null : "pinned" },
                     })
                   }
-                />
-                <Button
-                  compact
-                  tone="secondary"
-                  label={m(msg("1h"))}
+                  layout={{
+                    minHeight: 44,
+                    minWidth: 48,
+                    justifyContent: "center",
+                    alignItems: "center",
+                    paddingLeft: 12,
+                    paddingRight: 12,
+                  }}
+                  style={{ background: theme.secondaryButton, cornerRadius: 12 }}
+                >
+                  <Text fontSize={13} fontWeight="medium" color={theme.secondaryButtonForeground}>
+                    {item.pinned ? m(msg("Unpin")) : m(msg("Pin"))}
+                  </Text>
+                </Pressable>
+                <Pressable
                   onPress={() =>
                     void runBotCommand(botEnvironment.todaySetOverride, {
                       environmentId,
                       input: { itemId: item.id, state: "snoozed", snoozeMinutes: 60 },
                     })
                   }
-                />
+                  layout={{
+                    minHeight: 44,
+                    minWidth: 44,
+                    justifyContent: "center",
+                    alignItems: "center",
+                    paddingLeft: 12,
+                    paddingRight: 12,
+                  }}
+                  style={{ background: theme.secondaryButton, cornerRadius: 12 }}
+                >
+                  <Text fontSize={13} fontWeight="medium" color={theme.secondaryButtonForeground}>
+                    {m(msg("1h"))}
+                  </Text>
+                </Pressable>
               </View>
             </View>
           ))}

@@ -112,7 +112,7 @@ export function UnifiedFeedHeader(props: {
       <View className="flex-row items-center justify-between">
         <Pressable
           onPress={openServerSwitcher}
-          className="flex-row items-center gap-2 rounded-xl bg-surface-elevated px-2.5 py-1.5"
+          className="min-h-[44px] max-w-full shrink flex-row items-center gap-2 rounded-xl bg-surface-elevated px-3"
         >
           <View
             className={
@@ -125,11 +125,13 @@ export function UnifiedFeedHeader(props: {
                   : "h-2 w-2 rounded-full bg-foreground-muted"
             }
           />
-          <Text className="text-[13px] font-semibold text-foreground" numberOfLines={1}>
+          <Text className="shrink text-[13px] font-semibold text-foreground" numberOfLines={1}>
             {activeServer !== null ? activeServer.name : gt`All servers`}
           </Text>
           {totalPending > 0 ? (
-            <Text className="text-[12px] font-semibold text-warning">{totalPending}</Text>
+            <Text className="min-w-[16px] text-right text-[12px] font-semibold tabular-nums text-warning">
+              {totalPending > 99 ? "99+" : totalPending}
+            </Text>
           ) : null}
           <SymbolView name="chevron.down" size={12} tintColor="#8E8E93" />
         </Pressable>
@@ -161,7 +163,7 @@ export function UnifiedFeedHeader(props: {
                 </View>
                 <Text className="text-[11px] text-foreground" numberOfLines={1}>
                   {entry.bot.unreadCount > 0
-                    ? `${entry.bot.name} (${entry.bot.unreadCount})`
+                    ? `${entry.bot.name} (${entry.bot.unreadCount > 99 ? "99+" : entry.bot.unreadCount})`
                     : entry.bot.name}
                 </Text>
               </Pressable>
@@ -210,7 +212,7 @@ export function UnifiedFeedHeader(props: {
                   item.threadId !== null &&
                   props.onOpenThread(environmentId, item.threadId, item.title)
                 }
-                className="flex-1 gap-0.5"
+                className="min-w-0 flex-1 gap-0.5"
               >
                 <Text className="text-[13px] font-medium text-foreground" numberOfLines={1}>
                   {item.title}
