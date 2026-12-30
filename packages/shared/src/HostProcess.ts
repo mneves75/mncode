@@ -129,13 +129,22 @@ export class HostnameLookupError extends Schema.TaggedError<HostnameLookupError>
   }
 }
 
+// A sandbox (e.g. systemd RestrictAddressFamilies without AF_NETLINK) can forbid interface enumeration.
+const readNetworkInterfacesOrEmpty = (): ReturnType<typeof NodeOS.networkInterfaces> => {
+  try {
+    return NodeOS.networkInterfaces();
+  } catch {
+    return {};
+  }
+};
+
 /** Includes hostname-resolved addresses absent from interfaces, such as Debian's 127.0.1.1 used by Firefox locks. */
 export const Addresses = Context.Reference<Effect.Effect<ReadonlySet<string>>>(
   "@t3tools/shared/HostProcess/Addresses",
   {
     // The enclosing operation owns the span for this inline handler.
     defaultValue: Effect.fnUntraced(function* () {
-      const interfaces = Object.values(NodeOS.networkInterfaces())
+      const interfaces = Object.values(readNetworkInterfacesOrEmpty())
         .flat()
         .flatMap((entry) => (entry ? [entry.address] : []));
       const hostname = NodeOS.hostname();
@@ -162,7 +171,7 @@ export const TunnelAddresses = Context.Reference<Effect.Effect<ReadonlySet<strin
       Effect.sync(
         () =>
           new Set(
-            Object.values(NodeOS.networkInterfaces())
+            Object.values(readNetworkInterfacesOrEmpty())
               .flat()
               .flatMap((entry) =>
                 entry && entry.mac === "00:00:00:00:00:00" ? [entry.address] : [],

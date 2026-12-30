@@ -65,7 +65,7 @@ const PI_PRESENTATION = {
   reportsContextWindow: true,
 } as const;
 
-const VERSION_PROBE_TIMEOUT_MS = 10_000;
+export const VERSION_PROBE_TIMEOUT_MS = 10_000;
 const PI_RPC_DISCOVERY_TIMEOUT_MS = 30_000;
 const PI_TEXT_GENERATION_DISCOVERY_TIMEOUT_MS = 5_000;
 
@@ -371,13 +371,14 @@ export const runPiVersionCommand = Effect.fn("PiProviderStatus.runPiVersionComma
   cwd?: string,
 ) {
   const command = piSettings.binaryPath || "pi";
+  const env: NodeJS.ProcessEnv = { PI_SKIP_VERSION_CHECK: "1", ...environment };
   const spawnCommand = yield* resolveSpawnCommand(command, ["--version"], {
-    env: environment,
+    env,
   });
   return yield* spawnAndCollect(
     command,
     ChildProcess.make(spawnCommand.command, spawnCommand.args, {
-      env: environment,
+      env,
       shell: spawnCommand.shell,
       ...(cwd === undefined ? {} : { cwd }),
     }),

@@ -666,6 +666,71 @@ it.effect("a provider update does not hold a branch name past its timeout", () =
   }),
 );
 
+it.effect("falls back from an installed provider whose probe is in error state under any", () => {
+  const pi = ProviderInstanceId.make("pi");
+  const fixture = setup({
+    providers: [
+      snapshot(pi, "pi", ["default"], {
+        status: "error",
+        auth: { status: "unknown" },
+      }),
+      snapshot(codex, "codex", ["gpt-6-luna"]),
+    ],
+    settings: {
+      textGenerationModelSelection: { instanceId: pi, model: "default" },
+      textGenerationModelSelectionExplicit: true,
+      textGenerationFallback: "any",
+    },
+  });
+  return Effect.gen(function* () {
+    yield* fixture.commit({ instanceId: pi, model: "default" });
+    expect(fixture.calls.map((selection) => selection.instanceId)).toEqual([codex]);
+  });
+});
+
+it.effect("keeps an explicit cloud provider in error state under local policy", () => {
+  const pi = ProviderInstanceId.make("pi");
+  const fixture = setup({
+    providers: [
+      snapshot(pi, "pi", ["default"], {
+        status: "error",
+        auth: { status: "unknown" },
+      }),
+    ],
+    settings: {
+      textGenerationModelSelection: { instanceId: pi, model: "default" },
+      textGenerationModelSelectionExplicit: true,
+      textGenerationFallback: "local",
+    },
+  });
+  return Effect.gen(function* () {
+    yield* fixture.commit({ instanceId: pi, model: "default" });
+    expect(fixture.calls).toEqual([{ instanceId: pi, model: "default" }]);
+  });
+});
+
+it.effect("keeps an explicit provider in error state without fallback under none policy", () => {
+  const pi = ProviderInstanceId.make("pi");
+  const fixture = setup({
+    providers: [
+      snapshot(pi, "pi", ["default"], {
+        status: "error",
+        auth: { status: "unknown" },
+      }),
+      snapshot(codex, "codex", ["gpt-6-luna"]),
+    ],
+    settings: {
+      textGenerationModelSelection: { instanceId: pi, model: "default" },
+      textGenerationModelSelectionExplicit: true,
+      textGenerationFallback: "none",
+    },
+  });
+  return Effect.gen(function* () {
+    yield* fixture.commit({ instanceId: pi, model: "default" });
+    expect(fixture.calls).toEqual([{ instanceId: pi, model: "default" }]);
+  });
+});
+
 it.effect(
   "routes prompt suggestions through the requested model and honors admission timeouts",
   () =>

@@ -77,11 +77,6 @@ export const EMPTY_TERMINAL_OUTPUT_STATE = Object.freeze<TerminalOutputState>({
   textStartOffset: 0,
 });
 
-interface Utf8Chunk {
-  readonly data: string;
-  readonly byteLength: number;
-}
-
 function utf8ByteLengthFast(data: string): number {
   const len = data.length;
   let bytes = len;
@@ -105,18 +100,22 @@ function utf8ByteLengthFast(data: string): number {
   return bytes;
 }
 
-function splitStringByUtf8Bytes(data: string, maxBytes: number): ReadonlyArray<Utf8Chunk> {
-  if (data.length === 0) return [];
-  if (data.length * 3 <= maxBytes) {
-    return [{ data, byteLength: utf8ByteLengthFast(data) }];
+function splitOutputChunks(data: string, firstOffset: number, maxBytes: number) {
+  if (data.length === 0) {
+    return { chunks: [], nextOffset: firstOffset, byteLength: 0 };
+  }
+  const encoded = data.length * 3 <= maxBytes ? undefined : textEncoder.encode(data);
+  if (encoded === undefined || encoded.byteLength <= maxBytes) {
+    const byteLength = encoded?.byteLength ?? utf8ByteLengthFast(data);
+    return {
+      chunks: [{ startOffset: firstOffset, data, byteLength }],
+      nextOffset: firstOffset + data.length,
+      byteLength,
+    };
   }
 
-  const encoded = textEncoder.encode(data);
-  if (encoded.byteLength <= maxBytes) {
-    return [{ data, byteLength: encoded.byteLength }];
-  }
-
-  const chunks: Utf8Chunk[] = [];
+  const chunks: TerminalOutputChunk[] = [];
+  let nextOffset = firstOffset;
   let offset = 0;
   while (offset < encoded.byteLength) {
     let end = Math.min(offset + maxBytes, encoded.byteLength);
@@ -132,54 +131,12 @@ function splitStringByUtf8Bytes(data: string, maxBytes: number): ReadonlyArray<U
       }
     }
     const bytes = encoded.subarray(offset, end);
-    chunks.push({ data: textDecoder.decode(bytes), byteLength: bytes.byteLength });
+    const decoded = textDecoder.decode(bytes);
+    chunks.push({ startOffset: nextOffset, data: decoded, byteLength: bytes.byteLength });
+    nextOffset += decoded.length;
     offset = end;
   }
-
-  return chunks;
-}
-
-function splitOutputChunks(
-  data: string,
-  firstOffset: number,
-  maxChunkBytes = DEFAULT_TERMINAL_CHUNK_BYTES,
-): {
-  readonly chunks: ReadonlyArray<TerminalOutputChunk>;
-  readonly nextOffset: number;
-  readonly byteLength: number;
-} {
-  if (data.length === 0) {
-    return { chunks: [], nextOffset: firstOffset, byteLength: 0 };
-  }
-  if (data.length * 3 <= maxChunkBytes) {
-    const byteLength = utf8ByteLengthFast(data);
-    return {
-      chunks: [{ startOffset: firstOffset, data, byteLength }],
-      nextOffset: firstOffset + data.length,
-      byteLength,
-    };
-  }
-  const split = splitStringByUtf8Bytes(data, maxChunkBytes);
-  let byteLength = 0;
-  let nextOffset = firstOffset;
-  const chunks = new Array<TerminalOutputChunk>(split.length);
-  for (let i = 0; i < split.length; i += 1) {
-    const chunk = split[i]!;
-    byteLength += chunk.byteLength;
-    const startOffset = nextOffset;
-    nextOffset += chunk.data.length;
-    chunks[i] = {
-      startOffset,
-      data: chunk.data,
-      byteLength: chunk.byteLength,
-    };
-  }
-
-  return {
-    chunks,
-    nextOffset,
-    byteLength,
-  };
+  return { chunks, nextOffset, byteLength: encoded.byteLength };
 }
 
 function joinOutputChunks(
@@ -481,6 +438,20 @@ export function terminalOutputText(output: TerminalOutputState): string {
   return visible.slice(terminalSequenceEnd(sequenceState, visible));
 }
 
+function unreadOutput(chunks: ReadonlyArray<TerminalOutputChunk>, offset: number): string {
+  const last = chunks.at(-1);
+  if (last === undefined) return "";
+  if (offset >= last.startOffset) return last.data.slice(offset - last.startOffset);
+
+  // Appends and compaction preserve offset order, so unread chunks form a suffix.
+  let first = chunks.length - 1;
+  while (first > 0 && chunks[first]!.startOffset > offset) first -= 1;
+  const head = chunks[first]!;
+  const parts = [head.data.slice(offset - head.startOffset)];
+  for (let i = first + 1; i < chunks.length; i += 1) parts.push(chunks[i]!.data);
+  return parts.join("");
+}
+
 export function readTerminalOutputUpdate(
   output: TerminalOutputState,
   cursor: TerminalOutputCursor,
@@ -508,17 +479,7 @@ export function readTerminalOutputUpdate(
     };
   }
 
-  // Appends and compaction preserve offset order, so unread chunks form a suffix.
-  let firstUnread = output.chunks.length;
-  while (firstUnread > 0) {
-    const chunk = output.chunks[firstUnread - 1]!;
-    if (!(chunk.startOffset + chunk.data.length > cursor.offset)) break;
-    firstUnread -= 1;
-  }
-  const text = output.chunks
-    .slice(firstUnread)
-    .map((chunk) => chunk.data.slice(Math.max(0, cursor.offset - chunk.startOffset)))
-    .join("");
+  const text = unreadOutput(output.chunks, cursor.offset);
   const start = terminalSequenceEnd(cursor.sequenceState, text);
   const nextCursor = {
     ...position,

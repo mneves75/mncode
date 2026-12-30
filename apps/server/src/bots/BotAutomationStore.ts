@@ -275,11 +275,12 @@ export class BotAutomationStore extends Context.Service<
     }) => Effect.Effect<boolean, BotAutomationStoreError>;
     /**
      * Claims a delivery that failed before it reached a thread, so its sender can try again.
-     * False when it reached one, failed with `keepErrorMessage`, or another retry claimed it.
+     * False when it reached one, failed with either kept error, or another retry claimed it.
      */
     readonly reopenUnsentDelivery: (input: {
       readonly id: string;
       readonly keepErrorMessage: string;
+      readonly keepConflictErrorMessage: string;
       readonly nowIso: string;
     }) => Effect.Effect<boolean, BotAutomationStoreError>;
     readonly findDeliveriesByThreadRun: (input: {
@@ -484,6 +485,7 @@ const make = Effect.gen(function* () {
       SET status = 'accepted', error_message = NULL, completed_at = NULL, updated_at = ${input.nowIso}
       WHERE id = ${input.id} AND status = 'failed' AND thread_id IS NULL AND run_id IS NULL
         AND error_message IS NOT ${input.keepErrorMessage}
+        AND error_message IS NOT ${input.keepConflictErrorMessage}
       RETURNING id
     `.pipe(Effect.mapError(mapError("reopenUnsentDelivery")));
     return reopened.length > 0;

@@ -2,10 +2,27 @@
 
 All notable changes to **mncode** are documented in this file.
 
-## [0.1.18-pr.16076.118] - 2026-12-30
+## [0.1.18-pr.16076.121] - 2026-12-30
 
 - **Balance delegated tasks** across linked machines with the same repository. Choose `auto` for one delegation or enable balancing under pressure in Maintenance. Explicit destinations stay pinned.
 - **Linux agent limits** now support a shared memory throttle, hard cap, host reserve and CPU quota through service environment variables.
+
+## [0.1.18-pr.16076.120] - 2026-12-30
+
+- **Reliable Pi branch naming and text generation fallback:** Pi text generation reuses its compatible version from provider snapshots (re-probing if invalidated to `null`), skips redundant version-check calls (`PI_SKIP_VERSION_CHECK=1`), waits up to 10s by default for `pi --version` (respecting `T3CODE_PI_PROBE_TIMEOUT_MS`), and reports distinct timeout, non-zero exit, and parse errors. Server text generation now falls back when an installed selected provider is in `error` state while preserving explicit provider selection under `local` and `none` policies. Deduplicated `TEXT_GENERATION_FALLBACK_DRIVERS`.
+- **Atomic bot delivery conflict protection and instant failure wakeup:** bot delivery retries now map `OrchestratorCommandIdConflictError` cleanly to `conflict`, exclude both restart and conflict errors atomically inside SQLite `reopenUnsentDelivery`, and wake concurrent `wait: true` callers immediately when dispatch fails.
+- **CLI feedback & help parity for `.117` bot commands:** registered the 34 new `mn bot ...` subcommands in `FeedbackReport.ts` and aligned the `bot` root-help stub description in `binCli.ts`.
+- **First desktop and CLI binaries bundling `.116`–`.120`:** ships OpenConnect relay v2 hardening (plus PR #52 fixes and `tar`/`node-forge` bumps), multi-channel bots/rooms/worktree workers, headless packaging (`deploy/docker`, `deploy/systemd`), prompt suggestions, PR #48 mobile memory/cache optimizations, sandboxed Linux `networkInterfaces()` tolerance, and faster terminal output streaming in signed macOS arm64 and Linux x64 artifacts.
+
+## [0.1.18-pr.16076.119] - 2026-12-30
+
+- **Command output:** Long logs and colored test results take less CPU to process. Progress lines still redraw in place, and clients that open a command after it finishes can read the compacted output with its colors intact.
+- **Terminal streaming:** Web, desktop and mobile clients allocate fewer temporary objects when splitting large writes and reading the latest output.
+- **OpenConnect:** Staging keeps its public workers.dev address disabled by default.
+
+## [0.1.18-pr.16076.118] - 2026-12-30
+
+- **Sandboxed Linux/systemd host compatibility:** `HostProcess.Addresses`, `HostProcess.TunnelAddresses`, and `RemoteOpenTargets` now tolerate `os.networkInterfaces()` failures (`EAFNOSUPPORT` / errno 97, e.g. systemd `RestrictAddressFamilies` without `AF_NETLINK`) so `ws.rpc.subscribeServerConfig` completes on hardened hosts like `Coolify CI`. Pruned an implementation-detail call counter assertion from `DirectEndpoints.test.ts`.
 
 ## [0.1.18-pr.16076.117] - 2026-12-30
 
