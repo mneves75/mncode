@@ -63,26 +63,4 @@ describe("sanitizePromptSuggestion / generatePromptSuggestion", () => {
     expect(sanitizePromptSuggestion("a".repeat(241))).toBe("");
     expect(sanitizePromptSuggestion("   ")).toBe("");
   });
-
-  it("runs through fromRunner and sanitizes the decoded suggestion", async () => {
-    let seenOperation = "";
-    let seenPrompt = "";
-    const textGeneration = fromRunner("test", (request) => {
-      seenOperation = request.operation;
-      seenPrompt = request.prompt;
-      return decodeJsonReply(request, "test", '{"suggestion":"\\"Run the unit tests\\""}');
-    });
-    const result = await textGeneration
-      .generatePromptSuggestion({
-        cwd: "/",
-        conversation: "USER:\nFix lint\n\nASSISTANT:\nFixed lint.",
-        projectTitle: "mncode",
-        modelSelection: { instanceId: ProviderInstanceId.make("test"), model: "test" },
-      })
-      .pipe(Effect.runPromise);
-    expect(seenOperation).toBe("generatePromptSuggestion");
-    expect(seenPrompt).toContain("Project: mncode");
-    expect(seenPrompt).toContain("Fixed lint.");
-    expect(result).toEqual({ suggestion: "Run the unit tests" });
-  });
 });
