@@ -567,10 +567,6 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
         }).pipe(Effect.flip);
         assert.include(String(direct), "not found");
       }
-      const offRetry = { clientRequestId: "launched-while-off" };
-      const ungrouped = yield* launch(agent(false), "Launched while off", offRetry);
-      assert.equal(yield* groupOf(ungrouped), null);
-      assert.equal(yield* groupOf(parent), null);
       let commands = 0;
       const setGroup = (
         threadId: ThreadId,

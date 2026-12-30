@@ -1304,17 +1304,18 @@ function groupTimelineEntriesByTurn(
         if (wakes.matchedCardEntryIds(wakeItem, previousKey) !== null) {
           settledWakeIds.add(entry.id);
         }
-      } else if (
-        previousKey !== null &&
-        wake?.runId != null &&
-        separateWakeRunIds.has(wake.runId)
-      ) {
-        const launchKey = unmergedWakeParentByRunId.get(previousKey) ?? previousKey;
-        const matchedIds = wakes.matchedCardEntryIds(wakeItem, launchKey);
-        if (matchedIds !== null) {
-          unmergedWakeParentByRunId.set(wake.runId, launchKey);
-          unmergedMatchedWakes.push({ wakeEntryId: entry.id, subagentEntryIds: matchedIds });
-        }
+      }
+    } else if (
+      timelineEntryStartsResponse(entry) &&
+      previousKey !== null &&
+      wake?.runId != null &&
+      separateWakeRunIds.has(wake.runId)
+    ) {
+      const launchKey = unmergedWakeParentByRunId.get(previousKey) ?? previousKey;
+      const matchedIds = wakes.matchedCardEntryIds(wakeItem, launchKey);
+      if (matchedIds !== null) {
+        unmergedWakeParentByRunId.set(wake.runId, launchKey);
+        unmergedMatchedWakes.push({ wakeEntryId: entry.id, subagentEntryIds: matchedIds });
       }
     }
     if (timelineEntryStartsResponse(entry) && !wakeEntryIds.has(entry.id)) {
