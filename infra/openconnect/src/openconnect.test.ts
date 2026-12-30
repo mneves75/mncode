@@ -12,6 +12,8 @@ import {
 } from "@t3tools/shared/edgeMux";
 import * as NodeSqlite from "node:sqlite";
 import * as Base64Url from "effect/encoding/Base64Url";
+import * as Schema from "effect/Schema";
+import { RelayProtectedError } from "@t3tools/contracts/relay";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
@@ -21,6 +23,7 @@ import {
   type EdgeUplinkWebSocketLike,
 } from "../../../apps/server/src/cloud/EdgeTunnelUplink.ts";
 
+const decodeRelayProtectedError = Schema.decodeUnknownSync(RelayProtectedError);
 const TEST_NOW_ISO = "2026-11-29T12:00:00.000Z";
 const TEST_NOW_MS = Date.parse(TEST_NOW_ISO);
 const TEST_NOW_SEC = Math.floor(TEST_NOW_MS / 1_000);
@@ -5977,6 +5980,266 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
       );
       expect(badPasskeyDelete.status).toBe(400);
     } finally {
+      resetRateLimitBucketsForTest();
+    }
+  });
+
+  it("enforces renewOnly on link renewal and linkedAt fencing on unlink", async () => {
+    resetRateLimitBucketsForTest();
+    const { env } = await createTestHarness();
+    const handler = createOpenConnectFetchHandler();
+    const opt = (await (
+      await handler(
+        new Request("https://relay.example.com/v1/auth/passkey/signup/options", {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: "https://app.example.com" },
+          body: JSON.stringify({
+            email: "guard@example.com",
+            bootstrapToken: "bootstrap-secret-123",
+          }),
+        }),
+        env,
+      )
+    ).json()) as { signupTicket: string; publicKey: { challenge: string } };
+    const reg = await makePasskeyRegistrationPayload(
+      opt.publicKey.challenge,
+      "https://app.example.com",
+    );
+    const kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+      "sign",
+      "verify",
+    ]);
+    const verifyUrl = "https://relay.example.com/v1/auth/passkey/signup/verify";
+    const owner = (await (
+      await handler(
+        new Request(verifyUrl, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            origin: "https://app.example.com",
+            dpop: await makeDpopHeader(kp, "POST", verifyUrl),
+          },
+          body: JSON.stringify({
+            signupTicket: opt.signupTicket,
+            credential: reg.credential,
+            clientId: "t3-mobile",
+          }),
+        }),
+        env,
+      )
+    ).json()) as { access_token: string; user: { id: string } };
+    const envKeys = await makeEd25519Pair();
+    const chalUrl = "https://relay.example.com/v1/client/environment-link-challenges";
+    const linkUrl = "https://relay.example.com/v1/client/environment-links";
+    const listUrl = "https://relay.example.com/v1/environments";
+
+    const linkWith = async (renewOnly?: boolean, managedTunnelsEnabled = true) => {
+      const { challenge } = (await (
+        await handler(
+          new Request(chalUrl, {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              authorization: `DPoP ${owner.access_token}`,
+              dpop: await makeDpopHeader(kp, "POST", chalUrl, owner.access_token),
+            },
+            body: JSON.stringify({
+              notificationsEnabled: true,
+              liveActivitiesEnabled: false,
+              managedTunnelsEnabled,
+            }),
+          }),
+          env,
+        )
+      ).json()) as { challenge: string };
+      const proof = await signEd25519Jwt({
+        privateKeyPem: envKeys.privateKeyPem,
+        typ: "t3-env-link+jwt",
+        payload: {
+          iss: "t3-env:env-renew-guard",
+          aud: "https://relay.example.com",
+          sub: "env-renew-guard",
+          jti: Base64Url.encode(crypto.getRandomValues(new Uint8Array(12))),
+          iat: TEST_NOW_SEC,
+          exp: TEST_NOW_SEC + 300,
+          challenge,
+          environmentId: "env-renew-guard",
+          environmentPublicKey: envKeys.publicKeyPem,
+          descriptor: { environmentId: "env-renew-guard", label: "GuardBox" },
+          scopes: managedTunnelsEnabled
+            ? ["agent_activity_notifications", "managed_tunnels"]
+            : ["agent_activity_notifications"],
+          endpoint: {
+            httpBaseUrl: "https://local.tailnet.ts.net/",
+            wsBaseUrl: "wss://local.tailnet.ts.net/ws",
+          },
+        },
+      });
+      return handler(
+        new Request(linkUrl, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            authorization: `DPoP ${owner.access_token}`,
+            dpop: await makeDpopHeader(kp, "POST", linkUrl, owner.access_token),
+          },
+          body: JSON.stringify({
+            proof,
+            notificationsEnabled: true,
+            liveActivitiesEnabled: false,
+            managedTunnelsEnabled,
+            ...(renewOnly === undefined ? {} : { renewOnly }),
+          }),
+        }),
+        env,
+      );
+    };
+
+    const getLinkedAt = async () => {
+      const res = await handler(
+        new Request(listUrl, {
+          method: "GET",
+          headers: {
+            authorization: `DPoP ${owner.access_token}`,
+            dpop: await makeDpopHeader(kp, "GET", listUrl, owner.access_token),
+          },
+        }),
+        env,
+      );
+      const data = (await res.json()) as {
+        environments: ReadonlyArray<{ environmentId: string; linkedAt: string }>;
+      };
+      return data.environments.find((e) => e.environmentId === "env-renew-guard")?.linkedAt ?? null;
+    };
+
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(TEST_NOW_MS));
+      expect((await linkWith()).status).toBe(200);
+      const firstLinkedAt = await getLinkedAt();
+      expect(firstLinkedAt).toBe(TEST_NOW_ISO);
+
+      // Renewal on an active link succeeds and preserves linkedAt.
+      vi.setSystemTime(new Date(TEST_NOW_MS + 60_000));
+      expect((await linkWith(true)).status).toBe(200);
+      expect(await getLinkedAt()).toBe(firstLinkedAt);
+
+      // Empty or whitespace ?linkedAt= fails closed with 400.
+      const emptyUrl = `${linkUrl}/env-renew-guard?linkedAt=%20%20`;
+      const emptyDel = await handler(
+        new Request(emptyUrl, {
+          method: "DELETE",
+          headers: {
+            authorization: `DPoP ${owner.access_token}`,
+            dpop: await makeDpopHeader(kp, "DELETE", emptyUrl, owner.access_token),
+          },
+        }),
+        env,
+      );
+      expect(emptyDel.status).toBe(400);
+      expect(await getLinkedAt()).toBe(firstLinkedAt);
+
+      // Unlink with a stale linkedAt leaves the managed link intact and triggers no edge unlink.
+      let edgeUnlinks = 0;
+      const realEdgeGet = env.ENV_EDGE.get.bind(env.ENV_EDGE);
+      const wrapEdge = (failRegisterOnce: { value: boolean }) => {
+        env.ENV_EDGE.get = (id: DurableObjectId) => {
+          const stub = realEdgeGet(id);
+          return {
+            ...stub,
+            fetch: (input: RequestInfo | URL, init?: RequestInit) => {
+              const reqUrl =
+                typeof input === "string"
+                  ? input
+                  : input instanceof URL
+                    ? input.toString()
+                    : input.url;
+              if (reqUrl.includes("/internal/unlink-account")) edgeUnlinks += 1;
+              if (failRegisterOnce.value && reqUrl.includes("/internal/register")) {
+                failRegisterOnce.value = false;
+                return Promise.resolve(new Response("boom", { status: 500 }));
+              }
+              return stub.fetch(input, init);
+            },
+          };
+        };
+      };
+      const failOnce = { value: false };
+      wrapEdge(failOnce);
+      const staleUrl = `${linkUrl}/env-renew-guard?linkedAt=${encodeURIComponent("2026-01-01T00:00:00.000Z")}`;
+      const staleDel = await handler(
+        new Request(staleUrl, {
+          method: "DELETE",
+          headers: {
+            authorization: `DPoP ${owner.access_token}`,
+            dpop: await makeDpopHeader(kp, "DELETE", staleUrl, owner.access_token),
+          },
+        }),
+        env,
+      );
+      expect(staleDel.status).toBe(200);
+      expect(await staleDel.json()).toEqual({ ok: false });
+      expect(edgeUnlinks).toBe(0);
+      expect(await getLinkedAt()).toBe(firstLinkedAt);
+
+      // A transient edge registration failure during renewal returns 502 but does not strand the host.
+      failOnce.value = true;
+      expect((await linkWith(true)).status).toBe(502);
+      expect(await getLinkedAt()).toBe(firstLinkedAt);
+      expect((await linkWith(true)).status).toBe(200);
+      expect(await getLinkedAt()).toBe(firstLinkedAt);
+
+      // Unlink with the current linkedAt revokes the link (and repeating is idempotent).
+      const currentUrl = `${linkUrl}/env-renew-guard?linkedAt=${encodeURIComponent(firstLinkedAt!)}`;
+      const currentDel = await handler(
+        new Request(currentUrl, {
+          method: "DELETE",
+          headers: {
+            authorization: `DPoP ${owner.access_token}`,
+            dpop: await makeDpopHeader(kp, "DELETE", currentUrl, owner.access_token),
+          },
+        }),
+        env,
+      );
+      expect(currentDel.status).toBe(200);
+      expect(await currentDel.json()).toEqual({ ok: true });
+      expect(await getLinkedAt()).toBeNull();
+      const repeatDel = await handler(
+        new Request(currentUrl, {
+          method: "DELETE",
+          headers: {
+            authorization: `DPoP ${owner.access_token}`,
+            dpop: await makeDpopHeader(kp, "DELETE", currentUrl, owner.access_token),
+          },
+        }),
+        env,
+      );
+      expect(repeatDel.status).toBe(200);
+      expect(await repeatDel.json()).toEqual({ ok: true });
+
+      // renewOnly after unlink fails closed with a schema-valid RelayProtectedError(link_removed).
+      const renewRemoved = await linkWith(true);
+      expect(renewRemoved.status).toBe(400);
+      const decodedError = decodeRelayProtectedError(await renewRemoved.json());
+      expect(decodedError).toMatchObject({
+        _tag: "RelayEnvironmentLinkProofInvalidError",
+        code: "environment_link_proof_invalid",
+        reason: "link_removed",
+      });
+      expect(await getLinkedAt()).toBeNull();
+
+      // Explicit re-link succeeds and issues a new linkedAt.
+      const relinkIso = new Date(TEST_NOW_MS + 120_000).toISOString();
+      vi.setSystemTime(new Date(relinkIso));
+      expect((await linkWith()).status).toBe(200);
+      expect(await getLinkedAt()).toBe(relinkIso);
+
+      // Mode switch under renewOnly (t3_relay -> manual) preserves linkedAt.
+      expect((await linkWith(true, false)).status).toBe(200);
+      expect(await getLinkedAt()).toBe(relinkIso);
+      env.ENV_EDGE.get = realEdgeGet;
+    } finally {
+      vi.useRealTimers();
       resetRateLimitBucketsForTest();
     }
   });

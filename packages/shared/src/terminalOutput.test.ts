@@ -59,6 +59,8 @@ describe("appendTerminalOutput", () => {
     expect(feed(["\u001b[31mred\nstill\u001b[0m\rplain"]).text).toBe(
       "\u001b[31mred\n\u001b[0mplain",
     );
+    const log = "\u001b[1mfirst\n\u001b[0m\u001b[32mgreen\n";
+    expect(feed([log + "more\u001b[0m", "\rplain"]).text).toBe(log + "\u001b[0mplain");
     expect(feed(Array.from({ length: 50 }, (_, i) => `\r\u001b[32m${i}%`)).text).toBe(
       "\u001b[0;32m49%",
     );
@@ -117,6 +119,7 @@ describe("TerminalOutputBuffer", () => {
       // Reading compacts the buffer, so most writes go unread.
       if (index % 37 === 0) expect(buffer.read()).toEqual(state);
     }
+    buffer.compact();
     expect(buffer.read()).toEqual(state);
   });
 });

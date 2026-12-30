@@ -911,8 +911,12 @@ export class UserVaultStore {
     environmentId: string,
     nowIso: string,
     nowMs: number,
+    expectedLinkedAt?: string,
   ): Promise<Response> {
     const previous = this.getActiveEnvironmentLink(environmentId);
+    if (previous && expectedLinkedAt && previous.linkedAt !== expectedLinkedAt) {
+      return Response.json({ ok: false });
+    }
     if (previous) {
       this.enqueueUnlink(userId, previous, nowIso);
       this.revokeEnvironmentLink(environmentId, nowIso);
@@ -937,6 +941,7 @@ export class UserVaultStore {
       readonly userId: string;
       readonly hostname: string;
       readonly rawCredential: string;
+      readonly renewOnly?: boolean;
     },
     nowMs: number,
   ): Promise<Response> {
@@ -944,9 +949,25 @@ export class UserVaultStore {
     const { environmentId, environmentPublicKey, endpointKey, userId } = input;
     const nowIso = input.updatedAt;
     const previous = this.getActiveEnvironmentLink(environmentId);
-    if (previous?.endpointProviderKind === "t3_relay" && !input.managedTunnelsEnabled) {
+    if (input.renewOnly === true && !previous) {
+      return Response.json(
+        {
+          _tag: "RelayEnvironmentLinkProofInvalidError",
+          code: "environment_link_proof_invalid",
+          reason: "link_removed",
+          traceId: "openconnect",
+        },
+        { status: 400 },
+      );
+    }
+    const nextInput =
+      input.renewOnly === true && previous ? { ...input, linkedAt: previous.linkedAt } : input;
+    if (previous?.endpointProviderKind === "t3_relay" && !nextInput.managedTunnelsEnabled) {
       const unlinked = await this.unlinkEnvironment(userId, environmentId, nowIso, nowMs);
-      if (!unlinked.ok) return unlinked;
+      if (!unlinked.ok) {
+        if (input.renewOnly === true) this.upsertEnvironmentLink(previous);
+        return unlinked;
+      }
     } else {
       const { pending } = await this.processDeletionOutbox(
         nowIso,
@@ -957,8 +978,8 @@ export class UserVaultStore {
         return Response.json({ code: "environment_unlink_pending" }, { status: 502 });
       }
     }
-    this.upsertEnvironmentLink(input);
-    if (!input.managedTunnelsEnabled) return Response.json({ ok: true });
+    this.upsertEnvironmentLink(nextInput);
+    if (!nextInput.managedTunnelsEnabled) return Response.json({ ok: true });
 
     const revision = this.nextLinkRevision(environmentId);
     try {
@@ -1018,6 +1039,10 @@ export class UserVaultStore {
     } catch {
       // An unanswered registration may still complete; enqueue fenced unlink.
       await this.unlinkEnvironment(userId, environmentId, nowIso, nowMs);
+      // Keep the vault link active on renewal failures so the next retry does not see link_removed.
+      if (input.renewOnly === true && previous) {
+        this.upsertEnvironmentLink(previous);
+      }
       return Response.json({ code: "environment_link_failed" }, { status: 502 });
     }
   }
@@ -1047,6 +1072,7 @@ export class UserVaultStore {
         hold_webhooks_while_offline = excluded.hold_webhooks_while_offline,
         lan_hints_json = excluded.lan_hints_json,
         revoked_at = NULL,
+        created_at = excluded.created_at,
         updated_at = excluded.updated_at`,
       input.environmentId,
       input.label,
@@ -2128,6 +2154,9 @@ export class UserVaultDO implements DurableObject {
               String(body.environmentId),
               nowIso,
               nowMs,
+              typeof body.expectedLinkedAt === "string" && body.expectedLinkedAt.length > 0
+                ? body.expectedLinkedAt
+                : undefined,
             ),
           );
         case "/internal/devices/upsert":
