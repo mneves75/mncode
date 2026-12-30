@@ -75,9 +75,9 @@ const BATCH_PROMPT_PREFIX_REGEX = /^[A-Za-z]:\\/;
 
 type ContinuationStyle = "posix" | "powershell" | "batch";
 
-interface ExtractedPromptLines {
-  readonly lines: Array<string>;
-  readonly finalStyle: ContinuationStyle;
+interface ExtractedLine {
+  readonly text: string;
+  readonly style: ContinuationStyle;
 }
 
 export type RunnableShellLanguageKind = "shell" | "session" | "prompted-text";
@@ -116,24 +116,22 @@ function stripContinuationPrompt(line: string, style: ContinuationStyle): string
   return line.replace(POSIX_PS2_REGEX, "");
 }
 
-function isCommentLine(line: string, normalizedLang: string): boolean {
-  return BATCH_LANGUAGES.has(normalizedLang)
-    ? BATCH_COMMENT_REGEX.test(line)
-    : SHELL_COMMENT_REGEX.test(line);
+function isCommentLine(line: string, style: ContinuationStyle): boolean {
+  return style === "batch" ? BATCH_COMMENT_REGEX.test(line) : SHELL_COMMENT_REGEX.test(line);
 }
 
 function extractPromptedLines(
   lines: ReadonlyArray<string>,
   promptRegex: RegExp,
   defaultStyle: ContinuationStyle,
-): ExtractedPromptLines {
-  const extracted: Array<string> = [];
+): Array<ExtractedLine> {
+  const extracted: Array<ExtractedLine> = [];
   let activeStyle: ContinuationStyle = defaultStyle;
   let inContinuation = false;
   for (const line of lines) {
     if (inContinuation) {
       const stripped = stripContinuationPrompt(line, activeStyle);
-      extracted.push(stripped);
+      extracted.push({ text: stripped, style: activeStyle });
       inContinuation = endsWithContinuation(stripped, activeStyle);
       continue;
     }
@@ -141,50 +139,47 @@ function extractPromptedLines(
     if (!match) continue;
     activeStyle = continuationStyleForPrompt(match[0]);
     const stripped = line.slice(match[0].length);
-    extracted.push(stripped);
+    extracted.push({ text: stripped, style: activeStyle });
     inContinuation = endsWithContinuation(stripped, activeStyle);
   }
-  return { lines: extracted, finalStyle: activeStyle };
+  return extracted;
 }
 
 function stripShellPromptsIfAllPrompted(
   lines: ReadonlyArray<string>,
-  normalizedLang: string,
   defaultStyle: ContinuationStyle,
-): ExtractedPromptLines {
-  const stripped: Array<string> = [];
+): Array<ExtractedLine> {
+  const stripped: Array<ExtractedLine> = [];
   let activeStyle: ContinuationStyle = defaultStyle;
   let sawPrompted = false;
   let inContinuation = false;
   for (const line of lines) {
     if (inContinuation) {
       const next = stripContinuationPrompt(line, activeStyle);
-      stripped.push(next);
+      stripped.push({ text: next, style: activeStyle });
       inContinuation = endsWithContinuation(next, activeStyle);
       continue;
     }
-    if (line.trim().length === 0 || isCommentLine(line, normalizedLang)) {
-      stripped.push(line);
+    if (line.trim().length === 0 || isCommentLine(line, defaultStyle)) {
+      stripped.push({ text: line, style: defaultStyle });
       continue;
     }
     const match = UNIVERSAL_PROMPT_REGEX.exec(line);
-    if (!match) return { lines: [...lines], finalStyle: defaultStyle };
+    if (!match) return lines.map((text) => ({ text, style: defaultStyle }));
     sawPrompted = true;
     activeStyle = continuationStyleForPrompt(match[0]);
     const next = line.slice(match[0].length);
-    stripped.push(next);
+    stripped.push({ text: next, style: activeStyle });
     inContinuation = endsWithContinuation(next, activeStyle);
   }
-  return sawPrompted
-    ? { lines: stripped, finalStyle: activeStyle }
-    : { lines: [...lines], finalStyle: defaultStyle };
+  return sawPrompted ? stripped : lines.map((text) => ({ text, style: defaultStyle }));
 }
 
-function trimBlankEdgeLines(lines: ReadonlyArray<string>): Array<string> {
+function trimBlankEdgeLines(lines: ReadonlyArray<ExtractedLine>): Array<ExtractedLine> {
   let start = 0;
   let end = lines.length;
-  while (start < end && lines[start]!.trim().length === 0) start += 1;
-  while (end > start && lines[end - 1]!.trim().length === 0) end -= 1;
+  while (start < end && lines[start]!.text.trim().length === 0) start += 1;
+  while (end > start && lines[end - 1]!.text.trim().length === 0) end -= 1;
   return lines.slice(start, end);
 }
 
@@ -222,34 +217,36 @@ export function resolveRunnableShellCodeBlock(input: {
 
   const defaultStyle = continuationStyleForLanguage(normalizedLang);
   const lines = body.split("\n");
-  let extracted: ExtractedPromptLines;
+  let extracted: Array<ExtractedLine>;
   if (languageKind === "prompted-text") {
     extracted = extractPromptedLines(lines, UNIVERSAL_PROMPT_REGEX, defaultStyle);
-    if (extracted.lines.length === 0) return null;
+    if (extracted.length === 0) return null;
   } else if (languageKind === "session") {
     const prompted = extractPromptedLines(lines, SESSION_PROMPT_REGEX, defaultStyle);
-    extracted = prompted.lines.length > 0 ? prompted : { lines, finalStyle: defaultStyle };
+    extracted =
+      prompted.length > 0 ? prompted : lines.map((text) => ({ text, style: defaultStyle }));
   } else {
-    extracted = stripShellPromptsIfAllPrompted(lines, normalizedLang, defaultStyle);
+    extracted = stripShellPromptsIfAllPrompted(lines, defaultStyle);
   }
 
-  const trimmedLines = trimBlankEdgeLines(extracted.lines);
+  const trimmedLines = trimBlankEdgeLines(extracted);
   if (trimmedLines.length === 0) return null;
 
   const hasExecutableLine = trimmedLines.some(
-    (line) => line.trim().length > 0 && !isCommentLine(line, normalizedLang),
+    (line) => line.text.trim().length > 0 && !isCommentLine(line.text, line.style),
   );
   if (!hasExecutableLine) return null;
 
+  const finalStyle = trimmedLines[trimmedLines.length - 1]!.style;
   const command =
     trimmedLines.length === 1
-      ? trimSingleLineCommand(trimmedLines[0]!, extracted.finalStyle)
-      : trimmedLines.join("\n");
+      ? trimSingleLineCommand(trimmedLines[0]!.text, finalStyle)
+      : trimmedLines.map((line) => line.text).join("\n");
   if (command.trim().length === 0) return null;
 
   const finalLastLine =
-    trimmedLines.length === 1 ? command : trimmedLines[trimmedLines.length - 1]!;
-  if (endsWithContinuation(finalLastLine, extracted.finalStyle)) return null;
+    trimmedLines.length === 1 ? command : trimmedLines[trimmedLines.length - 1]!.text;
+  if (endsWithContinuation(finalLastLine, finalStyle)) return null;
 
   return { command, languageKind };
 }

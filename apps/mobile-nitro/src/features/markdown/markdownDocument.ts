@@ -887,24 +887,11 @@ export const markdownParts = cached((markdown: string): ReadonlyArray<MarkdownPa
   return parts;
 });
 
+// Strips only literal spaces so a leading TAB stays intact for resolveRunnableShellCodeBlock to reject.
 function stripCommonMarkFenceIndent(line: string, indent: number): string {
   if (indent === 0) return line;
-  let removed = 0;
   let pos = 0;
-  while (pos < line.length && removed < indent) {
-    const ch = line[pos];
-    if (ch === " ") {
-      removed += 1;
-      pos += 1;
-    } else if (ch === "\t") {
-      const next = removed + 4 - (removed % 4);
-      pos += 1;
-      if (next > indent) return " ".repeat(next - indent) + line.slice(pos);
-      removed = next;
-    } else {
-      break;
-    }
-  }
+  while (pos < line.length && pos < indent && line[pos] === " ") pos += 1;
   return line.slice(pos);
 }
 

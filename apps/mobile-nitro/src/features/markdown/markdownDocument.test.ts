@@ -562,6 +562,10 @@ describe("markdownPartsWithRunnableCodeBlocks", () => {
       "  hi",
       "  EOF",
       "  ```",
+      "",
+      "  ```bash",
+      "\techo tab",
+      "  ```",
     ].join("\n");
 
     expect(markdownPartsWithRunnableCodeBlocks(md)).toEqual([
@@ -583,6 +587,11 @@ describe("markdownPartsWithRunnableCodeBlocks", () => {
         language: "bash",
         code: "cat <<EOF\nhi\nEOF",
         command: "cat <<EOF\nhi\nEOF",
+      },
+      {
+        kind: "markdown",
+        line: 20,
+        text: "  ```bash\n\techo tab\n  ```",
       },
     ]);
   });
