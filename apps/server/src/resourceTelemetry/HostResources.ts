@@ -55,12 +55,9 @@ const gigabytes = (bytes: number) => Math.round((bytes / GB) * 10) / 10;
 export const readMachine = Effect.fn("HostResources.readMachine")(function* (
   hostResources: HostResources["Service"],
 ) {
-  const [snapshot, pressure] = yield* Effect.all(
-    [hostResources.read, hostResources.readPressure],
-    {
-      concurrency: "unbounded",
-    },
-  );
+  const [snapshot, pressure] = yield* Effect.all([hostResources.read, hostResources.readPressure], {
+    concurrency: "unbounded",
+  });
   return {
     pressure: {
       memory: pressure.memory,
