@@ -19,7 +19,8 @@ services:
       # MNCODE_PUSH_WEBHOOK_SECRET: ""
       # MNCODE_LOCAL_PUSH_ALSO_WHEN_LINKED: "false"
     ports:
-      - "3773:3773"
+      # Loopback by default; switch to "3773:3773" only behind a trusted LAN/firewall or TLS proxy.
+      - "127.0.0.1:3773:3773"
     volumes:
       - mncode-data:/data
 

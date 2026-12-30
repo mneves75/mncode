@@ -811,6 +811,8 @@ class HybridT3Platform : HybridT3PlatformSpec() {
     val keyName = "t3.push.sealKey.$environmentId"
     if (base64Key.isNullOrEmpty()) removeSecureItem(keyName)
     else setSecureItem(keyName, base64Key)
+    val prefs = AndroidHost.context.getSharedPreferences(PUSH_PREFS, Context.MODE_PRIVATE)
+    prefs.edit().remove("key.$environmentId").apply()
   }
 
   override fun readPushDismissalLedgerJson(): String {

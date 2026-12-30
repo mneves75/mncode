@@ -11,6 +11,7 @@ import type {
   RelaySealedPushEnvelope,
 } from "@t3tools/contracts/relay";
 
+import { emitSecurityAuditEvent } from "./auditLog.ts";
 import {
   decodeJwtUnverifiedPayload,
   randomBase64Url,
@@ -18,6 +19,7 @@ import {
   signEd25519Jwt,
   verifyEd25519Jwt,
 } from "./crypto.ts";
+import { checkRateLimit, clientIpFromRequest, rateLimitExceededResponse } from "./rateLimit.ts";
 import { ConnectorHostDO } from "./do/ConnectorHostDO.ts";
 import { EnvironmentEdgeDO } from "./do/EnvironmentEdgeDO.ts";
 import { SpliceRelayDO } from "./do/SpliceRelayDO.ts";
@@ -58,8 +60,20 @@ export {
 const PRESENCE_READ_TIMEOUT_MS = 350;
 
 const ENDPOINT_KEY_REGEX = /^[0-9a-f]{16}$/u;
+const ENVIRONMENT_ID_REGEX = /^[A-Za-z0-9._:-]{1,128}$/u;
 const MAX_WEBHOOK_BODY_BYTES = 1_048_576;
 const INTERNAL_HEADER = "x-openconnect-internal";
+const HSTS_HEADER_VALUE = "max-age=31536000; includeSubDomains";
+
+function safeDecodeSegment(raw: string): string | null {
+  try {
+    const decoded = decodeURIComponent(raw);
+    if (!decoded || decoded.includes("\0")) return null;
+    return decoded;
+  } catch {
+    return null;
+  }
+}
 
 function canonicalizeJson(value: unknown): unknown {
   if (value === null || typeof value !== "object") return value;
@@ -151,10 +165,23 @@ function buildCorsHeaders(
   };
 }
 
-function withHeaders(response: Response, extra: Record<string, string>): Response {
+function applyHeaders(
+  response: Response,
+  extra: Record<string, string>,
+  isHttps: boolean,
+): Response {
+  if (response.status === 101) {
+    return response;
+  }
   const headers = new Headers(response.headers);
   for (const [k, v] of Object.entries(extra)) {
     headers.set(k, v);
+  }
+  if (!headers.has("x-content-type-options")) {
+    headers.set("x-content-type-options", "nosniff");
+  }
+  if (isHttps && !headers.has("strict-transport-security")) {
+    headers.set("strict-transport-security", HSTS_HEADER_VALUE);
   }
   return new Response(response.body, {
     status: response.status,
@@ -170,8 +197,13 @@ export function createOpenConnectFetchHandler(options?: {
 }) {
   return async function handleFetch(request: Request, env: OpenConnectEnv): Promise<Response> {
     const url = new URL(request.url);
+    const isHttps = url.protocol === "https:";
     const auth = new AuthCore(env, options);
-    const cors = buildCorsHeaders(request, auth.allowedAppOrigins);
+    const cors = { ...buildCorsHeaders(request, auth.allowedAppOrigins) };
+    const withHeaders = (res: Response, extra: Record<string, string> = cors, https = isHttps) =>
+      applyHeaders(res, extra, https);
+    const wrap = (res: Response, extra: Record<string, string> = cors) =>
+      applyHeaders(res, extra, isHttps);
     const hint = resolveDoLocationHint(request.cf);
 
     // 1. Per-Environment Wildcard Subdomain Origin (`https://<endpointKey>.<envDomain>/*`)
@@ -225,8 +257,9 @@ export function createOpenConnectFetchHandler(options?: {
       return new Response(null, { status: 204, headers: cors });
     }
 
+    // Health + security.txt headers
     if (request.method === "GET" && url.pathname === "/health") {
-      return withHeaders(
+      return wrap(
         Response.json({
           ok: true,
           service: "relay",
@@ -234,14 +267,16 @@ export function createOpenConnectFetchHandler(options?: {
           version: env.OPENCONNECT_RELEASE_VERSION ?? DEFAULT_RELEASE_VERSION,
           colo: typeof request.cf?.colo === "string" ? request.cf.colo : "local",
         }),
-        cors,
       );
     }
 
     if (request.method === "GET" && url.pathname === "/.well-known/security.txt") {
-      return new Response(SECURITY_TXT, {
-        headers: { "content-type": "text/plain; charset=utf-8" },
-      });
+      return wrap(
+        new Response(SECURITY_TXT, {
+          headers: { "content-type": "text/plain; charset=utf-8" },
+        }),
+        {},
+      );
     }
 
     if (request.method === "GET" && url.pathname === "/.well-known/apple-app-site-association") {
@@ -262,13 +297,34 @@ export function createOpenConnectFetchHandler(options?: {
     // Identity Plane routes (`/.well-known/*`, `/oauth/*`, `/v1/auth/*`)
     const authResponse = await auth.handleRequest(request);
     if (authResponse !== null) {
-      return withHeaders(authResponse, cors);
+      return wrap(authResponse);
     }
 
     // Environment Uplink WS (`wss://relay.<domain>/v2/uplink/:environmentId`)
     if (url.pathname.startsWith("/v2/uplink/")) {
-      const environmentId = decodeURIComponent(url.pathname.slice("/v2/uplink/".length));
-      if (!environmentId) return new Response("Bad Request", { status: 400 });
+      const environmentId = safeDecodeSegment(url.pathname.slice("/v2/uplink/".length));
+      if (!environmentId || !ENVIRONMENT_ID_REGEX.test(environmentId)) {
+        return wrap(new Response("Bad Request", { status: 400 }));
+      }
+      if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
+        return wrap(new Response("Upgrade Required", { status: 426 }));
+      }
+      const rl = checkRateLimit({
+        key: `uplink:${clientIpFromRequest(request)}`,
+        limit: 30,
+        windowMs: 60_000,
+      });
+      if (!rl.allowed) {
+        emitSecurityAuditEvent({
+          action: "uplink.connect",
+          outcome: "deny",
+          status: 429,
+          environmentId,
+          route: "/v2/uplink",
+          reason: "rate_limited",
+        });
+        return wrap(rateLimitExceededResponse(rl.retryAfterSeconds));
+      }
       const edgeStub = getEnvEdgeStub(env, environmentId, hint);
       const forwarded = new Request("https://edge.internal/internal/uplink", request);
       forwarded.headers.set(INTERNAL_HEADER, "1");
@@ -309,14 +365,24 @@ export function createOpenConnectFetchHandler(options?: {
     // Pooled Data-Plane Splice WS (`wss://relay.<domain>/v1/splice/:spliceId`)
     const spliceMatch = /^\/v1\/splice\/([^/]+)$/u.exec(url.pathname);
     if (spliceMatch && request.headers.get("upgrade")?.toLowerCase() === "websocket") {
-      const spliceId = decodeURIComponent(spliceMatch[1]!);
+      const spliceId = safeDecodeSegment(spliceMatch[1]!);
+      if (!spliceId || !ENVIRONMENT_ID_REGEX.test(spliceId)) {
+        return wrap(new Response("Bad Request", { status: 400 }));
+      }
       const spliceStub = getSpliceRelayStub(env, spliceId, hint);
       if (!spliceStub) {
-        return Response.json({ error: "splice_unavailable" }, { status: 503 });
+        return wrap(Response.json({ error: "splice_unavailable" }, { status: 503 }));
       }
       const target = new URL(`https://splice.internal/splice/${encodeURIComponent(spliceId)}`);
       target.search = url.search;
-      return spliceStub.fetch(new Request(target.toString(), request));
+      const cleanHeaders = new Headers(request.headers);
+      cleanHeaders.delete(INTERNAL_HEADER);
+      return spliceStub.fetch(
+        new Request(target.toString(), {
+          method: request.method,
+          headers: cleanHeaders,
+        }),
+      );
     }
 
     // Automation Webhooks (`/v1/hooks/:endpointKey/:hookId/:token`)
@@ -327,7 +393,7 @@ export function createOpenConnectFetchHandler(options?: {
     // Host-enrollment routes authenticated only by a JWT signed with the host's own Ed25519 key.
     if (url.pathname === "/v1/host-requests" || url.pathname.startsWith("/v1/host-requests/")) {
       const res = await handleHostEnrollmentRequest(request, env, auth, hint);
-      return withHeaders(res, cors);
+      return wrap(res);
     }
 
     // Environment-authenticated routes (agent-activity, hooks/wake, preferences, mint-key-readiness).
@@ -336,17 +402,22 @@ export function createOpenConnectFetchHandler(options?: {
         url.pathname,
       );
     if (request.method === "POST" && envServerMatch) {
+      const envId = safeDecodeSegment(envServerMatch[1]!);
+      const threadId = envServerMatch[2] ? safeDecodeSegment(envServerMatch[2]) : null;
+      if (!envId || (envServerMatch[2] && !threadId)) {
+        return wrap(new Response("Bad Request", { status: 400 }));
+      }
       const res = await handleEnvironmentServerRoute(
         request,
         env,
         auth,
         hint,
-        decodeURIComponent(envServerMatch[1]!),
-        envServerMatch[2] ? decodeURIComponent(envServerMatch[2]) : null,
+        envId,
+        threadId,
         (envServerMatch[3] ?? envServerMatch[4])!,
         options?.fetchImpl,
       );
-      return withHeaders(res, cors);
+      return wrap(res);
     }
 
     // Protected Resource metadata
@@ -820,11 +891,19 @@ export function createOpenConnectFetchHandler(options?: {
           return withHeaders(
             Response.json({ error: "environment_link_failed" }, { status: 500 }),
             cors,
+            isHttps,
           );
         }
-        return withHeaders(linkRes, cors);
+        return withHeaders(linkRes, cors, isHttps);
       }
 
+      emitSecurityAuditEvent({
+        action: "environment.link",
+        outcome: "allow",
+        status: 200,
+        userId: principal.userId,
+        environmentId: verifiedProof.environmentId,
+      });
       return withHeaders(
         Response.json(
           {
@@ -854,23 +933,30 @@ export function createOpenConnectFetchHandler(options?: {
     // Unlink Environment (`DELETE /v1/client/environment-links/:environmentId`)
     if (request.method === "DELETE" && url.pathname.startsWith("/v1/client/environment-links/")) {
       if (!hasAccountManagementScope) {
-        return withHeaders(Response.json({ error: "invalid_scope" }, { status: 403 }), cors);
+        return wrap(Response.json({ error: "invalid_scope" }, { status: 403 }));
       }
-      const environmentId = decodeURIComponent(
+      const environmentId = safeDecodeSegment(
         url.pathname.slice("/v1/client/environment-links/".length).replace(/\/tunnel$/u, ""),
       );
+      if (!environmentId) {
+        return wrap(Response.json({ error: "invalid_environment_id" }, { status: 400 }));
+      }
       const revRes = await vault.fetch("https://vault.internal/internal/links/revoke", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ userId: principal.userId, environmentId }),
       });
       if (!revRes.ok && revRes.status >= 500 && revRes.status !== 502) {
-        return withHeaders(
-          Response.json({ error: "environment_unlink_failed" }, { status: 500 }),
-          cors,
-        );
+        return wrap(Response.json({ error: "environment_unlink_failed" }, { status: 500 }));
       }
-      return withHeaders(revRes, cors);
+      emitSecurityAuditEvent({
+        action: "environment.unlink",
+        outcome: revRes.ok ? "allow" : "deny",
+        status: revRes.status,
+        userId: principal.userId,
+        environmentId,
+      });
+      return wrap(revRes);
     }
 
     // Host requests management (`GET /v1/client/host-requests`, `POST .../approve|reject`)
@@ -889,7 +975,10 @@ export function createOpenConnectFetchHandler(options?: {
       if (!hasAccountManagementScope) {
         return withHeaders(Response.json({ error: "invalid_scope" }, { status: 403 }), cors);
       }
-      const requestId = decodeURIComponent(clientHostReqMatch[1]!);
+      const requestId = safeDecodeSegment(clientHostReqMatch[1]!);
+      if (!requestId) {
+        return wrap(Response.json({ code: "host_request_invalid" }, { status: 400 }));
+      }
       const action = clientHostReqMatch[2] as "approve" | "reject";
       if (action === "reject") {
         const res = await vault.fetch("https://vault.internal/internal/host-requests/decide", {
@@ -897,7 +986,13 @@ export function createOpenConnectFetchHandler(options?: {
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ requestId, nextStatus: "rejected" }),
         });
-        return withHeaders(await mapHostRequestVaultError(res), cors);
+        emitSecurityAuditEvent({
+          action: "host_request.reject",
+          outcome: res.ok ? "allow" : "deny",
+          status: res.status,
+          userId: principal.userId,
+        });
+        return wrap(await mapHostRequestVaultError(res));
       }
       const body = (await request.json().catch(() => null)) as {
         readonly hostKeyThumbprint?: string;
@@ -932,7 +1027,13 @@ export function createOpenConnectFetchHandler(options?: {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ requestId, hostKeyThumbprint: thumbprint, challengeJwt }),
       });
-      return withHeaders(await mapHostRequestVaultError(res), cors);
+      emitSecurityAuditEvent({
+        action: "host_request.approve",
+        outcome: res.ok ? "allow" : "deny",
+        status: res.status,
+        userId: principal.userId,
+      });
+      return wrap(await mapHostRequestVaultError(res));
     }
 
     // Mobile Devices List (`GET /v2/client/devices` or `GET /v1/client/devices`)
@@ -982,7 +1083,10 @@ export function createOpenConnectFetchHandler(options?: {
           readonly pushToStartToken?: string;
           readonly preferences?: Record<string, unknown>;
         } | null;
-        const pathDeviceId = mobileDeviceMatch?.[1] ? decodeURIComponent(mobileDeviceMatch[1]) : "";
+        const pathDeviceId = mobileDeviceMatch?.[1] ? safeDecodeSegment(mobileDeviceMatch[1]) : "";
+        if (mobileDeviceMatch?.[1] && !pathDeviceId) {
+          return wrap(Response.json({ error: "invalid_device_id" }, { status: 400 }));
+        }
         const deviceId =
           pathDeviceId || (typeof body?.deviceId === "string" ? body.deviceId.trim() : "");
         if (
@@ -1034,9 +1138,9 @@ export function createOpenConnectFetchHandler(options?: {
       }
 
       if (request.method === "DELETE" && mobileDeviceMatch) {
-        const deviceId = decodeURIComponent(mobileDeviceMatch[1]!);
+        const deviceId = safeDecodeSegment(mobileDeviceMatch[1]!);
         if (!deviceId) {
-          return withHeaders(Response.json({ error: "invalid_device_id" }, { status: 400 }), cors);
+          return wrap(Response.json({ error: "invalid_device_id" }, { status: 400 }));
         }
         const delRes = await vault.fetch("https://vault.internal/internal/devices/delete", {
           method: "POST",
@@ -1162,7 +1266,10 @@ export function createOpenConnectFetchHandler(options?: {
     // Content-free wake signal (`POST /v1/environments/:id/wake`)
     const wakeMatch = /^\/v1\/environments\/([^/]+)\/wake$/u.exec(url.pathname);
     if (request.method === "POST" && wakeMatch) {
-      const environmentId = decodeURIComponent(wakeMatch[1]!);
+      const environmentId = safeDecodeSegment(wakeMatch[1]!);
+      if (!environmentId) {
+        return wrap(new Response("Bad Request", { status: 400 }));
+      }
       const linkRes = await vault.fetch(
         `https://vault.internal/internal/links/get?environmentId=${encodeURIComponent(environmentId)}`,
       );
@@ -1199,7 +1306,10 @@ export function createOpenConnectFetchHandler(options?: {
     // DPoP-protected Environment Status & Connect (`/v1/environments/:id/status` & `/connect`)
     const envOpMatch = /^\/v1\/environments\/([^/]+)\/(status|connect)$/u.exec(url.pathname);
     if (request.method === "POST" && envOpMatch) {
-      const environmentId = decodeURIComponent(envOpMatch[1]!);
+      const environmentId = safeDecodeSegment(envOpMatch[1]!);
+      if (!environmentId) {
+        return wrap(new Response("Bad Request", { status: 400 }));
+      }
       const op = envOpMatch[2] as "status" | "connect";
       if (principal.mode !== "openconnect_dpop" || !principal.proofKeyThumbprint) {
         return withHeaders(
@@ -1929,6 +2039,21 @@ async function handleHostEnrollmentRequest(
   const db = indexDbPrimary(env);
 
   if (url.pathname === "/v1/host-requests") {
+    const rl = checkRateLimit({
+      key: `host_req:${clientIpFromRequest(request)}`,
+      limit: 10,
+      windowMs: 60_000,
+    });
+    if (!rl.allowed) {
+      emitSecurityAuditEvent({
+        action: "host_request.create",
+        outcome: "deny",
+        status: 429,
+        route: "/v1/host-requests",
+        reason: "rate_limited",
+      });
+      return rateLimitExceededResponse(rl.retryAfterSeconds);
+    }
     const verified = await verifyEd25519Jwt<{
       readonly action?: string;
       readonly environmentId: string;
@@ -1990,7 +2115,7 @@ async function handleHostEnrollmentRequest(
       .bind(requestId, userRow.user_id, verified.environmentId, expiresAt)
       .run();
     const vault = getUserVaultStub(env, userRow.user_id, hint);
-    await vault.fetch("https://vault.internal/internal/host-requests/create", {
+    const createRes = await vault.fetch("https://vault.internal/internal/host-requests/create", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -2004,6 +2129,29 @@ async function handleHostEnrollmentRequest(
         expiresAt,
       }),
     });
+    if (createRes.status === 429) {
+      await db
+        .prepare(`DELETE FROM host_request_routing WHERE request_id = ?`)
+        .bind(requestId)
+        .run();
+      emitSecurityAuditEvent({
+        action: "host_request.create",
+        outcome: "deny",
+        status: 429,
+        userId: userRow.user_id,
+        environmentId: verified.environmentId,
+        reason: "per_user_cap",
+      });
+      // Return the same inert pending view so callers cannot distinguish capped accounts.
+      return Response.json({ requestId, status: "pending", expiresAt, challenge: null });
+    }
+    emitSecurityAuditEvent({
+      action: "host_request.create",
+      outcome: "allow",
+      status: 200,
+      userId: userRow.user_id,
+      environmentId: verified.environmentId,
+    });
     return Response.json({ requestId, status: "pending", expiresAt, challenge: null });
   }
 
@@ -2011,7 +2159,13 @@ async function handleHostEnrollmentRequest(
   if (!match) {
     return new Response("Not Found", { status: 404 });
   }
-  const requestId = decodeURIComponent(match[1]!);
+  const requestId = safeDecodeSegment(match[1]!);
+  if (!requestId) {
+    return Response.json(
+      { code: "host_request_invalid", reason: "invalid_request_id", traceId: "openconnect" },
+      { status: 400 },
+    );
+  }
   const op = match[2] as "poll" | "cancel" | "link";
   const routing = await db
     .prepare(`SELECT user_id, environment_id FROM host_request_routing WHERE request_id = ?`)

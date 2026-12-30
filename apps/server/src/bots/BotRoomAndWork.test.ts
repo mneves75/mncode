@@ -254,6 +254,19 @@ describe("BotRoomService, BotWorkService, gateScript & routine escalation", () =
             assert.strictEqual(sentAllowed.dispatchedToLead, false);
             assert.deepStrictEqual(sentAllowed.dispatchedBotIds, [allowed.id]);
 
+            // Reject option-like git refs before launching a worktree worker (N3).
+            const badRefExit = yield* Effect.exit(
+              botWork.spawnWorktreeWorker({
+                botId: lead.id,
+                parentThreadId: room.threadId!,
+                projectId,
+                title: "Bad ref",
+                prompt: "Nope",
+                baseRef: "--exec=id",
+              }),
+            );
+            assert.strictEqual(badRefExit._tag, "Failure");
+
             // 2. Worktree worker spawn + event router reconciliation.
             const work = yield* botWork.spawnWorktreeWorker({
               botId: lead.id,

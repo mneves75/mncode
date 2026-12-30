@@ -76,6 +76,18 @@ const make = Effect.gen(function* () {
   const spawnWorktreeWorker: BotWorkService["Service"]["spawnWorktreeWorker"] = Effect.fn(
     "BotWorkService.spawnWorktreeWorker",
   )(function* (input) {
+    if (input.baseRef !== undefined && input.baseRef.trim().startsWith("-")) {
+      return yield* new BotOperationError({
+        code: "invalid_request",
+        message: "baseRef must not start with '-'.",
+      });
+    }
+    if (input.branch !== undefined && input.branch.trim().startsWith("-")) {
+      return yield* new BotOperationError({
+        code: "invalid_request",
+        message: "branch must not start with '-'.",
+      });
+    }
     const bot = yield* botStore.getBot(input.botId).pipe(Effect.mapError(mapStoreError));
     if (bot === null || bot.archivedAt !== null) {
       return yield* new BotOperationError({

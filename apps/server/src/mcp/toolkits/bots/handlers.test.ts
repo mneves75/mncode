@@ -779,6 +779,25 @@ echo '{"ok":true,"data":{"text":"scoped-marker"}}'
             )) as { code?: string };
             assert.equal(blockedRoomRoutine.code, "invalid_request");
 
+            // N2: setting gateScript via routines_upsert requires full-access runtime mode.
+            const blockedGateScript = (yield* callBotTool(
+              "bot_manage",
+              {
+                action: "routines_upsert",
+                botId: hatch.id,
+                title: "Gated",
+                prompt: "Check",
+                projectId: projA,
+                schedule: { type: "interval", everyMs: 60 * 60_000 },
+                gateScript: "echo hi",
+              },
+              {
+                ...threadCallerScope(ThreadId.make("t-user-approval")),
+                runtimeModeCeiling: "approval-required",
+              },
+            )) as { code?: string };
+            assert.equal(blockedGateScript.code, "capability_denied");
+
             // bot_create must forward explicit execution controls rather than dropping them.
             const createdDirect = (yield* callBotTool(
               "bot_create",

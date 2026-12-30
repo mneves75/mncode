@@ -4,7 +4,10 @@
 .t3
 .env
 .env.*
+**/.env
+**/.env.*
 .dev.vars
+**/.dev.vars
 **/wrangler.local.jsonc
 node_modules
 **/node_modules

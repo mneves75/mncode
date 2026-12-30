@@ -25,7 +25,14 @@ const TEST_NOW_ISO = "2026-11-29T12:00:00.000Z";
 const TEST_NOW_MS = Date.parse(TEST_NOW_ISO);
 const TEST_NOW_SEC = Math.floor(TEST_NOW_MS / 1_000);
 
-import { sha256Base64Url, sha256Hex, signEd25519Jwt, verifyJwksJwt } from "./crypto.ts";
+import {
+  generateRecoveryCodes,
+  sha256Base64Url,
+  sha256Hex,
+  signEd25519Jwt,
+  verifyJwksJwt,
+} from "./crypto.ts";
+import { resetRateLimitBucketsForTest } from "./rateLimit.ts";
 import { ConnectorHostCore, ConnectorHostDO } from "./do/ConnectorHostDO.ts";
 import {
   EnvironmentEdgeCore,
@@ -5658,5 +5665,209 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
       connectors: 0,
     });
     expect(typeof ConnectorHostDO).toBe("function");
+  });
+
+  it("enforces rate limits, recovery session revocation, security headers, safe decoding, splice header stripping, and host-request caps", async () => {
+    resetRateLimitBucketsForTest();
+    try {
+      const { env } = await createTestHarness();
+      const handler = createOpenConnectFetchHandler();
+
+      // 80-bit recovery codes formatted XXXXX-XXXXX-XXXXX-XXXXX
+      const codes = generateRecoveryCodes(4);
+      expect(codes).toHaveLength(4);
+      for (const code of codes) {
+        expect(code).toMatch(/^[0-9A-F]{5}-[0-9A-F]{5}-[0-9A-F]{5}-[0-9A-F]{5}$/u);
+      }
+
+      // Security headers (nosniff + HSTS) on HTTPS responses
+      const healthRes = await handler(
+        new Request("https://relay.example.com/health", {
+          headers: { "cf-connecting-ip": "198.51.100.10" },
+        }),
+        env,
+      );
+      expect(healthRes.status).toBe(200);
+      expect(healthRes.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(healthRes.headers.get("strict-transport-security")).toBe(
+        "max-age=31536000; includeSubDomains",
+      );
+
+      // Non-WS uplink rejected before DO instantiation, malformed URI returns 400 (never 500)
+      const nonWsUplink = await handler(
+        new Request("https://relay.example.com/v2/uplink/env-1", {
+          headers: { "cf-connecting-ip": "198.51.100.11" },
+        }),
+        env,
+      );
+      expect(nonWsUplink.status).toBe(426);
+      const malformedUplink = await handler(
+        new Request("https://relay.example.com/v2/uplink/%E0%A4%A", {
+          headers: { "cf-connecting-ip": "198.51.100.11" },
+        }),
+        env,
+      );
+      expect(malformedUplink.status).toBe(400);
+
+      // /v1/splice strips caller-supplied x-openconnect-internal header
+      let seenInternalHeader: string | null = "unset";
+      const spliceEnv = {
+        ...env,
+        SPLICE_RELAY: {
+          idFromName: (name: string) => ({ name }),
+          get: () => ({
+            fetch: async (req: Request) => {
+              seenInternalHeader = req.headers.get("x-openconnect-internal");
+              return new Response("ok", { status: 200 });
+            },
+          }),
+        },
+      } as unknown as typeof env;
+      await handler(
+        new Request("https://relay.example.com/v1/splice/sp_1", {
+          headers: {
+            upgrade: "websocket",
+            "x-openconnect-internal": "1",
+          },
+        }),
+        spliceEnv,
+      );
+      expect(seenInternalHeader).toBeNull();
+
+      // Recovery verify rate limits after 5 attempts (6th returns 429)
+      for (let i = 0; i < 5; i++) {
+        const res = await handler(
+          new Request("https://relay.example.com/v1/auth/recovery/verify", {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "cf-connecting-ip": "198.51.100.20",
+            },
+            body: JSON.stringify({
+              email: "nobody@example.com",
+              recoveryCode: "00000-00000-00000-00000",
+            }),
+          }),
+          env,
+        );
+        expect(res.status).toBe(401);
+      }
+      const blockedRecovery = await handler(
+        new Request("https://relay.example.com/v1/auth/recovery/verify", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "cf-connecting-ip": "198.51.100.20",
+          },
+          body: JSON.stringify({
+            email: "nobody@example.com",
+            recoveryCode: "00000-00000-00000-00000",
+          }),
+        }),
+        env,
+      );
+      expect(blockedRecovery.status).toBe(429);
+      expect(Number(blockedRecovery.headers.get("retry-after"))).toBeGreaterThanOrEqual(1);
+
+      // Recovery verify revokes prior refresh sessions before issuing a new bundle
+      const signupRes = await handler(
+        new Request("https://relay.example.com/v1/auth/passkey/signup/options", {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: "https://app.example.com" },
+          body: JSON.stringify({
+            email: "recover@example.com",
+            displayName: "Recover",
+            bootstrapToken: "bootstrap-secret-123",
+          }),
+        }),
+        env,
+      );
+      expect(signupRes.status).toBe(200);
+      const { signupTicket, publicKey: signupPk } = (await signupRes.json()) as {
+        signupTicket: string;
+        publicKey: { challenge: string };
+      };
+      const reg = await makePasskeyRegistrationPayload(
+        signupPk.challenge,
+        "https://app.example.com",
+      );
+      const signedUpRes = await handler(
+        new Request("https://relay.example.com/v1/auth/passkey/signup/verify", {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: "https://app.example.com" },
+          body: JSON.stringify({ signupTicket, credential: reg.credential }),
+        }),
+        env,
+      );
+      const signedUp = (await signedUpRes.json()) as {
+        refresh_token: string;
+        recovery_codes: string[];
+      };
+      const recoverRes = await handler(
+        new Request("https://relay.example.com/v1/auth/recovery/verify", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "cf-connecting-ip": "198.51.100.30",
+          },
+          body: JSON.stringify({
+            email: "recover@example.com",
+            recoveryCode: signedUp.recovery_codes[0],
+          }),
+        }),
+        env,
+      );
+      expect(recoverRes.status).toBe(200);
+      const oldRefreshRes = await handler(
+        new Request("https://relay.example.com/oauth/token", {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            grant_type: "refresh_token",
+            refresh_token: signedUp.refresh_token,
+            client_id: "t3-web",
+          }).toString(),
+        }),
+        env,
+      );
+      expect(oldRefreshRes.status).toBe(400);
+
+      // Per-user pending host-request cap (20)
+      const vault = env.USER_VAULT.get(env.USER_VAULT.idFromName("cap-user"));
+      for (let i = 0; i < 20; i++) {
+        const res = await vault.fetch("https://vault.internal/internal/host-requests/create", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            requestId: `hr_cap_${i}`,
+            environmentId: `env-${i}`,
+            environmentPublicKey: "pk",
+            hostKeyThumbprint: "fp",
+            managedTunnelsEnabled: true,
+            reported: { hostName: "h", platform: "darwin", arch: "arm64", version: "1" },
+            observed: null,
+            expiresAt: "2099-01-01T00:00:00.000Z",
+          }),
+        });
+        expect(res.status).toBe(200);
+      }
+      const cappedRes = await vault.fetch("https://vault.internal/internal/host-requests/create", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          requestId: "hr_cap_20",
+          environmentId: "env-20",
+          environmentPublicKey: "pk",
+          hostKeyThumbprint: "fp",
+          managedTunnelsEnabled: true,
+          reported: { hostName: "h", platform: "darwin", arch: "arm64", version: "1" },
+          observed: null,
+          expiresAt: "2099-01-01T00:00:00.000Z",
+        }),
+      });
+      expect(cappedRes.status).toBe(429);
+    } finally {
+      resetRateLimitBucketsForTest();
+    }
   });
 });

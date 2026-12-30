@@ -789,6 +789,16 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
           case "routines_upsert": {
             const botId = yield* requireBotField(input.botId, "botId");
             yield* assertBotMutable(ctx, botId, "save bot routines");
+            if (
+              typeof input.gateScript === "string" &&
+              input.gateScript.trim().length > 0 &&
+              ctx.runtimeMode !== "full-access"
+            ) {
+              return yield* new OrchestratorMcpFailure({
+                code: "capability_denied",
+                message: "Setting a routine gateScript requires full-access runtime mode.",
+              });
+            }
             const title = yield* requireBotField(input.title, "title");
             const prompt = yield* requireBotField(input.prompt, "prompt");
             const projectId = yield* requireBotField(input.projectId, "projectId");

@@ -107,6 +107,7 @@ interface VaultPushDeviceRow {
   readonly liveActivitiesEnabled: boolean;
 }
 
+const MAX_PENDING_HOST_REQUESTS = 20;
 const TERMINAL_HOST_REQUEST_STATUSES = new Set<RelayHostRequestStatus>([
   "linked",
   "rejected",
@@ -1589,8 +1590,18 @@ export class UserVaultStore {
     readonly observed: RelayHostRequest["observed"];
     readonly expiresAt: string;
     readonly nowIso: string;
-  }): RelayHostRequest {
+  }): RelayHostRequest | null {
     this.assertNotDeleted();
+    this.sql.exec(`DELETE FROM host_requests WHERE expires_at <= ?`, input.nowIso);
+    const pendingRow = this.sql
+      .exec(
+        `SELECT COUNT(*) AS cnt FROM host_requests WHERE status = 'pending' AND expires_at > ?`,
+        input.nowIso,
+      )
+      .toArray()[0];
+    if (Number(pendingRow?.cnt ?? 0) >= MAX_PENDING_HOST_REQUESTS) {
+      return null;
+    }
     this.sql.exec(
       `INSERT INTO host_requests (
         request_id, environment_id, environment_public_key, host_key_thumbprint,
@@ -2188,20 +2199,23 @@ export class UserVaultDO implements DurableObject {
               nowIso,
             }),
           );
-        case "/internal/host-requests/create":
-          return Response.json(
-            this.store.createHostRequest({
-              requestId: String(body.requestId),
-              environmentId: String(body.environmentId),
-              environmentPublicKey: String(body.environmentPublicKey),
-              hostKeyThumbprint: String(body.hostKeyThumbprint),
-              managedTunnelsEnabled: Boolean(body.managedTunnelsEnabled),
-              reported: body.reported as RelayHostRequestReported,
-              observed: (body.observed ?? null) as RelayHostRequest["observed"],
-              expiresAt: String(body.expiresAt),
-              nowIso,
-            }),
-          );
+        case "/internal/host-requests/create": {
+          const created = this.store.createHostRequest({
+            requestId: String(body.requestId),
+            environmentId: String(body.environmentId),
+            environmentPublicKey: String(body.environmentPublicKey),
+            hostKeyThumbprint: String(body.hostKeyThumbprint),
+            managedTunnelsEnabled: Boolean(body.managedTunnelsEnabled),
+            reported: body.reported as RelayHostRequestReported,
+            observed: (body.observed ?? null) as RelayHostRequest["observed"],
+            expiresAt: String(body.expiresAt),
+            nowIso,
+          });
+          if (created === null) {
+            return Response.json({ error: "too_many_host_requests" }, { status: 429 });
+          }
+          return Response.json(created);
+        }
         case "/internal/host-requests/list":
           return Response.json({ requests: this.store.listHostRequests(nowIso) });
         case "/internal/host-requests/poll": {
