@@ -5866,6 +5866,116 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
         }),
       });
       expect(cappedRes.status).toBe(429);
+
+      // F1: /v1/connector/uplink and /v1/environments/:id/* reject invalid IDs & rate limit BEFORE DO creation
+      let edgeLookups = 0;
+      const countingEnv = {
+        ...env,
+        ENV_EDGE: {
+          idFromName: (name: string) => {
+            edgeLookups += 1;
+            return { name };
+          },
+          get: () => {
+            edgeLookups += 1;
+            throw new Error("ENV_EDGE must not be called");
+          },
+        },
+      } as unknown as typeof env;
+
+      const badConnectorId = await handler(
+        new Request("https://relay.example.com/v1/connector/uplink?environmentId=bad%20id!", {
+          headers: {
+            upgrade: "websocket",
+            authorization: "Bearer invalid-token",
+            "cf-connecting-ip": "198.51.100.41",
+          },
+        }),
+        countingEnv,
+      );
+      expect(badConnectorId.status).toBe(400);
+      expect(edgeLookups).toBe(0);
+
+      for (let i = 0; i < 30; i++) {
+        const res = await handler(
+          new Request("https://relay.example.com/v1/connector/uplink?environmentId=env-rl-1", {
+            headers: {
+              upgrade: "websocket",
+              authorization: "Bearer invalid-token",
+              "cf-connecting-ip": "198.51.100.42",
+            },
+          }),
+          env,
+        );
+        expect(res.status).toBe(401);
+      }
+      const blockedConnector = await handler(
+        new Request("https://relay.example.com/v1/connector/uplink?environmentId=env-rl-blocked", {
+          headers: {
+            upgrade: "websocket",
+            authorization: "Bearer invalid-token",
+            "cf-connecting-ip": "198.51.100.42",
+          },
+        }),
+        countingEnv,
+      );
+      expect(blockedConnector.status).toBe(429);
+      expect(Number(blockedConnector.headers.get("retry-after"))).toBeGreaterThanOrEqual(1);
+      expect(edgeLookups).toBe(0);
+
+      const badEnvServerId = await handler(
+        new Request("https://relay.example.com/v1/environments/bad%20id!/hooks/wake", {
+          method: "POST",
+          headers: {
+            authorization: "Bearer invalid-token",
+            "cf-connecting-ip": "198.51.100.43",
+          },
+        }),
+        countingEnv,
+      );
+      expect(badEnvServerId.status).toBe(400);
+      expect(edgeLookups).toBe(0);
+
+      for (let i = 0; i < 60; i++) {
+        const res = await handler(
+          new Request("https://relay.example.com/v1/environments/env-srv-1/hooks/wake", {
+            method: "POST",
+            headers: {
+              authorization: "Bearer invalid-token",
+              "cf-connecting-ip": "198.51.100.44",
+            },
+          }),
+          env,
+        );
+        expect(res.status).toBe(401);
+      }
+      const blockedEnvServer = await handler(
+        new Request("https://relay.example.com/v1/environments/env-srv-blocked/hooks/wake", {
+          method: "POST",
+          headers: {
+            authorization: "Bearer invalid-token",
+            "cf-connecting-ip": "198.51.100.44",
+          },
+        }),
+        countingEnv,
+      );
+      expect(blockedEnvServer.status).toBe(429);
+      expect(Number(blockedEnvServer.headers.get("retry-after"))).toBeGreaterThanOrEqual(1);
+      expect(edgeLookups).toBe(0);
+
+      // F6: malformed percent-encoding on passkey delete returns 400 instead of 500
+      const recoverCookie = recoverRes.headers.get("set-cookie")?.split(";")[0] ?? "";
+      const badPasskeyDelete = await handler(
+        new Request("https://relay.example.com/v1/auth/passkeys/%E0%A4%A", {
+          method: "DELETE",
+          headers: {
+            origin: "https://app.example.com",
+            cookie: recoverCookie,
+          },
+        }),
+        env,
+      );
+      expect(badPasskeyDelete.status).toBe(400);
     } finally {
       resetRateLimitBucketsForTest();
     }

@@ -1957,11 +1957,22 @@ export class AuthCore {
         });
         return Response.json({ error: "invalid_recovery_code" }, { status: 401 });
       }
-      await vault.fetch("https://vault.internal/internal/refresh/revoke-client", {
+      const revokeRes = await vault.fetch("https://vault.internal/internal/refresh/revoke-client", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ clientId: null }),
       });
+      if (!revokeRes.ok) {
+        emitSecurityAuditEvent({
+          action: "auth.recovery.verify",
+          outcome: "error",
+          status: 500,
+          userId: emailRow.user_id,
+          clientId,
+          reason: "session_revocation_failed",
+        });
+        return Response.json({ error: "session_revocation_failed" }, { status: 500 });
+      }
       const session = await this.issueSessionBundle({
         userId: emailRow.user_id,
         clientId,
@@ -2654,7 +2665,15 @@ export class AuthCore {
       if (!this.isAccountManagementAuthorized(authResult)) {
         return Response.json({ error: "invalid_scope" }, { status: 403 });
       }
-      const credId = decodeURIComponent(path.slice("/v1/auth/passkeys/".length));
+      let credId: string;
+      try {
+        credId = decodeURIComponent(path.slice("/v1/auth/passkeys/".length));
+      } catch {
+        return Response.json({ error: "invalid_credential_id" }, { status: 400 });
+      }
+      if (!credId) {
+        return Response.json({ error: "invalid_credential_id" }, { status: 400 });
+      }
       const vault = getUserVaultStub(this.env, authResult.userId, hint);
       const res = await vault.fetch("https://vault.internal/internal/passkeys/delete", {
         method: "POST",

@@ -339,7 +339,26 @@ export function createOpenConnectFetchHandler(options?: {
       const environmentId = url.searchParams.get("environmentId")?.trim() ?? "";
       const hostBearer = parseAuthorizationHeader(request);
       if (!environmentId || !hostBearer) {
-        return Response.json({ error: "unauthorized" }, { status: 401 });
+        return wrap(Response.json({ error: "unauthorized" }, { status: 401 }));
+      }
+      if (!ENVIRONMENT_ID_REGEX.test(environmentId)) {
+        return wrap(new Response("Bad Request", { status: 400 }));
+      }
+      const rl = checkRateLimit({
+        key: `connector_uplink:${clientIpFromRequest(request)}`,
+        limit: 30,
+        windowMs: 60_000,
+      });
+      if (!rl.allowed) {
+        emitSecurityAuditEvent({
+          action: "connector.uplink",
+          outcome: "deny",
+          status: 429,
+          environmentId,
+          route: "/v1/connector/uplink",
+          reason: "rate_limited",
+        });
+        return wrap(rateLimitExceededResponse(rl.retryAfterSeconds));
       }
       const edgeStub = getEnvEdgeStub(env, environmentId, hint);
       const verifyRes = await edgeStub.fetch(
@@ -351,11 +370,11 @@ export function createOpenConnectFetchHandler(options?: {
         },
       );
       if (!verifyRes.ok) {
-        return Response.json({ error: "unauthorized" }, { status: 401 });
+        return wrap(Response.json({ error: "unauthorized" }, { status: 401 }));
       }
       const connectorStub = getConnectorHostStub(env, environmentId, hint);
       if (!connectorStub) {
-        return Response.json({ error: "connector_unavailable" }, { status: 503 });
+        return wrap(Response.json({ error: "connector_unavailable" }, { status: 503 }));
       }
       const forwarded = new Request("https://connector.internal/internal/uplink", request);
       forwarded.headers.set(INTERNAL_HEADER, "1");
@@ -404,7 +423,7 @@ export function createOpenConnectFetchHandler(options?: {
     if (request.method === "POST" && envServerMatch) {
       const envId = safeDecodeSegment(envServerMatch[1]!);
       const threadId = envServerMatch[2] ? safeDecodeSegment(envServerMatch[2]) : null;
-      if (!envId || (envServerMatch[2] && !threadId)) {
+      if (!envId || !ENVIRONMENT_ID_REGEX.test(envId) || (envServerMatch[2] && !threadId)) {
         return wrap(new Response("Bad Request", { status: 400 }));
       }
       const res = await handleEnvironmentServerRoute(
@@ -1778,6 +1797,22 @@ async function handleEnvironmentServerRoute(
       { code: "auth_invalid", reason: "missing_bearer", traceId: "openconnect" },
       { status: 401 },
     );
+  }
+  const rl = checkRateLimit({
+    key: `env_server:${clientIpFromRequest(request)}`,
+    limit: 60,
+    windowMs: 60_000,
+  });
+  if (!rl.allowed) {
+    emitSecurityAuditEvent({
+      action: "env.server_route",
+      outcome: "deny",
+      status: 429,
+      environmentId,
+      route: `/v1/environments/${action}`,
+      reason: "rate_limited",
+    });
+    return rateLimitExceededResponse(rl.retryAfterSeconds);
   }
   const edgeStub = getEnvEdgeStub(env, environmentId, hint);
   const verifyRes = await edgeStub.fetch("https://edge.internal/internal/env-credential/verify", {
