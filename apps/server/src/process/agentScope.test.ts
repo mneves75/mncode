@@ -56,11 +56,13 @@ const withFakeSystemd = <A, E>(
   }) => Effect.Effect<A, E>,
   // A user manager older than systemd 253 rejects OOMPolicy on scopes.
   {
+    env = {},
     oomPolicy = true,
     leftovers = false,
     liveOwner = false,
     slow = false,
   }: {
+    readonly env?: NodeJS.ProcessEnv;
     readonly oomPolicy?: boolean;
     readonly leftovers?: boolean;
     readonly liveOwner?: boolean;
@@ -138,6 +140,7 @@ const withFakeSystemd = <A, E>(
       Effect.provideService(HostProcess.Platform, "linux"),
       Effect.provideService(HostProcess.TotalMemoryBytes, () => memory.total),
       Effect.provideService(HostProcess.Environment, {
+        ...env,
         PATH: bin,
         XDG_RUNTIME_DIR: "/run/user/1",
       }),
@@ -479,6 +482,60 @@ describe("AgentScope service", () => {
           }),
         { oomPolicy },
       ),
+  );
+
+  it.effect("applies host overrides to the shared slice and clamps them after a RAM resize", () =>
+    withFakeSystemd(
+      ({ scope, calls, memory }) =>
+        Effect.gen(function* () {
+          const properties = () =>
+            calls
+              .filter(
+                ([, verb, , slice]) =>
+                  verb === "set-property" && slice === "app-t3code-agents.slice",
+              )
+              .map((args) => args.slice(4));
+          expect(properties()).toEqual([
+            [`MemoryHigh=${3 * GiB}`, `MemoryMax=${3 * GiB}`],
+            ["CPUQuota=150%"],
+          ]);
+          memory.total = 2 * GiB;
+          yield* scope.wrap({ command: "agent", args: [], name: "t", threadId: "a" });
+          expect(properties().at(-1)).toEqual([`MemoryHigh=${2 * GiB}`, `MemoryMax=${2 * GiB}`]);
+        }),
+      {
+        env: {
+          MNCODE_AGENT_MEMORY_HIGH_MB: "4096",
+          MNCODE_AGENT_MEMORY_MAX_MB: "8192",
+          T3CODE_AGENT_MEMORY_MAX_MB: "3072",
+          MNCODE_AGENT_CPU_QUOTA: "150%",
+        },
+      },
+    ),
+  );
+
+  it.effect("keeps finite defaults for malformed overrides and reserves host RAM", () =>
+    withFakeSystemd(
+      ({ calls }) =>
+        Effect.sync(() => {
+          expect(
+            calls
+              .find(
+                ([, verb, , slice]) =>
+                  verb === "set-property" && slice === "app-t3code-agents.slice",
+              )
+              ?.slice(4),
+          ).toEqual([`MemoryHigh=${GiB / 4}`, `MemoryMax=${6 * GiB}`]);
+        }),
+      {
+        env: {
+          T3CODE_AGENT_RESERVED_MEMORY_MB: "8192",
+          T3CODE_AGENT_MEMORY_HIGH_MB: "1",
+          T3CODE_AGENT_MEMORY_MAX_MB: "infinity",
+          T3CODE_AGENT_CPU_QUOTA: "0%",
+        },
+      },
+    ),
   );
 
   it.effect("follows a live memory or swap change at the next launch", () =>

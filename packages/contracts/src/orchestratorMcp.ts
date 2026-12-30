@@ -143,7 +143,7 @@ export const OrchestratorMcpTarget = Schema.Struct({
   environmentId: Schema.optional(
     EnvironmentId.annotate({
       description:
-        "Linked environment to run in. Provider and model default to yours; others come from `orchestrator_capabilities` with this `environmentId`.",
+        "Linked ID or 'auto' for local or linked checkouts of this repo. Omit projectId for 'auto'. Inherits provider and model.",
     }),
   ),
   projectId: Schema.optional(

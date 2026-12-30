@@ -637,6 +637,9 @@ export function useSettingsRestore(onRestored?: () => void) {
       ? [gt`Continue threads after restarts`]
       : []),
     ...(isBackgroundActivityDirty ? [gt`Background activity`] : []),
+    ...(settings.autoBalanceDelegations !== DEFAULT_UNIFIED_SETTINGS.autoBalanceDelegations
+      ? [gt`Balance delegated tasks`]
+      : []),
     ...(settings.keepAwakeWhileAgentsWork !== DEFAULT_UNIFIED_SETTINGS.keepAwakeWhileAgentsWork
       ? [gt`Keep awake while agents work`]
       : []),
@@ -779,6 +782,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       enableProviderUpdateChecks: DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks,
       continueThreadsAfterServerUpdate: DEFAULT_UNIFIED_SETTINGS.continueThreadsAfterServerUpdate,
       backgroundActivity: DEFAULT_UNIFIED_SETTINGS.backgroundActivity,
+      autoBalanceDelegations: DEFAULT_UNIFIED_SETTINGS.autoBalanceDelegations,
       keepAwakeWhileAgentsWork: DEFAULT_UNIFIED_SETTINGS.keepAwakeWhileAgentsWork,
       backgroundActivityProfile: DEFAULT_UNIFIED_SETTINGS.backgroundActivityProfile,
       automaticGitFetchInterval: DEFAULT_UNIFIED_SETTINGS.automaticGitFetchInterval,
@@ -2927,6 +2931,34 @@ export function MaintenanceSettingsPanel() {
 
       <SettingsSection {...subsection("background")}>
         <BackgroundActivitySettingsRow />
+        <SettingsRow
+          serverScoped
+          settingKeys={["autoBalanceDelegations"]}
+          {...setting("auto-balance-delegations")}
+          description={gt`When this machine is under pressure, send new tasks to a less busy linked machine with the same repository.`}
+          resetAction={
+            settings.autoBalanceDelegations !== DEFAULT_UNIFIED_SETTINGS.autoBalanceDelegations ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset task balancing to default`}
+                onClick={() =>
+                  updateSettings({
+                    autoBalanceDelegations: DEFAULT_UNIFIED_SETTINGS.autoBalanceDelegations,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <ScopedSwitch
+              settingKeys={["autoBalanceDelegations"]}
+              checked={settings.autoBalanceDelegations}
+              onCheckedChange={(checked) =>
+                updateSettings({ autoBalanceDelegations: Boolean(checked) })
+              }
+              aria-label={gt`Balance delegated tasks`}
+            />
+          }
+        />
         <SettingsRow
           serverScoped
           settingKeys={["keepAwakeWhileAgentsWork"]}

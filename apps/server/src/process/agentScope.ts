@@ -10,6 +10,7 @@ import {
   type AgentSystemdScope,
 } from "@t3tools/shared/AgentScope";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { applyMncodeEnvAliases } from "@t3tools/shared/productIdentity";
 import { resolveCommandPath } from "@t3tools/shared/shell";
 import * as Arr from "effect/Array";
 import * as Clock from "effect/Clock";
@@ -40,17 +41,42 @@ export function ownedAgentSlice(stateDir: string): string {
 }
 
 const GiB = 1024 ** 3;
+const MiB = 1024 ** 2;
+
+function agentSliceOverrides(environment: NodeJS.ProcessEnv) {
+  const env = { ...environment };
+  applyMncodeEnvAliases(env);
+  const memory = (value: string | undefined) => {
+    if (value === undefined || !/^\d+$/.test(value)) return undefined;
+    const bytes = Number(value) * MiB;
+    return Number.isSafeInteger(bytes) && bytes > 0 ? bytes : undefined;
+  };
+  const quota = env.T3CODE_AGENT_CPU_QUOTA;
+  return {
+    high: memory(env.T3CODE_AGENT_MEMORY_HIGH_MB),
+    max: memory(env.T3CODE_AGENT_MEMORY_MAX_MB),
+    reserved: memory(env.T3CODE_AGENT_RESERVED_MEMORY_MB) ?? 0,
+    quota: quota !== undefined && /^[1-9]\d{0,5}%$/.test(quota) ? quota : undefined,
+  };
+}
 
 /**
  * Agents leave about 6 GB free before throttling and 4 GB before an OOM kill (at
  * least half and three quarters of RAM go to agents) so the server and sshd keep
  * working. Without swap, MemoryHigh stalls every agent and never reaches the kill.
  */
-function agentSliceMemoryLimits(totalBytes: number, hasSwap: boolean) {
-  return {
-    high: hasSwap ? Math.max(totalBytes - 6 * GiB, Math.floor(totalBytes / 2)) : "infinity",
-    max: Math.max(totalBytes - 4 * GiB, Math.floor(totalBytes * 0.75)),
-  };
+function agentSliceMemoryLimits(
+  totalBytes: number,
+  hasSwap: boolean,
+  overrides: ReturnType<typeof agentSliceOverrides>,
+) {
+  const available = Math.max(0, totalBytes - overrides.reserved);
+  const clamp = (bytes: number) => Math.min(totalBytes, Math.max(256 * MiB, bytes));
+  const max = clamp(overrides.max ?? Math.max(available - 4 * GiB, Math.floor(available * 0.75)));
+  const high =
+    overrides.high ??
+    (hasSwap ? Math.max(available - 6 * GiB, Math.floor(available / 2)) : undefined);
+  return { high: high === undefined ? "infinity" : Math.min(clamp(high), max), max };
 }
 
 export interface ScopeState {
@@ -491,6 +517,7 @@ export const make = Effect.gen(function* () {
       Effect.map((text) => /^SwapTotal:\s*0 kB$/m.exec(text) === null),
       Effect.orElseSucceed(() => true),
     );
+    const overrides = agentSliceOverrides(hostEnvironment);
     let appliedTotal: number | undefined;
     let appliedHasSwap: boolean | undefined;
     const memoryLimitsLock = yield* Semaphore.make(1);
@@ -499,7 +526,7 @@ export const make = Effect.gen(function* () {
         const total = totalMemoryBytes();
         const hasSwap = yield* readHasSwap;
         if (total === appliedTotal && hasSwap === appliedHasSwap) return;
-        const limits = agentSliceMemoryLimits(total, hasSwap);
+        const limits = agentSliceMemoryLimits(total, hasSwap, overrides);
         const applied = yield* setProperties(AGENT_SLICE, [
           `MemoryHigh=${limits.high}`,
           `MemoryMax=${limits.max}`,
@@ -521,9 +548,13 @@ export const make = Effect.gen(function* () {
       [applyMemoryLimits, setProperties(AGENTS_PARENT_SLICE, AGENTS_PARENT_PROPERTIES)],
       { concurrency: 2, discard: true },
     );
+    // A missing CPU controller must never prevent memory caps from taking effect.
+    if (overrides.quota !== undefined) {
+      yield* setProperties(AGENT_SLICE, [`CPUQuota=${overrides.quota}`]);
+    }
     yield* Effect.logInfo("Agent scopes are on", {
       slice: AGENT_SLICE,
-      ...agentSliceMemoryLimits(totalMemoryBytes(), yield* readHasSwap),
+      ...agentSliceMemoryLimits(totalMemoryBytes(), yield* readHasSwap, overrides),
       oomPolicy: supportsOomPolicy,
     });
     return {

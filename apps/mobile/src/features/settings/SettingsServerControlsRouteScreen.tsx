@@ -890,6 +890,21 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                   </View>
                   <View className="border-t border-border-subtle">
                     <SettingsSwitchRow
+                      icon="network"
+                      label={gt`Balance delegated tasks`}
+                      subtitle={managedSubtitle(
+                        "autoBalanceDelegations",
+                        projectSelected
+                          ? gt`Environment-wide setting. Select All projects to change it.`
+                          : gt`When this machine is under pressure, send new tasks to a less busy linked machine with the same repository.`,
+                      )}
+                      value={uniform("autoBalanceDelegations")}
+                      disabled={disabledFor("autoBalanceDelegations")}
+                      onValueChange={(value) => write({ autoBalanceDelegations: value })}
+                    />
+                  </View>
+                  <View className="border-t border-border-subtle">
+                    <SettingsSwitchRow
                       icon="bolt.circle"
                       label={gt`Keep awake while agents work`}
                       subtitle={managedSubtitle(

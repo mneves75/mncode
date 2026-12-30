@@ -1,7 +1,7 @@
 <h1 align="center">mncode</h1>
 
 <p align="center">
-  <strong>mncode</strong> (<code>v0.1.18-pr.16076.117</code>) is an unofficial fork of the MIT-licensed
+  <strong>mncode</strong> (<code>v0.1.18-pr.16076.118</code>) is an unofficial fork of the MIT-licensed
   <a href="https://github.com/pingdotgg/t3code">T3 Code</a> source code that adds the
   <strong>Agent Control Plane</strong>, <strong>Bots</strong>, <strong>OpenConnect</strong>
   (100% Cloudflare-native open-source relay &amp; Passkey/OAuth auth with zero Clerk),
@@ -26,6 +26,8 @@ Everything else builds on the MIT-licensed T3 Code architecture: the same thread
 ## What mncode adds
 
 ### Agent Control Plane
+
+You can [balance delegated tasks across linked machines](docs/user/remote-access.md#balance-delegated-tasks) that already have the same repository and [customize Linux agent memory and CPU limits](docs/user/background-service.md#limit-agent-memory-and-cpu). Automatic balancing is off by default.
 
 In a checkout of this repository, use the [mncode-team skill](.agents/skills/mncode-team/SKILL.md) with a skill-aware agent. Try “Use mncode-team to check which models can build and review this project without starting any tasks.” It can use role preferences from t3-pstack, p3-stack or mneves-fable-orchestrator. Start delegation inside mncode. External MCP clients cannot call `delegate_task`.
 

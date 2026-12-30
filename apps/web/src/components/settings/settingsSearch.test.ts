@@ -105,6 +105,7 @@ describe("searchSettings", () => {
     for (const query of ["Background activity", "Hintergrundaktivität"]) {
       expect(searchSettings(query, undefined, german).map((item) => item.id)).toEqual([
         "background-activity",
+        "auto-balance-delegations",
         "keep-awake-while-agents-work",
         "git-fetch-interval",
       ]);

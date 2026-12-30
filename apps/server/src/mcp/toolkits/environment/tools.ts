@@ -34,6 +34,7 @@ const PreferenceFields = {
   environmentName: ServerSettings.fields.environmentName,
   defaultThreadEnvMode: ServerSettings.fields.defaultThreadEnvMode,
   newWorktreesStartFromOrigin: ServerSettings.fields.newWorktreesStartFromOrigin,
+  autoBalanceDelegations: ServerSettings.fields.autoBalanceDelegations,
   enableProviderUpdateChecks: ServerSettings.fields.enableProviderUpdateChecks,
   backgroundActivity: Schema.Struct({ profile: BackgroundActivityProfileSelection }),
   sourceControlWritingStyle: Schema.Struct({
@@ -75,7 +76,7 @@ const Machine = Schema.Struct({
 const EnvironmentReadTool = Tool.make("mn_environment_read", {
   ...shared,
   description:
-    "Read this server's identity, preferences and current machine load. To pick the least loaded machine, read each linked environment and compare `machine`. Providers and models: `orchestrator_capabilities`.",
+    "Read server identity, preferences and machine load. For providers and models use `orchestrator_capabilities`.",
   parameters: Schema.Struct({ environmentId: OrchestratorMcpEnvironmentTarget }),
   success: Schema.Struct({
     environmentId: ExecutionEnvironmentDescriptor.fields.environmentId,
@@ -98,6 +99,7 @@ const EnvironmentPreferencesTool = Tool.make("mn_environment_preferences_update"
     environmentName: ServerSettingsPatch.fields.environmentName,
     defaultThreadEnvMode: ServerSettingsPatch.fields.defaultThreadEnvMode,
     newWorktreesStartFromOrigin: ServerSettingsPatch.fields.newWorktreesStartFromOrigin,
+    autoBalanceDelegations: ServerSettingsPatch.fields.autoBalanceDelegations,
     enableProviderUpdateChecks: ServerSettingsPatch.fields.enableProviderUpdateChecks,
     backgroundActivity: Schema.optionalKey(Schema.Struct({ profile: BackgroundActivityProfile })),
     sourceControlWritingStyle: ServerSettingsPatch.fields.sourceControlWritingStyle,

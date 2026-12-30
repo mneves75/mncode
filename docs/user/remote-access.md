@@ -111,6 +111,14 @@ Link two T3 Code machines so agents on one can launch, message, delegate to, and
 - **Delegation**: Agents can target a linked machine with `delegate_task`, or ask you to link an unlinked machine via an in-thread approval card.
 - **Plain HTTP on a LAN**: A link can use a machine's plain `http://` IP address in a private range (`10.x`, `172.16–31.x`, `192.168.x`) when it is the only kind of address offered. If you also offer an HTTPS, Tailscale, or T3 Connect address, as picking a machine from the list does when it has one, the link uses only that and never falls back to plain HTTP. Forget an existing encrypted link before switching to plain HTTP. Plain HTTP to any other address or hostname is refused, except loopback and Tailscale addresses. If the server sends its requests through a proxy, add the exact LAN address to `NO_PROXY` (ranges like `192.168.0.0/16` don't work). Otherwise the link's credentials pass through the proxy unencrypted.
 
+### Balance delegated tasks
+
+Turn on **Balance delegated tasks** in Settings → Maintenance on the machine that starts the work. The setting is off by default. When CPU, memory or I/O pressure rises, a new delegation can send the task and its instructions to a less busy linked machine. Enable it only for links you trust with that work. Each machine uses its own checkout. Uncommitted changes stay on the original machine.
+
+For one task, ask the agent to use `target.environmentId: "auto"` with `delegate_task`. This compares machines even when the local machine is idle. Name a specific environment to bypass balancing.
+
+The link must allow the requested access and have one active project for the same repository and fork. The server never clones a project for balancing. It skips machines that fail to answer in time, report severe pressure or have less than 10 GB of known free disk space. Ties and missing matches keep work local. Turn the setting off to stop balancing future untargeted tasks.
+
 ### Read a linked machine's threads
 
 Open a delegated task or thread link on a linked machine to follow it live (read-only) in the right panel without pairing your client directly. Click **Connect to interact** to pair and take action (one-click if the link has Full access and you can manage access). Files, images, and HTML renders stay on the remote machine until you connect directly.

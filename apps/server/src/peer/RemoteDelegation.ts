@@ -59,6 +59,7 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
 import { forkParked } from "../serverActivation.ts";
+import * as PeerLoadBalancer from "./PeerLoadBalancer.ts";
 import * as PeerForwarding from "./PeerForwarding.ts";
 import {
   REMOTE_QUESTION_MESSAGE_PREFIX,
@@ -106,6 +107,7 @@ const RemoteCapabilitiesTool = Tool.make("orchestrator_capabilities", {
 export class RemoteDelegation extends Context.Service<
   RemoteDelegation,
   {
+    readonly choosePeer: Effect.Success<ReturnType<typeof PeerLoadBalancer.make>>;
     readonly delegate: (
       scope: ThreadScope,
       input: OrchestratorMcpDelegateTaskInput & {
@@ -196,32 +198,26 @@ const make = Effect.gen(function* () {
       .getThreadRecords(parentThreadId, ["subagents"], { subagentIds: [taskId] })
       .pipe(Effect.map(({ thread, subagents }) => ({ thread, task: subagents[0] })));
 
-  /** The peer's project with this thread's repository, or the one the caller named. */
-  const resolveRemoteProject = Effect.fn("RemoteDelegation.resolveRemoteProject")(function* (
-    scope: ThreadScope,
-    environmentId: EnvironmentId,
+  const localIdentity = Effect.fn("RemoteDelegation.localIdentity")(function* (
     parentProjectId: ProjectId,
-    requested: ProjectId | undefined,
   ) {
-    if (requested !== undefined) return requested;
     const here = yield* projects.getById(parentProjectId).pipe(
       Effect.map(Option.getOrUndefined),
       Effect.orElseSucceed(() => undefined),
     );
     // The project's own identity is a one-minute cache that reads blank when
     // cold, so resolve it here, as the other side's mn_project_list does.
-    const identity =
-      here === undefined
-        ? null
-        : yield* repositoryIdentities
-            .resolve(here.workspaceRoot)
-            .pipe(Effect.orElseSucceed(() => null));
-    if (identity === null) {
-      return yield* new OrchestratorMcpFailure({
-        code: "target_required",
-        message: "Pass target.projectId: this thread's project has no repository to match there.",
-      });
-    }
+    return here === undefined || here.deletedAt != null
+      ? null
+      : yield* repositoryIdentities
+          .resolve(here.workspaceRoot, { refresh: true })
+          .pipe(Effect.orElseSucceed(() => null));
+  });
+
+  const listProjects = Effect.fn("RemoteDelegation.listProjects")(function* (
+    scope: ThreadScope,
+    environmentId: EnvironmentId,
+  ) {
     const rows: Array<ProjectListRow> = [];
     let cursor: number | null = 0;
     while (cursor !== null) {
@@ -231,8 +227,35 @@ const make = Effect.gen(function* () {
           limit: 100,
         });
       rows.push(...listed.projects);
+      if (listed.nextCursor !== null && listed.nextCursor <= cursor) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: "Invalid project list cursor.",
+        });
+      }
       cursor = listed.nextCursor;
     }
+    return rows;
+  });
+
+  const choosePeer = yield* PeerLoadBalancer.make(localIdentity, listProjects);
+
+  /** The peer's project with this thread's repository, or the one the caller named. */
+  const resolveRemoteProject = Effect.fn("RemoteDelegation.resolveRemoteProject")(function* (
+    scope: ThreadScope,
+    environmentId: EnvironmentId,
+    parentProjectId: ProjectId,
+    requested: ProjectId | undefined,
+  ) {
+    if (requested !== undefined) return requested;
+    const identity = yield* localIdentity(parentProjectId);
+    if (identity === null) {
+      return yield* new OrchestratorMcpFailure({
+        code: "target_required",
+        message: "Pass target.projectId: this thread's project has no repository to match there.",
+      });
+    }
+    const rows = yield* listProjects(scope, environmentId);
     const matches = projectsWithRepository(rows, identity);
     if (matches.length === 1) return matches[0]!.id;
     return yield* new OrchestratorMcpFailure({
@@ -1411,7 +1434,7 @@ const make = Effect.gen(function* () {
       }).pipe(Effect.ignoreCause({ log: true })),
     );
 
-  return RemoteDelegation.of({ delegate, followUp, cancel, runStatus, start });
+  return RemoteDelegation.of({ choosePeer, delegate, followUp, cancel, runStatus, start });
 });
 
 /** A defect, logged, as a failure, so a retry covers it. */

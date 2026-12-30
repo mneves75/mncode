@@ -1156,6 +1156,7 @@ function MaintenanceSections(props: {
     key:
       | "enableProviderUpdateChecks"
       | "continueThreadsAfterServerUpdate"
+      | "autoBalanceDelegations"
       | "keepAwakeWhileAgentsWork",
     title: string,
     description: string,
@@ -1206,6 +1207,15 @@ function MaintenanceSections(props: {
           "continueThreadsAfterServerUpdate",
           m(msg("Continue after restart")),
           m(msg("Resume interrupted threads after an update or restart.")),
+        )}
+        {props.toggle(
+          "autoBalanceDelegations",
+          m(msg("Balance delegated tasks")),
+          m(
+            msg(
+              "When this machine is under pressure, send new tasks to a less busy linked machine with the same repository.",
+            ),
+          ),
         )}
         {props.toggle(
           "keepAwakeWhileAgentsWork",

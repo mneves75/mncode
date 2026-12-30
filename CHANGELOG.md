@@ -2,6 +2,11 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.18-pr.16076.118] - 2026-12-30
+
+- **Balance delegated tasks** across linked machines with the same repository. Choose `auto` for one delegation or enable balancing under pressure in Maintenance. Explicit destinations stay pinned.
+- **Linux agent limits** now support a shared memory throttle, hard cap, host reserve and CPU quota through service environment variables.
+
 ## [0.1.18-pr.16076.117] - 2026-12-30
 
 - **Always-on server & appliance packaging:** run mncode headlessly with `deploy/docker` (loopback-bound by default, secret-safe `.dockerignore`) and `deploy/systemd`, alongside `mn bot` CLI parity and SQLite-backed background compaction state (`Mncode019`).

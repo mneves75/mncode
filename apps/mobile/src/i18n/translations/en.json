@@ -2316,6 +2316,8 @@
   "a3835242b9d3f31e": "Check installed provider CLIs for newer versions and fetch model catalog updates. When off, new models may not appear.",
   "c215cdcdd8d10f69": "Continue after restart",
   "cc219dda86f357ab": "Resume interrupted threads after an update or restart.",
+  "bb18d8ceaf355e6b": "Balance delegated tasks",
+  "b5b959829272bd53": "When this machine is under pressure, send new tasks to a less busy linked machine with the same repository.",
   "ed2b58aa84b4ca1c": "Keep awake while agents work",
   "6422aaf10e826a7a": "Stop the computer from sleeping while agents work. Closing a laptop lid still sleeps it.",
   "88a33b9950d469a7": "Reports go to the mncode team. A report you ask for is shown to you first in a card, with an outline of recent turns. Turn on Include the conversation there to add the messages of the turns the report is about.",

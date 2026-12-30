@@ -3175,6 +3175,23 @@ const make = Effect.gen(function* () {
     return task;
   });
 
+  // Local and remote receipts have separate keys. Serialize automatic retries across both.
+  const serializedDelegation = (
+    run: (
+      scope: McpInvocationScope,
+      input: OrchestratorMcpDelegateTaskInput,
+    ) => Effect.fn.Return<OrchestratorMcpDelegateTaskResult, OrchestratorMcpFailure>,
+  ) =>
+    Effect.fn("OrchestratorMcpService.delegateTask")(run, (effect, scope, input) =>
+      input.clientRequestId !== undefined &&
+      (input.target?.environmentId === "auto" || input.target?.environmentId === undefined)
+        ? withDelegationCommandLock(
+            JSON.stringify([scope.requestNamespace, input.clientRequestId]),
+            effect,
+          )
+        : effect,
+    );
+
   return OrchestratorMcpService.of({
     scheduleTask: Effect.fn("OrchestratorMcpService.scheduleTask")(function* (scope, input) {
       const { parent, limits } = yield* loadCaller(scope, ["runs"]);
@@ -3793,7 +3810,7 @@ const make = Effect.gen(function* () {
         },
       };
     }),
-    delegateTask: Effect.fn("OrchestratorMcpService.delegateTask")(function* (callerScope, input) {
+    delegateTask: serializedDelegation(function* (callerScope, input) {
       const isTerminalTaskStatus = (
         status: OrchestratorMcpDelegateTaskResult["status"] | "idle" | "pending",
       ) =>
@@ -3941,17 +3958,77 @@ const make = Effect.gen(function* () {
           }
         }
       }
-      const environmentId =
-        input.target === undefined
-          ? undefined
-          : PeerForwarding.remoteTarget(callerScope, input.target.environmentId);
-      if (input.target !== undefined && environmentId !== undefined) {
+      const requested = input.target?.environmentId;
+      let environmentId = PeerForwarding.remoteTarget(callerScope, requested);
+      let projectId = input.target?.projectId;
+      if (requested === "auto" && projectId !== undefined) {
+        return yield* failure(
+          "invalid_request",
+          "An automatic destination requires the caller's repository. Omit target.projectId.",
+        );
+      }
+      if (requested === "auto" || (requested === undefined && projectId === undefined)) {
+        yield* requireCapability(callerScope);
+        const scope = yield* requireThreadScope(callerScope, "delegate_task");
+        environmentId = undefined;
+        const key = input.clientRequestId;
+        // Never re-route an accepted request when load, links or the preference change.
+        if (key !== undefined) {
+          const remoteId = stableCommandId({
+            scope,
+            requestKey: key,
+            operation: "remote-delegate",
+          });
+          if (yield* threadManagement.hasReceipt(remoteId)) {
+            const taskId = IdAllocator.derive.delegatedTaskNode({ commandId: remoteId });
+            return yield* input.mode === "wait"
+              ? awaitTask(scope, taskId, taskId, input.timeoutMs)
+              : readTask(scope, taskId, false, true);
+          }
+        }
+        const enabled =
+          requested === "auto" ||
+          (yield* serverSettings.getSettings.pipe(
+            Effect.map((settings) => settings.autoBalanceDelegations),
+            Effect.orElseSucceed(() => false),
+          ));
+        if (
+          enabled &&
+          (key === undefined ||
+            !(yield* threadManagement.hasReceipt(
+              stableCommandId({ scope, requestKey: key, operation: "delegate-task" }),
+            )))
+        ) {
+          const parent = yield* threadManagement
+            .getThreadShell(scope.thread.threadId)
+            .pipe(Effect.orElseSucceed(() => null));
+          if (parent !== null) {
+            const mode = yield* resolveRuntimeMode(parent.runtimeMode, input.runtimeMode);
+            const peer = yield* remoteDelegation.choosePeer(
+              scope,
+              parent.projectId,
+              mode,
+              requested === "auto",
+            );
+            environmentId = peer?.environmentId;
+            projectId = peer?.projectId;
+          }
+        }
+      }
+      if (environmentId !== undefined) {
+        const target = {
+          ...input.target,
+          environmentId,
+          ...(projectId === undefined ? {} : { projectId }),
+        };
         yield* requireCapability(callerScope);
         const scope = yield* requireThreadScope(callerScope, "delegate_task");
         const remoteKey = yield* requestKey(input.clientRequestId);
-        const remoteCommandId = CommandId.make(
-          `command:mcp:${encodeURIComponent(scope.requestNamespace)}:remote-delegate:${encodeURIComponent(remoteKey)}`,
-        );
+        const remoteCommandId = stableCommandId({
+          scope,
+          requestKey: remoteKey,
+          operation: "remote-delegate",
+        });
         const expectedRemoteTaskId = IdAllocator.derive.delegatedTaskNode({
           commandId: remoteCommandId,
         });
@@ -3979,7 +4056,7 @@ const make = Effect.gen(function* () {
               ...input,
               clientRequestId: remoteKey,
               ...(title === undefined ? {} : { title }),
-              target: { ...input.target, environmentId },
+              target,
             })
             .pipe(Effect.tapError(() => releaseRemoteLease));
           return { taskId, acquiredRemoteStretchId, releaseRemoteLease };

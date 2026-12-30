@@ -2347,6 +2347,8 @@
   "a3835242b9d3f31e": "Sprawdzaj nowsze wersje zainstalowanych CLI dostawców i pobieraj aktualizacje katalogu modeli. Gdy wyłączone, nowe modele mogą się nie pojawiać.",
   "c215cdcdd8d10f69": "Kontynuuj po ponownym uruchomieniu",
   "cc219dda86f357ab": "Wznawiaj przerwane wątki po aktualizacji lub ponownym uruchomieniu.",
+  "bb18d8ceaf355e6b": "Rozdzielaj delegowane zadania",
+  "b5b959829272bd53": "Gdy ten komputer jest przeciążony, wysyłaj nowe zadania do mniej obciążonego połączonego komputera z tym samym repozytorium.",
   "ed2b58aa84b4ca1c": "Nie usypiaj, gdy pracują agenci",
   "6422aaf10e826a7a": "Powstrzymuj komputer przed usypianiem, gdy pracują agenci. Zamknięcie pokrywy laptopa nadal go usypia.",
   "88a33b9950d469a7": "Raporty trafiają do zespołu T3. Raport, o który poprosisz, jest najpierw pokazywany Tobie w karcie, wraz ze zarysami ostatnich tur. Włącz tam Dołącz rozmowę, aby dodać wiadomości tur, których dotyczy raport.",

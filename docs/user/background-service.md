@@ -81,6 +81,20 @@ stay. A machine running an older T3
 Code can't tell when a problem clears, so there only the timed choices are
 offered and a swipe hides the pill for an hour.
 
+### Limit agent memory and CPU
+
+On Linux hosts with systemd user scopes, put overrides in `~/.t3/service.env` and run `mn service restart`. All agents under the same user share these limits. For example, to start throttling at 2 GiB, cap memory at 3 GiB and allow up to one and a half CPUs, use
+
+```dotenv
+MNCODE_AGENT_MEMORY_HIGH_MB=2048
+MNCODE_AGENT_MEMORY_MAX_MB=3072
+MNCODE_AGENT_CPU_QUOTA=150%
+```
+
+To leave room for other services as RAM changes, use `MNCODE_AGENT_RESERVED_MEMORY_MB` to subtract a reserve before calculating the defaults. An explicit high or maximum replaces that default. Memory values are positive whole MiB, bounded by 256 MiB and installed RAM. The throttle cannot exceed the maximum. Without swap, throttling stays off unless you explicitly set it.
+
+Invalid values are ignored. The equivalent `T3CODE_` names take precedence. Remove overrides and restart to restore memory defaults. To clear a runtime CPU quota, remove its variable and run `systemctl --user set-property --runtime app-t3code-agents.slice CPUQuota=` if you set that quota here.
+
 ## Troubleshooting
 
 Run `mn service status` on the host to see the log path and health checks:

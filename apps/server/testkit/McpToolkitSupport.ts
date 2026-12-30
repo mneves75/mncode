@@ -44,6 +44,8 @@ import * as PeerLinkRequests from "../src/peer/PeerLinkRequests.ts";
 import * as PeerLinks from "../src/peer/PeerLinks.ts";
 import * as PeerMcpClient from "../src/peer/PeerMcpClient.ts";
 import * as LaunchNotices from "../src/mcp/LaunchNotices.ts";
+import * as HostResources from "../src/resourceTelemetry/HostResources.ts";
+import * as NativeTelemetryClient from "../src/resourceTelemetry/NativeTelemetryClient.ts";
 import * as RemoteDelegation from "../src/peer/RemoteDelegation.ts";
 import * as SqlitePersistence from "../src/persistence/Sqlite.ts";
 import * as ManagedPolicy from "../src/policy/ManagedPolicy.ts";
@@ -161,7 +163,11 @@ const layerWorkspaceServices = Layer.mergeAll(
 const layerProjectOrchestration = Layer.mergeAll(
   ProjectCloneTracker.layer,
   ProjectSetupScriptRunner.layer,
-  Layer.fresh(RemoteDelegation.layer),
+  Layer.fresh(
+    RemoteDelegation.layer.pipe(
+      Layer.provide(HostResources.layer.pipe(Layer.provide(NativeTelemetryClient.layerTest()))),
+    ),
+  ),
   Layer.fresh(LaunchNotices.layer),
   Layer.fresh(ThreadHandoff.layer),
 ).pipe(

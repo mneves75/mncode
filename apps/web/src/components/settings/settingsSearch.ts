@@ -1116,6 +1116,13 @@ const SETTINGS_ROWS = [
     ],
   },
   {
+    id: "auto-balance-delegations",
+    title: msg("Balance delegated tasks"),
+    to: "/settings/maintenance",
+    scope: "environment-defaults",
+    searchTerms: [msg("load balancing linked machines agents")],
+  },
+  {
     id: "keep-awake-while-agents-work",
     title: msg("Keep awake while agents work"),
     to: "/settings/maintenance",
@@ -2046,7 +2053,12 @@ const SETTINGS_SUBSECTIONS = {
   },
   background: {
     title: msg("Background activity"),
-    rows: ["background-activity", "keep-awake-while-agents-work", "git-fetch-interval"],
+    rows: [
+      "background-activity",
+      "auto-balance-delegations",
+      "keep-awake-while-agents-work",
+      "git-fetch-interval",
+    ],
   },
   "diagnostics-section": { title: msg("Diagnostics"), rows: ["agent-feedback", "diagnostics"] },
   browser: {

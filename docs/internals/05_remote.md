@@ -8,7 +8,7 @@ execution model.
 
 - An environment keeps its ID across restarts and endpoint changes. Repository identity can
   correlate clones across environments (preferring `upstream` for PR features, grouping forks by
-  `origin`), but work never silently crosses environments.
+  `origin`), but automatic delegation requires an explicit request or an enabled server preference. It must match the origin grouping key. The shared-upstream fallback for manually targeted tasks could send work to a different fork.
 - [Environment ID initialization](../../apps/server/src/environment/ServerEnvironment.ts) publishes
   atomically and retains repair state so concurrent initializers choose the same winner; do not
   sweep that recovery state as temp cleanup.

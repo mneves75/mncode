@@ -204,8 +204,9 @@ const make = Effect.gen(function* () {
       args.clientRequestId = yield* scopedRequestId(scope.requestNamespace, args.clientRequestId);
     }
     // So a message sent there names the thread that sent it, even to a client that cannot reach here.
+    // Discovery probes can reach a machine before we know it has the caller's repository.
     const sender =
-      caller === undefined
+      caller === undefined || toolName === "mn_project_list" || toolName === "mn_environment_read"
         ? undefined
         : {
             environmentId: scope.environmentId,

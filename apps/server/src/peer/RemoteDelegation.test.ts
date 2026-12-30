@@ -29,6 +29,8 @@ import type { OrchestratorMcpThreadReadInput } from "@t3tools/contracts/orchestr
 import type { Project } from "@t3tools/contracts/project";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
+import { CALM_HOST_PRESSURE } from "@t3tools/contracts/resourceTelemetry";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import { expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -41,6 +43,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
 import * as Result from "effect/Result";
 import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
@@ -76,6 +79,8 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
 import * as ProviderRegistryMock from "../provider/testUtils/providerRegistryMock.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as HostResources from "../resourceTelemetry/HostResources.ts";
+import { preferences } from "../mcp/toolkits/environment/handlers.ts";
 import * as PeerForwarding from "./PeerForwarding.ts";
 import * as PeerLinks from "./PeerLinks.ts";
 import * as PeerMcpClient from "./PeerMcpClient.ts";
@@ -253,6 +258,7 @@ const boxProjects: ReadonlyArray<Project> = [
 ];
 
 interface BoxOptions {
+  readonly fork?: string;
   readonly defaultThreadEnvMode?: "local" | "worktree";
   readonly workspaceRoot?: string;
 }
@@ -274,12 +280,23 @@ const continuationOf = (runId: RunId) => RunId.make(`${runId}:restarted`);
 
 const boxToolkitLayer = (thread: BoxThread, options?: BoxOptions) => {
   const workspaceRoot = options?.workspaceRoot;
-  const projects =
+  const projects = (
     workspaceRoot === undefined
       ? boxProjects
       : boxProjects.map((project) =>
           project.id === boxProject ? { ...project, workspaceRoot } : project,
-        );
+        )
+  ).map((project) =>
+    options?.fork && project.repositoryIdentity
+      ? {
+          ...project,
+          repositoryIdentity: {
+            ...project.repositoryIdentity,
+            origin: { canonicalKey: options.fork },
+          },
+        }
+      : project,
+  );
   const runId = boxRunId;
   const interrupts = new Set<string>();
   const shellOf = (threadId: ThreadId) =>
@@ -899,6 +916,29 @@ const makeLaptop = (
 ) =>
   Effect.gen(function* () {
     const linking = kept ?? (yield* layerLinkingEnvironment(laptop).pipe(Layer.build));
+    const pressure = yield* Ref.make(CALM_HOST_PRESSURE);
+    const machine = {
+      pressure: { cpu: "none", memory: "none", io: "none", disk: "none" },
+      cpuCount: 4,
+      cpuUsedPercent: 10,
+      memoryAvailableGb: 8,
+      memoryTotalGb: 16,
+      diskFreeGb: 30,
+    };
+    const client = Context.get(linking, PeerMcpClient.PeerMcpClient);
+    const telemetry = Layer.succeed(
+      PeerMcpClient.PeerMcpClient,
+      PeerMcpClient.PeerMcpClient.of({
+        call: (input) =>
+          input.tool === "mn_environment_read"
+            ? Schema.decodeUnknownEffect(input.success)({
+                ...box,
+                preferences: preferences(DEFAULT_SERVER_SETTINGS),
+                machine,
+              }).pipe(Effect.orDie)
+            : client.call(input),
+      }),
+    );
     const layerDatabase = Layer.succeedContext(database);
     const layerOrchestrator = Layer.mergeAll(
       layerDatabase,
@@ -948,6 +988,19 @@ const makeLaptop = (
       Layer.provideMerge(
         RemoteDelegation.layer.pipe(
           Layer.provide(
+            Layer.succeed(HostResources.HostResources, {
+              readPressure: Ref.get(pressure),
+              pressure: Stream.empty,
+              read: Effect.succeed({
+                sampledAt: 1,
+                cpuCount: 4,
+                cpuUtilization: 0.5,
+                availableMemoryBytes: 4e9,
+                totalMemoryBytes: 16e9,
+              }),
+            }),
+          ),
+          Layer.provide(
             Layer.effect(
               ThreadManagement.ThreadManagementService,
               Effect.gen(function* () {
@@ -960,7 +1013,7 @@ const makeLaptop = (
               }),
             ),
           ),
-          Layer.provideMerge(PeerForwarding.layer),
+          Layer.provideMerge(PeerForwarding.layer.pipe(Layer.provide(telemetry))),
           Layer.provide(
             Layer.effect(
               ProjectService.ProjectService,
@@ -986,6 +1039,19 @@ const makeLaptop = (
           ),
         ),
       ),
+      Layer.provide(
+        ProviderRegistryMock.layer([
+          {
+            ...boxClaude,
+            instanceId,
+            driver,
+            models: [
+              { slug: modelSelection.model, name: "Codex", isCustom: false, capabilities: null },
+            ],
+          },
+        ]),
+      ),
+      Layer.provide(ProviderAdapterRegistry.layerFromAdapters([adapter])),
       Layer.provide(McpToolkitSupport.layerMcpToolkitSupport),
       Layer.provide(FetchHttpClient.layer),
       Layer.provide(Layer.succeedContext(linking)),
@@ -1003,6 +1069,9 @@ const makeLaptop = (
     const server = Context.get(here, McpServer.McpServer);
     return {
       links: Context.get(linking, PeerLinks.PeerLinks),
+      settings: Context.get(here, ServerSettings.ServerSettingsService),
+      pressure,
+      machine,
       orchestrator: Context.get(here, Orchestrator.OrchestratorV2),
       remote: Context.get(here, RemoteDelegation.RemoteDelegation),
       threads: Context.get(here, ThreadManagement.ThreadManagementService),
@@ -1243,6 +1312,72 @@ const setupDelegation = (options?: {
     yield* seedParent(a, options?.parentModelSelection);
     return { thread, b, offers, database, a };
   });
+
+it.effect("auto selects a healthier checkout and replays the same task when pressure changes", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { a } = yield* setupDelegation();
+      const request = {
+        task: "Build",
+        target: { environmentId: "auto" },
+        clientRequestId: "balanced",
+      };
+      const result = yield* a.call("delegate_task", request);
+      expect(result.structuredContent).toMatchObject({
+        remoteChild: { environmentId: box.environmentId },
+      });
+      a.machine.pressure.cpu = "severe";
+      const retry = yield* a.call("delegate_task", request);
+      expect(retry.structuredContent).toMatchObject({
+        taskId: (result.structuredContent as { taskId: NodeId }).taskId,
+        remoteChild: { environmentId: box.environmentId },
+      });
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("untargeted work stays local until enabled and under pressure", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { a, thread } = yield* setupDelegation();
+      const delegate = (task: string) => a.call("delegate_task", { task });
+      yield* Ref.set(a.pressure, { ...CALM_HOST_PRESSURE, io: "elevated" });
+      expect((yield* delegate("Disabled")).isError).toBe(false);
+      yield* a.settings.updateSettings({ autoBalanceDelegations: true });
+      yield* Ref.set(a.pressure, CALM_HOST_PRESSURE);
+      expect((yield* delegate("Calm")).isError).toBe(false);
+      expect(yield* Ref.get(thread.launched)).toBeNull();
+      yield* Ref.set(a.pressure, { ...CALM_HOST_PRESSURE, memory: "severe" });
+      const result = yield* delegate("Overloaded");
+      expect(result.structuredContent).toMatchObject({
+        remoteChild: { environmentId: box.environmentId },
+      });
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("auto never crosses a fork, a narrower link, severe pressure or low disk space", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      for (const options of [
+        { box: { fork: "github.com/other/app" } },
+        { access: "auto" as const },
+        { disk: 9 },
+        { severe: true },
+      ]) {
+        const { a, thread } = yield* setupDelegation({ ...options });
+        if ("disk" in options) a.machine.diskFreeGb = 9;
+        if ("severe" in options) a.machine.pressure.io = "severe";
+        const result = yield* a.call("delegate_task", {
+          task: "Build locally",
+          target: { environmentId: "auto" },
+        });
+        expect(result.isError, JSON.stringify(result.content)).toBe(false);
+        expect(yield* Ref.get(thread.launched)).toBeNull();
+      }
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
 
 it.effect("a task delegated to the box wakes the laptop's parent when it ends there", () =>
   Effect.scoped(
