@@ -9,7 +9,9 @@ import type {
 import type { OrchestrationV2DomainEvent } from "@t3tools/contracts/orchestrationV2";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -17,6 +19,7 @@ import * as Fiber from "effect/Fiber";
 import * as FiberMap from "effect/FiberMap";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 
 import { forkParked } from "../serverActivation.ts";
@@ -198,6 +201,138 @@ export const layer = Layer.sync(BackgroundCompactions, () => {
   });
 });
 
+export interface PersistedCompactionRow {
+  readonly providerThreadId: ProviderThreadId;
+  readonly appThreadId: ThreadId;
+  readonly providerSessionId: ProviderSessionId;
+  readonly providerInstanceId: string;
+  readonly sourceNativeThreadId: string;
+  readonly state: "starting" | "preparing" | "ready" | "skipped";
+  readonly usedTokensAtCut: number;
+  readonly skipReason?: "failed" | "pinned-head" | "no-cut" | null;
+  readonly skipAttemptId?: RunAttemptId | null;
+  readonly skipInputTokens?: number | null;
+}
+
+export class BackgroundCompactionStateStore extends Context.Service<
+  BackgroundCompactionStateStore,
+  {
+    readonly upsert: (row: PersistedCompactionRow) => Effect.Effect<void>;
+    readonly deleteByProviderThreadId: (providerThreadId: ProviderThreadId) => Effect.Effect<void>;
+    readonly hydrateAndCleanOnStartup: Effect.Effect<ReadonlyArray<PersistedCompactionRow>>;
+  }
+>()("t3/orchestration-v2/BackgroundCompactionService/BackgroundCompactionStateStore") {
+  static readonly layerSql = Layer.effect(
+    BackgroundCompactionStateStore,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const warn = (operation: string) => (cause: unknown) =>
+        Effect.logWarning("background compaction state store error", { operation, cause });
+
+      return BackgroundCompactionStateStore.of({
+        upsert: Effect.fn("BackgroundCompactionStateStore.upsert")(function* (row) {
+          const nowIso = DateTime.formatIso(DateTime.makeUnsafe(yield* Clock.currentTimeMillis));
+          yield* sql`
+            INSERT INTO mncode_background_compaction_state (
+              provider_thread_id,
+              app_thread_id,
+              provider_session_id,
+              provider_instance_id,
+              source_native_thread_id,
+              state,
+              used_tokens_at_cut,
+              skip_reason,
+              skip_attempt_id,
+              skip_input_tokens,
+              updated_at
+            ) VALUES (
+              ${row.providerThreadId},
+              ${row.appThreadId},
+              ${row.providerSessionId},
+              ${row.providerInstanceId},
+              ${row.sourceNativeThreadId},
+              ${row.state},
+              ${row.usedTokensAtCut},
+              ${row.skipReason ?? null},
+              ${row.skipAttemptId ?? null},
+              ${row.skipInputTokens ?? null},
+              ${nowIso}
+            )
+            ON CONFLICT(provider_thread_id) DO UPDATE SET
+              app_thread_id = excluded.app_thread_id,
+              provider_session_id = excluded.provider_session_id,
+              provider_instance_id = excluded.provider_instance_id,
+              source_native_thread_id = excluded.source_native_thread_id,
+              state = excluded.state,
+              used_tokens_at_cut = excluded.used_tokens_at_cut,
+              skip_reason = excluded.skip_reason,
+              skip_attempt_id = excluded.skip_attempt_id,
+              skip_input_tokens = excluded.skip_input_tokens,
+              updated_at = excluded.updated_at
+          `.pipe(Effect.catch(warn("upsert")));
+        }),
+        deleteByProviderThreadId: Effect.fn(
+          "BackgroundCompactionStateStore.deleteByProviderThreadId",
+        )(function* (providerThreadId) {
+          yield* sql`
+            DELETE FROM mncode_background_compaction_state
+            WHERE provider_thread_id = ${providerThreadId}
+          `.pipe(Effect.catch(warn("delete")));
+        }),
+        hydrateAndCleanOnStartup: Effect.gen(function* () {
+          yield* sql`
+            DELETE FROM mncode_background_compaction_state
+            WHERE state IN ('starting', 'preparing')
+          `.pipe(Effect.catch(warn("clean")));
+          const rows = yield* sql<{
+            readonly provider_thread_id: string;
+            readonly app_thread_id: string;
+            readonly provider_session_id: string;
+            readonly provider_instance_id: string;
+            readonly source_native_thread_id: string;
+            readonly state: string;
+            readonly used_tokens_at_cut: number;
+            readonly skip_reason: string | null;
+            readonly skip_attempt_id: string | null;
+            readonly skip_input_tokens: number | null;
+          }>`
+            SELECT
+              provider_thread_id,
+              app_thread_id,
+              provider_session_id,
+              provider_instance_id,
+              source_native_thread_id,
+              state,
+              used_tokens_at_cut,
+              skip_reason,
+              skip_attempt_id,
+              skip_input_tokens
+            FROM mncode_background_compaction_state
+            WHERE state = 'skipped'
+          `.pipe(Effect.catch((cause) => warn("hydrate")(cause).pipe(Effect.as([]))));
+          return rows.map((row): PersistedCompactionRow => ({
+            providerThreadId: row.provider_thread_id as ProviderThreadId,
+            appThreadId: row.app_thread_id as ThreadId,
+            providerSessionId: row.provider_session_id as ProviderSessionId,
+            providerInstanceId: row.provider_instance_id,
+            sourceNativeThreadId: row.source_native_thread_id,
+            state: "skipped",
+            usedTokensAtCut: Number(row.used_tokens_at_cut),
+            skipReason:
+              row.skip_reason === "failed" ||
+              row.skip_reason === "pinned-head" ||
+              row.skip_reason === "no-cut"
+                ? row.skip_reason
+                : null,
+            skipAttemptId: row.skip_attempt_id as RunAttemptId | null,
+            skipInputTokens: row.skip_input_tokens,
+          }));
+        }).pipe(Effect.withSpan("BackgroundCompactionStateStore.hydrateAndCleanOnStartup")),
+      });
+    }),
+  );
+}
+
 /**
  * Prepares a provider's native compaction on a copy of a session while its turn keeps working,
  * once the session nears the provider's own compaction point. Turn start applies it.
@@ -207,6 +342,13 @@ export const make = Effect.gen(function* () {
   const providerSessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
   const compactions = yield* BackgroundCompactions;
   const settings = yield* ServerSettings.ServerSettingsService;
+  const stateStore = yield* Effect.serviceOption(BackgroundCompactionStateStore);
+  const persistRow = (row: PersistedCompactionRow) =>
+    Option.isSome(stateStore) ? stateStore.value.upsert(row) : Effect.void;
+  const deleteRow = (providerThreadId: ProviderThreadId) =>
+    Option.isSome(stateStore)
+      ? stateStore.value.deleteByProviderThreadId(providerThreadId)
+      : Effect.void;
   const enabled = settings.getSettings.pipe(
     Effect.map((current) => current.backgroundCompactionEnabled),
     Effect.orElseSucceed(() => false),
@@ -279,10 +421,30 @@ export const make = Effect.gen(function* () {
             attempt: input.runAttemptId,
             reason: "pinned-head",
           });
+          yield* persistRow({
+            providerThreadId: providerThread.id,
+            appThreadId: input.threadId,
+            providerSessionId: providerThread.providerSessionId,
+            providerInstanceId: run.providerInstanceId,
+            sourceNativeThreadId,
+            state: "skipped",
+            usedTokensAtCut: input.usedTokens,
+            skipReason: "pinned-head",
+            skipAttemptId: input.runAttemptId,
+          });
         }
         return;
       }
       if (!(yield* compactions.begin(input.start, source))) return;
+      yield* persistRow({
+        providerThreadId: providerThread.id,
+        appThreadId: input.threadId,
+        providerSessionId: providerThread.providerSessionId,
+        providerInstanceId: run.providerInstanceId,
+        sourceNativeThreadId,
+        state: "preparing",
+        usedTokensAtCut: input.usedTokens,
+      });
       yield* Effect.logInfo("background compaction started", {
         threadId: input.threadId,
         providerThreadId: providerThread.id,
@@ -305,10 +467,33 @@ export const make = Effect.gen(function* () {
                 reason: "no-cut",
                 inputTokens: input.inputTokens,
               });
+              yield* persistRow({
+                providerThreadId: providerThread.id,
+                appThreadId: input.threadId,
+                providerSessionId: source.providerSessionId,
+                providerInstanceId: source.providerInstanceId,
+                sourceNativeThreadId: source.sourceNativeThreadId,
+                state: "skipped",
+                usedTokensAtCut: source.usedTokensAtCut,
+                skipReason: "no-cut",
+                skipAttemptId: input.runAttemptId,
+                skipInputTokens: input.inputTokens,
+              });
             } else if (!Cause.hasInterruptsOnly(result.cause)) {
               input.skipped.set(providerThread.id, {
                 attempt: input.runAttemptId,
                 reason: "failed",
+              });
+              yield* persistRow({
+                providerThreadId: providerThread.id,
+                appThreadId: input.threadId,
+                providerSessionId: source.providerSessionId,
+                providerInstanceId: source.providerInstanceId,
+                sourceNativeThreadId: source.sourceNativeThreadId,
+                state: "skipped",
+                usedTokensAtCut: source.usedTokensAtCut,
+                skipReason: "failed",
+                skipAttemptId: input.runAttemptId,
               });
               yield* Effect.logWarning("background compaction failed", {
                 threadId: input.threadId,
@@ -318,6 +503,15 @@ export const make = Effect.gen(function* () {
             return;
           }
           if (yield* compactions.finish(source, result.value, owner)) {
+            yield* persistRow({
+              providerThreadId: providerThread.id,
+              appThreadId: input.threadId,
+              providerSessionId: source.providerSessionId,
+              providerInstanceId: source.providerInstanceId,
+              sourceNativeThreadId: source.sourceNativeThreadId,
+              state: "ready",
+              usedTokensAtCut: source.usedTokensAtCut,
+            });
             yield* Effect.logInfo("background compaction ready", {
               threadId: input.threadId,
               providerThreadId: providerThread.id,
@@ -364,6 +558,24 @@ export const make = Effect.gen(function* () {
     const unsupported = new Map<ProviderThreadId, ProviderSessionId>();
     // Retry a missing cut when the input changes, never on each streaming output delta.
     const skipped = new Map<ProviderThreadId, Skipped>();
+    if (Option.isSome(stateStore)) {
+      const hydrated = yield* stateStore.value.hydrateAndCleanOnStartup;
+      for (const row of hydrated) {
+        if (!row.skipAttemptId || !row.skipReason) continue;
+        if (row.skipReason === "no-cut" && row.skipInputTokens != null) {
+          skipped.set(row.providerThreadId, {
+            attempt: row.skipAttemptId,
+            reason: "no-cut",
+            inputTokens: row.skipInputTokens,
+          });
+        } else if (row.skipReason === "failed" || row.skipReason === "pinned-head") {
+          skipped.set(row.providerThreadId, {
+            attempt: row.skipAttemptId,
+            reason: row.skipReason,
+          });
+        }
+      }
+    }
     // Native compaction invalidates the copy. Late usage from that turn can still
     // exceed the trigger, but preparing again would pay for a second summary.
     const compacted = new Set<ProviderTurnId>();
@@ -405,6 +617,7 @@ export const make = Effect.gen(function* () {
     ) {
       for (const entry of yield* compactions.dropWhere(predicate)) {
         const { appThreadId, providerThreadId } = sourceOf(entry);
+        yield* deleteRow(providerThreadId);
         const fiber = yield* FiberMap.get(preparing, providerThreadId);
         if (Option.isSome(fiber)) yield* Effect.forkIn(Fiber.interrupt(fiber.value), scope);
         // Forked: a busy harness can take seconds, and every thread's events wait on this loop.
@@ -466,6 +679,7 @@ export const make = Effect.gen(function* () {
           skipped.get(event.payload.id)?.reason === "pinned-head"
         ) {
           skipped.delete(event.payload.id);
+          yield* deleteRow(event.payload.id);
         }
         return;
       }

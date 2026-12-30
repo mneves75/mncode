@@ -22,6 +22,8 @@ export interface OpenConnectEnv {
   readonly INDEX_DB: D1DatabaseWithSessions;
   readonly USER_VAULT: DurableObjectNamespace;
   readonly ENV_EDGE: DurableObjectNamespace;
+  readonly SPLICE_RELAY?: DurableObjectNamespace;
+  readonly CONNECTOR_HOST?: DurableObjectNamespace;
   readonly PUSH_QUEUE?: Queue;
   readonly ANALYTICS?: AnalyticsEngineDataset;
   readonly OPENCONNECT_RELAY_ORIGIN: string;
@@ -47,6 +49,10 @@ export interface OpenConnectEnv {
   readonly APPLE_TEAM_ID?: string;
   readonly APPLE_KEY_ID?: string;
   readonly APPLE_PRIVATE_KEY_PEM?: string;
+  readonly APNS_DEFAULT_TOPIC?: string;
+  readonly FCM_PROJECT_ID?: string;
+  readonly FCM_CLIENT_EMAIL?: string;
+  readonly FCM_PRIVATE_KEY_PEM?: string;
   readonly OIDC_ISSUER?: string;
   readonly OIDC_CLIENT_ID?: string;
   readonly OIDC_CLIENT_SECRET?: string;
@@ -117,4 +123,36 @@ export function getEnvEdgeStub(
 ): DurableObjectStub {
   const id = env.ENV_EDGE.idFromName(environmentId);
   return hint ? env.ENV_EDGE.get(id, { locationHint: hint }) : env.ENV_EDGE.get(id);
+}
+
+const SPLICE_POOL_SHARDS = 16;
+
+function fnv1aShard(key: string, shards: number): number {
+  let hash = 2166136261;
+  for (let i = 0; i < key.length; i += 1) {
+    hash ^= key.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0) % shards;
+}
+
+export function getSpliceRelayStub(
+  env: OpenConnectEnv,
+  spliceId: string,
+  hint?: CloudflareDoLocationHint,
+): DurableObjectStub | null {
+  if (!env.SPLICE_RELAY) return null;
+  const shard = fnv1aShard(spliceId, SPLICE_POOL_SHARDS);
+  const id = env.SPLICE_RELAY.idFromName(`splice-pool-${shard}`);
+  return hint ? env.SPLICE_RELAY.get(id, { locationHint: hint }) : env.SPLICE_RELAY.get(id);
+}
+
+export function getConnectorHostStub(
+  env: OpenConnectEnv,
+  environmentId: string,
+  hint?: CloudflareDoLocationHint,
+): DurableObjectStub | null {
+  if (!env.CONNECTOR_HOST) return null;
+  const id = env.CONNECTOR_HOST.idFromName(environmentId);
+  return hint ? env.CONNECTOR_HOST.get(id, { locationHint: hint }) : env.CONNECTOR_HOST.get(id);
 }

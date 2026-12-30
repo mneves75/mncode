@@ -1,7 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
+  BotId,
+  BotInboxItemId,
   EnvironmentId,
   ProjectId,
+  RuntimeRequestId,
   ThreadId,
   TurnItemId,
   type ScheduledTaskId,
@@ -26,7 +29,11 @@ import {
 import { t3Platform } from "../platform/native.ts";
 import { selectForgeList } from "../features/forge/forgeList.tsx";
 import type { TabRoutes } from "../routes.ts";
+import { botEnvironment, runBotCommand } from "../state/bots.ts";
 import { environmentCatalog, environmentPresentations } from "../state/environments.ts";
+import { respondToApproval } from "../state/threadRequests.ts";
+import { dismissNotificationEverywhere } from "../features/notifications/pushDismissals.ts";
+import { readPushSessionClerkToken } from "../features/notifications/pushRegistration.ts";
 import { beginNewChat } from "../state/newChat.ts";
 import { appAtomRegistry } from "../state/registry.ts";
 import { environmentProjects, environmentThreadShells } from "../state/threads.ts";
@@ -742,6 +749,76 @@ export function installAppLinks(): void {
     if (link !== null) openAppLink(link);
   });
   platform.setNotificationResponseListener((body) => {
+    let parsed: Record<string, unknown> | null = null;
+    try {
+      const raw: unknown = JSON.parse(body);
+      if (typeof raw === "object" && raw !== null && !Array.isArray(raw)) {
+        parsed = raw as Record<string, unknown>;
+      }
+    } catch {
+      parsed = null;
+    }
+    if (
+      parsed !== null &&
+      typeof parsed.environmentId === "string" &&
+      typeof parsed.notificationId === "string" &&
+      typeof parsed.notificationEpoch === "number" &&
+      typeof parsed.notificationSeq === "number"
+    ) {
+      void dismissNotificationEverywhere(
+        {
+          environmentId: EnvironmentId.make(parsed.environmentId),
+          notificationId: parsed.notificationId,
+          notificationEpoch: Math.trunc(parsed.notificationEpoch),
+          notificationSeq: Math.trunc(parsed.notificationSeq),
+        },
+        readPushSessionClerkToken,
+      ).catch(() => undefined);
+    }
+    const actionId = typeof parsed?.actionIdentifier === "string" ? parsed.actionIdentifier : null;
+    if (parsed !== null && actionId !== null && typeof parsed.environmentId === "string") {
+      const envId = EnvironmentId.make(parsed.environmentId);
+      if (
+        (actionId === "APPROVE" || actionId === "DECLINE") &&
+        typeof parsed.botId === "string" &&
+        typeof parsed.inboxItemId === "string"
+      ) {
+        void runBotCommand(botEnvironment.inboxRespond, {
+          environmentId: envId,
+          input: {
+            botId: BotId.make(parsed.botId),
+            itemId: BotInboxItemId.make(parsed.inboxItemId),
+            decision: actionId === "APPROVE" ? "accept" : "decline",
+          },
+        }).catch(() => undefined);
+        return;
+      }
+      if (
+        (actionId === "APPLY" || actionId === "REJECT") &&
+        typeof parsed.proposalId === "string"
+      ) {
+        void runBotCommand(botEnvironment.proposalsResolve, {
+          environmentId: envId,
+          input: {
+            proposalId: parsed.proposalId,
+            decision: actionId === "APPLY" ? "apply" : "reject",
+          },
+        }).catch(() => undefined);
+        return;
+      }
+      if (
+        (actionId === "APPROVE" || actionId === "DECLINE") &&
+        typeof parsed.threadId === "string" &&
+        typeof parsed.requestId === "string"
+      ) {
+        void respondToApproval(
+          { environmentId: envId, threadId: ThreadId.make(parsed.threadId) },
+          RuntimeRequestId.make(parsed.requestId),
+          actionId === "APPROVE" ? "accept" : "decline",
+        ).catch(() => undefined);
+        return;
+      }
+    }
     const link = notificationLinkFromBody(body);
     if (link !== null) openAppLink(link);
   });

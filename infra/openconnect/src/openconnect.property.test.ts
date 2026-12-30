@@ -178,7 +178,15 @@ async function createPropertyHarness() {
     NodePath.resolve(import.meta.dirname, "../migrations/d1/0002_environment_link_revisions.sql"),
     "utf8",
   );
-  const indexDb = new MemoryD1(migrationSql + revisionsSql);
+  const hostReqSql = NodeFS.readFileSync(
+    NodePath.resolve(import.meta.dirname, "../migrations/d1/0003_host_requests_index.sql"),
+    "utf8",
+  );
+  const presenceSql = NodeFS.readFileSync(
+    NodePath.resolve(import.meta.dirname, "../migrations/d1/0004_environment_presence_cache.sql"),
+    "utf8",
+  );
+  const indexDb = new MemoryD1(migrationSql + revisionsSql + hostReqSql + presenceSql);
   const vaults = new Map<string, { doInstance: UserVaultDO; store: UserVaultStore }>();
   const edges = new Map<
     string,

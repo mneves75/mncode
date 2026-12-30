@@ -339,3 +339,180 @@ enum T3AppShortcutsManager {
     }
   }
 }
+
+/// App Group push dismissal ledger with 24-hour TTL and no count-based eviction.
+public enum T3PushDismissalLedger {
+  private static let storageKey = "t3.push.dismissalLedger.v1"
+  private static let ttlSeconds: TimeInterval = 24 * 60 * 60
+  private static let lock = NSLock()
+
+  private struct Entry: Codable {
+    var environmentId: String
+    var notificationId: String
+    var notificationEpoch: Int
+    var notificationSeq: Int
+    var dismissedAt: String
+  }
+
+  private static let isoFormatter: ISO8601DateFormatter = {
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return formatter
+  }()
+
+  private static let fallbackIsoFormatter = ISO8601DateFormatter()
+
+  private static func parseDate(_ value: String) -> Date? {
+    isoFormatter.date(from: value) ?? fallbackIsoFormatter.date(from: value)
+  }
+
+  private static func defaults() -> UserDefaults? {
+    UserDefaults(suiteName: T3AppGroupStore.suiteName)
+  }
+
+  private static func loadEntries(now: Date) -> [Entry] {
+    guard
+      let raw = defaults()?.string(forKey: storageKey),
+      let data = raw.data(using: .utf8),
+      let entries = try? JSONDecoder().decode([Entry].self, from: data)
+    else { return [] }
+    return entries.filter { entry in
+      guard let date = parseDate(entry.dismissedAt) else { return false }
+      return now.timeIntervalSince(date) < ttlSeconds
+    }
+  }
+
+  public static func readJson() -> String {
+    lock.withLock {
+      defaults()?.string(forKey: storageKey) ?? "[]"
+    }
+  }
+
+  public static func writeJson(_ json: String) {
+    lock.withLock {
+      defaults()?.set(json, forKey: storageKey)
+    }
+  }
+
+  public static func record(
+    environmentId: String,
+    notificationId: String,
+    epoch: Int,
+    seq: Int,
+    dismissedAtIso: String? = nil
+  ) {
+    lock.withLock {
+      let now = Date()
+      var entries = loadEntries(now: now)
+      let timestamp = dismissedAtIso ?? isoFormatter.string(from: now)
+      if let idx = entries.firstIndex(where: {
+        $0.environmentId == environmentId && $0.notificationId == notificationId
+      }) {
+        let existing = entries[idx]
+        let isNewer =
+          epoch > existing.notificationEpoch
+          || (epoch == existing.notificationEpoch && seq >= existing.notificationSeq)
+        if isNewer {
+          entries[idx] = Entry(
+            environmentId: environmentId,
+            notificationId: notificationId,
+            notificationEpoch: epoch,
+            notificationSeq: seq,
+            dismissedAt: timestamp
+          )
+        }
+      } else {
+        entries.append(
+          Entry(
+            environmentId: environmentId,
+            notificationId: notificationId,
+            notificationEpoch: epoch,
+            notificationSeq: seq,
+            dismissedAt: timestamp
+          )
+        )
+      }
+      if let data = try? JSONEncoder().encode(entries), let json = String(data: data, encoding: .utf8) {
+        defaults()?.set(json, forKey: storageKey)
+      }
+    }
+  }
+
+  public static func isDismissed(
+    environmentId: String,
+    notificationId: String,
+    epoch: Int,
+    seq: Int
+  ) -> Bool {
+    lock.withLock {
+      let entries = loadEntries(now: Date())
+      return entries.contains { entry in
+        guard entry.environmentId == environmentId && entry.notificationId == notificationId else {
+          return false
+        }
+        if entry.notificationEpoch != epoch { return entry.notificationEpoch > epoch }
+        return entry.notificationSeq >= seq
+      }
+    }
+  }
+}
+
+/// App Group Keychain push seal key store shared with ReactNitroNotificationService.
+public enum T3PushKeyStore {
+  private static let service = "com.t3tools.nitrotrial.push-seal-key"
+  private static let accessGroup = T3AppGroupStore.suiteName
+
+  public static func setKey(environmentId: String, base64Key: String?) {
+    let baseQuery: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: service,
+      kSecAttrAccount as String: environmentId,
+    ]
+    var groupedQuery = baseQuery
+    groupedQuery[kSecAttrAccessGroup as String] = accessGroup
+    SecItemDelete(groupedQuery as CFDictionary)
+    SecItemDelete(baseQuery as CFDictionary)
+    guard let base64Key, !base64Key.isEmpty, let data = base64Key.data(using: .utf8) else {
+      return
+    }
+    var addQuery = groupedQuery
+    addQuery[kSecValueData as String] = data
+    addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+    let status = SecItemAdd(addQuery as CFDictionary, nil)
+    if status == errSecMissingEntitlement {
+      var appQuery = baseQuery
+      appQuery[kSecValueData as String] = data
+      appQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+      SecItemAdd(appQuery as CFDictionary, nil)
+    }
+  }
+
+  public static func readKey(environmentId: String) -> String? {
+    let baseQuery: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: service,
+      kSecAttrAccount as String: environmentId,
+      kSecReturnData as String: true,
+      kSecMatchLimit as String: kSecMatchLimitOne,
+    ]
+    var groupedQuery = baseQuery
+    groupedQuery[kSecAttrAccessGroup as String] = accessGroup
+    var result: AnyObject?
+    if SecItemCopyMatching(groupedQuery as CFDictionary, &result) == errSecSuccess,
+      let data = result as? Data,
+      let value = String(data: data, encoding: .utf8),
+      !value.isEmpty
+    {
+      return value
+    }
+    result = nil
+    if SecItemCopyMatching(baseQuery as CFDictionary, &result) == errSecSuccess,
+      let data = result as? Data,
+      let value = String(data: data, encoding: .utf8),
+      !value.isEmpty
+    {
+      return value
+    }
+    return nil
+  }
+}

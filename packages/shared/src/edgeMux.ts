@@ -136,11 +136,83 @@ export function unpackBatchPayloads(packed: Uint8Array): ReadonlyArray<Uint8Arra
   return result;
 }
 
+export interface EdgeE2eeCryptoProvider {
+  readonly randomBytes: (length: number) => Uint8Array;
+  readonly sha256: (data: Uint8Array) => Promise<Uint8Array>;
+  readonly generateP256KeyPair: () => Promise<{
+    readonly privateKeyRaw: Uint8Array;
+    readonly publicKeyRaw: Uint8Array;
+  }>;
+  readonly p256Ecdh: (privateKeyRaw: Uint8Array, peerPublicRaw: Uint8Array) => Promise<Uint8Array>;
+  readonly hkdfSha256: (
+    ikm: Uint8Array,
+    salt: Uint8Array,
+    info: Uint8Array,
+    length: number,
+  ) => Promise<Uint8Array>;
+  readonly aes256GcmEncrypt: (
+    key: Uint8Array,
+    nonce: Uint8Array,
+    aad: Uint8Array,
+    plaintext: Uint8Array,
+  ) => Promise<Uint8Array>;
+  readonly aes256GcmDecrypt: (
+    key: Uint8Array,
+    nonce: Uint8Array,
+    aad: Uint8Array,
+    ciphertextWithTag: Uint8Array,
+  ) => Promise<Uint8Array>;
+  readonly verifyEd25519Spki: (
+    spkiDer: Uint8Array,
+    signature: Uint8Array,
+    message: Uint8Array,
+  ) => Promise<boolean>;
+  readonly deflateRaw: (data: Uint8Array) => Promise<Uint8Array>;
+  readonly inflateRaw: (data: Uint8Array, maxOutputBytes: number) => Promise<Uint8Array>;
+}
+
+let customCryptoProvider: EdgeE2eeCryptoProvider | null = null;
+
+export function registerEdgeE2eeCryptoProvider(provider: EdgeE2eeCryptoProvider | null): void {
+  customCryptoProvider = provider;
+}
+
+export function getEdgeE2eeCryptoProvider(): EdgeE2eeCryptoProvider | null {
+  return customCryptoProvider;
+}
+
+export function hasEdgeE2eeCryptoSupport(): boolean {
+  if (customCryptoProvider !== null) {
+    return true;
+  }
+  const subtle = globalThis.crypto?.subtle;
+  return (
+    subtle !== undefined &&
+    typeof subtle.generateKey === "function" &&
+    typeof subtle.deriveBits === "function" &&
+    typeof subtle.importKey === "function" &&
+    typeof subtle.encrypt === "function" &&
+    typeof subtle.decrypt === "function" &&
+    typeof globalThis.DecompressionStream === "function"
+  );
+}
+
 export async function maybeCompressPayload(
   payload: Uint8Array,
   thresholdBytes = EDGE_MUX_COMPRESS_THRESHOLD_BYTES,
 ): Promise<{ readonly bytes: Uint8Array; readonly compressed: boolean }> {
-  if (payload.byteLength < thresholdBytes || typeof CompressionStream === "undefined") {
+  if (payload.byteLength < thresholdBytes) {
+    return { bytes: payload, compressed: false };
+  }
+  const provider = customCryptoProvider;
+  if (provider !== null) {
+    const compressed = await provider.deflateRaw(payload);
+    if (compressed.byteLength >= payload.byteLength) {
+      return { bytes: payload, compressed: false };
+    }
+    return { bytes: compressed, compressed: true };
+  }
+  if (typeof CompressionStream === "undefined") {
     return { bytes: payload, compressed: false };
   }
   const stream = new CompressionStream("deflate-raw");
@@ -159,6 +231,10 @@ export async function decompressPayload(
   payload: Uint8Array,
   maxOutputBytes = EDGE_MUX_MAX_AGGREGATE_BUFFER_BYTES,
 ): Promise<Uint8Array> {
+  const provider = customCryptoProvider;
+  if (provider !== null) {
+    return provider.inflateRaw(payload, maxOutputBytes);
+  }
   if (typeof DecompressionStream === "undefined") {
     throw new Error("DecompressionStream is unavailable in this runtime.");
   }
@@ -370,19 +446,30 @@ function makeCounterNonce(directionByte: number, seq: number): Uint8Array {
 /**
  * 6-digit Short Authentication String (SAS) for out-of-band active-MITM key pinning verification.
  */
+type SessionCipher =
+  | {
+      readonly kind: "webcrypto";
+      readonly sendKey: WebCryptoKey;
+      readonly recvKey: WebCryptoKey;
+    }
+  | {
+      readonly kind: "provider";
+      readonly provider: EdgeE2eeCryptoProvider;
+      readonly sendKey: Uint8Array;
+      readonly recvKey: Uint8Array;
+    };
+
 export async function computeEnvironmentSasCode(
   environmentPublicKeyPem: string,
   clientDpopThumbprint: string,
 ): Promise<string> {
-  const digest = new Uint8Array(
-    await globalThis.crypto.subtle.digest(
-      "SHA-256",
-      toArrayBuffer(
-        textEncoder.encode(`${environmentPublicKeyPem.trim()}\n${clientDpopThumbprint}`),
-      ),
-    ),
-  );
-  const view = new DataView(digest.buffer);
+  const input = textEncoder.encode(`${environmentPublicKeyPem.trim()}\n${clientDpopThumbprint}`);
+  const provider = customCryptoProvider;
+  const digest =
+    provider !== null
+      ? await provider.sha256(input)
+      : new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", toArrayBuffer(input)));
+  const view = new DataView(digest.buffer, digest.byteOffset, digest.byteLength);
   const value = view.getUint32(0, false) % 1_000_000;
   return String(value).padStart(6, "0");
 }
@@ -396,19 +483,16 @@ export class EdgeE2eeSession {
   private lastRecvSeq = -1;
   private readonly sendDir: number;
   private readonly recvDir: number;
-  private readonly sendKey: WebCryptoKey;
-  private readonly recvKey: WebCryptoKey;
+  private readonly cipher: SessionCipher;
   readonly environmentId: string;
 
   private constructor(options: {
     readonly environmentId: string;
     readonly role: "client" | "server";
-    readonly sendKey: WebCryptoKey;
-    readonly recvKey: WebCryptoKey;
+    readonly cipher: SessionCipher;
   }) {
     this.environmentId = options.environmentId;
-    this.sendKey = options.sendKey;
-    this.recvKey = options.recvKey;
+    this.cipher = options.cipher;
     this.sendDir = options.role === "client" ? 1 : 2;
     this.recvDir = options.role === "client" ? 2 : 1;
   }
@@ -423,6 +507,57 @@ export class EdgeE2eeSession {
       readonly expectedEnvironmentPublicKeyPem: string;
     }) => Promise<EdgeE2eeSession>;
   }> {
+    const provider = customCryptoProvider;
+    if (provider !== null) {
+      const ephemeral = await provider.generateP256KeyPair();
+      const clientNonceBytes = provider.randomBytes(16);
+      const init: EdgeE2eeInitMessage = {
+        suite: EDGE_E2EE_SUITE_V1,
+        environmentId: input.environmentId,
+        clientEphemeralPubRaw: Base64Url.encode(ephemeral.publicKeyRaw),
+        clientNonce: Base64Url.encode(clientNonceBytes),
+        ...(input.clientDpopThumbprint ? { clientDpopThumbprint: input.clientDpopThumbprint } : {}),
+      };
+      return {
+        init,
+        complete: async ({ ack, expectedEnvironmentPublicKeyPem }) => {
+          if (ack.suite !== EDGE_E2EE_SUITE_V1 || ack.environmentId !== input.environmentId) {
+            throw new Error("E2EE handshake suite or environmentId mismatch.");
+          }
+          const transcript = buildHandshakeTranscript({
+            suite: ack.suite,
+            environmentId: input.environmentId,
+            clientEphemeralPubRaw: init.clientEphemeralPubRaw,
+            serverEphemeralPubRaw: ack.serverEphemeralPubRaw,
+            clientNonce: init.clientNonce,
+            serverNonce: ack.serverNonce,
+          });
+          const sigBytes = Base64Url.decode(ack.hostSignature);
+          if (sigBytes._tag !== "Success") {
+            throw new Error("Invalid E2EE host signature encoding.");
+          }
+          const spkiDer = normalizePemToDer(expectedEnvironmentPublicKeyPem);
+          const verified = await provider.verifyEd25519Spki(spkiDer, sigBytes.success, transcript);
+          if (!verified) {
+            throw new Error("E2EE host Ed25519 identity signature verification failed.");
+          }
+          const serverPubRaw = Base64Url.decode(ack.serverEphemeralPubRaw);
+          if (serverPubRaw._tag !== "Success") {
+            throw new Error("Invalid server ephemeral public key encoding.");
+          }
+          const sharedBits = await provider.p256Ecdh(ephemeral.privateKeyRaw, serverPubRaw.success);
+          const salt = await provider.sha256(transcript);
+          const c2sKey = await provider.hkdfSha256(sharedBits, salt, textEncoder.encode("c2s"), 32);
+          const s2cKey = await provider.hkdfSha256(sharedBits, salt, textEncoder.encode("s2c"), 32);
+          return new EdgeE2eeSession({
+            environmentId: input.environmentId,
+            role: "client",
+            cipher: { kind: "provider", provider, sendKey: c2sKey, recvKey: s2cKey },
+          });
+        },
+      };
+    }
+
     const ephemeral = await globalThis.crypto.subtle.generateKey(
       { name: "ECDH", namedCurve: "P-256" },
       true,
@@ -481,7 +616,7 @@ export class EdgeE2eeSession {
         return new EdgeE2eeSession({
           environmentId: input.environmentId,
           role: "client",
-          ...keys,
+          cipher: { kind: "webcrypto", ...keys },
         });
       },
     };
@@ -545,7 +680,7 @@ export class EdgeE2eeSession {
       session: new EdgeE2eeSession({
         environmentId: input.environmentId,
         role: "server",
-        ...keys,
+        cipher: { kind: "webcrypto", ...keys },
       }),
     };
   }
@@ -558,13 +693,16 @@ export class EdgeE2eeSession {
     const seq = this.sendSeq++;
     const nonce = makeCounterNonce(this.sendDir, seq);
     const aad = textEncoder.encode(`${this.environmentId}:${channelId}:${seq}`);
-    const ciphertext = new Uint8Array(
-      await globalThis.crypto.subtle.encrypt(
-        { name: "AES-GCM", iv: toArrayBuffer(nonce), additionalData: toArrayBuffer(aad) },
-        this.sendKey,
-        toArrayBuffer(plaintext),
-      ),
-    );
+    const ciphertext =
+      this.cipher.kind === "provider"
+        ? await this.cipher.provider.aes256GcmEncrypt(this.cipher.sendKey, nonce, aad, plaintext)
+        : new Uint8Array(
+            await globalThis.crypto.subtle.encrypt(
+              { name: "AES-GCM", iv: toArrayBuffer(nonce), additionalData: toArrayBuffer(aad) },
+              this.cipher.sendKey,
+              toArrayBuffer(plaintext),
+            ),
+          );
     return {
       version: EDGE_MUX_VERSION,
       type: EdgeMuxFrameType.RPC_DATA,
@@ -586,13 +724,21 @@ export class EdgeE2eeSession {
     }
     const nonce = makeCounterNonce(this.recvDir, frame.seq);
     const aad = textEncoder.encode(`${this.environmentId}:${frame.channelId}:${frame.seq}`);
-    const plaintext = new Uint8Array(
-      await globalThis.crypto.subtle.decrypt(
-        { name: "AES-GCM", iv: toArrayBuffer(nonce), additionalData: toArrayBuffer(aad) },
-        this.recvKey,
-        toArrayBuffer(frame.payload),
-      ),
-    );
+    const plaintext =
+      this.cipher.kind === "provider"
+        ? await this.cipher.provider.aes256GcmDecrypt(
+            this.cipher.recvKey,
+            nonce,
+            aad,
+            frame.payload,
+          )
+        : new Uint8Array(
+            await globalThis.crypto.subtle.decrypt(
+              { name: "AES-GCM", iv: toArrayBuffer(nonce), additionalData: toArrayBuffer(aad) },
+              this.cipher.recvKey,
+              toArrayBuffer(frame.payload),
+            ),
+          );
     this.lastRecvSeq = frame.seq;
     return plaintext;
   }

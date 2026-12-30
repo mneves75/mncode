@@ -793,6 +793,8 @@ describe("makeRelayDeviceRegistrationRequest", () => {
           unregisterDevice: unexpected,
           registerLiveActivity: unexpected,
           getAgentActivitySnapshot,
+          dismissNotification: unexpected,
+          listNotificationDismissals: unexpected,
           resetTokenCache: Effect.void,
         }),
       ).pipe(Layer.merge(layerPersistenceTest));

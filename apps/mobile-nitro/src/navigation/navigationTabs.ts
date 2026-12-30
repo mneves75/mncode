@@ -1,6 +1,6 @@
 import { msg, type Msg } from "gt-i18n";
 
-export const NAVIGATION_TAB_ORDER = ["threads", "pullRequests", "usage", "issues", "bots"] as const;
+export const NAVIGATION_TAB_ORDER = ["threads", "bots", "pullRequests", "usage", "issues"] as const;
 export type NavigationTab = (typeof NAVIGATION_TAB_ORDER)[number];
 
 /** Maximum customizable tabs shown in the bottom bar beside Settings (total 4 tabs + compose). */

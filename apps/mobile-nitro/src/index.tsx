@@ -70,6 +70,7 @@ const appLoad = import("./platform/intlPolyfills.ts")
   .then(() =>
     Promise.all([
       import("@t3tools/client-runtime/connection"),
+      import("./platform/e2eeCrypto.ts"),
       import("./state/environments.ts"),
       import("./state/registry.ts"),
       import("./state/relaySessionRestore.ts"),
@@ -80,12 +81,14 @@ const appLoad = import("./platform/intlPolyfills.ts")
   .then(
     async ([
       { hasRelayRoute },
+      { installNitroE2eeCryptoProvider },
       { environmentCatalog, environmentShell },
       { appAtomRegistry },
       { restoreRelaySession },
       { environmentOperateScopesAtom, threadListEnvironmentsAtom, workspaceStateAtom },
       { environmentProjects, steadyNavigationThreadShellsAtom },
     ]): Promise<AppLoad> => {
+      installNitroE2eeCryptoProvider();
       const prewarmStops: Array<() => void> = [];
       const prewarmedShells = new Set<string>();
       let cloudStarted = false;

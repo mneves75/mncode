@@ -2,7 +2,11 @@
 import * as NodeCrypto from "node:crypto";
 
 import type { BotId } from "@t3tools/contracts/baseSchemas";
-import type { BotNotificationMode, BotQuietHours } from "@t3tools/contracts/botAutomation";
+import type {
+  BotChannelKind,
+  BotNotificationMode,
+  BotQuietHours,
+} from "@t3tools/contracts/botAutomation";
 
 const WORD_SPLIT_RE = /[\s,.;:!?/\\()[\]{}"'`~@#$%^&*+=|<>-]+/u;
 const STOP_WORDS = new Set([
@@ -135,10 +139,42 @@ export function sha256Hex(value: string): string {
 export const telegramSecretKeyFor = (botId: BotId, field: "botToken" | "webhookSecret") =>
   `bot:channel:telegram:${botId}:${field}`;
 
-export const telegramSecretKeysForBot = (botId: BotId): readonly [string, string] => [
-  telegramSecretKeyFor(botId, "botToken"),
-  telegramSecretKeyFor(botId, "webhookSecret"),
+export type ChannelSecretField =
+  | "botToken"
+  | "webhookSecret"
+  | "signingSecret"
+  | "phoneNumberId"
+  | "verifyToken"
+  | "applicationPublicKey"
+  | "webhookUrl";
+
+export const channelSecretKeyFor = (
+  botId: BotId,
+  channelKind: BotChannelKind,
+  field: ChannelSecretField,
+) => `bot:channel:${channelKind}:${botId}:${field}`;
+
+const ALL_CHANNEL_SECRET_FIELDS: ReadonlyArray<ChannelSecretField> = [
+  "botToken",
+  "webhookSecret",
+  "signingSecret",
+  "phoneNumberId",
+  "verifyToken",
+  "applicationPublicKey",
+  "webhookUrl",
 ];
+
+const ALL_CHANNEL_KINDS: ReadonlyArray<BotChannelKind> = [
+  "telegram",
+  "whatsapp",
+  "slack",
+  "discord",
+];
+
+export const allChannelSecretKeysForBot = (botId: BotId): ReadonlyArray<string> =>
+  ALL_CHANNEL_KINDS.flatMap((kind) =>
+    ALL_CHANNEL_SECRET_FIELDS.map((field) => channelSecretKeyFor(botId, kind, field)),
+  );
 
 export function verifySharedSecretConstantTime(
   provided: string | undefined,

@@ -2,6 +2,7 @@ internal import AudioToolbox
 internal import AVFoundation
 internal import Foundation
 internal import NitroModules
+internal import Speech
 internal import UIKit
 
 final class HybridT3Voice: HybridT3VoiceSpec {
@@ -162,7 +163,9 @@ final class HybridT3Voice: HybridT3VoiceSpec {
 
   func isAppleSpeechAvailable() throws -> Bool {
     if #available(iOS 26, *) { return AppleSpeechEngine.isAvailable }
-    return false
+    let status = SFSpeechRecognizer.authorizationStatus()
+    if status == .denied || status == .restricted { return false }
+    return SFSpeechRecognizer()?.isAvailable ?? false
   }
 
   func hasOnDeviceSpeech() throws -> any Promise<Bool> {
@@ -176,20 +179,75 @@ final class HybridT3Voice: HybridT3VoiceSpec {
 
   func prepareAppleSpeech(locale: String) throws -> any Promise<String?> {
     return .async {
-      guard #available(iOS 26, *) else { throw RuntimeError("On-device transcription needs iOS 26") }
-      do {
-        return try await AppleSpeechEngine.prepare(locale)
-      } catch AppleSpeechEngine.Failure.unsupportedLocale {
-        return nil
+      if #available(iOS 26, *) {
+        do {
+          return try await AppleSpeechEngine.prepare(locale)
+        } catch AppleSpeechEngine.Failure.unsupportedLocale {
+          return nil
+        }
       }
+      let authorization = await withCheckedContinuation { continuation in
+        SFSpeechRecognizer.requestAuthorization { status in
+          continuation.resume(returning: status)
+        }
+      }
+      guard authorization == .authorized else { return nil }
+      let requested = Locale(identifier: locale)
+      if let recognizer = SFSpeechRecognizer(locale: requested), recognizer.isAvailable {
+        return requested.identifier
+      }
+      if let fallback = SFSpeechRecognizer(locale: Locale.current), fallback.isAvailable {
+        return Locale.current.identifier
+      }
+      return nil
     }
   }
 
   func transcribeWithAppleSpeech(path: String, locale: String) throws -> any Promise<String> {
     return .async {
-      guard #available(iOS 26, *) else { throw RuntimeError("On-device transcription needs iOS 26") }
-      return try await AppleSpeechEngine.transcribe(locale, file: URL(fileURLWithPath: path))
+      if #available(iOS 26, *) {
+        return try await AppleSpeechEngine.transcribe(locale, file: URL(fileURLWithPath: path))
+      }
+      guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: locale))
+        ?? SFSpeechRecognizer(locale: Locale.current),
+        recognizer.isAvailable
+      else {
+        throw RuntimeError("On-device speech recognition is unavailable")
+      }
+      let request = SFSpeechURLRecognitionRequest(url: URL(fileURLWithPath: path))
+      request.shouldReportPartialResults = false
+      if recognizer.supportsOnDeviceRecognition {
+        request.requiresOnDeviceRecognition = true
+      }
+      let once = SpeechContinuationGuard()
+      return try await withCheckedThrowingContinuation { continuation in
+        let task = recognizer.recognitionTask(with: request) { result, error in
+          if let error {
+            if once.claim() { continuation.resume(throwing: error) }
+            return
+          }
+          if let result, result.isFinal {
+            if once.claim() { continuation.resume(returning: result.bestTranscription.formattedString) }
+          }
+        }
+        if task.isCancelled && once.claim() {
+          continuation.resume(throwing: RuntimeError("Speech recognition cancelled"))
+        }
+      }
     }
+  }
+}
+
+private final class SpeechContinuationGuard: @unchecked Sendable {
+  private let lock = NSLock()
+  private var resumed = false
+
+  func claim() -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    if resumed { return false }
+    resumed = true
+    return true
   }
 }
 

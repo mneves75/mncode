@@ -177,6 +177,11 @@ import { useTheme } from "../../ui/theme.ts";
 import { impactHaptic, isListScrolling, waitForScrollIdle } from "../../ui/uikit.ts";
 import { reviewPrompt } from "../appStore/reviewPrompt.ts";
 import { HostPressurePill } from "./HostPressurePill.tsx";
+import {
+  SafeUnifiedFeedHeader,
+  UnifiedFeedHeader,
+  type UnifiedFeedHeaderProps,
+} from "./UnifiedFeedHeader.tsx";
 import * as Actions from "./threadListActions.ts";
 import { ThreadListSelectionBar } from "./ThreadListSelectionBar.tsx";
 import { ThreadSearchRecents } from "./ThreadSearchRecents.tsx";
@@ -236,6 +241,7 @@ const NO_HARDWARE_COMMANDS: ReadonlyArray<HardwareKeyboardCommand> = [];
 // already holds the right one, so React updates it instead of rebuilding it mid-scroll.
 type Rows = {
   shelfGap: null;
+  unifiedFeed: UnifiedFeedHeaderProps;
   chips: { readonly groups: ReadonlyArray<FilterGroup | ChipButton> };
   group: Parameters<typeof ThreadGroupHeader>[0] & { readonly sidebarPane: boolean };
   thread: ThreadRowData;
@@ -309,6 +315,7 @@ const SHELF_PREFERENCE = {
 
 const chatRenderers: ListRenderers<Rows> = {
   shelfGap: ({ item }) => <View layout={{ height: item.height }} />,
+  unifiedFeed: ({ item }) => <UnifiedFeedHeader {...item.data} />,
   chips: ({ item }) => <MenuChips groups={item.data.groups} inset={20} />,
   group: ({ item }) => <ThreadGroupHeader {...item.data} />,
   thread: ({ item }) => <ThreadListRow {...item.data} />,
@@ -440,6 +447,7 @@ function threadRowCellType(
 
 const rowContent: NonNullable<ListDataSourceConfig<Rows>["isContentEqualByType"]> = {
   shelfGap: () => true,
+  unifiedFeed: (left, right) => left.key === right.key,
   chips: (left, right) => left.key === right.key,
   group: (left, right) =>
     threadGroupHeadingsEqual(left.data.heading, right.data.heading) &&
@@ -1935,7 +1943,44 @@ function ChatsContent() {
           },
         ]
       : [];
-    const next: ListItem<Rows>[] = [...chips, ...statusRow, ...listRows];
+    const unifiedFeedEnvironments = filterEnvironments.map((environment) => ({
+      environmentId: environment.environmentId,
+      name: environment.environmentLabel,
+      connectionState: environment.connectionState,
+    }));
+    const unifiedFeedKey = `unifiedFeed:${environmentFilter}:${unifiedFeedEnvironments
+      .map((env) => `${env.environmentId}:${env.name}:${env.connectionState}`)
+      .join("|")}`;
+    const unifiedFeedRow: ListItem<Rows>[] =
+      !searching && !selectionMode && unifiedFeedEnvironments.length > 0
+        ? [
+            {
+              type: "unifiedFeed",
+              key: unifiedFeedKey,
+              data: {
+                environments: unifiedFeedEnvironments,
+                selectedEnvironmentId: environmentFilter === "all" ? null : environmentFilter,
+                onSelectEnvironment: (environmentId) =>
+                  saveFilters({ environmentId, projectKey: null }),
+                onOpenThread: (environmentId, threadId, title) =>
+                  selectSplitDetail<DetailRoutes, "Thread">(stackNavigation, splitRole, "Thread", {
+                    environmentId,
+                    threadId,
+                    title,
+                    subtitle: "",
+                  }),
+                onOpenNewBot: (environmentId) =>
+                  selectSplitDetail<DetailRoutes, "BotEditor">(
+                    stackNavigation,
+                    splitRole,
+                    "BotEditor",
+                    { environmentId },
+                  ),
+              },
+            },
+          ]
+        : [];
+    const next: ListItem<Rows>[] = [...unifiedFeedRow, ...chips, ...statusRow, ...listRows];
     if (gap > 0) {
       const firstShelf = next.findIndex((row) => row.type === "shelf");
       if (firstShelf >= 0) {
@@ -2004,6 +2049,13 @@ function ChatsContent() {
     hasLegacyArchivedSearch,
     rows,
     inSidebar,
+    filterEnvironments,
+    environmentFilter,
+    searching,
+    selectionMode,
+    saveFilters,
+    splitRole,
+    stackNavigation,
     m,
   ]);
 
@@ -2194,6 +2246,30 @@ function ChatsContent() {
           : {})}
         railCompose
       />
+      {!hasAnyThreads && !searching && !selectionMode ? (
+        <SafeUnifiedFeedHeader
+          environments={filterEnvironments.map((environment) => ({
+            environmentId: environment.environmentId,
+            name: environment.environmentLabel,
+            connectionState: environment.connectionState,
+          }))}
+          selectedEnvironmentId={environmentFilter === "all" ? null : environmentFilter}
+          onSelectEnvironment={(environmentId) => saveFilters({ environmentId, projectKey: null })}
+          onOpenThread={(environmentId, threadId, title) =>
+            selectSplitDetail<DetailRoutes, "Thread">(stackNavigation, splitRole, "Thread", {
+              environmentId,
+              threadId,
+              title,
+              subtitle: "",
+            })
+          }
+          onOpenNewBot={(environmentId) =>
+            selectSplitDetail<DetailRoutes, "BotEditor">(stackNavigation, splitRole, "BotEditor", {
+              environmentId,
+            })
+          }
+        />
+      ) : null}
       {hasAnyThreads ? (
         chatsList
       ) : (

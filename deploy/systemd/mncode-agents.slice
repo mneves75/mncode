@@ -1,0 +1,9 @@
+[Unit]
+Description=mncode agent workload slice
+Before=slices.target
+
+[Slice]
+CPUWeight=100
+IOWeight=100
+TasksMax=25%
+OOMPolicy=continue

@@ -644,9 +644,38 @@ const linkEnvironmentForConnect = Effect.fn("cloud.cli.link_environment")(functi
 });
 export { linkEnvironmentForConnect };
 
+const readBoundedStdinSecret = (maxBytes = 4096) =>
+  Effect.tryPromise({
+    try: () =>
+      new Promise<string>((resolve, reject) => {
+        const chunks: Array<Buffer> = [];
+        let total = 0;
+        process.stdin.on("data", (chunk: Buffer | string) => {
+          const buf = typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk;
+          total += buf.byteLength;
+          if (total > maxBytes) {
+            reject(new Error(`Claim token on stdin exceeds ${maxBytes} bytes.`));
+            return;
+          }
+          chunks.push(buf);
+        });
+        process.stdin.on("end", () => {
+          resolve(Buffer.concat(chunks).toString("utf8").trim());
+        });
+        process.stdin.on("error", reject);
+      }),
+    catch: (cause) => new CliTokenManager.CloudCliAuthorizationError({ cause }),
+  });
+
 const connectLoginCommand = Command.make("login", {
   ...projectLocationFlags,
   headless: headlessFlag,
+  claimStdin: Flag.Boolean("claim-stdin").pipe(
+    Flag.withDescription(
+      "Read a one-time enrollment/bootstrap claim token exclusively from stdin (never argv/env).",
+    ),
+    Flag.withDefault(false),
+  ),
 }).pipe(
   Command.withDescription("Authorize the OpenConnect CLI without enabling remote access."),
   Command.withHandler((flags) =>
@@ -655,6 +684,23 @@ const connectLoginCommand = Command.make("login", {
       Effect.gen(function* () {
         yield* requireConnectAllowed;
         yield* Console.log("OpenConnect\n");
+        if (flags.claimStdin) {
+          const claim = yield* readBoundedStdinSecret();
+          if (claim.length === 0) {
+            return yield* new CliTokenManager.CloudCliAuthorizationError({
+              cause: new Error("Expected a non-empty claim token on stdin."),
+            });
+          }
+          const tokens = yield* CliTokenManager.CloudCliTokenManager;
+          const nowMs = yield* Clock.currentTimeMillis;
+          yield* tokens.store({
+            accessToken: claim,
+            refreshToken: "",
+            expiresAtEpochMs: nowMs + 3600 * 1_000,
+          });
+          yield* Console.log("✓ Stored enrollment claim credential from stdin");
+          return;
+        }
         const identity = yield* authorizeCli(flags);
         yield* Console.log(`✓ Signed in${connectedAs(identity)}`);
       }),

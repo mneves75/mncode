@@ -19,8 +19,10 @@ import * as BotEventRouter from "../../../bots/BotEventRouter.ts";
 import type { BotFactoryCaller, BotMutationOrigin } from "../../../bots/BotFactoryPolicy.ts";
 import * as BotHandoffService from "../../../bots/BotHandoffService.ts";
 import * as BotMemoryService from "../../../bots/BotMemoryService.ts";
+import * as BotRoomService from "../../../bots/BotRoomService.ts";
 import * as BotService from "../../../bots/BotService.ts";
 import * as BotStore from "../../../bots/BotStore.ts";
+import * as BotWorkService from "../../../bots/BotWorkService.ts";
 import * as Relembra from "../../../bots/Relembra.ts";
 import { detectSecretPattern } from "../../../memory/AgentMemoryService.ts";
 import { resolveBotOrigin } from "../../botOrigin.ts";
@@ -787,6 +789,16 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
           case "routines_upsert": {
             const botId = yield* requireBotField(input.botId, "botId");
             yield* assertBotMutable(ctx, botId, "save bot routines");
+            if (
+              typeof input.gateScript === "string" &&
+              input.gateScript.trim().length > 0 &&
+              ctx.runtimeMode !== "full-access"
+            ) {
+              return yield* new OrchestratorMcpFailure({
+                code: "capability_denied",
+                message: "Setting a routine gateScript requires full-access runtime mode.",
+              });
+            }
             const title = yield* requireBotField(input.title, "title");
             const prompt = yield* requireBotField(input.prompt, "prompt");
             const projectId = yield* requireBotField(input.projectId, "projectId");
@@ -809,6 +821,7 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
                     ? {}
                     : { notificationMode: input.notificationMode }),
                   ...(input.endsAt === undefined ? {} : { endsAt: input.endsAt }),
+                  ...(input.gateScript === undefined ? {} : { gateScript: input.gateScript }),
                 },
                 ctx.origin,
               )
@@ -891,5 +904,83 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
         }
       }),
     ),
+  ),
+  bot_work_spawn: McpToolAccess.writesEnvironment((input) =>
+    Effect.gen(function* () {
+      const ctx = yield* resolveBotCallerContext;
+      yield* assertUserStarted(ctx.origin, "spawn worktree workers");
+      if (ctx.callerBotId !== undefined && input.botId !== ctx.callerBotId) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: "A bot may only spawn worktree workers for itself.",
+        });
+      }
+      if (ctx.callerBotId !== undefined) {
+        const store = yield* BotStore.BotStore;
+        const [callerBot, botSettings] = yield* Effect.all([
+          store.getBot(ctx.callerBotId).pipe(Effect.mapError(mapStoreError)),
+          store.getGlobalSettings().pipe(Effect.mapError(mapStoreError)),
+        ]);
+        if (
+          callerBot !== null &&
+          !resolveBotExecutionControls(callerBot, botSettings).useWorkerAgents
+        ) {
+          return yield* new OrchestratorMcpFailure({
+            code: "capability_denied",
+            message:
+              "Worker agent delegation is disabled for this bot. Complete the work directly in this conversation.",
+          });
+        }
+      }
+      const workOpt = yield* Effect.serviceOption(BotWorkService.BotWorkService);
+      if (Option.isNone(workOpt)) {
+        return yield* invalidBot("BotWorkService is unavailable.");
+      }
+      const item = yield* workOpt.value
+        .spawnWorktreeWorker({
+          ...input,
+          parentThreadId: ctx.scope.thread?.threadId ?? input.parentThreadId,
+        })
+        .pipe(Effect.mapError(mapBotError));
+      return { item };
+    }),
+  ),
+  bot_work_list: McpToolAccess.reads((input) =>
+    Effect.gen(function* () {
+      const workOpt = yield* Effect.serviceOption(BotWorkService.BotWorkService);
+      if (Option.isNone(workOpt)) {
+        return { items: [] };
+      }
+      const items = yield* workOpt.value.listWork(input).pipe(Effect.mapError(mapBotError));
+      return { items };
+    }),
+  ),
+  bot_room_create: McpToolAccess.writesEnvironment((input) =>
+    Effect.gen(function* () {
+      const ctx = yield* resolveBotCallerContext;
+      yield* assertUserStarted(ctx.origin, "create bot rooms");
+      if (ctx.callerBotId !== undefined && input.leadBotId !== ctx.callerBotId) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: "A bot may only create rooms where it is the lead bot.",
+        });
+      }
+      const roomsOpt = yield* Effect.serviceOption(BotRoomService.BotRoomService);
+      if (Option.isNone(roomsOpt)) {
+        return yield* invalidBot("BotRoomService is unavailable.");
+      }
+      const room = yield* roomsOpt.value.createRoom(input).pipe(Effect.mapError(mapBotError));
+      return { room };
+    }),
+  ),
+  bot_room_list: McpToolAccess.reads((input) =>
+    Effect.gen(function* () {
+      const roomsOpt = yield* Effect.serviceOption(BotRoomService.BotRoomService);
+      if (Option.isNone(roomsOpt)) {
+        return { rooms: [] };
+      }
+      const rooms = yield* roomsOpt.value.listRooms(input).pipe(Effect.mapError(mapBotError));
+      return { rooms };
+    }),
   ),
 });

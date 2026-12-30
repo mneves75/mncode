@@ -131,6 +131,14 @@ export const RelayDeviceUnregistrationParams = Schema.Struct({
 });
 export type RelayDeviceUnregistrationParams = typeof RelayDeviceUnregistrationParams.Type;
 
+export const RelaySealedPushEnvelope = Schema.Struct({
+  version: Schema.Literal("openconnect-push-v1"),
+  keyId: TrimmedNonEmptyString,
+  nonce: TrimmedNonEmptyString,
+  ciphertext: TrimmedNonEmptyString,
+});
+export type RelaySealedPushEnvelope = typeof RelaySealedPushEnvelope.Type;
+
 export const RelayAgentActivityState = Schema.Struct({
   environmentId: EnvironmentId,
   threadId: ThreadId,
@@ -142,6 +150,11 @@ export const RelayAgentActivityState = Schema.Struct({
   modelTitle: TrimmedNonEmptyString,
   updatedAt: TrimmedNonEmptyString,
   deepLink: TrimmedNonEmptyString,
+  botId: Schema.optional(TrimmedNonEmptyString),
+  botHandle: Schema.optional(TrimmedNonEmptyString),
+  botAvatarUrl: Schema.optional(TrimmedNonEmptyString),
+  notificationEpoch: Schema.optional(Schema.Int),
+  notificationSeq: Schema.optional(Schema.Int),
 });
 export type RelayAgentActivityState = typeof RelayAgentActivityState.Type;
 
@@ -155,6 +168,11 @@ export const RelayAgentActivityAggregateRow = Schema.Struct({
   status: TrimmedNonEmptyString,
   updatedAt: TrimmedNonEmptyString,
   deepLink: TrimmedNonEmptyString,
+  botId: Schema.optional(TrimmedNonEmptyString),
+  botHandle: Schema.optional(TrimmedNonEmptyString),
+  botAvatarUrl: Schema.optional(TrimmedNonEmptyString),
+  notificationEpoch: Schema.optional(Schema.Int),
+  notificationSeq: Schema.optional(Schema.Int),
 });
 export type RelayAgentActivityAggregateRow = typeof RelayAgentActivityAggregateRow.Type;
 
@@ -283,6 +301,7 @@ export const RelayAgentActivityPublishProofPayload = Schema.Struct({
   environmentId: EnvironmentId,
   threadId: ThreadId,
   state: Schema.NullOr(RelayAgentActivityState),
+  sealedPush: Schema.optional(RelaySealedPushEnvelope),
 });
 export type RelayAgentActivityPublishProofPayload =
   typeof RelayAgentActivityPublishProofPayload.Type;
@@ -290,6 +309,9 @@ export type RelayAgentActivityPublishProofPayload =
 export const RelayAgentActivityPublishRequest = Schema.Struct({
   state: Schema.NullOr(RelayAgentActivityState).annotate({
     description: "Current agent-awareness state, or null to remove the published state.",
+  }),
+  sealedPush: Schema.optional(RelaySealedPushEnvelope).annotate({
+    description: "Optional E2EE AES-256-GCM push envelope decrypted by the mobile NSE.",
   }),
   proof: TrimmedNonEmptyString.annotate({
     description: "Environment-signed JWT covering this published activity state.",
@@ -1206,11 +1228,56 @@ export const RelayUnregisterDeviceEndpoint = HttpApiEndpoint.delete(
   },
 ).annotate(OpenApi.Summary, "Unregister a mobile device");
 
+export const RelayPushDismissalRecord = Schema.Struct({
+  environmentId: EnvironmentId,
+  notificationEpoch: Schema.Int,
+  notificationId: TrimmedNonEmptyString,
+  notificationSeq: Schema.Int,
+  dismissedAt: TrimmedNonEmptyString,
+});
+export type RelayPushDismissalRecord = typeof RelayPushDismissalRecord.Type;
+
+export const RelayPushDismissRequest = Schema.Struct({
+  environmentId: EnvironmentId,
+  notificationEpoch: Schema.Int,
+  notificationId: TrimmedNonEmptyString,
+  notificationSeq: Schema.Int,
+});
+export type RelayPushDismissRequest = typeof RelayPushDismissRequest.Type;
+
+export const RelayPushDismissalsResponse = Schema.Struct({
+  dismissals: Schema.Array(RelayPushDismissalRecord),
+});
+export type RelayPushDismissalsResponse = typeof RelayPushDismissalsResponse.Type;
+
+export const RelayDismissNotificationEndpoint = HttpApiEndpoint.post(
+  "dismissNotification",
+  "/v1/mobile/notifications/dismiss",
+  {
+    headers: RelayDpopRequestHeaders,
+    payload: RelayPushDismissRequest,
+    success: RelayOkResponse,
+    error: RelayAuthAndInternalErrors,
+  },
+).annotate(OpenApi.Summary, "Record a cross-device notification dismissal watermark");
+
+export const RelayListNotificationDismissalsEndpoint = HttpApiEndpoint.get(
+  "listNotificationDismissals",
+  "/v1/mobile/notifications/dismissals",
+  {
+    headers: RelayDpopRequestHeaders,
+    success: RelayPushDismissalsResponse,
+    error: RelayAuthAndInternalErrors,
+  },
+).annotate(OpenApi.Summary, "List active cross-device notification dismissal watermarks");
+
 const RelayMobileGroup = HttpApiGroup.make("mobile")
   .add(
     RelayRegisterDeviceEndpoint,
     RelayRegisterLiveActivityEndpoint,
     RelayAgentActivitySnapshotEndpoint,
+    RelayDismissNotificationEndpoint,
+    RelayListNotificationDismissalsEndpoint,
     RelayUnregisterDeviceEndpoint,
   )
   .annotate(OpenApi.Description, "Mobile push-notification and Live Activity registration.")

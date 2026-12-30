@@ -31,6 +31,13 @@ export interface IntentCatalog {
     readonly title: string;
     readonly environmentLabel: string;
   }>;
+  readonly bots?: ReadonlyArray<{
+    readonly environmentId: string;
+    readonly botId: string;
+    readonly handle: string;
+    readonly name: string;
+    readonly environmentLabel: string;
+  }>;
 }
 
 /** Siri and Shortcuts list these; more than this is noise in a picker. */
@@ -51,6 +58,12 @@ export interface IntentCatalogSource {
     readonly environmentId: EnvironmentId;
     readonly id: string;
     readonly title: string;
+  }>;
+  readonly bots?: ReadonlyArray<{
+    readonly environmentId: EnvironmentId;
+    readonly id: string;
+    readonly handle: string;
+    readonly name: string;
   }>;
 }
 
@@ -115,6 +128,20 @@ export function buildIntentCatalog(
               environmentId: task.environmentId,
               taskId: task.id,
               title: task.title,
+              environmentLabel,
+            },
+          ];
+    }),
+    bots: (source.bots ?? []).flatMap((bot) => {
+      const environmentLabel = label(bot.environmentId);
+      return environmentLabel === undefined
+        ? []
+        : [
+            {
+              environmentId: bot.environmentId,
+              botId: bot.id,
+              handle: bot.handle,
+              name: bot.name,
               environmentLabel,
             },
           ];

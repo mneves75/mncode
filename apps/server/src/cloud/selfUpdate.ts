@@ -65,9 +65,12 @@ const isPreflightBlocked = Schema.is(PinnedRuntimePreflightBlockedError);
 export function resolveServerSelfUpdateCapability(input: {
   readonly desktopManaged: boolean;
   readonly launcherManaged: boolean;
+  readonly supervisorManaged?: boolean;
 }): ServerSelfUpdateCapability | null {
   if (input.desktopManaged) return "desktop-managed" as const;
-  return input.launcherManaged ? ("boot-service" as const) : null;
+  return input.launcherManaged || input.supervisorManaged === true
+    ? ("boot-service" as const)
+    : null;
 }
 
 export class ServerSelfUpdate extends Context.Service<

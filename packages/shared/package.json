@@ -237,6 +237,10 @@
       "types": "./src/edgeMux.ts",
       "import": "./src/edgeMux.ts"
     },
+    "./pushSeal": {
+      "types": "./src/pushSeal.ts",
+      "import": "./src/pushSeal.ts"
+    },
     "./originValidation": {
       "types": "./src/originValidation.ts",
       "import": "./src/originValidation.ts"

@@ -26,6 +26,7 @@ import {
   agentActivityText,
   publishAgentActivityWidget,
 } from "../../widgets/agentActivityWidget.ts";
+import { syncPushDismissals } from "./pushDismissals.ts";
 
 export interface PushRegistrationState {
   readonly status: "unknown" | "pending" | "registered" | "failed";
@@ -541,6 +542,7 @@ export function setPushRegistrationSession(next: PushRegistrationSession | null)
     if (state === "active") {
       void refreshPushRegistration();
       void reconcileAgentActivityAndLiveActivities().catch(() => undefined);
+      void syncPushDismissals(readPushSessionClerkToken).catch(() => undefined);
     }
   });
   void refreshPushRegistration();
@@ -548,6 +550,7 @@ export function setPushRegistrationSession(next: PushRegistrationSession | null)
   initialReconcileTimer = setTimeout(() => {
     initialReconcileTimer = null;
     void reconcileAgentActivityAndLiveActivities().catch(() => undefined);
+    void syncPushDismissals(readPushSessionClerkToken).catch(() => undefined);
   }, INITIAL_RECONCILE_DELAY_MS);
 }
 

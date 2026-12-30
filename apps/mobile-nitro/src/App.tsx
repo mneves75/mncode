@@ -24,6 +24,7 @@ import { installStoreUpdateChecks } from "./features/appStore/storeUpdate.ts";
 import { BotsScreen } from "./features/bots/BotsScreen.tsx";
 import { ConnectDeviceApprovalCoordinator } from "./features/connection/ConnectDeviceApprovalCoordinator.tsx";
 import { WelcomeCoordinator } from "./features/connection/WelcomeCoordinator.tsx";
+import { BiometricLockGate } from "./features/security/BiometricLockGate.tsx";
 import { HomeScreen } from "./features/home/HomeScreen.tsx";
 import { IssuesScreen } from "./features/issues/IssuesScreen.tsx";
 import { HardwareKeyboardCommandProvider } from "./features/keyboard/HardwareKeyboardCommandProvider.tsx";
@@ -241,6 +242,7 @@ export function App() {
       <WelcomeCoordinator />
       <GlobalVoiceInputControl />
       <HardwareKeyboardCommandProvider />
+      <BiometricLockGate />
     </RegistryContext.Provider>
   );
 }

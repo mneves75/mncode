@@ -1,7 +1,9 @@
+internal import Compression
 internal import CoreMotion
 internal import CoreText
 internal import CryptoKit
 internal import Foundation
+internal import LocalAuthentication
 internal import Network
 internal import NitroModules
 internal import os
@@ -127,6 +129,158 @@ final class HybridT3Platform: HybridT3PlatformSpec {
     let key = try P256.Signing.PrivateKey(rawRepresentation: privateKey.toData(copyIfNeeded: true))
     let signature = try key.signature(for: signingInput.toData(copyIfNeeded: true))
     return try ArrayBuffer.copy(data: signature.rawRepresentation)
+  }
+
+  private static let ed25519SpkiPrefix: [UInt8] = [
+    0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
+  ]
+
+  func p256Ecdh(privateKey: ArrayBuffer, peerPublicKey: ArrayBuffer) throws -> ArrayBuffer {
+    let priv = try P256.KeyAgreement.PrivateKey(rawRepresentation: privateKey.toData(copyIfNeeded: true))
+    let pub = try P256.KeyAgreement.PublicKey(x963Representation: peerPublicKey.toData(copyIfNeeded: true))
+    let secret = try priv.sharedSecretFromKeyAgreement(with: pub)
+    let bytes = secret.withUnsafeBytes { Data($0) }
+    return try ArrayBuffer.copy(data: bytes)
+  }
+
+  func hkdfSha256(
+    ikm: ArrayBuffer, salt: ArrayBuffer, info: ArrayBuffer, length: Double
+  ) throws -> ArrayBuffer {
+    let outLen = Int(length)
+    guard outLen > 0, outLen <= 255 * 32 else {
+      throw RuntimeError("Invalid HKDF output length \(outLen)")
+    }
+    let key = HKDF<SHA256>.deriveKey(
+      inputKeyMaterial: SymmetricKey(data: ikm.toData(copyIfNeeded: true)),
+      salt: salt.toData(copyIfNeeded: true),
+      info: info.toData(copyIfNeeded: true),
+      outputByteCount: outLen
+    )
+    let out = key.withUnsafeBytes { Data($0) }
+    return try ArrayBuffer.copy(data: out)
+  }
+
+  func aes256GcmEncrypt(
+    key: ArrayBuffer, nonce: ArrayBuffer, aad: ArrayBuffer, plaintext: ArrayBuffer
+  ) throws -> ArrayBuffer {
+    let symKey = SymmetricKey(data: key.toData(copyIfNeeded: true))
+    let gcmNonce = try AES.GCM.Nonce(data: nonce.toData(copyIfNeeded: true))
+    let sealed = try AES.GCM.seal(
+      plaintext.toData(copyIfNeeded: true),
+      using: symKey,
+      nonce: gcmNonce,
+      authenticating: aad.toData(copyIfNeeded: true)
+    )
+    return try ArrayBuffer.copy(data: sealed.ciphertext + sealed.tag)
+  }
+
+  func aes256GcmDecrypt(
+    key: ArrayBuffer, nonce: ArrayBuffer, aad: ArrayBuffer, ciphertextWithTag: ArrayBuffer
+  ) throws -> ArrayBuffer {
+    let raw = ciphertextWithTag.toData(copyIfNeeded: true)
+    guard raw.count >= 16 else {
+      throw RuntimeError("AES-GCM ciphertext too short")
+    }
+    let ciphertext = raw.prefix(raw.count - 16)
+    let tag = raw.suffix(16)
+    let symKey = SymmetricKey(data: key.toData(copyIfNeeded: true))
+    let gcmNonce = try AES.GCM.Nonce(data: nonce.toData(copyIfNeeded: true))
+    let box = try AES.GCM.SealedBox(nonce: gcmNonce, ciphertext: ciphertext, tag: tag)
+    let plaintext = try AES.GCM.open(box, using: symKey, authenticating: aad.toData(copyIfNeeded: true))
+    return try ArrayBuffer.copy(data: plaintext)
+  }
+
+  func verifyEd25519Spki(
+    spkiDer: ArrayBuffer, signature: ArrayBuffer, message: ArrayBuffer
+  ) throws -> Bool {
+    let der = [UInt8](spkiDer.toData(copyIfNeeded: true))
+    guard der.count == Self.ed25519SpkiPrefix.count + 32,
+          Array(der.prefix(Self.ed25519SpkiPrefix.count)) == Self.ed25519SpkiPrefix
+    else {
+      throw RuntimeError("Unsupported Ed25519 SPKI DER key")
+    }
+    let rawKey = Data(der.suffix(32))
+    let pub = try Curve25519.Signing.PublicKey(rawRepresentation: rawKey)
+    return pub.isValidSignature(
+      signature.toData(copyIfNeeded: true),
+      for: message.toData(copyIfNeeded: true)
+    )
+  }
+
+  func deflateRaw(data: ArrayBuffer) throws -> ArrayBuffer {
+    let input = data.toData(copyIfNeeded: true)
+    if input.isEmpty {
+      return try ArrayBuffer.copy(data: Data([0x03, 0x00]))
+    }
+    var capacity = max(64, input.count + 64)
+    while true {
+      var dst = Data(count: capacity)
+      let written = input.withUnsafeBytes { srcPtr in
+        dst.withUnsafeMutableBytes { dstPtr in
+          compression_encode_buffer(
+            dstPtr.bindMemory(to: UInt8.self).baseAddress!,
+            capacity,
+            srcPtr.bindMemory(to: UInt8.self).baseAddress!,
+            input.count,
+            nil,
+            COMPRESSION_ZLIB
+          )
+        }
+      }
+      if written > 0 {
+        dst.count = written
+        return try ArrayBuffer.copy(data: dst)
+      }
+      if capacity >= input.count * 2 + 65_536 {
+        throw RuntimeError("deflateRaw failed")
+      }
+      capacity *= 2
+    }
+  }
+
+  func inflateRaw(data: ArrayBuffer, maxOutputBytes: Double) throws -> ArrayBuffer {
+    let input = data.toData(copyIfNeeded: true)
+    let limit = max(1, Int(maxOutputBytes))
+    var stream = compression_stream(
+      dst_ptr: UnsafeMutablePointer<UInt8>(bitPattern: 1)!,
+      dst_size: 0,
+      src_ptr: UnsafePointer<UInt8>(bitPattern: 1)!,
+      src_size: 0,
+      state: nil
+    )
+    let status = compression_stream_init(&stream, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB)
+    guard status == COMPRESSION_STATUS_OK else {
+      throw RuntimeError("compression_stream_init failed")
+    }
+    defer { compression_stream_destroy(&stream) }
+    var output = Data()
+    let chunkSize = min(65_536, max(1024, limit))
+    var scratch = Data(count: chunkSize)
+    try input.withUnsafeBytes { srcBuf in
+      stream.src_ptr = srcBuf.bindMemory(to: UInt8.self).baseAddress ?? UnsafePointer<UInt8>(bitPattern: 1)!
+      stream.src_size = input.count
+      while true {
+        let outStatus = scratch.withUnsafeMutableBytes { dstBuf -> compression_status in
+          stream.dst_ptr = dstBuf.bindMemory(to: UInt8.self).baseAddress!
+          stream.dst_size = chunkSize
+          return compression_stream_process(&stream, Int32(COMPRESSION_STREAM_FINALIZE.rawValue))
+        }
+        let produced = chunkSize - stream.dst_size
+        if produced > 0 {
+          if output.count + produced > limit {
+            throw RuntimeError("Decompressed payload exceeds max limit (\(limit) bytes)")
+          }
+          output.append(scratch.prefix(produced))
+        }
+        if outStatus == COMPRESSION_STATUS_END {
+          break
+        }
+        if outStatus != COMPRESSION_STATUS_OK {
+          throw RuntimeError("inflateRaw failed")
+        }
+      }
+    }
+    return try ArrayBuffer.copy(data: output)
   }
 
   func readCacheFile(path: String) throws -> any Promise<String?> {
@@ -351,6 +505,37 @@ final class HybridT3Platform: HybridT3PlatformSpec {
 
   func setForegroundSuppressedDeepLink(deepLink: String?) throws {
     T3AppEvents.shared.setForegroundSuppressedDeepLink(deepLink)
+  }
+
+  func monotonicUptimeMs() throws -> Double {
+    ProcessInfo.processInfo.systemUptime * 1_000
+  }
+
+  func authenticateBiometrics(reason: String) throws -> any Promise<Bool> {
+    return .async {
+      let context = LAContext()
+      var error: NSError?
+      guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
+        return false
+      }
+      return await withCheckedContinuation { continuation in
+        context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { success, _ in
+          continuation.resume(returning: success)
+        }
+      }
+    }
+  }
+
+  func setPushSealKey(environmentId: String, base64Key: String?) throws {
+    T3PushKeyStore.setKey(environmentId: environmentId, base64Key: base64Key)
+  }
+
+  func readPushDismissalLedgerJson() throws -> String {
+    T3PushDismissalLedger.readJson()
+  }
+
+  func writePushDismissalLedgerJson(json: String) throws {
+    T3PushDismissalLedger.writeJson(json)
   }
 
   func setAccelerometerListener(

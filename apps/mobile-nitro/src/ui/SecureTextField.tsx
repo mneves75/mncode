@@ -92,7 +92,7 @@ export function SecureTextField(props: {
       <Pressable
         onPress={() => setRevealed((shown) => !shown)}
         accessibilityTitle={revealed ? m(msg("Hide secret")) : m(msg("Show secret"))}
-        layout={{ width: 32, height: FIELD_HEIGHT, justifyContent: "center", alignItems: "center" }}
+        layout={{ width: 44, height: FIELD_HEIGHT, justifyContent: "center", alignItems: "center" }}
       >
         <Icon name={revealed ? "eye.slash" : "eye"} size={17} color={theme.muted} />
       </Pressable>

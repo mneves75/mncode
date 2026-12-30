@@ -485,6 +485,17 @@ export class EnvironmentEdgeCore {
     };
   }
 
+  listActiveLinkedUserIds(environmentPublicKey: string): ReadonlyArray<string> {
+    return this.sql
+      .exec(
+        `SELECT DISTINCT user_id FROM linked_accounts
+         WHERE environment_public_key = ? AND revoked_at IS NULL`,
+        environmentPublicKey,
+      )
+      .toArray()
+      .map((row) => String(row.user_id));
+  }
+
   getPresence(): {
     readonly status: "online" | "offline";
     readonly checkedAt: string;
@@ -1429,6 +1440,22 @@ export class EnvironmentEdgeDO implements DurableObject {
       }
       if (url.pathname === "/internal/hooks/wake") {
         return Response.json(await this.core.drainDueWebhooks(nowMs));
+      }
+      if (url.pathname === "/internal/env-credential/verify") {
+        const body = (await request.json().catch(() => ({}))) as { readonly token?: string };
+        const verified =
+          typeof body.token === "string" && body.token.trim().length > 0
+            ? await this.core.verifyEnvironmentCredential(body.token.trim())
+            : null;
+        if (!verified) {
+          return Response.json({ ok: false }, { status: 401 });
+        }
+        return Response.json({
+          ok: true,
+          environmentId: verified.environmentId,
+          environmentPublicKey: verified.environmentPublicKey,
+          userIds: this.core.listActiveLinkedUserIds(verified.environmentPublicKey),
+        });
       }
       if (
         url.pathname === "/internal/uplink" &&

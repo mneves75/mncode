@@ -15,9 +15,12 @@ import type {
   BotInstructionProposalStatus,
   BotInstructionProposalTarget,
   BotNotificationMode,
+  BotRoom,
   BotRoutineDeliveryMode,
   BotRoutineMetadata,
   BotTodayOverrideState,
+  BotWorkItem,
+  BotWorkStatus,
 } from "@t3tools/contracts/botAutomation";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -100,6 +103,38 @@ interface RoutineMetadataRow {
   readonly updated_at: string;
 }
 
+interface BotRoomRow {
+  readonly id: string;
+  readonly name: string;
+  readonly lead_bot_id: string;
+  readonly thread_id: string | null;
+  readonly participant_bot_ids_json: string;
+  readonly created_at: string;
+  readonly updated_at: string;
+  readonly archived_at: string | null;
+}
+
+interface BotWorkItemRow {
+  readonly id: string;
+  readonly bot_id: string;
+  readonly parent_thread_id: string;
+  readonly worker_thread_id: string;
+  readonly project_id: string;
+  readonly branch_name: string | null;
+  readonly worktree_path: string | null;
+  readonly status: BotWorkStatus;
+  readonly title: string;
+  readonly summary: string | null;
+  readonly pr_url: string | null;
+  readonly created_at: string;
+  readonly updated_at: string;
+  readonly completed_at: string | null;
+}
+
+const BotIdArrayJson = Schema.fromJsonString(Schema.Array(BotId));
+const decodeBotIdArrayJson = Schema.decodeUnknownOption(BotIdArrayJson);
+const encodeBotIdArrayJson = Schema.encodeSync(BotIdArrayJson);
+
 export interface StoredChannelBinding extends BotChannelBinding {
   readonly pairingCodeHash: string | null;
 }
@@ -165,6 +200,36 @@ const toRoutineMetadata = (row: RoutineMetadataRow): BotRoutineMetadata => ({
   notificationMode: row.notification_mode,
   endsAt: row.ends_at === null ? null : (row.ends_at as IsoDateTime),
   escalateAfterSeconds: row.escalate_after_seconds,
+});
+
+const toRoom = (row: BotRoomRow): BotRoom => ({
+  id: row.id,
+  name: row.name,
+  leadBotId: BotId.make(row.lead_bot_id),
+  threadId: row.thread_id === null ? null : ThreadId.make(row.thread_id),
+  participantBotIds: decodeBotIdArrayJson(row.participant_bot_ids_json).pipe((opt) =>
+    opt._tag === "Some" ? opt.value : [],
+  ),
+  createdAt: row.created_at as IsoDateTime,
+  updatedAt: row.updated_at as IsoDateTime,
+  archivedAt: row.archived_at === null ? null : (row.archived_at as IsoDateTime),
+});
+
+const toWorkItem = (row: BotWorkItemRow): BotWorkItem => ({
+  id: row.id,
+  botId: BotId.make(row.bot_id),
+  parentThreadId: ThreadId.make(row.parent_thread_id),
+  workerThreadId: ThreadId.make(row.worker_thread_id),
+  projectId: row.project_id,
+  branchName: row.branch_name,
+  worktreePath: row.worktree_path,
+  status: row.status,
+  title: row.title,
+  summary: row.summary,
+  prUrl: row.pr_url,
+  createdAt: row.created_at as IsoDateTime,
+  updatedAt: row.updated_at as IsoDateTime,
+  completedAt: row.completed_at === null ? null : (row.completed_at as IsoDateTime),
 });
 
 export class BotAutomationStore extends Context.Service<
@@ -269,6 +334,10 @@ export class BotAutomationStore extends Context.Service<
 
     readonly listChannelBindings: (
       botId: BotId,
+      channelKind?: BotChannelKind,
+    ) => Effect.Effect<ReadonlyArray<StoredChannelBinding>, BotAutomationStoreError>;
+    readonly findApprovedBindingsByThread: (
+      threadId: ThreadId,
     ) => Effect.Effect<ReadonlyArray<StoredChannelBinding>, BotAutomationStoreError>;
     readonly countPendingChannelBindings: (
       botId: BotId,
@@ -305,6 +374,27 @@ export class BotAutomationStore extends Context.Service<
       readonly expectedPairingCodeHash?: string | undefined;
       readonly nowIso: string;
     }) => Effect.Effect<boolean, BotAutomationStoreError>;
+
+    readonly listRooms: (input?: {
+      readonly includeArchived?: boolean | undefined;
+      readonly leadBotId?: BotId | undefined;
+    }) => Effect.Effect<ReadonlyArray<BotRoom>, BotAutomationStoreError>;
+    readonly getRoom: (roomId: string) => Effect.Effect<BotRoom | null, BotAutomationStoreError>;
+    readonly upsertRoom: (room: BotRoom) => Effect.Effect<void, BotAutomationStoreError>;
+
+    readonly listWorkItems: (input?: {
+      readonly botId?: BotId | undefined;
+      readonly parentThreadId?: ThreadId | undefined;
+      readonly status?: BotWorkStatus | undefined;
+      readonly limit?: number | undefined;
+    }) => Effect.Effect<ReadonlyArray<BotWorkItem>, BotAutomationStoreError>;
+    readonly getWorkItem: (
+      workId: string,
+    ) => Effect.Effect<BotWorkItem | null, BotAutomationStoreError>;
+    readonly findWorkItemByWorkerThread: (
+      workerThreadId: ThreadId,
+    ) => Effect.Effect<BotWorkItem | null, BotAutomationStoreError>;
+    readonly upsertWorkItem: (item: BotWorkItem) => Effect.Effect<void, BotAutomationStoreError>;
   }
 >()("t3/bots/BotAutomationStore") {}
 
@@ -601,15 +691,35 @@ const make = Effect.gen(function* () {
 
   const listChannelBindings: BotAutomationStore["Service"]["listChannelBindings"] = Effect.fn(
     "BotAutomationStore.listChannelBindings",
-  )(function* (botId) {
-    const rows = yield* sql<ChannelBindingRow>`
-      SELECT * FROM bot_channel_bindings
-      WHERE bot_id = ${botId}
-      ORDER BY updated_at DESC
-      LIMIT 100
-    `.pipe(Effect.mapError(mapError("listChannelBindings")));
+  )(function* (botId, channelKind) {
+    const rows = yield* (
+      channelKind !== undefined
+        ? sql<ChannelBindingRow>`
+            SELECT * FROM bot_channel_bindings
+            WHERE bot_id = ${botId} AND channel_kind = ${channelKind}
+            ORDER BY updated_at DESC
+            LIMIT 100
+          `
+        : sql<ChannelBindingRow>`
+            SELECT * FROM bot_channel_bindings
+            WHERE bot_id = ${botId}
+            ORDER BY updated_at DESC
+            LIMIT 100
+          `
+    ).pipe(Effect.mapError(mapError("listChannelBindings")));
     return rows.map(toBinding);
   });
+
+  const findApprovedBindingsByThread: BotAutomationStore["Service"]["findApprovedBindingsByThread"] =
+    Effect.fn("BotAutomationStore.findApprovedBindingsByThread")(function* (threadId) {
+      const rows = yield* sql<ChannelBindingRow>`
+        SELECT * FROM bot_channel_bindings
+        WHERE thread_id = ${threadId} AND pairing_status = 'approved'
+        ORDER BY updated_at DESC
+        LIMIT 50
+      `.pipe(Effect.mapError(mapError("findApprovedBindingsByThread")));
+      return rows.map(toBinding);
+    });
 
   const countPendingChannelBindings: BotAutomationStore["Service"]["countPendingChannelBindings"] =
     Effect.fn("BotAutomationStore.countPendingChannelBindings")(function* (botId) {
@@ -756,6 +866,130 @@ const make = Effect.gen(function* () {
       return updated.length > 0;
     });
 
+  const listRooms: BotAutomationStore["Service"]["listRooms"] = Effect.fn(
+    "BotAutomationStore.listRooms",
+  )(function* (input) {
+    const includeArchived = input?.includeArchived === true;
+    const leadBotId = input?.leadBotId;
+    const rows = yield* (
+      leadBotId !== undefined && !includeArchived
+        ? sql<BotRoomRow>`
+            SELECT * FROM bot_rooms
+            WHERE lead_bot_id = ${leadBotId} AND archived_at IS NULL
+            ORDER BY updated_at DESC
+            LIMIT 200
+          `
+        : leadBotId !== undefined
+          ? sql<BotRoomRow>`
+              SELECT * FROM bot_rooms
+              WHERE lead_bot_id = ${leadBotId}
+              ORDER BY updated_at DESC
+              LIMIT 200
+            `
+          : !includeArchived
+            ? sql<BotRoomRow>`
+                SELECT * FROM bot_rooms
+                WHERE archived_at IS NULL
+                ORDER BY updated_at DESC
+                LIMIT 200
+              `
+            : sql<BotRoomRow>`
+                SELECT * FROM bot_rooms
+                ORDER BY updated_at DESC
+                LIMIT 200
+              `
+    ).pipe(Effect.mapError(mapError("listRooms")));
+    return rows.map(toRoom);
+  });
+
+  const getRoom: BotAutomationStore["Service"]["getRoom"] = Effect.fn("BotAutomationStore.getRoom")(
+    function* (roomId) {
+      const rows = yield* sql<BotRoomRow>`
+        SELECT * FROM bot_rooms WHERE id = ${roomId} LIMIT 1
+      `.pipe(Effect.mapError(mapError("getRoom")));
+      return rows[0] === undefined ? null : toRoom(rows[0]);
+    },
+  );
+
+  const upsertRoom: BotAutomationStore["Service"]["upsertRoom"] = Effect.fn(
+    "BotAutomationStore.upsertRoom",
+  )(function* (room) {
+    const participantsJson = encodeBotIdArrayJson([...room.participantBotIds]);
+    yield* sql`
+      INSERT INTO bot_rooms (
+        id, name, lead_bot_id, thread_id, participant_bot_ids_json,
+        created_at, updated_at, archived_at
+      ) VALUES (
+        ${room.id}, ${room.name}, ${room.leadBotId}, ${room.threadId}, ${participantsJson},
+        ${room.createdAt}, ${room.updatedAt}, ${room.archivedAt}
+      )
+      ON CONFLICT(id) DO UPDATE SET
+        name = excluded.name,
+        lead_bot_id = excluded.lead_bot_id,
+        thread_id = excluded.thread_id,
+        participant_bot_ids_json = excluded.participant_bot_ids_json,
+        updated_at = excluded.updated_at,
+        archived_at = excluded.archived_at
+    `.pipe(Effect.mapError(mapError("upsertRoom")));
+  });
+
+  const listWorkItems: BotAutomationStore["Service"]["listWorkItems"] = Effect.fn(
+    "BotAutomationStore.listWorkItems",
+  )(function* (input) {
+    const limit = Math.min(Math.max(input?.limit ?? 100, 1), 500);
+    const rows = yield* sql<BotWorkItemRow>`
+      SELECT * FROM bot_work_items
+      WHERE (${input?.botId ?? null} IS NULL OR bot_id = ${input?.botId ?? null})
+        AND (${input?.parentThreadId ?? null} IS NULL OR parent_thread_id = ${input?.parentThreadId ?? null})
+        AND (${input?.status ?? null} IS NULL OR status = ${input?.status ?? null})
+      ORDER BY updated_at DESC
+      LIMIT ${limit}
+    `.pipe(Effect.mapError(mapError("listWorkItems")));
+    return rows.map(toWorkItem);
+  });
+
+  const getWorkItem: BotAutomationStore["Service"]["getWorkItem"] = Effect.fn(
+    "BotAutomationStore.getWorkItem",
+  )(function* (workId) {
+    const rows = yield* sql<BotWorkItemRow>`
+      SELECT * FROM bot_work_items WHERE id = ${workId} LIMIT 1
+    `.pipe(Effect.mapError(mapError("getWorkItem")));
+    return rows[0] === undefined ? null : toWorkItem(rows[0]);
+  });
+
+  const findWorkItemByWorkerThread: BotAutomationStore["Service"]["findWorkItemByWorkerThread"] =
+    Effect.fn("BotAutomationStore.findWorkItemByWorkerThread")(function* (workerThreadId) {
+      const rows = yield* sql<BotWorkItemRow>`
+        SELECT * FROM bot_work_items WHERE worker_thread_id = ${workerThreadId} LIMIT 1
+      `.pipe(Effect.mapError(mapError("findWorkItemByWorkerThread")));
+      return rows[0] === undefined ? null : toWorkItem(rows[0]);
+    });
+
+  const upsertWorkItem: BotAutomationStore["Service"]["upsertWorkItem"] = Effect.fn(
+    "BotAutomationStore.upsertWorkItem",
+  )(function* (item) {
+    yield* sql`
+      INSERT INTO bot_work_items (
+        id, bot_id, parent_thread_id, worker_thread_id, project_id,
+        branch_name, worktree_path, status, title, summary, pr_url,
+        created_at, updated_at, completed_at
+      ) VALUES (
+        ${item.id}, ${item.botId}, ${item.parentThreadId}, ${item.workerThreadId}, ${item.projectId},
+        ${item.branchName}, ${item.worktreePath}, ${item.status}, ${item.title}, ${item.summary}, ${item.prUrl},
+        ${item.createdAt}, ${item.updatedAt}, ${item.completedAt}
+      )
+      ON CONFLICT(id) DO UPDATE SET
+        branch_name = excluded.branch_name,
+        worktree_path = excluded.worktree_path,
+        status = excluded.status,
+        title = excluded.title,
+        summary = excluded.summary,
+        pr_url = excluded.pr_url,
+        updated_at = excluded.updated_at,
+        completed_at = excluded.completed_at
+    `.pipe(Effect.mapError(mapError("upsertWorkItem")));
+  });
+
   return BotAutomationStore.of({
     insertOrGetDelivery,
     getDelivery,
@@ -775,6 +1009,7 @@ const make = Effect.gen(function* () {
     createProposal,
     updateProposalStatus,
     listChannelBindings,
+    findApprovedBindingsByThread,
     countPendingChannelBindings,
     findChannelBinding,
     getChannelBinding,
@@ -783,6 +1018,13 @@ const make = Effect.gen(function* () {
     deleteChannelBindingIfPendingWithHash,
     setChannelBindingThreadIfApproved,
     updateChannelBindingStatus,
+    listRooms,
+    getRoom,
+    upsertRoom,
+    listWorkItems,
+    getWorkItem,
+    findWorkItemByWorkerThread,
+    upsertWorkItem,
   });
 });
 

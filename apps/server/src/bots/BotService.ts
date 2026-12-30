@@ -61,7 +61,7 @@ import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ThreadTurnContext from "../orchestration-v2/ThreadTurnContext.ts";
 import * as ScheduledTaskDispatchHooks from "../scheduledTasks/ScheduledTaskDispatchHooks.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
-import { telegramSecretKeysForBot } from "./BotAutomationPolicy.ts";
+import { allChannelSecretKeysForBot } from "./BotAutomationPolicy.ts";
 import {
   assertHumanInitiatedRoutineMutation,
   checkAutonomousRunBudget,
@@ -911,13 +911,13 @@ const make = Effect.gen(function* () {
               }
             }
             if (Option.isSome(secretStoreOpt)) {
-              const [tokenKey, secretKey] = telegramSecretKeysForBot(botId);
-              yield* Effect.all([
-                secretStoreOpt.value.remove(tokenKey),
-                secretStoreOpt.value.remove(secretKey),
-              ]).pipe(
+              yield* Effect.forEach(
+                allChannelSecretKeysForBot(botId),
+                (key) => secretStoreOpt.value.remove(key),
+                { discard: true },
+              ).pipe(
                 Effect.tapError((cause) =>
-                  Effect.logWarning("Failed clearing Telegram secrets for deleted bot", {
+                  Effect.logWarning("Failed clearing channel secrets for deleted bot", {
                     botId,
                     cause,
                   }),
@@ -926,7 +926,7 @@ const make = Effect.gen(function* () {
                   () =>
                     new BotOperationError({
                       code: "io_error",
-                      message: "Failed clearing Telegram secrets for bot. Retry deletion.",
+                      message: "Failed clearing channel secrets for bot. Retry deletion.",
                     }),
                 ),
               );
@@ -1037,6 +1037,7 @@ const make = Effect.gen(function* () {
         modelSelection,
         runtimeMode: modeOverride?.runtimeMode ?? bot.defaultRuntimeMode ?? DEFAULT_RUNTIME_MODE,
         interactionMode: modeOverride?.interactionMode ?? DEFAULT_PROVIDER_INTERACTION_MODE,
+        ...(input.gateScript === undefined ? {} : { gateScript: input.gateScript }),
         ...(modeOverride?.createdBy === undefined ? {} : { createdBy: modeOverride.createdBy }),
         ...(modeOverride?.creationSource === undefined
           ? {}
@@ -1107,6 +1108,7 @@ const make = Effect.gen(function* () {
       notificationMode: meta.notificationMode,
       endsAt: meta.endsAt,
       escalateAfterSeconds: meta.escalateAfterSeconds,
+      gateScript: finalTaskResult.task.gateScript ?? null,
     };
   });
 
@@ -1389,7 +1391,7 @@ const make = Effect.gen(function* () {
           modelSelection,
           runtimeMode: record.defaultRuntimeMode ?? DEFAULT_RUNTIME_MODE,
           interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
-          workspaceStrategy: { type: "root" },
+          workspaceStrategy: input.workspaceStrategy ?? { type: "root" },
           ...(promptText === undefined
             ? {}
             : {
@@ -1454,7 +1456,9 @@ const make = Effect.gen(function* () {
                   notificationMode: meta.notificationMode,
                   endsAt: meta.endsAt,
                   escalateAfterSeconds: meta.escalateAfterSeconds,
+                  gateScript: task.gateScript ?? null,
                 }),
+            ...(meta === undefined ? { gateScript: task.gateScript ?? null } : {}),
           });
         }
       }

@@ -324,6 +324,10 @@ const Preferences = Schema.Struct({
   openThreadsAtLastUserMessage: Schema.Boolean,
   /** Fill usage limit bars from 0% to 100% used instead of draining remaining allowance. */
   usageLimitsShowUsed: Schema.Boolean,
+  /** Require biometrics or device passcode when returning to the app. */
+  biometricAppLockEnabled: Schema.Boolean,
+  /** Seconds in background before biometric lock triggers again. */
+  biometricLockGraceSeconds: Schema.Number,
 });
 export type Preferences = typeof Preferences.Type;
 
@@ -390,6 +394,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   resizeImageAttachments: true,
   openThreadsAtLastUserMessage: false,
   usageLimitsShowUsed: false,
+  biometricAppLockEnabled: false,
+  biometricLockGraceSeconds: 60,
 };
 
 const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
@@ -679,6 +685,16 @@ export function decodePreferences(raw: string | undefined): Preferences {
       record.usageLimitsShowUsed,
       DEFAULT_PREFERENCES.usageLimitsShowUsed,
     ),
+    biometricAppLockEnabled: boolOr(
+      record.biometricAppLockEnabled,
+      DEFAULT_PREFERENCES.biometricAppLockEnabled,
+    ),
+    biometricLockGraceSeconds:
+      typeof record.biometricLockGraceSeconds === "number" &&
+      Number.isFinite(record.biometricLockGraceSeconds) &&
+      record.biometricLockGraceSeconds >= 0
+        ? Math.round(record.biometricLockGraceSeconds)
+        : DEFAULT_PREFERENCES.biometricLockGraceSeconds,
   };
 }
 

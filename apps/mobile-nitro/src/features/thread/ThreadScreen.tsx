@@ -1,4 +1,6 @@
 import { resolveThreadRequest } from "@t3tools/client-runtime/state/thread-status";
+import { resolveStickyApprovalDock } from "@t3tools/client-runtime/state/approval-dock";
+import type { ThreadPendingApproval } from "@t3tools/client-runtime/state/thread-requests";
 import { cutOffRun } from "@t3tools/client-runtime/state/thread-history-merge";
 import { hasPendingMergeBack } from "@t3tools/client-runtime/state/thread-workflows";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
@@ -518,9 +520,25 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   const titleMenu = useThreadTitleMenu(environmentId, inspectorPreview ? null : shell);
   const providers = useAtomValue(serverEnvironment.providersValueAtom(environmentId));
   const requests = useAtomValue(environmentThreadDetails.pendingRequestsAtom(threadRef));
+  const connectionPhase = useAtomValue(environmentPresentations.connectionPhaseAtom(environmentId));
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const approval = requests?.approvals[0] ?? null;
   const userInput = requests?.userInputs[0] ?? null;
+  const [composerFocused, setComposerFocused] = useState(false);
+  const [retainedApproval, setRetainedApproval] = useState<ThreadPendingApproval | null>(null);
+  if (approval !== null && retainedApproval?.requestId !== approval.requestId) {
+    setRetainedApproval(approval);
+  } else if (approval === null && connectionPhase === "connected" && retainedApproval !== null) {
+    setRetainedApproval(null);
+  }
+  const approvalDock = resolveStickyApprovalDock({
+    approvals: requests?.approvals ?? [],
+    userInputs: requests?.userInputs ?? [],
+    composerFocused,
+    retainedApproval,
+    connectionPhase,
+  });
+  const displayedApproval = approvalDock?.kind === "approval" ? approvalDock.approval : null;
   const runControls = useThreadRunControls(threadRef);
   const guestShare = useThreadGuestShare(threadRef);
 
@@ -1323,16 +1341,16 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   const composerRun = useMemo(
     () => ({
       controls: runControls,
-      userInput: approval === null ? userInput : null,
+      userInput: displayedApproval === null ? userInput : null,
       approvals: composerApprovals,
-      promptSuggestion: approval === null && userInput === null ? promptSuggestion : null,
+      promptSuggestion: displayedApproval === null && userInput === null ? promptSuggestion : null,
       onStop: stableStop,
       onResume: stableResume,
       onBackgroundWorkRefusal: showBackgroundWork,
     }),
     [
-      approval,
       composerApprovals,
+      displayedApproval,
       promptSuggestion,
       runControls,
       showBackgroundWork,
@@ -1381,19 +1399,60 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
           onOpenAgents={canUseInspectorColumn ? toggleAgentsInspector : undefined}
         />
         <PendingReviewComments threadRef={threadRef} onOpenReview={openThreadReview} />
-        {approval ? (
-          <PendingApprovalCard
-            key={approval.requestId}
-            threadRef={threadRef}
-            approval={approval}
-            canOperate={canOperate}
-          />
+        {approvalDock?.kind === "approval" ? (
+          approvalDock.deferredByTyping ? (
+            <View
+              key={`dock:${approvalDock.approval.requestId}`}
+              layout={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
+                paddingLeft: 14,
+                paddingRight: 10,
+                paddingTop: 8,
+                paddingBottom: 8,
+                borderWidth: 1,
+              }}
+              style={{
+                background: theme.cardAlt,
+                cornerRadius: 14,
+                borderColor: theme.border,
+              }}
+            >
+              <Text
+                fontSize={13}
+                fontWeight="semibold"
+                color={theme.foreground}
+                layout={{ flex: 1 }}
+              >
+                {approvalDock.totalCount > 1
+                  ? m(msg`Approval needed (1 of ${{ count: approvalDock.totalCount }})`)
+                  : m(msg("Approval needed"))}
+              </Text>
+              <Button
+                compact
+                tone="primary"
+                label={m(msg("Review"))}
+                onPress={() => setComposerFocused(false)}
+              />
+            </View>
+          ) : (
+            <PendingApprovalCard
+              key={approvalDock.approval.requestId}
+              threadRef={threadRef}
+              approval={approvalDock.approval}
+              canOperate={canOperate}
+              totalCount={approvalDock.totalCount}
+              retained={approvalDock.retained}
+            />
+          )
         ) : null}
       </>
     ),
     [
       accessory,
-      approval,
+      approvalDock,
       backgroundTasks.length,
       canOperate,
       canUseInspectorColumn,
@@ -1406,6 +1465,10 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
       runControls.queuedCount,
       shell,
       sideChatsShown,
+      theme.border,
+      theme.cardAlt,
+      theme.foreground,
+      m,
       threadRef,
       toggleAgentsInspector,
     ],
@@ -1618,6 +1681,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
             workspaceMissing={missingWorkspace !== null}
             run={composerRun}
             accessory={composerAccessory}
+            onFocusChange={setComposerFocused}
           />
         )}
       </KeyboardInset>

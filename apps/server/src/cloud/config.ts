@@ -22,6 +22,7 @@ export const AGENT_ACTIVITY_PENDING_REMOVALS_SECRET = "cloud-agent-activity-pend
 export const HOLD_WEBHOOKS_WHILE_OFFLINE_SECRET = "cloud-hold-webhooks-while-offline";
 export const CLOUD_LINK_REVOKED = "cloud-link-revoked";
 export const CLOUD_HOST_REQUEST_SECRET = "cloud-host-request";
+export const PUSH_SEAL_KEY_SECRET = "cloud-push-seal-key";
 
 export const encodeEndpointRuntimeConfigJson = Schema.encodeEffect(
   Schema.fromJsonString(RelayManagedEndpointRuntimeConfig),

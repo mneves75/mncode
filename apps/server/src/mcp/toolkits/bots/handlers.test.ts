@@ -725,6 +725,79 @@ echo '{"ok":true,"data":{"text":"scoped-marker"}}'
             )) as { code?: string };
             assert.equal(blockedHandoff.code, "capability_denied");
 
+            // C2: bot_work_spawn and bot_room_create enforce origin, self-bot, and useWorkerAgents guards.
+            const blockedWorkDisabled = (yield* callBotTool(
+              "bot_work_spawn",
+              {
+                botId: workerA.id,
+                parentThreadId: ThreadId.make("t-worker-a-main"),
+                projectId: projA,
+                title: "Worker",
+                prompt: "Do work",
+              },
+              threadCallerScope(ThreadId.make("t-worker-a-main")),
+            )) as { code?: string };
+            assert.equal(blockedWorkDisabled.code, "capability_denied");
+
+            const blockedWorkCrossBot = (yield* callBotTool(
+              "bot_work_spawn",
+              {
+                botId: workerB.id,
+                parentThreadId: ThreadId.make("t-worker-a-main"),
+                projectId: projA,
+                title: "Worker",
+                prompt: "Do work",
+              },
+              threadCallerScope(ThreadId.make("t-worker-a-main")),
+            )) as { code?: string };
+            assert.equal(blockedWorkCrossBot.code, "invalid_request");
+
+            const blockedWorkRoutine = (yield* callBotTool(
+              "bot_work_spawn",
+              {
+                botId: hatch.id,
+                parentThreadId: ThreadId.make("t-hatch-routine"),
+                projectId: projA,
+                title: "Worker",
+                prompt: "Do work",
+              },
+              threadCallerScope(ThreadId.make("t-hatch-routine")),
+            )) as { code?: string };
+            assert.equal(blockedWorkRoutine.code, "invalid_request");
+
+            const blockedRoomCrossBot = (yield* callBotTool(
+              "bot_room_create",
+              { name: "Cross", leadBotId: workerB.id },
+              threadCallerScope(ThreadId.make("t-worker-a-main")),
+            )) as { code?: string };
+            assert.equal(blockedRoomCrossBot.code, "invalid_request");
+
+            const blockedRoomRoutine = (yield* callBotTool(
+              "bot_room_create",
+              { name: "Routine", leadBotId: hatch.id },
+              threadCallerScope(ThreadId.make("t-hatch-routine")),
+            )) as { code?: string };
+            assert.equal(blockedRoomRoutine.code, "invalid_request");
+
+            // N2: setting gateScript via routines_upsert requires full-access runtime mode.
+            const blockedGateScript = (yield* callBotTool(
+              "bot_manage",
+              {
+                action: "routines_upsert",
+                botId: hatch.id,
+                title: "Gated",
+                prompt: "Check",
+                projectId: projA,
+                schedule: { type: "interval", everyMs: 60 * 60_000 },
+                gateScript: "echo hi",
+              },
+              {
+                ...threadCallerScope(ThreadId.make("t-user-approval")),
+                runtimeModeCeiling: "approval-required",
+              },
+            )) as { code?: string };
+            assert.equal(blockedGateScript.code, "capability_denied");
+
             // bot_create must forward explicit execution controls rather than dropping them.
             const createdDirect = (yield* callBotTool(
               "bot_create",

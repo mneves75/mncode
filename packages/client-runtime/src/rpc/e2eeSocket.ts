@@ -10,6 +10,7 @@ import {
   EdgeMuxFrameType,
   encodeEdgeMuxFrame,
   encodeJsonPayload,
+  hasEdgeE2eeCryptoSupport,
   unpackBatchPayloads,
 } from "@t3tools/shared/edgeMux";
 import type * as Socket from "effect/socket/Socket";
@@ -28,19 +29,10 @@ export interface OpenConnectE2eeSocketOptions {
 
 /**
  * Returns true when the current JS runtime provides native WebCrypto P-256 ECDH/AES-GCM
- * and DecompressionStream needed by `t3-rpc-v2` blind E2EE (browsers, Electron, Node; false on Hermes).
+ * and DecompressionStream, or has registered a native `EdgeE2eeCryptoProvider` (e.g. Hermes).
  */
 export function supportsOpenConnectE2eeRuntime(): boolean {
-  const subtle = globalThis.crypto?.subtle;
-  return (
-    subtle !== undefined &&
-    typeof subtle.generateKey === "function" &&
-    typeof subtle.deriveBits === "function" &&
-    typeof subtle.importKey === "function" &&
-    typeof subtle.encrypt === "function" &&
-    typeof subtle.decrypt === "function" &&
-    typeof globalThis.DecompressionStream === "function"
-  );
+  return hasEdgeE2eeCryptoSupport();
 }
 
 type SocketEventType = "open" | "message" | "error" | "close";

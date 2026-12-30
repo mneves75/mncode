@@ -43,6 +43,7 @@ import type { LegendListRef } from "@legendapp/list/react-native";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
 import { THREAD_LIST_ROW_LAYOUT } from "./threadListAnimations";
 import { useAtomValue } from "@effect/atom-react";
+import { StackActions, useNavigation } from "@react-navigation/native";
 import { use, useMemo, useRef, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { GestureDetector, useNativeGesture } from "react-native-gesture-handler";
@@ -88,6 +89,7 @@ import { useThreadJumpShortcuts } from "../keyboard/threadKeyboardShortcuts";
 import { requestThreadSearchMatchJump } from "@t3tools/client-runtime/thread-message-jump";
 import { useThreadListSearchMatches } from "./useThreadListSearchMatches";
 import { ThreadSearchStatusBar } from "./ThreadSearchStatusBar";
+import { UnifiedFeedHeader } from "./UnifiedFeedHeader";
 import { useArchivedThreadSnapshots } from "../archive/useArchivedThreadSnapshots";
 import { useHomeListOptions } from "../home/home-list-options";
 import { useAtomValueWhileVisible } from "../home/home-route-visibility";
@@ -197,6 +199,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   const barInset = useBarInset();
   const { fabSize } = useAndroidControlSizing();
   const workspace = useWorkspaceTabControls();
+  const navigation = useNavigation();
   const listRef = useRef<LegendListRef>(null);
   const projects = useProjects();
   const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
@@ -1096,6 +1099,30 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                       onChange={setSearchStatusFilter}
                       className="pb-2"
                     />
+                  ) : !selectionMode ? (
+                    <UnifiedFeedHeader
+                      environments={workspaceEnvironments
+                        .filter((environment) => environment.isEnabled)
+                        .map((environment) => ({
+                          environmentId: environment.environmentId,
+                          name:
+                            environmentLabelsById.get(environment.environmentId) ??
+                            environment.environmentLabel,
+                          connectionState: environment.connectionState,
+                        }))}
+                      selectedEnvironmentId={options.selectedEnvironmentId}
+                      onSelectEnvironment={(environmentId) =>
+                        setSelectedEnvironmentId(environmentId)
+                      }
+                      onOpenThread={(environmentId, threadId) =>
+                        props.onOpenThread({ environmentId, threadId })
+                      }
+                      onOpenNewBot={(environmentId) =>
+                        navigation.dispatch(
+                          StackActions.push("BotEditor", { environmentId: String(environmentId) }),
+                        )
+                      }
+                    />
                   ) : undefined
                 }
                 ListEmptyComponent={listEmpty}
@@ -1135,6 +1162,28 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             value={searchStatusFilter}
             onChange={setSearchStatusFilter}
             className="px-3 pt-3"
+          />
+        ) : !selectionMode ? (
+          <UnifiedFeedHeader
+            environments={workspaceEnvironments
+              .filter((environment) => environment.isEnabled)
+              .map((environment) => ({
+                environmentId: environment.environmentId,
+                name:
+                  environmentLabelsById.get(environment.environmentId) ??
+                  environment.environmentLabel,
+                connectionState: environment.connectionState,
+              }))}
+            selectedEnvironmentId={options.selectedEnvironmentId}
+            onSelectEnvironment={(environmentId) => setSelectedEnvironmentId(environmentId)}
+            onOpenThread={(environmentId, threadId) =>
+              props.onOpenThread({ environmentId, threadId })
+            }
+            onOpenNewBot={(environmentId) =>
+              navigation.dispatch(
+                StackActions.push("BotEditor", { environmentId: String(environmentId) }),
+              )
+            }
           />
         ) : null}
         <View className="flex-1">

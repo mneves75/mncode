@@ -46,6 +46,7 @@ import com.margelo.nitro.core.Callback
 import com.margelo.nitro.core.Promise
 import com.margelo.nitro.core.callAndForget
 import com.margelo.nitro.renderer.AndroidHost
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.math.BigInteger
@@ -65,17 +66,23 @@ import java.security.spec.ECParameterSpec
 import java.security.spec.ECPoint
 import java.security.spec.ECPrivateKeySpec
 import java.security.spec.ECPublicKeySpec
+import java.security.spec.X509EncodedKeySpec
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.zip.Deflater
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
+import java.util.zip.Inflater
 import javax.crypto.Cipher
+import javax.crypto.KeyAgreement
 import javax.crypto.KeyGenerator
+import javax.crypto.Mac
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -166,6 +173,129 @@ class HybridT3Platform : HybridT3PlatformSpec() {
     signer.initSign(privateKey(privateKey))
     signer.update(signingInput.toByteArray())
     return ArrayBuffer.copy(ByteBuffer.wrap(derToRaw(signer.sign())))
+  }
+
+  override fun p256Ecdh(privateKey: ArrayBuffer, peerPublicKey: ArrayBuffer): ArrayBuffer {
+    val point = peerPublicKey.toByteArray()
+    require(point.size == 65 && point[0] == 0x04.toByte()) { "Invalid P-256 public key" }
+    val pub = KeyFactory.getInstance("EC").generatePublic(
+      ECPublicKeySpec(
+        ECPoint(BigInteger(1, point.copyOfRange(1, 33)), BigInteger(1, point.copyOfRange(33, 65))),
+        P256,
+      ),
+    )
+    val agreement = KeyAgreement.getInstance("ECDH")
+    agreement.init(privateKey(privateKey))
+    agreement.doPhase(pub, true)
+    return ArrayBuffer.copy(ByteBuffer.wrap(agreement.generateSecret()))
+  }
+
+  override fun hkdfSha256(
+    ikm: ArrayBuffer,
+    salt: ArrayBuffer,
+    info: ArrayBuffer,
+    length: Double,
+  ): ArrayBuffer {
+    val outLen = length.toInt()
+    require(outLen in 1..(255 * 32)) { "Invalid HKDF output length $outLen" }
+    val saltBytes = salt.toByteArray().let { if (it.isEmpty()) ByteArray(32) else it }
+    val extract = Mac.getInstance("HmacSHA256")
+    extract.init(SecretKeySpec(saltBytes, "HmacSHA256"))
+    val prk = extract.doFinal(ikm.toByteArray())
+    val expand = Mac.getInstance("HmacSHA256")
+    expand.init(SecretKeySpec(prk, "HmacSHA256"))
+    val infoBytes = info.toByteArray()
+    val output = ByteArray(outLen)
+    var previous = ByteArray(0)
+    var offset = 0
+    var counter = 1
+    while (offset < outLen) {
+      expand.reset()
+      expand.update(previous)
+      expand.update(infoBytes)
+      expand.update(counter.toByte())
+      previous = expand.doFinal()
+      val copy = minOf(previous.size, outLen - offset)
+      System.arraycopy(previous, 0, output, offset, copy)
+      offset += copy
+      counter += 1
+    }
+    return ArrayBuffer.copy(ByteBuffer.wrap(output))
+  }
+
+  override fun aes256GcmEncrypt(
+    key: ArrayBuffer,
+    nonce: ArrayBuffer,
+    aad: ArrayBuffer,
+    plaintext: ArrayBuffer,
+  ): ArrayBuffer {
+    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+    cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key.toByteArray(), "AES"), GCMParameterSpec(128, nonce.toByteArray()))
+    cipher.updateAAD(aad.toByteArray())
+    return ArrayBuffer.copy(ByteBuffer.wrap(cipher.doFinal(plaintext.toByteArray())))
+  }
+
+  override fun aes256GcmDecrypt(
+    key: ArrayBuffer,
+    nonce: ArrayBuffer,
+    aad: ArrayBuffer,
+    ciphertextWithTag: ArrayBuffer,
+  ): ArrayBuffer {
+    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+    cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key.toByteArray(), "AES"), GCMParameterSpec(128, nonce.toByteArray()))
+    cipher.updateAAD(aad.toByteArray())
+    return ArrayBuffer.copy(ByteBuffer.wrap(cipher.doFinal(ciphertextWithTag.toByteArray())))
+  }
+
+  override fun verifyEd25519Spki(
+    spkiDer: ArrayBuffer,
+    signature: ArrayBuffer,
+    message: ArrayBuffer,
+  ): Boolean {
+    val pub = KeyFactory.getInstance("Ed25519").generatePublic(X509EncodedKeySpec(spkiDer.toByteArray()))
+    val verifier = Signature.getInstance("Ed25519")
+    verifier.initVerify(pub)
+    verifier.update(message.toByteArray())
+    return verifier.verify(signature.toByteArray())
+  }
+
+  override fun deflateRaw(data: ArrayBuffer): ArrayBuffer {
+    val deflater = Deflater(Deflater.DEFAULT_COMPRESSION, true)
+    try {
+      deflater.setInput(data.toByteArray())
+      deflater.finish()
+      val out = ByteArrayOutputStream()
+      val buf = ByteArray(8192)
+      while (!deflater.finished()) {
+        val count = deflater.deflate(buf)
+        if (count > 0) out.write(buf, 0, count)
+      }
+      return ArrayBuffer.copy(ByteBuffer.wrap(out.toByteArray()))
+    } finally {
+      deflater.end()
+    }
+  }
+
+  override fun inflateRaw(data: ArrayBuffer, maxOutputBytes: Double): ArrayBuffer {
+    val limit = maxOf(1, maxOutputBytes.toInt())
+    val inflater = Inflater(true)
+    try {
+      inflater.setInput(data.toByteArray())
+      val out = ByteArrayOutputStream()
+      val buf = ByteArray(8192)
+      while (!inflater.finished()) {
+        val count = inflater.inflate(buf)
+        if (count > 0) {
+          require(out.size() + count <= limit) { "Decompressed payload exceeds max limit ($limit bytes)" }
+          out.write(buf, 0, count)
+        } else if (inflater.needsInput() || inflater.needsDictionary()) {
+          break
+        }
+      }
+      return ArrayBuffer.copy(ByteBuffer.wrap(out.toByteArray()))
+    } finally {
+      inflater.end()
+    }
   }
 
   override fun readCacheFile(path: String): Promise<String?> =
@@ -673,6 +803,28 @@ class HybridT3Platform : HybridT3PlatformSpec() {
     return manager.requestPinAppWidget(provider, null, callback)
   }
 
+  override fun monotonicUptimeMs(): Double = SystemClock.elapsedRealtime().toDouble()
+
+  override fun authenticateBiometrics(reason: String): Promise<Boolean> = Promise.resolved(false)
+
+  override fun setPushSealKey(environmentId: String, base64Key: String?) {
+    val keyName = "t3.push.sealKey.$environmentId"
+    if (base64Key.isNullOrEmpty()) removeSecureItem(keyName)
+    else setSecureItem(keyName, base64Key)
+    val prefs = AndroidHost.context.getSharedPreferences(PUSH_PREFS, Context.MODE_PRIVATE)
+    prefs.edit().remove("key.$environmentId").apply()
+  }
+
+  override fun readPushDismissalLedgerJson(): String {
+    val prefs = AndroidHost.context.getSharedPreferences(PUSH_PREFS, Context.MODE_PRIVATE)
+    return prefs.getString(KEY_DISMISSAL_LEDGER, "[]") ?: "[]"
+  }
+
+  override fun writePushDismissalLedgerJson(json: String) {
+    val prefs = AndroidHost.context.getSharedPreferences(PUSH_PREFS, Context.MODE_PRIVATE)
+    prefs.edit().putString(KEY_DISMISSAL_LEDGER, json).apply()
+  }
+
   private fun privateKey(scalar: ArrayBuffer) =
     KeyFactory.getInstance("EC").generatePrivate(ECPrivateKeySpec(BigInteger(1, scalar.toByteArray()), P256))
 
@@ -682,6 +834,8 @@ class HybridT3Platform : HybridT3PlatformSpec() {
     const val EXTRA_PINNED_WIDGET_KEY = "com.t3tools.nitrotrial.PINNED_WIDGET_KEY"
     private const val STARTUP_TAG = "T3Startup"
     private const val PERMS_PREFS = "com.t3tools.nitrotrial.permissions"
+    private const val PUSH_PREFS = "com.t3tools.nitrotrial.push"
+    private const val KEY_DISMISSAL_LEDGER = "dismissal_ledger_v1"
     private const val KEY_ASKED_NOTIF = "asked_post_notifications"
     private val DIGESTS = setOf("MD5", "SHA-1", "SHA-256", "SHA-384", "SHA-512")
     private val mainHandler = Handler(Looper.getMainLooper())

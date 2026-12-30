@@ -39,10 +39,15 @@ import {
 } from "@t3tools/client-runtime/text-paste";
 import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { CommandId, MessageId } from "@t3tools/contracts/baseSchemas";
 import {
   type ChatAttachment,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
 } from "@t3tools/contracts/chatAttachment";
+import {
+  DEFAULT_PROVIDER_INTERACTION_MODE,
+  DEFAULT_RUNTIME_MODE,
+} from "@t3tools/contracts/providerPolicy";
 import type {
   ComposerContextRecord,
   OrchestrationMessageContext,
@@ -143,6 +148,8 @@ import { projectEnvironment } from "../../state/projects.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { preferencesAtom, savePreferences } from "../../state/preferences.ts";
 import { getNativeVoice } from "../../state/voice.ts";
+import { enqueueThreadReply } from "../../state/threadOutbox.ts";
+import { randomUUID } from "../../platform/native.ts";
 import { serverEnvironment, useEnvironmentScope } from "../../state/server.ts";
 import { declineForSend } from "../../state/threadRequests.ts";
 import {
@@ -1368,6 +1375,52 @@ export const Composer = memo(function Composer(props: {
       if (!isCurrentQueuedRunEdit(props.threadRef, queuedEdit)) return;
       const failure = await saveQueuedRunEdit(props.threadRef, text, sending, records);
       if (failure !== null) setError(failure);
+      return;
+    }
+    if (!connected && threadCommand && !sideChat && approvals.length === 0) {
+      const reviewComments = takeReviewComments(
+        props.threadRef,
+        text,
+        sendingReviewCommentIds,
+        records.length,
+      );
+      const mergedRecords = [...records, ...(reviewComments.context?.records ?? [])];
+      const threadSnapshot = appAtomRegistry.get(
+        environmentThreadDetails.threadAtom(props.threadRef),
+      );
+      const queued = await enqueueThreadReply({
+        environmentId,
+        threadId: props.threadRef.threadId,
+        messageId: MessageId.make(randomUUID()),
+        commandId: CommandId.make(randomUUID()),
+        text: reviewComments.text,
+        attachments: sending,
+        modelSelection: picks.selection ?? null,
+        runtimeMode:
+          picks.runtimeMode ??
+          threadSnapshot?.projection.thread.runtimeMode ??
+          DEFAULT_RUNTIME_MODE,
+        interactionMode:
+          threadSnapshot?.projection.thread.interactionMode ?? DEFAULT_PROVIDER_INTERACTION_MODE,
+        dispatchMode: followUp ?? (controls?.busy ? followUpBehavior : "auto"),
+        ...(mergedRecords.length > 0 ? { context: { version: 1, records: mergedRecords } } : {}),
+        ...(freshSession && local.offersFreshSession ? { freshContext: true } : {}),
+        createdAt: new Date().toISOString(),
+      });
+      if (queued === null || queued === "removed") {
+        setError(
+          queued === "removed"
+            ? m(msg("This server was removed."))
+            : m(msg("Could not queue message while offline.")),
+        );
+        reviewComments.restore();
+        return;
+      }
+      if (readComposerDraft(draftKey).text === typed) clearDraft();
+      reviewComments.commit();
+      takeDraftAttachments(draftKey, environmentId, sending)();
+      editor.current?.blur();
+      void flushComposerDrafts();
       return;
     }
     let references: ReadonlyArray<ChatAttachment> = [];
