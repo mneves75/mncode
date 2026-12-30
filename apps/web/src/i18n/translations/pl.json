@@ -12891,6 +12891,7 @@
   "e65136ce506339f5": "All selected connected environments must support restart continuation.",
   "2bcccc63d8bf9734": "Reset continue threads after restarts to default",
   "b5b959829272bd53": "Gdy ten komputer jest przeciążony, wysyłaj nowe zadania do mniej obciążonego połączonego komputera z tym samym repozytorium.",
+  "c319fad358426448": "Gałąź i pliki na komputerze docelowym mogą być inne.",
   "c115963783d88657": "Przywróć domyślny podział zadań",
   "648e1a87627b7bf8": "Stop the computer from going to sleep while agents are working, and let it sleep once they finish. Closing a laptop lid still puts it to sleep.",
   "6c79046ad1a11f7d": "Reset keep awake while agents work to default",

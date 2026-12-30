@@ -212,6 +212,7 @@ import {
 import { WITHHELD, withoutWebhookUrlToken } from "../scheduledTasks/webhookUrlToken.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
+import type { Route as DelegationRoute } from "../peer/PeerLoadBalancer.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
 
 const CAPABILITIES_WORKSPACE_SCAN_TIMEOUT = "5 seconds";
@@ -3175,6 +3176,20 @@ const make = Effect.gen(function* () {
     return task;
   });
 
+  const routeFailure = () =>
+    failure(
+      "orchestration_error",
+      "Could not confirm the destination of this delegation. Retry with the same request ID.",
+    );
+  const pendingRoute = (commandId: CommandId) =>
+    sql<DelegationRoute>`
+      SELECT environment_id AS environmentId, project_id AS projectId
+      FROM mncode_pending_delegation_routes WHERE command_id = ${commandId}
+    `.pipe(
+      Effect.map((rows) => rows[0]),
+      Effect.mapError(routeFailure),
+    );
+
   // Local and remote receipts have separate keys. Serialize automatic retries across both.
   const serializedDelegation = (
     run: (
@@ -3972,6 +3987,7 @@ const make = Effect.gen(function* () {
         const scope = yield* requireThreadScope(callerScope, "delegate_task");
         environmentId = undefined;
         const key = input.clientRequestId;
+        let pending: DelegationRoute | undefined;
         // Never re-route an accepted request when load, links or the preference change.
         if (key !== undefined) {
           const remoteId = stableCommandId({
@@ -3985,8 +4001,10 @@ const make = Effect.gen(function* () {
               ? awaitTask(scope, taskId, taskId, input.timeoutMs)
               : readTask(scope, taskId, false, true);
           }
+          pending = yield* pendingRoute(remoteId);
         }
         const enabled =
+          pending !== undefined ||
           requested === "auto" ||
           (yield* serverSettings.getSettings.pipe(
             Effect.map((settings) => settings.autoBalanceDelegations),
@@ -4004,16 +4022,12 @@ const make = Effect.gen(function* () {
             .pipe(Effect.orElseSucceed(() => null));
           if (parent !== null) {
             const mode = yield* resolveRuntimeMode(parent.runtimeMode, input.runtimeMode);
-            const peer = yield* remoteDelegation.choosePeer(
-              scope,
-              parent.projectId,
-              mode,
-              requested === "auto",
-            );
+            const peer = yield* remoteDelegation.choosePeer(scope, parent, mode, input, pending);
             environmentId = peer?.environmentId;
             projectId = peer?.projectId;
           }
         }
+        if (pending !== undefined && environmentId === undefined) return yield* routeFailure();
       }
       if (environmentId !== undefined) {
         const target = {
@@ -4050,7 +4064,28 @@ const make = Effect.gen(function* () {
             acquiredRemoteStretchId,
             expectedRemoteTaskId,
           );
-          // The task's child runs as an ordinary thread there; this thread keeps the task.
+          // The peer may accept the launch even if its reply never reaches this server.
+          const pin =
+            input.clientRequestId !== undefined &&
+            (requested === "auto" || requested === undefined);
+          if (pin && target.projectId !== undefined) {
+            const [confirmed] = yield* sql<DelegationRoute>`
+              INSERT INTO mncode_pending_delegation_routes (command_id, environment_id, project_id)
+              VALUES (${remoteCommandId}, ${target.environmentId}, ${target.projectId})
+              ON CONFLICT(command_id) DO UPDATE SET command_id = excluded.command_id
+              RETURNING environment_id AS environmentId, project_id AS projectId
+            `.pipe(
+              Effect.mapError(routeFailure),
+              Effect.tapError(() => releaseRemoteLease),
+            );
+            if (
+              confirmed?.environmentId !== target.environmentId ||
+              confirmed.projectId !== target.projectId
+            ) {
+              yield* releaseRemoteLease;
+              return yield* routeFailure();
+            }
+          }
           const { taskId } = yield* remoteDelegation
             .delegate(scope, {
               ...input,
@@ -4059,6 +4094,11 @@ const make = Effect.gen(function* () {
               target,
             })
             .pipe(Effect.tapError(() => releaseRemoteLease));
+          if (pin) {
+            yield* sql`DELETE FROM mncode_pending_delegation_routes WHERE command_id = ${remoteCommandId}`.pipe(
+              Effect.ignore,
+            );
+          }
           return { taskId, acquiredRemoteStretchId, releaseRemoteLease };
         });
         const { taskId, acquiredRemoteStretchId, releaseRemoteLease } =

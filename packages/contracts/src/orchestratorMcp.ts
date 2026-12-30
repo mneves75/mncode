@@ -143,7 +143,7 @@ export const OrchestratorMcpTarget = Schema.Struct({
   environmentId: Schema.optional(
     EnvironmentId.annotate({
       description:
-        "Linked ID or 'auto' for local or linked checkouts of this repo. Omit projectId for 'auto'. Inherits provider and model.",
+        "Linked environment to run in. Provider and model default to yours; others come from `orchestrator_capabilities` with this `environmentId`.",
     }),
   ),
   projectId: Schema.optional(
@@ -206,7 +206,7 @@ export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
   isolation: Schema.optional(
     Schema.Literals(["shared", "worktree"]).annotate({
       description:
-        "'shared' (default): parent checkout. 'worktree': new prepared checkout from the parent commit, for a separate checkout or PR per child. Uncommitted edits stay out.",
+        "Local: 'shared' uses parent checkout, 'worktree' starts at parent commit. Linked (including auto): peer root or worktree from its default branch. Files may differ.",
     }),
   ),
   mode: Schema.optional(

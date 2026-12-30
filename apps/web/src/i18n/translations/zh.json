@@ -11175,6 +11175,7 @@
   "e65136ce506339f5": "All selected connected environments must support restart continuation.",
   "2bcccc63d8bf9734": "Reset continue threads after restarts to default",
   "b5b959829272bd53": "当这台机器负载过高时，将新任务发送到负载较低且拥有同一仓库的已关联机器。",
+  "c319fad358426448": "目标机器上的分支和文件可能不同。",
   "c115963783d88657": "恢复默认任务分配设置",
   "648e1a87627b7bf8": "Stop the computer from going to sleep while agents are working, and let it sleep once they finish. Closing a laptop lid still puts it to sleep.",
   "6c79046ad1a11f7d": "Reset keep awake while agents work to default",

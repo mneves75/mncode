@@ -2318,6 +2318,7 @@
   "cc219dda86f357ab": "Reprend les fils interrompus après une mise à jour ou un redémarrage.",
   "bb18d8ceaf355e6b": "Répartir les tâches déléguées",
   "b5b959829272bd53": "En cas de surcharge, envoyer les nouvelles tâches à une machine liée moins sollicitée qui possède le même dépôt.",
+  "c319fad358426448": "La branche et les fichiers peuvent différer sur la machine de destination.",
   "ed2b58aa84b4ca1c": "Empêcher la mise en veille pendant que les agents travaillent",
   "6422aaf10e826a7a": "Empêche l’ordinateur de se mettre en veille pendant que les agents travaillent. Fermer le capot d’un portable le met quand même en veille.",
   "88a33b9950d469a7": "Les rapports sont envoyés à l'équipe T3. Un rapport demandé vous est d'abord présenté dans une carte, avec un résumé des derniers tours. Activez « Inclure la conversation » dans cette carte pour ajouter les messages des tours concernés par le rapport.",

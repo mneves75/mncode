@@ -1,8 +1,15 @@
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { repositoryGroupingKeyOf, type RepositoryIdentity } from "@t3tools/contracts/environment";
-import type { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import {
+  OrchestratorMcpCapabilitiesInput,
+  OrchestratorMcpCapabilitiesResult,
+  OrchestratorMcpFailure,
+  type OrchestratorMcpDelegateTaskInput,
+} from "@t3tools/contracts/orchestratorMcp";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as Effect from "effect/Effect";
+import * as Tool from "effect/ai/Tool";
 import * as Option from "effect/Option";
 
 import type { McpThreadInvocationScope } from "../mcp/McpInvocationContext.ts";
@@ -12,6 +19,19 @@ import type { ProjectListRow } from "../mcp/toolkits/project/tools.ts";
 import * as HostResources from "../resourceTelemetry/HostResources.ts";
 import * as PeerForwarding from "./PeerForwarding.ts";
 import * as PeerLinks from "./PeerLinks.ts";
+
+/** `orchestrator_capabilities` there. Its toolkit imports this module, so it is described here. */
+export const RemoteCapabilitiesTool = Tool.make("orchestrator_capabilities", {
+  parameters: OrchestratorMcpCapabilitiesInput,
+  success: OrchestratorMcpCapabilitiesResult,
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+});
+
+export interface Route {
+  readonly environmentId: EnvironmentId;
+  readonly projectId: ProjectId;
+}
 
 type Machine = Effect.Success<ReturnType<typeof HostResources.readMachine>>;
 
@@ -38,15 +58,24 @@ export const make = Effect.fn("PeerLoadBalancer.make")(function* (
   return Effect.fn("PeerLoadBalancer.choose")(
     function* (
       scope: McpThreadInvocationScope,
-      projectId: ProjectId,
+      parent: { readonly projectId: ProjectId; readonly modelSelection: ModelSelection },
       mode: RuntimeMode,
-      explicit: boolean,
+      input: OrchestratorMcpDelegateTaskInput,
+      pending: Route | undefined,
     ) {
-      const local = yield* HostResources.readMachine(resources);
+      if (links.disabled !== undefined) return undefined;
+      const local = yield* HostResources.readMachine(resources).pipe(Effect.timeout("2 seconds"));
       const { cpu, memory, io } = local.pressure;
-      if (!explicit && cpu === "none" && memory === "none" && io === "none") return undefined;
-      const identity = yield* localIdentity(projectId);
-      if (identity === null || links.disabled !== undefined) return undefined;
+      if (
+        !pending &&
+        input.target?.environmentId !== "auto" &&
+        cpu === "none" &&
+        memory === "none" &&
+        io === "none"
+      )
+        return undefined;
+      const identity = yield* localIdentity(parent.projectId).pipe(Effect.timeout("1 second"));
+      if (identity === null) return undefined;
       const group = repositoryGroupingKeyOf(identity);
       const probe = Effect.fn("PeerLoadBalancer.probe")(function* (environmentId: EnvironmentId) {
         if (environmentId === scope.environmentId) return undefined;
@@ -67,6 +96,11 @@ export const make = Effect.fn("PeerLoadBalancer.make")(function* (
             repositoryGroupingKeyOf(row.repositoryIdentity) === group,
         );
         if (matches.length !== 1) return undefined;
+        const projectId = matches[0]!.id;
+        if (pending)
+          return pending.projectId === projectId
+            ? { environmentId, projectId, load: 0 }
+            : undefined;
         const result = yield* forwarding.call(
           scope,
           EnvironmentToolkit.tools.mn_environment_read,
@@ -84,12 +118,39 @@ export const make = Effect.fn("PeerLoadBalancer.make")(function* (
           machine.memoryAvailableGb > machine.memoryTotalGb
         )
           return undefined;
-        return { environmentId, projectId: matches[0]!.id, load: score(machine) };
+        const load = score(machine);
+        if (load >= score(local)) return undefined;
+        const model = input.target?.model ?? parent.modelSelection.model;
+        const { providers } = yield* forwarding.call(scope, RemoteCapabilitiesTool, environmentId, {
+          search: model,
+        });
+        const target = input.target;
+        const instance =
+          target?.providerInstanceId ??
+          (target?.driverKind === undefined ? parent.modelSelection.instanceId : undefined);
+        const ready = providers.filter(
+          (provider) =>
+            (instance === undefined || provider.providerInstanceId === instance) &&
+            (target?.driverKind === undefined || provider.driverKind === target.driverKind) &&
+            provider.canRunChildTask,
+        );
+        const provider =
+          ready.find((p) => p.providerInstanceId === parent.modelSelection.instanceId) ?? ready[0];
+        if (
+          provider === undefined ||
+          (provider.runtimeModes !== undefined && !provider.runtimeModes.includes(mode)) ||
+          (target?.model === undefined &&
+            provider.providerInstanceId !== parent.modelSelection.instanceId) ||
+          !provider.models.some((entry) => entry.id === model)
+        )
+          return undefined;
+        return { environmentId, projectId, load };
       });
       // A successful forwarded read proves reachability. A separate links.list would wait
       // for the slowest peer before any healthy peer could even start.
+      if (pending) return yield* probe(pending.environmentId).pipe(Effect.timeout("3 seconds"));
       const candidates = yield* Effect.forEach(
-        yield* links.names,
+        yield* links.names.pipe(Effect.timeout("500 millis")),
         ({ environmentId }) =>
           probe(environmentId).pipe(
             Effect.timeout("3 seconds"),
@@ -107,7 +168,6 @@ export const make = Effect.fn("PeerLoadBalancer.make")(function* (
       }
       return best;
     },
-    Effect.timeout("3500 millis"),
     Effect.orElseSucceed(() => undefined),
   );
 });

@@ -2935,7 +2935,7 @@ export function MaintenanceSettingsPanel() {
           serverScoped
           settingKeys={["autoBalanceDelegations"]}
           {...setting("auto-balance-delegations")}
-          description={gt`When this machine is under pressure, send new tasks to a less busy linked machine with the same repository.`}
+          description={`${gt`When this machine is under pressure, send new tasks to a less busy linked machine with the same repository.`} ${gt`The destination's branch and files may differ.`}`}
           resetAction={
             settings.autoBalanceDelegations !== DEFAULT_UNIFIED_SETTINGS.autoBalanceDelegations ? (
               <SettingResetButton

@@ -21,6 +21,7 @@ import Mncode016CommandSearch from "./Migrations/Mncode016_CommandSearch.ts";
 import Mncode017BotAutomation from "./Migrations/Mncode017_BotAutomation.ts";
 import Mncode018BotChannelsRoomsAndWork from "./Migrations/Mncode018_BotChannelsRoomsAndWork.ts";
 import Mncode019BackgroundCompactionState from "./Migrations/Mncode019_BackgroundCompactionState.ts";
+import Mncode020PendingDelegationRoutes from "./Migrations/Mncode020_PendingDelegationRoutes.ts";
 
 // One id sequence and one table schema for every fork branch.
 const mncodeMigrationEntries = [
@@ -43,6 +44,7 @@ const mncodeMigrationEntries = [
   [17, "BotAutomation", Mncode017BotAutomation],
   [18, "BotChannelsRoomsAndWork", Mncode018BotChannelsRoomsAndWork],
   [19, "BackgroundCompactionState", Mncode019BackgroundCompactionState],
+  [20, "PendingDelegationRoutes", Mncode020PendingDelegationRoutes],
 ] as const;
 
 export const mncodeMigrationManifest = mncodeMigrationEntries.map(

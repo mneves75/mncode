@@ -99,7 +99,7 @@ const OrchestratorCapabilitiesTool = Tool.make("orchestrator_capabilities", {
 
 const DelegateTaskTool = Tool.make("delegate_task", {
   description:
-    "Start one child with only `task`. No secrets or parent history. Separate checkout or PR per child: `isolation:'worktree'`. Balance load: `target.environmentId:'auto'`. Keep `taskId` for `task_status` and `task_cancel`.",
+    "Start one child with only `task`. No secrets or parent history. Separate checkout or PR per child: `isolation:'worktree'`. Balance across checkouts of this repo: `target.environmentId:'auto'`, omit projectId. Keep `taskId` for `task_status` and `task_cancel`.",
   parameters: OrchestratorMcpDelegateTaskInput,
   success: OrchestratorMcpDelegateTaskResult,
   failure: OrchestratorMcpFailure,

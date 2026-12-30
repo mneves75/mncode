@@ -2346,6 +2346,7 @@
   "cc219dda86f357ab": "Unterbrochene Threads nach einem Update oder Neustart fortsetzen.",
   "bb18d8ceaf355e6b": "Delegierte Aufgaben verteilen",
   "b5b959829272bd53": "Bei hoher Auslastung neue Aufgaben an einen weniger ausgelasteten verknüpften Rechner mit demselben Repository senden.",
+  "c319fad358426448": "Branch und Dateien können auf dem Zielrechner abweichen.",
   "ed2b58aa84b4ca1c": "Wach halten, während Agenten arbeiten",
   "6422aaf10e826a7a": "Verhindern, dass der Computer in den Ruhezustand wechselt, während Agenten arbeiten. Das Zuklappen eines Laptops versetzt ihn trotzdem in den Ruhezustand.",
   "88a33b9950d469a7": "Berichte gehen an das mncode-Team. Ein von dir angeforderter Bericht wird dir zuerst in einer Karte mit einer Übersicht der letzten Runden angezeigt. Aktiviere dort „Unterhaltung mitsenden“, um die Nachrichten der Runden hinzuzufügen, um die es im Bericht geht.",

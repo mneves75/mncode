@@ -25,7 +25,10 @@ import type {
   OrchestrationV2Run,
   OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
-import type { OrchestratorMcpThreadReadInput } from "@t3tools/contracts/orchestratorMcp";
+import {
+  OrchestratorMcpFailure,
+  type OrchestratorMcpThreadReadInput,
+} from "@t3tools/contracts/orchestratorMcp";
 import type { Project } from "@t3tools/contracts/project";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
@@ -258,6 +261,7 @@ const boxProjects: ReadonlyArray<Project> = [
 ];
 
 interface BoxOptions {
+  readonly codex?: boolean;
   readonly fork?: string;
   readonly defaultThreadEnvMode?: "local" | "worktree";
   readonly workspaceRoot?: string;
@@ -834,8 +838,10 @@ const boxToolkitLayer = (thread: BoxThread, options?: BoxOptions) => {
         ),
       ),
     ),
-    Layer.provide(ProviderRegistryMock.layer([boxClaude])),
-    Layer.provide(ProviderAdapterRegistry.layerFromAdapters([boxClaudeAdapter])),
+    Layer.provide(ProviderRegistryMock.layer(options?.codex ? [codex] : [boxClaude])),
+    Layer.provide(
+      ProviderAdapterRegistry.layerFromAdapters(options?.codex ? [adapter] : [boxClaudeAdapter]),
+    ),
     Layer.provide(
       Layer.effect(
         ProjectService.ProjectService,
@@ -890,6 +896,13 @@ const boxClaude: ServerProvider = {
   skills: [],
 };
 
+const codex: ServerProvider = {
+  ...boxClaude,
+  instanceId,
+  driver,
+  models: [{ slug: modelSelection.model, name: "Codex", isCustom: false, capabilities: null }],
+};
+
 const adapter = {
   instanceId,
   driver,
@@ -926,6 +939,7 @@ const makeLaptop = (
       diskFreeGb: 30,
     };
     const client = Context.get(linking, PeerMcpClient.PeerMcpClient);
+    const dropLaunchReply = yield* Ref.make(false);
     const telemetry = Layer.succeed(
       PeerMcpClient.PeerMcpClient,
       PeerMcpClient.PeerMcpClient.of({
@@ -936,7 +950,26 @@ const makeLaptop = (
                 preferences: preferences(DEFAULT_SERVER_SETTINGS),
                 machine,
               }).pipe(Effect.orDie)
-            : client.call(input),
+            : client
+                .call(input)
+                .pipe(
+                  Effect.tap(() =>
+                    input.tool === "mn_thread_launch"
+                      ? Ref.getAndSet(dropLaunchReply, false).pipe(
+                          Effect.flatMap((drop) =>
+                            drop
+                              ? Effect.fail(
+                                  new OrchestratorMcpFailure({
+                                    code: "orchestration_error",
+                                    message: "Lost launch reply",
+                                  }),
+                                )
+                              : Effect.void,
+                          ),
+                        )
+                      : Effect.void,
+                  ),
+                ),
       }),
     );
     const layerDatabase = Layer.succeedContext(database);
@@ -1039,18 +1072,7 @@ const makeLaptop = (
           ),
         ),
       ),
-      Layer.provide(
-        ProviderRegistryMock.layer([
-          {
-            ...boxClaude,
-            instanceId,
-            driver,
-            models: [
-              { slug: modelSelection.model, name: "Codex", isCustom: false, capabilities: null },
-            ],
-          },
-        ]),
-      ),
+      Layer.provide(ProviderRegistryMock.layer([codex])),
       Layer.provide(ProviderAdapterRegistry.layerFromAdapters([adapter])),
       Layer.provide(McpToolkitSupport.layerMcpToolkitSupport),
       Layer.provide(FetchHttpClient.layer),
@@ -1069,6 +1091,7 @@ const makeLaptop = (
     const server = Context.get(here, McpServer.McpServer);
     return {
       links: Context.get(linking, PeerLinks.PeerLinks),
+      dropLaunchReply,
       settings: Context.get(here, ServerSettings.ServerSettingsService),
       pressure,
       machine,
@@ -1316,17 +1339,20 @@ const setupDelegation = (options?: {
 it.effect("auto selects a healthier checkout and replays the same task when pressure changes", () =>
   Effect.scoped(
     Effect.gen(function* () {
-      const { a } = yield* setupDelegation();
+      const { a } = yield* setupDelegation({ box: { codex: true } });
       const request = {
         task: "Build",
         target: { environmentId: "auto" },
         clientRequestId: "balanced",
       };
+      yield* Ref.set(a.dropLaunchReply, true);
+      const lost = yield* a.call("delegate_task", request);
+      expect(lost.isError).toBe(true);
+      a.machine.pressure.cpu = "severe";
       const result = yield* a.call("delegate_task", request);
       expect(result.structuredContent).toMatchObject({
         remoteChild: { environmentId: box.environmentId },
       });
-      a.machine.pressure.cpu = "severe";
       const retry = yield* a.call("delegate_task", request);
       expect(retry.structuredContent).toMatchObject({
         taskId: (result.structuredContent as { taskId: NodeId }).taskId,
@@ -1339,7 +1365,7 @@ it.effect("auto selects a healthier checkout and replays the same task when pres
 it.effect("untargeted work stays local until enabled and under pressure", () =>
   Effect.scoped(
     Effect.gen(function* () {
-      const { a, thread } = yield* setupDelegation();
+      const { a, thread } = yield* setupDelegation({ box: { codex: true } });
       const delegate = (task: string) => a.call("delegate_task", { task });
       yield* Ref.set(a.pressure, { ...CALM_HOST_PRESSURE, io: "elevated" });
       expect((yield* delegate("Disabled")).isError).toBe(false);
@@ -1362,10 +1388,14 @@ it.effect("auto never crosses a fork, a narrower link, severe pressure or low di
       for (const options of [
         { box: { fork: "github.com/other/app" } },
         { access: "auto" as const },
+        { box: { codex: false } },
         { disk: 9 },
         { severe: true },
       ]) {
-        const { a, thread } = yield* setupDelegation({ ...options });
+        const { a, thread } = yield* setupDelegation({
+          box: { codex: true, ...options.box },
+          ...(options.access ? { access: options.access } : {}),
+        });
         if ("disk" in options) a.machine.diskFreeGb = 9;
         if ("severe" in options) a.machine.pressure.io = "severe";
         const result = yield* a.call("delegate_task", {

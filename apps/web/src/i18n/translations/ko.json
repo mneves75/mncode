@@ -11382,6 +11382,7 @@
   "e65136ce506339f5": "All selected connected environments must support restart continuation.",
   "2bcccc63d8bf9734": "Reset continue threads after restarts to default",
   "b5b959829272bd53": "이 컴퓨터의 부하가 높으면 같은 저장소가 있는 연결된 컴퓨터 중 부하가 더 낮은 곳으로 새 작업을 보냅니다.",
+  "c319fad358426448": "대상 컴퓨터의 브랜치와 파일이 다를 수 있습니다.",
   "c115963783d88657": "작업 분산 설정을 기본값으로 재설정",
   "648e1a87627b7bf8": "Stop the computer from going to sleep while agents are working, and let it sleep once they finish. Closing a laptop lid still puts it to sleep.",
   "6c79046ad1a11f7d": "Reset keep awake while agents work to default",

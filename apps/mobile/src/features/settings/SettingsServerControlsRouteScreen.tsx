@@ -896,7 +896,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                         "autoBalanceDelegations",
                         projectSelected
                           ? gt`Environment-wide setting. Select All projects to change it.`
-                          : gt`When this machine is under pressure, send new tasks to a less busy linked machine with the same repository.`,
+                          : `${gt`When this machine is under pressure, send new tasks to a less busy linked machine with the same repository.`} ${gt`The destination's branch and files may differ.`}`,
                       )}
                       value={uniform("autoBalanceDelegations")}
                       disabled={disabledFor("autoBalanceDelegations")}

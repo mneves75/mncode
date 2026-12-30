@@ -2318,6 +2318,7 @@
   "cc219dda86f357ab": "Retoma as threads interrompidas após uma atualização ou reinicialização.",
   "bb18d8ceaf355e6b": "Distribuir tarefas delegadas",
   "b5b959829272bd53": "Quando esta máquina estiver sobrecarregada, envie novas tarefas para uma máquina vinculada com menos carga e o mesmo repositório.",
+  "c319fad358426448": "A branch e os arquivos no destino podem ser diferentes.",
   "ed2b58aa84b4ca1c": "Manter ativo enquanto os agentes trabalham",
   "6422aaf10e826a7a": "Impede que o computador entre em repouso enquanto os agentes trabalham. Fechar a tampa do notebook ainda o coloca em repouso.",
   "88a33b9950d469a7": "Os relatórios vão para a equipe do T3. Um relatório que você pede é mostrado primeiro para você em um cartão, com um resumo dos turnos recentes. Ative \"Incluir a conversa\" nele para adicionar as mensagens dos turnos de que o relatório trata.",

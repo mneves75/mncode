@@ -2318,6 +2318,7 @@
   "cc219dda86f357ab": "Återuppta avbrutna trådar efter en uppdatering eller omstart.",
   "bb18d8ceaf355e6b": "Fördela delegerade uppgifter",
   "b5b959829272bd53": "När datorn är överbelastad skickas nya uppgifter till en mindre belastad länkad dator med samma kodförråd.",
+  "c319fad358426448": "Grenen och filerna kan skilja sig åt på måldatorn.",
   "ed2b58aa84b4ca1c": "Håll vaken medan agenter arbetar",
   "6422aaf10e826a7a": "Hindra datorn från att gå i viloläge medan agenter arbetar. Att stänga locket på en bärbar dator försätter den ändå i viloläge.",
   "88a33b9950d469a7": "Rapporter skickas till T3-teamet. En rapport du ber om visas för dig först i ett kort med en översikt över de senaste omgångarna. Slå på Ta med konversationen där för att lägga till meddelandena från de omgångar rapporten gäller.",

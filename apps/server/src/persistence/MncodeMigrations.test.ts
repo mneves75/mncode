@@ -169,6 +169,7 @@ describe("MncodeMigrations", () => {
           [17, "BotAutomation"],
           [18, "BotChannelsRoomsAndWork"],
           [19, "BackgroundCompactionState"],
+          [20, "PendingDelegationRoutes"],
         ],
       );
       const ledger = yield* sql<{ readonly migration_id: number; readonly name: string }>`
@@ -196,6 +197,7 @@ describe("MncodeMigrations", () => {
           [17, "BotAutomation"],
           [18, "BotChannelsRoomsAndWork"],
           [19, "BackgroundCompactionState"],
+          [20, "PendingDelegationRoutes"],
         ],
       );
       const continuityTables = yield* sql<{ readonly name: string }>`

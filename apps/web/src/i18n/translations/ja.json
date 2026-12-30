@@ -12245,6 +12245,7 @@
   "e65136ce506339f5": "All selected connected environments must support restart continuation.",
   "2bcccc63d8bf9734": "Reset continue threads after restarts to default",
   "b5b959829272bd53": "このマシンの負荷が高いとき、同じリポジトリを持つリンク済みのマシンのうち、負荷の低いものに新しいタスクを送ります。",
+  "c319fad358426448": "転送先ではブランチやファイルが異なる場合があります。",
   "c115963783d88657": "タスクの分散設定を既定値に戻す",
   "648e1a87627b7bf8": "Stop the computer from going to sleep while agents are working, and let it sleep once they finish. Closing a laptop lid still puts it to sleep.",
   "6c79046ad1a11f7d": "Reset keep awake while agents work to default",

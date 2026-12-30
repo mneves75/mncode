@@ -1211,11 +1211,7 @@ function MaintenanceSections(props: {
         {props.toggle(
           "autoBalanceDelegations",
           m(msg("Balance delegated tasks")),
-          m(
-            msg(
-              "When this machine is under pressure, send new tasks to a less busy linked machine with the same repository.",
-            ),
-          ),
+          `${m(msg("When this machine is under pressure, send new tasks to a less busy linked machine with the same repository."))} ${m(msg("The destination's branch and files may differ."))}`,
         )}
         {props.toggle(
           "keepAwakeWhileAgentsWork",

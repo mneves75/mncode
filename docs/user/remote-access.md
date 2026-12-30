@@ -113,11 +113,13 @@ Link two T3 Code machines so agents on one can launch, message, delegate to, and
 
 ### Balance delegated tasks
 
-Turn on **Balance delegated tasks** in Settings → Maintenance on the machine that starts the work. The setting is off by default. When CPU, memory or I/O pressure rises, a new delegation can send the task and its instructions to a less busy linked machine. Enable it only for links you trust with that work. Each machine uses its own checkout. Uncommitted changes stay on the original machine.
+Turn on **Balance delegated tasks** in Settings → Maintenance on the machine that starts the work. The setting is off by default. When CPU, memory or I/O pressure rises, a new delegation can send the task and its instructions to a less busy linked machine. Enable it only for links you trust with that work.
+
+Each machine uses its own files. A shared task uses the destination project's current branch. An isolated task starts from its default branch. Neither copies local edits or unpushed commits. If a task depends on the exact state of your checkout, specify your current environment ID.
 
 For one task, ask the agent to use `target.environmentId: "auto"` with `delegate_task`. This compares machines even when the local machine is idle. Name a specific environment to bypass balancing.
 
-The link must allow the requested access and have one active project for the same repository and fork. The server never clones a project for balancing. It skips machines that fail to answer in time, report severe pressure or have less than 10 GB of known free disk space. Ties and missing matches keep work local. Turn the setting off to stop balancing future untargeted tasks.
+The link must allow the requested access and have one active project for the same repository and fork. The peer must offer the provider and model. The server never clones a project for balancing. It skips machines that fail to answer in time, report severe pressure or have less than 10 GB of known free disk space. Ties and missing matches keep work local. Turn the setting off to stop balancing future untargeted tasks.
 
 ### Read a linked machine's threads
 

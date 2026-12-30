@@ -11865,6 +11865,7 @@
   "e65136ce506339f5": "All selected connected environments must support restart continuation.",
   "2bcccc63d8bf9734": "Reset continue threads after restarts to default",
   "b5b959829272bd53": "När datorn är överbelastad skickas nya uppgifter till en mindre belastad länkad dator med samma kodförråd.",
+  "c319fad358426448": "Grenen och filerna kan skilja sig åt på måldatorn.",
   "c115963783d88657": "Återställ fördelningen av uppgifter",
   "648e1a87627b7bf8": "Stop the computer from going to sleep while agents are working, and let it sleep once they finish. Closing a laptop lid still puts it to sleep.",
   "6c79046ad1a11f7d": "Reset keep awake while agents work to default",
