@@ -48,6 +48,7 @@ import {
   type ScheduledTaskThreadMode,
   type ScheduledTaskUpsertInput,
 } from "@t3tools/contracts/scheduledTask";
+import { formatScheduledTaskError } from "@t3tools/shared/scheduledTaskError";
 import {
   resolveProjectProviderInstanceEnabled,
   resolveReportedProviderEnabled,
@@ -256,7 +257,7 @@ function EnvironmentTasks(props: { readonly target: SettingsTarget; readonly now
             ) : null}
             {task.lastRunError ? (
               <Text fontSize={14} color={theme.danger} numberOfLines={2}>
-                {m(msg`Last run failed: ${{ error: task.lastRunError }}`)}
+                {m(msg`Last run failed: ${{ error: formatScheduledTaskError(task.lastRunError) }}`)}
               </Text>
             ) : null}
           </Pressable>

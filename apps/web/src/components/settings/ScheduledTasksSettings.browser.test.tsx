@@ -79,7 +79,9 @@ const state = vi.hoisted(() => ({
   providers: null as unknown as Atom.Writable<ReadonlyArray<ServerProvider>>,
   settings: null as unknown as UnifiedSettings,
   upsert: vi.fn(),
+  threadTitles: {} as Record<string, string>,
 }));
+const threadTitlesRead = { __threadTitles: true };
 const secondaryId = EnvironmentId.make("secondary");
 const permissions = new Map<string, Atom.Writable<boolean>>();
 type TaskList = { readonly tasks: ReadonlyArray<ScheduledTask>; readonly timeZone: string };
@@ -103,6 +105,7 @@ function setup() {
   state.providers = Atom.make<ReadonlyArray<ServerProvider>>([]);
   state.settings = DEFAULT_UNIFIED_SETTINGS;
   state.upsert.mockReset().mockReturnValue(Effect.succeed({ id: task.id }));
+  state.threadTitles = {};
   permissions.clear();
   taskLists.clear();
   permissions.set(environmentId, Atom.make(true));
@@ -185,6 +188,9 @@ function subscribeToTasks(notify: () => void) {
   taskReaders.add(notify);
   return () => void taskReaders.delete(notify);
 }
+vi.mock(import("../../state/orchestration"), () => ({
+  orchestrationEnvironment: { threadTitles: () => threadTitlesRead } as never,
+}));
 // Mirrors the real query: a null request (disconnected environment) has no data, and a changed
 // list re-renders its readers.
 vi.mock(import("../../state/query"), async (original) => ({
@@ -195,12 +201,22 @@ vi.mock(import("../../state/query"), async (original) => ({
       data:
         request === null || request === threadFamilyRead
           ? request
-          : { tasks: state.tasksLoaded ? tasks : [] },
+          : request === threadTitlesRead
+            ? state.threadTitles
+            : { tasks: state.tasksLoaded ? tasks : [] },
       error: null,
       isPending: false,
       refresh: vi.fn(),
     };
   }) as never,
+  useEnvironmentQuerySelector: ((request: unknown, select: (result: unknown) => unknown) =>
+    select(
+      request === threadTitlesRead
+        ? AsyncResult.success(state.threadTitles)
+        : request === null
+          ? AsyncResult.initial()
+          : AsyncResult.success({ tasks: state.tasksLoaded ? state.tasks : [] }),
+    )) as never,
 }));
 vi.mock(import("../../state/environments"), async (original) => ({
   ...(await original()),
@@ -438,5 +454,44 @@ describe("ScheduledTasksSettings", () => {
     await expect.element(create).toBeEnabled();
     await create.click();
     await expect.element(page.getByLabelText("Runs on")).toHaveTextContent("Secondary");
+  });
+
+  it("resolves archived thread titles and formats legacy error strings", async () => {
+    setup();
+    const archivedThreadId = ThreadId.make("2d4b6521-d625-4f92-a76f-1273468c82fb");
+    state.threadTitles = {
+      [archivedThreadId]: "Migrate Homelab to Mac Mini",
+    };
+    state.tasks = [
+      {
+        ...task,
+        id: ScheduledTaskId.make("archived-once"),
+        title: "HomeLab verification",
+        enabled: false,
+        schedule: { type: "once", runAt: "2026-12-02T21:20:00.000Z" },
+        threadId: archivedThreadId,
+        lastRunStatus: "failed",
+        lastRunError: `Thread ${archivedThreadId} is archived and cannot receive messages.`,
+      },
+      {
+        ...task,
+        id: ScheduledTaskId.make("legacy-auto"),
+        title: "Legacy auto-disabled",
+        enabled: false,
+        threadId: null,
+        lastRunStatus: "failed",
+        lastRunError: "[auto-disabled] Auto-disabled after 10 consecutive failures (limit: 10).",
+      },
+    ];
+    await using screen = await render(<ScheduledTasksSettings />);
+    await expect
+      .element(screen.getByRole("link", { name: "Migrate Homelab to Mac Mini" }))
+      .toBeVisible();
+    await expect
+      .element(
+        screen.getByText("That thread is archived. Unarchive it or pick another destination."),
+      )
+      .toBeVisible();
+    await expect.element(screen.getByText("Paused after 10 consecutive failures.")).toBeVisible();
   });
 });

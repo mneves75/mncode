@@ -224,6 +224,7 @@
     "./assistantInsights": "./src/assistantInsights.ts",
     "./hostRequest": "./src/hostRequest.ts",
     "./turnFoldReplies": "./src/turnFoldReplies.ts",
+    "./scheduledTaskError": "./src/scheduledTaskError.ts",
     "./mentionRules": {
       "types": "./src/mentions/mentionRules.ts",
       "import": "./src/mentions/mentionRules.ts"

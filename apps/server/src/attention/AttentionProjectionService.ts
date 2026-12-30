@@ -1,5 +1,6 @@
 import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { AttentionItem } from "@t3tools/contracts/controlPlane";
+import { formatScheduledTaskError } from "@t3tools/shared/scheduledTaskError";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -334,7 +335,10 @@ const make = Effect.gen(function* () {
           ON t.thread_id = st.thread_id
         WHERE st.enabled = 0
           AND st.last_run_error IS NOT NULL
-          AND st.last_run_error LIKE '[auto-disabled]%'
+          AND (
+            st.last_run_error LIKE '[auto-disabled]%'
+            OR st.last_run_error LIKE 'Paused after % consecutive failures%'
+          )
         ORDER BY COALESCE(st.last_run_at, st.updated_at) DESC, st.task_id ASC
         LIMIT ${limit}
       `.pipe(
@@ -441,7 +445,7 @@ const make = Effect.gen(function* () {
         threadId: row.thread_id === null ? null : ThreadId.make(row.thread_id),
         rootThreadId: row.root_thread_id === null ? null : ThreadId.make(row.root_thread_id),
         title: truncateText(`Schedule disabled: ${row.title}`, MAX_TITLE_CHARS),
-        detail: truncateText(row.last_run_error, MAX_DETAIL_CHARS),
+        detail: truncateText(formatScheduledTaskError(row.last_run_error), MAX_DETAIL_CHARS),
         severity: "danger",
         createdAt: row.created_at,
         actionPayloadJson: encodeJsonUnknown({

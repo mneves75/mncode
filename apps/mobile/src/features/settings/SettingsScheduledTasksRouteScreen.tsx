@@ -33,6 +33,7 @@ import {
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import { resolvePastedPath } from "@t3tools/shared/path";
+import { formatScheduledTaskError } from "@t3tools/shared/scheduledTaskError";
 import {
   DEFAULT_WEBHOOK_PROMPT,
   emptyWebhookFilterDraft,
@@ -1893,7 +1894,7 @@ function EnvironmentTasks({
               {task.lastRunError ? (
                 <Text className="text-sm text-danger-foreground" numberOfLines={2}>
                   <T>
-                    Last run failed: <Var>{task.lastRunError}</Var>
+                    Last run failed: <Var>{formatScheduledTaskError(task.lastRunError)}</Var>
                   </T>
                 </Text>
               ) : null}

@@ -508,3 +508,54 @@ it.effect("a gate that fails after the clock steps back does not reopen its slot
     }).pipe(Effect.provide(gatedLayer));
   }),
 );
+
+it.effect("disables a due once task when its gate script skips it", () =>
+  Effect.gen(function* () {
+    const runAt = "2026-11-01T08:01:00.000Z";
+    yield* TestClock.setTime(Date.parse("2026-11-01T08:00:00.000Z"));
+    const launched = yield* Deferred.make<void>();
+    const runDueWork = yield* Ref.make<Effect.Effect<void>>(Effect.void);
+    const gatedLayer = makeScheduledTaskServiceLayer({
+      decorateLaunch: (real) => ({
+        ...real,
+        launch: () =>
+          Deferred.succeed(launched, undefined).pipe(Effect.andThen(Effect.die("synthetic"))),
+        isNonGitProject: () => Effect.succeed(false),
+      }),
+      scheduler: {
+        register: (name, work) =>
+          name !== "scheduled-tasks"
+            ? Effect.void
+            : Effect.context<Effect.Services<typeof work>>().pipe(
+                Effect.flatMap((context) =>
+                  Ref.set(runDueWork, work.pipe(Effect.provideContext(context), Effect.ignore)),
+                ),
+              ),
+      },
+      processRunner: {
+        run: () => Effect.succeed(processRunOutput(1)),
+      },
+    });
+    yield* Effect.gen(function* () {
+      const service = yield* ScheduledTaskService.ScheduledTaskService;
+      const { task } = yield* service.upsert(
+        yield* decodeInput({
+          ...input,
+          gateScript: "exit 1",
+          workspaceStrategy: { type: "existing_worktree", worktreePath: "/repo" },
+          schedule: { type: "once", runAt },
+        }),
+      );
+      yield* TestClock.setTime(Date.parse("2026-11-01T08:01:05.000Z"));
+      yield* Effect.flatten(Ref.get(runDueWork));
+      yield* service.subscribeList().pipe(
+        Stream.filter(({ tasks }) => tasks[0]?.updatedAt !== task.updatedAt),
+        Stream.runHead,
+      );
+      expect(yield* Deferred.isDone(launched)).toBe(false);
+      const updated = (yield* service.list()).tasks[0];
+      expect(updated?.enabled).toBe(false);
+      expect(updated?.nextRunAt).toBeNull();
+    }).pipe(Effect.provide(gatedLayer));
+  }),
+);

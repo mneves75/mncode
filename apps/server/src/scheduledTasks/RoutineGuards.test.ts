@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { formatScheduledTaskError } from "@t3tools/shared/scheduledTaskError";
 import { evaluateRoutineFailureFatigue, validateRoutineCreationGuard } from "./RoutineGuards.ts";
 
 describe("RoutineGuards", () => {
@@ -41,9 +42,35 @@ describe("RoutineGuards", () => {
     expect(ninth.shouldAutoDisable).toBe(false);
     expect(ninth.nextConsecutiveFailures).toBe(9);
 
-    const tenth = evaluateRoutineFailureFatigue({ priorConsecutiveFailures: 9, status: "failed" });
+    const tenth = evaluateRoutineFailureFatigue({
+      priorConsecutiveFailures: 9,
+      status: "failed",
+      lastError: "stream disconnected before completion",
+    });
     expect(tenth.shouldAutoDisable).toBe(true);
-    expect(tenth.disabledReason).toContain("10 consecutive failures");
+    expect(tenth.disabledReason).toBe(
+      "Paused after 10 consecutive failures. Last error: stream disconnected before completion",
+    );
+
+    const longTenth = evaluateRoutineFailureFatigue({
+      priorConsecutiveFailures: 9,
+      status: "failed",
+      lastError: "x".repeat(300),
+    });
+    expect(longTenth.disabledReason).toMatch(
+      /^Paused after 10 consecutive failures\. Last error: x{239}…$/,
+    );
+
+    expect(
+      formatScheduledTaskError(
+        "[auto-disabled] Auto-disabled after 10 consecutive failures (limit: 10).",
+      ),
+    ).toBe("Paused after 10 consecutive failures.");
+    expect(
+      formatScheduledTaskError(
+        "Thread 2d4b6521-d625-4f92-a76f-1273468c82fb is archived and cannot receive messages.",
+      ),
+    ).toBe("That thread is archived. Unarchive it or pick another destination.");
 
     const reset = evaluateRoutineFailureFatigue({
       priorConsecutiveFailures: 7,

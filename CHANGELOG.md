@@ -2,6 +2,12 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.18-pr.16076.113] - 2026-12-29
+
+- **Scheduled tasks reliability & auto-pause:** spent or skipped one-time tasks (including failed dispatches, expired usage-limit recovery, refused workspace-preparation retries, and skipped gate scripts) now disable themselves instead of staying active with no next run; archiving a thread pauses its enabled schedules safely (ignoring delayed pause effects after unarchive) and refuses re-enable until unarchived or retargeted; startup self-heals stranded legacy rows.
+- **Clearer scheduled task errors & titles across web, mobile, and mobile-nitro:** failure-fatigue pauses preserve the underlying last error and clear stale errors on re-enable, raw thread-UUID and `[auto-disabled]` strings are formatted cleanly across all clients, archived/unlisted thread links resolve real titles instead of falling back to `"Open thread"`, and desktop cards show a full-title tooltip with wrapped error text on its own line.
+- **Atomic bot delivery settlement & replay correlation:** replayed `mn bot send` deliveries settle immediately from persisted terminal run state when the in-memory terminal cache misses (e.g., after restart), terminal delivery updates are atomic (first writer wins without overwriting summaries or timestamps), and `--id` CLI help reflects retry limits accurately.
+
 ## [0.1.18-pr.16076.112] - 2026-12-29
 
 - **Synced with T3 Code** (233 changes, through `5469e9c19c3`): includes the simplified mobile Environments list and per-machine page, pinned-thread reordering with Boring sidebar, restored **New thread on branch**, BetterOffice `0.8.0` Markdown export updates, and chat/terminal/performance fixes while keeping OpenConnect (zero Clerk), `MncodeMigrations`, Liquid Glass `AppIcon`, `AuthProvidersManageScope`, and search status filters.
