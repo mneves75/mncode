@@ -23,7 +23,14 @@ export const EMPTY_TERMINAL_OUTPUT: TerminalOutputState = {
 
 const ESC = "\u001b";
 const PLAIN_SGR = penSgr({});
-const SGR = new RegExp(`${ESC}\\[[\\d;:]*m`, "gu");
+const SGR_SUFFIX = "\\[[\\d;:]*m";
+const SGR = new RegExp(`${ESC}${SGR_SUFFIX}`, "gu");
+// Tabs, newlines and complete style changes can be appended verbatim. Everything else
+// in the control range needs the cursor and escape parser.
+const NEEDS_FOLD = new RegExp(
+  `[\\0-\\x08\\x0b-\\x1a\\x1c-\\x1f\\x7f]|${ESC}(?!${SGR_SUFFIX})`,
+  "u",
+);
 
 // A new line or escape ends a control string (OSC, DCS, SOS, PM, APC) that never terminates, and
 // any character outside its grammar ends an escape, so broken output cannot hide what follows.
@@ -127,12 +134,26 @@ function foldLine(raw: string, linePen: Pen) {
   return { text, cursor, pen };
 }
 
-function foldTerminalOutput(
-  line: string,
-  linePending: string,
-  chunk: string,
-  linePen: Pen,
-): Pick<TerminalOutputState, "text" | "pending" | "linePen"> {
+function foldLog(text: string, linePen: Pen, pending = "", redrawn = false) {
+  const lineStart = text.lastIndexOf("\n") + 1;
+  if (lineStart === 0) {
+    return { text, lineStart, pending: redrawn ? REDRAWN + pending : pending, linePen };
+  }
+  if (!text.includes(ESC)) return { text, lineStart, pending, linePen };
+  // Only styles after the last reset on a completed line carry into the open line.
+  const reset = text.lastIndexOf(PLAIN_SGR, lineStart - 1);
+  const start = reset === -1 ? 0 : reset + PLAIN_SGR.length;
+  let pen = reset === -1 ? linePen : {};
+  for (const [sequence] of text.slice(start, lineStart).matchAll(SGR)) {
+    pen = applySgr(pen, sequence);
+  }
+  return { text, lineStart, pending, linePen: pen };
+}
+
+function foldTerminalOutput(line: string, linePending: string, chunk: string, linePen: Pen) {
+  if (linePending === "" && !NEEDS_FOLD.test(chunk)) {
+    return foldLog(line + chunk, linePen);
+  }
   // Only a tab needs to know the line was redrawn, so other chunks do not fold the line again.
   const redrawn = linePending.startsWith(REDRAWN) && !chunk.includes("\t");
   const raw = line + (redrawn ? linePending.slice(REDRAWN.length) : linePending) + chunk;
@@ -140,17 +161,10 @@ function foldTerminalOutput(
   const end = controlled.includes(ESC) ? controlled.search(UNFINISHED_ESCAPE) : controlled.length;
   const complete = controlled.slice(0, end);
   const pending = controlled.slice(end);
-  let pen = linePen;
-  // Ordinary logs need no per-line buffers. Only styles before the last line carry into it.
   if (!CURSOR_MOVE.test(complete)) {
-    const settled = complete.slice(0, complete.lastIndexOf("\n") + 1);
-    for (const [sequence] of settled.matchAll(SGR)) pen = applySgr(pen, sequence);
-    return {
-      text: complete.replaceAll("\r\n", "\n"),
-      pending: redrawn && settled === "" ? REDRAWN + pending : pending,
-      linePen: pen,
-    };
+    return foldLog(complete.replaceAll("\r\n", "\n"), linePen, pending, redrawn);
   }
+  let pen = linePen;
   const lines = complete.split("\n");
   const last = lines.pop() ?? "";
   let text = "";
@@ -162,6 +176,7 @@ function foldTerminalOutput(
   const folded = foldLine(last, pen);
   return {
     text: text + folded.text,
+    lineStart: text.length,
     pending: (last.endsWith("\r") ? "\r" : folded.cursor) + pending,
     linePen: pen,
   };
@@ -248,9 +263,8 @@ export class TerminalOutputBuffer {
 
   append(chunk: string): void {
     const folded = foldTerminalOutput(this.line, this.pending, chunk, this.linePen);
-    const lineStart = folded.text.lastIndexOf("\n") + 1;
-    this.recent += folded.text.slice(0, lineStart);
-    this.line = folded.text.slice(lineStart);
+    this.recent += folded.text.slice(0, folded.lineStart);
+    this.line = folded.text.slice(folded.lineStart);
     this.linePen = folded.linePen;
     const oversized = chunk.length > 2 * this.maxChars;
     this.pending = oversized ? copyTail(folded.pending) : folded.pending;
@@ -261,6 +275,12 @@ export class TerminalOutputBuffer {
     } else if (this.recent.length > this.maxChars / 4) {
       this.settle();
     }
+  }
+
+  /** Release the source strings of unread writes before caching a finished command. */
+  compact(): void {
+    this.replaceText(copyTail(this.text()));
+    if (this.pending !== "") this.pending = copyTail(this.pending);
   }
 
   read(): TerminalOutputState {
@@ -320,7 +340,8 @@ export function normalizeTerminalOutput(
 }
 
 export function terminalOutputPlainText(text: string): string {
-  return foldTerminalOutput("", "", text, {}).text.replace(SGR, "");
+  const normalized = NEEDS_FOLD.test(text) ? foldTerminalOutput("", "", text, {}).text : text;
+  return normalized.replace(SGR, "");
 }
 
 export interface TerminalSpan {
@@ -545,6 +566,7 @@ export function terminalOutputSpans(
   palette: ReadonlyArray<string>,
   maxSpans = 2_000,
 ): ReadonlyArray<TerminalSpan> {
+  if (!text.includes(ESC)) return text === "" ? [] : [{ text, style: null }];
   const spans: Array<TerminalSpan> = [];
   let pen: Pen = {};
   let cursor = 0;

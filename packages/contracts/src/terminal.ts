@@ -82,6 +82,14 @@ export function terminalSequenceStateAfter(
   end = text.length,
 ): number {
   if (end <= start) return state;
+  // Most evicted chunks are plain text. Avoid a reverse scan without reading past a partial cut.
+  if (
+    state === TERMINAL_SEQUENCE_GROUND &&
+    end === text.length &&
+    !text.includes("\u001b", start)
+  ) {
+    return state;
+  }
   // ESC enters the escape state from every state, so only what follows the last one matters.
   const escape = text.lastIndexOf("\u001b", end - 1);
   if (escape >= start) {

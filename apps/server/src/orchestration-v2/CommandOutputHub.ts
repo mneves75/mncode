@@ -121,26 +121,30 @@ export const make = Effect.gen(function* () {
   const finished = new Map<string, TerminalOutputBuffer>();
   const subscribers = new Map<string, Set<Subscriber>>();
 
-  const wakeAll = (key: string, chunk: string, replace = false) =>
-    Effect.forEach(
-      subscribers.get(key) ?? [],
+  const wakeAll = (key: string, chunk: string, replace: boolean) => {
+    const viewers = subscribers.get(key);
+    if (viewers === undefined) return Effect.void;
+    return Effect.forEach(
+      viewers,
       (subscriber) => {
         if (replace) {
           subscriber.needsReplace = true;
           subscriber.overflowed = false;
           subscriber.pendingAppend = "";
         } else if (!subscriber.needsReplace) {
-          subscriber.pendingAppend += chunk;
-          if (subscriber.pendingAppend.length > COMMAND_OUTPUT_MAX_APPEND_CHARS) {
+          if (subscriber.pendingAppend.length + chunk.length > COMMAND_OUTPUT_MAX_APPEND_CHARS) {
             subscriber.needsReplace = true;
             subscriber.overflowed = true;
             subscriber.pendingAppend = "";
+          } else {
+            subscriber.pendingAppend += chunk;
           }
         }
         return Queue.offer(subscriber.wake, undefined);
       },
       { discard: true },
     );
+  };
 
   const append: CommandOutputHubShape["append"] = (input) =>
     Effect.suspend(() => {
@@ -168,6 +172,7 @@ export const make = Effect.gen(function* () {
       const tail = tails.get(key);
       if (tail === undefined) return;
       tails.delete(key);
+      tail.compact();
       setBounded(finished, key, tail, MAX_FINISHED_COMMANDS);
     });
 
