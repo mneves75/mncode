@@ -2,11 +2,16 @@
 
 All notable changes to **mncode** are documented in this file.
 
-## [0.1.18-pr.16076.118] - 2026-12-30
+## [0.1.18-pr.16076.119] - 2026-12-30
 
 - **Reliable Pi branch naming and text generation fallback:** Pi text generation reuses its compatible version from provider snapshots (re-probing if invalidated to `null`), skips redundant version-check calls (`PI_SKIP_VERSION_CHECK=1`), waits up to 10s by default for `pi --version` (respecting `T3CODE_PI_PROBE_TIMEOUT_MS`), and reports distinct timeout, non-zero exit, and parse errors. Server text generation now falls back when an installed selected provider is in `error` state while preserving explicit provider selection under `local` and `none` policies. Deduplicated `TEXT_GENERATION_FALLBACK_DRIVERS`.
 - **Atomic bot delivery conflict protection and instant failure wakeup:** bot delivery retries now map `OrchestratorCommandIdConflictError` cleanly to `conflict`, exclude both restart and conflict errors atomically inside SQLite `reopenUnsentDelivery`, and wake concurrent `wait: true` callers immediately when dispatch fails.
-- **First desktop and CLI binaries including `.116` and `.117`:** ships the OpenConnect relay v2 hardening, multi-channel bots/rooms/worktree workers, headless packaging (`deploy/docker`, `deploy/systemd`), and prompt suggestions from `.116`/`.117` in signed macOS arm64 and Linux x64 artifacts.
+- **Feedback CLI subject coverage for `.117` bot commands:** registered the 34 new `mn bot ...` subcommands in `FeedbackReport.ts`.
+- **First desktop and CLI binaries bundling `.116`–`.119`:** ships the OpenConnect relay v2 hardening, multi-channel bots/rooms/worktree workers, headless packaging (`deploy/docker`, `deploy/systemd`), prompt suggestions, PR #48 mobile memory/cache optimizations, and sandboxed Linux `networkInterfaces()` tolerance in signed macOS arm64 and Linux x64 artifacts.
+
+## [0.1.18-pr.16076.118] - 2026-12-30
+
+- **Sandboxed Linux/systemd host compatibility:** `HostProcess.Addresses`, `HostProcess.TunnelAddresses`, and `RemoteOpenTargets` now tolerate `os.networkInterfaces()` failures (`EAFNOSUPPORT` / errno 97, e.g. systemd `RestrictAddressFamilies` without `AF_NETLINK`) so `ws.rpc.subscribeServerConfig` completes on hardened hosts like `Coolify CI`. Pruned an implementation-detail call counter assertion from `DirectEndpoints.test.ts`.
 
 ## [0.1.18-pr.16076.117] - 2026-12-30
 
