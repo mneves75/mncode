@@ -1673,9 +1673,9 @@ export const layer = Layer.effect(
                 ),
               )
             : null;
-        const willContinue =
-          (run.status === "failed" && !undelivered && failure?.class === "usage_limit") ||
-          retryAt !== null;
+        const continuesForUsageLimit =
+          run.status === "failed" && !undelivered && failure?.class === "usage_limit";
+        const willContinue = continuesForUsageLimit || retryAt !== null;
         // Clears Queued in the same write, so no read sees the run as succeeded meanwhile.
         const updated = yield* sql<{
           readonly task_id: string;
@@ -1718,7 +1718,7 @@ export const layer = Layer.effect(
           yield* notifyChanged;
         }
         // Usage-limit recovery continues the thread in a new run; keep following until it settles.
-        if (willContinue) {
+        if (continuesForUsageLimit) {
           const waitFromSequence = yield* threadManagement.getThreadEventSequence(threadId);
           const latestShell = yield* threadManagement.getThreadShell(threadId);
           if (latestShell === null || latestShell.deletedAt !== null) return yield* finished;
@@ -3254,16 +3254,22 @@ export const layer = Layer.effect(
         withTaskLifecycleLock(
           input.id,
           Effect.gen(function* () {
+            let prechecked: {
+              readonly task: ScheduledTask;
+              readonly generation: number;
+            } | null = null;
             if (input.enabled) {
               const precheck = yield* findTask(input.id, origin);
               if (precheck === null) {
                 return yield* taskError("Schedule task not found.", { taskId: input.id });
               }
-              if (options?.authorize !== undefined) {
-                yield* options.authorize(precheck);
-              }
               if (!precheck.enabled && precheck.threadId !== null) {
+                const generation = ensureTaskGeneration(input.id);
+                if (options?.authorize !== undefined) {
+                  yield* options.authorize(precheck);
+                }
                 yield* requireDestinationThread(precheck.threadId, precheck.projectId, input.id);
+                prechecked = { task: precheck, generation };
               }
             }
             return yield* sql
@@ -3273,9 +3279,26 @@ export const layer = Layer.effect(
                   if (existing === null) {
                     return yield* taskError("Schedule task not found.", { taskId: input.id });
                   }
-                  const expectedGeneration = ensureTaskGeneration(input.id);
-                  if (options?.authorize !== undefined) {
-                    yield* options.authorize(existing);
+                  const expectedGeneration =
+                    prechecked?.generation ?? ensureTaskGeneration(input.id);
+                  if (prechecked !== null) {
+                    if (
+                      liveTaskGenerations.get(input.id) !== expectedGeneration ||
+                      existing.createdAt !== prechecked.task.createdAt ||
+                      existing.projectId !== prechecked.task.projectId ||
+                      existing.threadId !== prechecked.task.threadId ||
+                      existing.runtimeMode !== prechecked.task.runtimeMode ||
+                      existing.interactionMode !== prechecked.task.interactionMode
+                    ) {
+                      return yield* taskError("Schedule task not found.", { taskId: input.id });
+                    }
+                  } else {
+                    if (input.enabled && !existing.enabled && existing.threadId !== null) {
+                      return yield* taskError("Schedule task not found.", { taskId: input.id });
+                    }
+                    if (options?.authorize !== undefined) {
+                      yield* options.authorize(existing);
+                    }
                   }
                   if (existing.enabled === input.enabled) return { task: existing, changed: false };
                   if (
