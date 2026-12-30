@@ -64,7 +64,7 @@
       <button id="menu" class="square" aria-controls="indice" aria-expanded="false" aria-label="Open menu" hidden><svg class="i"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button>
       <a class="brand" href="#overview"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a>
       <a class="publisher" href="https://conhecendoia.com.br">Conhecendo <b>IA</b></a>
-      <a class="version" href="#release-notes">v0.1.18-pr.16076.120</a>
+      <a class="version" href="#release-notes">v0.1.18-pr.16076.121</a>
       <a class="repo" href="https://github.com/mneves75/mncode" aria-label="mncode on GitHub"><svg class="i"><use href="#github"/></svg><span>GitHub</span><svg class="i"><use href="#external"/></svg></a>
       <a class="lang-switch" href="../?lang=pt" hreflang="pt-BR" lang="pt-BR" data-target-lang="pt-BR" aria-label="Ler em Português (BR)" title="Ler em Português (BR)"><span class="full">PT-BR</span><span class="short">PT</span></a>
       <button id="tema" class="square" aria-label="Use light theme" hidden>
@@ -137,7 +137,7 @@
         </figure>
         <div class="notice">
           <svg class="i"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9h.01"/></svg>
-          <p><strong>Independent, unofficial fork.</strong> mncode v0.1.18-pr.16076.120 (MIT) is derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
+          <p><strong>Independent, unofficial fork.</strong> mncode v0.1.18-pr.16076.121 (MIT) is derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
         </div>
         <h2>Why use mncode?</h2>
         <p>A thread brings together an agent's conversation and work. With Git worktrees, two agents can edit the same project in separate directories. Here is how to split one fix across three subscriptions.</p>
@@ -175,6 +175,8 @@
         <table>
           <thead><tr><th scope="col">Feature</th><th scope="col">What it does for you</th><th scope="col">Where</th></tr></thead>
           <tbody>
+            <tr><th scope="row"><a href="#release-notes">Balance delegated tasks</a></th><td>Send work to a less busy linked machine that already has the same repository.</td><td>Source</td></tr>
+            <tr><th scope="row"><a href="#release-notes">Limit Linux agents</a></th><td>Reserve memory for other services and cap CPU use across agents.</td><td>Source</td></tr>
             <tr><th scope="row"><a href="#release-notes">Long command logs</a></th><td>Uses less CPU to process long logs and colored test results. Progress updates still replace the same line.</td><td>Download</td></tr>
             <tr><th scope="row"><a href="#release-notes">Always-on server, rooms, and channels</a></th><td>Runs headlessly in Docker/systemd, connects Telegram, WhatsApp, Slack, and Discord, and adds multi-bot rooms and worktree workers</td><td>Download</td></tr>
             <tr><th scope="row"><a href="#release-notes">Terminal Play button</a></th><td>Runs shell, session, and prompted-text blocks across all clients with safety checks</td><td>Download</td></tr>
@@ -274,7 +276,7 @@ mn --version</code></pre>
             <h4>Get the source code and install dependencies</h4>
             <pre><code>git clone https://github.com/mneves75/mncode.git
 cd mncode
-git checkout v0.1.18-pr.16076.120
+git checkout v0.1.18-pr.16076.121
 pnpm install</code></pre>
             <p>To follow new work instead of this exact version, use <code>git checkout main</code>.</p>
             <h4>Start the server and web app</h4>
@@ -1465,7 +1467,7 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
           <dt>Source build</dt><dd>Stop the server with <code>Ctrl+C</code>, then get the tag you want, reinstall, and start again.</dd>
         </dl>
         <pre><code>git fetch --tags
-git checkout v0.1.18-pr.16076.120
+git checkout v0.1.18-pr.16076.121
 pnpm install
 ./node_modules/.bin/vp run dev --home-dir ~/.mncode-dev</code></pre>
         <h3>What happens to work in progress</h3>
@@ -1485,14 +1487,29 @@ mn doctor --dry-run</code></pre>
 
       <section id="release-notes">
         <h2>Release notes</h2>
-        <p>What changed for you in each version. The newest version to <a href="#install">download</a> is <code>v0.1.18-pr.16076.120</code> (includes <code>.116</code> through <code>.119</code>). <code>v0.1.18-pr.16076.119</code>, <code>v0.1.18-pr.16076.118</code>, <code>v0.1.18-pr.16076.117</code>, <code>v0.1.18-pr.16076.109</code>, <code>v0.1.18-pr.16076.108</code>, <code>v0.1.18-pr.16076.105</code>, and <code>v0.1.17-pr.16076.101</code> are source-only tags. Skip .86 through .90, because threads can hang when you open them. For step-by-step tutorials, see <a href="#whats-new">What's new</a>.</p>
+        <p>What changed for you in each version. The newest version to <a href="#install">download</a> is <code>v0.1.18-pr.16076.120</code> (includes <code>.116</code> through <code>.119</code>). <code>v0.1.18-pr.16076.121</code>, <code>v0.1.18-pr.16076.119</code>, <code>v0.1.18-pr.16076.118</code>, <code>v0.1.18-pr.16076.117</code>, <code>v0.1.18-pr.16076.109</code>, <code>v0.1.18-pr.16076.108</code>, <code>v0.1.18-pr.16076.105</code>, and <code>v0.1.17-pr.16076.101</code> are source-only tags. Skip .86 through .90, because threads can hang when you open them. For step-by-step tutorials, see <a href="#whats-new">What's new</a>.</p>
         <div class="release-list">
           <div class="release-card is-latest">
+            <div class="release-head">
+              <h3>v0.1.18-pr.16076.121</h3>
+              <div class="release-meta">
+                <span>2026-12-30</span>
+                <span class="release-tag is-primary">Latest · source</span>
+              </div>
+            </div>
+            <p class="release-summary">Share work across linked machines and leave room for other services on Linux.</p>
+            <ul>
+              <li>Choose <code>auto</code> for one task or enable <strong>Balance delegated tasks</strong> in Settings → Maintenance when the host is busy. Only linked machines with the same repository qualify. Keep tasks that need unpublished edits on the current machine.</li>
+              <li>On Linux, reserve memory for other services, set memory thresholds and limit how much CPU the agents can use together.</li>
+            </ul>
+          </div>
+
+          <div class="release-card">
             <div class="release-head">
               <h3>v0.1.18-pr.16076.120</h3>
               <div class="release-meta">
                 <span>2026-12-30</span>
-                <span class="release-tag is-primary">Latest · download</span>
+                <span class="release-tag">Download</span>
               </div>
             </div>
             <p class="release-summary">More reliable Pi version checks, safer <code>mn bot send</code> deliveries, and the first prebuilt downloads since <code>.115</code>.</p>
@@ -2131,7 +2148,7 @@ mn doctor --dry-run</code></pre>
 
       <section id="comparison">
         <h2>How mncode compares</h2>
-        <p><strong>mncode v0.1.18-pr.16076.120 (MIT) is an independent, unofficial fork</strong> of the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
+        <p><strong>mncode v0.1.18-pr.16076.121 (MIT) is an independent, unofficial fork</strong> of the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
         <table>
           <caption>Shared foundation and fork additions in this release</caption>
           <thead><tr><th scope="col">Capability</th><th scope="col">T3 Code</th><th scope="col">mncode</th></tr></thead>
@@ -2164,7 +2181,7 @@ mn doctor --dry-run</code></pre>
       </div>
       <footer>
         <div class="signature"><a class="brand" href="#overview"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a><span><a href="https://github.com/mneves75">mneves75</a> · <a href="https://conhecendoia.com.br">Conhecendo IA</a></span></div>
-        <p>mncode v0.1.18-pr.16076.120 · MIT-licensed source code. Independent, unofficial fork derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. Not affiliated with, endorsed by, or maintained by T3 Tools, Inc. Official upstream site at <a href="https://t3.codes">t3.codes</a>.</p>
+        <p>mncode v0.1.18-pr.16076.121 · MIT-licensed source code. Independent, unofficial fork derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. Not affiliated with, endorsed by, or maintained by T3 Tools, Inc. Official upstream site at <a href="https://t3.codes">t3.codes</a>.</p>
       </footer>
     </main>
   </div>
