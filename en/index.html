@@ -64,7 +64,7 @@
       <button id="menu" class="square" aria-controls="indice" aria-expanded="false" aria-label="Open menu" hidden><svg class="i"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button>
       <a class="brand" href="#overview"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a>
       <a class="publisher" href="https://conhecendoia.com.br">Conhecendo <b>IA</b></a>
-      <a class="version" href="#release-notes">v0.1.18-pr.16076.114</a>
+      <a class="version" href="#release-notes">v0.1.18-pr.16076.115</a>
       <a class="repo" href="https://github.com/mneves75/mncode" aria-label="mncode on GitHub"><svg class="i"><use href="#github"/></svg><span>GitHub</span><svg class="i"><use href="#external"/></svg></a>
       <a class="lang-switch" href="../?lang=pt" hreflang="pt-BR" lang="pt-BR" data-target-lang="pt-BR" aria-label="Ler em Português (BR)" title="Ler em Português (BR)"><span class="full">PT-BR</span><span class="short">PT</span></a>
       <button id="tema" class="square" aria-label="Use light theme" hidden>
@@ -137,7 +137,7 @@
         </figure>
         <div class="notice">
           <svg class="i"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9h.01"/></svg>
-          <p><strong>Independent, unofficial fork.</strong> mncode v0.1.18-pr.16076.114 (MIT) is derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
+          <p><strong>Independent, unofficial fork.</strong> mncode v0.1.18-pr.16076.115 (MIT) is derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
         </div>
         <h2>Why use mncode?</h2>
         <p>A thread brings together an agent's conversation and work. With Git worktrees, two agents can edit the same project in separate directories. Here is how to split one fix across three subscriptions.</p>
@@ -167,7 +167,7 @@
         <h2>What's new, and how to try it</h2>
         <p>These are the features mncode has added or reworked in its recent releases. Each name opens a step-by-step tutorial on this page. The last column tells you which copy of mncode you need.</p>
         <dl>
-          <dt>Download</dt><dd>Works in the ready-made <code>.112</code> files, and in a source build.</dd>
+          <dt>Download</dt><dd>Works in the ready-made <code>.115</code> files, and in a source build.</dd>
           <dt>Source</dt><dd>You <a href="#install">build it from source</a>.</dd>
         </dl>
         <p class="callout"><strong>New here?</strong> Do not start with this list. Follow <a href="#first-steps">your first 5 minutes</a>, then come back and try one feature at a time.</p>
@@ -175,6 +175,7 @@
         <table>
           <thead><tr><th scope="col">Feature</th><th scope="col">What it does for you</th><th scope="col">Where</th></tr></thead>
           <tbody>
+            <tr><th scope="row"><a href="#release-notes">Terminal Play button</a></th><td>Runs shell, session, and prompted-text blocks across all clients with safety checks</td><td>Download</td></tr>
             <tr><th scope="row"><a href="#temporary-model">Temporary model</a></th><td>Ask for a specialist if the same command fails twice. Keep your usual model for the next prompt.</td><td>Download</td></tr>
             <tr><th scope="row"><a href="#account-rotation">Account rotation</a></th><td>Continues on another account of yours when one reaches its limit</td><td>Download</td></tr>
             <tr><th scope="row"><a href="#account-rotation">Auto-resume</a></th><td>Waits for the limit to reset and carries on by itself</td><td>Download</td></tr>
@@ -225,7 +226,7 @@
         <h2>Installation</h2>
         <p>Install mncode on the machine where your agents will run. Download it ready-made, or build it yourself.</p>
         <dl>
-          <dt>Prebuilt: <code>v0.1.18-pr.16076.114</code></dt>
+          <dt>Prebuilt: <code>v0.1.18-pr.16076.115</code></dt>
           <dd>The quickest start, for macOS on Apple Silicon and Linux x64. It is the version GitHub marks as latest. Start here if you are new.</dd>
           <dt>From source</dt>
           <dd>Use the same version to change the code, use the mobile apps, or run on another platform.</dd>
@@ -236,11 +237,11 @@
             <h3>macOS app</h3>
             <ol class="steps">
               <li><h4>Download the DMG</h4>
-                <p>Open the <a href="https://github.com/mneves75/mncode/releases/latest">latest published release</a> and download <code>mncode-0.1.18-pr.16076.114-arm64.dmg</code>. The same page has a ZIP and <code>SHA256SUMS</code>. This build is for Apple Silicon only.</p>
+                <p>Open the <a href="https://github.com/mneves75/mncode/releases/latest">latest published release</a> and download <code>mncode-0.1.18-pr.16076.115-arm64.dmg</code>. The same page has a ZIP and <code>SHA256SUMS</code>. This build is for Apple Silicon only.</p>
               </li>
               <li><h4>Check the file (optional)</h4>
                 <p>Compare the result with the matching line in <code>SHA256SUMS</code>.</p>
-                <pre><code>shasum -a 256 ~/Downloads/mncode-0.1.18-pr.16076.114-arm64.dmg</code></pre>
+                <pre><code>shasum -a 256 ~/Downloads/mncode-0.1.18-pr.16076.115-arm64.dmg</code></pre>
               </li>
               <li><h4>Install and open it</h4>
                 <p>Open the DMG, drag mncode into <strong>Applications</strong>, and launch it. The desktop app starts its own local server, so you can skip browser pairing.</p>
@@ -271,7 +272,7 @@ mn --version</code></pre>
             <h4>Get the source code and install dependencies</h4>
             <pre><code>git clone https://github.com/mneves75/mncode.git
 cd mncode
-git checkout v0.1.18-pr.16076.114
+git checkout v0.1.18-pr.16076.115
 pnpm install</code></pre>
             <p>To follow new work instead of this exact version, use <code>git checkout main</code>.</p>
             <h4>Start the server and web app</h4>
@@ -1462,7 +1463,7 @@ EXPO_PUBLIC_T3CODE_RELAY_URL=https://relay.example.com</code></pre>
           <dt>Source build</dt><dd>Stop the server with <code>Ctrl+C</code>, then get the tag you want, reinstall, and start again.</dd>
         </dl>
         <pre><code>git fetch --tags
-git checkout v0.1.18-pr.16076.114
+git checkout v0.1.18-pr.16076.115
 pnpm install
 ./node_modules/.bin/vp run dev --home-dir ~/.mncode-dev</code></pre>
         <h3>What happens to work in progress</h3>
@@ -1482,14 +1483,31 @@ mn doctor --dry-run</code></pre>
 
       <section id="release-notes">
         <h2>Release notes</h2>
-        <p>What changed for you in each version. The newest version to <a href="#install">download</a> is <code>v0.1.18-pr.16076.114</code>. <code>v0.1.18-pr.16076.109</code>, <code>v0.1.18-pr.16076.108</code>, <code>v0.1.18-pr.16076.105</code>, and <code>v0.1.17-pr.16076.101</code> are source-only tags. Skip .86 through .90, because threads can hang when you open them. For step-by-step tutorials, see <a href="#whats-new">What's new</a>.</p>
+        <p>What changed for you in each version. The newest version to <a href="#install">download</a> is <code>v0.1.18-pr.16076.115</code>. <code>v0.1.18-pr.16076.109</code>, <code>v0.1.18-pr.16076.108</code>, <code>v0.1.18-pr.16076.105</code>, and <code>v0.1.17-pr.16076.101</code> are source-only tags. Skip .86 through .90, because threads can hang when you open them. For step-by-step tutorials, see <a href="#whats-new">What's new</a>.</p>
         <div class="release-list">
           <div class="release-card is-latest">
+            <div class="release-head">
+              <h3>v0.1.18-pr.16076.115</h3>
+              <div class="release-meta">
+                <span>2026-12-29</span>
+                <span class="release-tag is-primary">Latest · download</span>
+              </div>
+            </div>
+            <p class="release-summary">Terminal Play button across every supported shell block on web, desktop, mobile, and mobile-nitro, with prompt stripping and safety checks.</p>
+            <ul>
+              <li><strong>Terminal Play button across all clients and shells:</strong> POSIX shells (<code>sh</code>, <code>bash</code>, <code>zsh</code>, <code>fish</code>, <code>dash</code>, <code>ash</code>, <code>ksh</code>, <code>csh</code>, <code>tcsh</code>), modern shells (<code>nu</code>, <code>nushell</code>, <code>elvish</code>, <code>xonsh</code>, <code>ion</code>, <code>osh</code>, <code>ysh</code>, <code>oil</code>), Windows shells (<code>powershell</code>, <code>pwsh</code>, <code>ps1</code>, <code>posh</code>, <code>cmd</code>, <code>bat</code>, <code>batch</code>), session transcripts (<code>console</code>, <code>terminal</code>, <code>term</code>, <code>cli</code>, <code>shellsession</code>), and prompted plain-text blocks (<code>$ </code>, <code>❯ </code>, <code>PS ...&gt; </code>, <code>C:\...&gt; </code>) now show <strong>Run in terminal</strong> across 11 locales.</li>
+              <li><strong>Multiline, bracketed paste, and continuations:</strong> strips prompts and continuation markers (<code>&gt; </code>, <code>&gt;&gt; </code>, <code>More? </code>) only in prompted transcripts, preserves genuine unprompted redirections and escaped trailing spaces, uses chunk-safe bracketed paste when DECSET 2004 is enabled, and keeps CommonMark heredoc indentation on <code>mobile-nitro</code> without promoting list-nested or blockquoted fences.</li>
+              <li><strong>Safer execution and streaming guards:</strong> rejects control characters (including literal TAB, ESC/ANSI sequences, bare CR, bidi/zero-width controls, and U+2028/U+2029), incomplete dangling continuations, comment-only blocks (including Windows <code>REM</code> and <code>::</code>), and hides Play while messages or reasoning traces are still streaming.</li>
+              <li><strong>Availability:</strong> signed and Apple-notarized <a href="#install">download</a> for macOS on Apple Silicon (DMG/ZIP) and CLIs for macOS arm64 and Linux x64. Includes OpenKodo from <code>v0.1.18-pr.16076.114</code>.</li>
+            </ul>
+          </div>
+
+          <div class="release-card">
             <div class="release-head">
               <h3>v0.1.18-pr.16076.114</h3>
               <div class="release-meta">
                 <span>2026-12-29</span>
-                <span class="release-tag is-primary">Latest · download</span>
+                <span class="release-tag">download</span>
               </div>
             </div>
             <p class="release-summary">First-party OpenKodo provider across all surfaces, with selectable agent harnesses, live usage bars, and a text generator preset.</p>
@@ -1569,7 +1587,7 @@ mn doctor --dry-run</code></pre>
               <li><strong>Project-less Scratch bots:</strong> create and run bots without assigning a repository first, using explicit project pinning or safe Scratch auto-assignment.</li>
               <li><strong>Per-bot &amp; workspace execution controls:</strong> configure <em>Use worker agents</em> and <em>Track tasks &amp; questions</em> globally or per bot with clean reset back to <em>Default</em> across UI and MCP (security approvals and blocking prompts remain active).</li>
               <li><strong>Amber attention status, jump pill &amp; issue dispatch:</strong> static amber <em>Needs you</em> / <em>Approval</em> / <em>Input</em> thread states, offscreen jump pill on Web and Mobile (Mobile-Nitro pins approvals above the composer outside the scrolling list), project-compatible <em>Send to bot</em>, and 11-locale translations.</li>
-              <li><strong>Includes .108:</strong> builds on <code>v0.1.18-pr.16076.108</code> (134 upstream T3 Code changes through <code>1a55a745089</code>, <code>mn bot send</code> retry fixes, and macOS LaunchAgent auto-restart). Source-only tag; included in the <code>v0.1.18-pr.16076.112</code> downloads.</li>
+              <li><strong>Includes .108:</strong> builds on <code>v0.1.18-pr.16076.108</code> (134 upstream T3 Code changes through <code>1a55a745089</code>, <code>mn bot send</code> retry fixes, and macOS LaunchAgent auto-restart). Source-only tag; included in the <code>v0.1.18-pr.16076.115</code> downloads.</li>
             </ul>
           </div>
 
@@ -2049,7 +2067,7 @@ mn doctor --dry-run</code></pre>
 
       <section id="comparison">
         <h2>How mncode compares</h2>
-        <p><strong>mncode v0.1.18-pr.16076.114 (MIT) is an independent, unofficial fork</strong> of the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
+        <p><strong>mncode v0.1.18-pr.16076.115 (MIT) is an independent, unofficial fork</strong> of the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</p>
         <table>
           <caption>Shared foundation and fork additions in this release</caption>
           <thead><tr><th scope="col">Capability</th><th scope="col">T3 Code</th><th scope="col">mncode</th></tr></thead>
@@ -2082,7 +2100,7 @@ mn doctor --dry-run</code></pre>
       </div>
       <footer>
         <div class="signature"><a class="brand" href="#overview"><svg aria-hidden="true" viewBox="20 32 88 68"><use href="#mark"/></svg>mncode</a><span><a href="https://github.com/mneves75">mneves75</a> · <a href="https://conhecendoia.com.br">Conhecendo IA</a></span></div>
-        <p>mncode v0.1.18-pr.16076.114 · MIT-licensed source code. Independent, unofficial fork derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. Not affiliated with, endorsed by, or maintained by T3 Tools, Inc. Official upstream site at <a href="https://t3.codes">t3.codes</a>.</p>
+        <p>mncode v0.1.18-pr.16076.115 · MIT-licensed source code. Independent, unofficial fork derived from the <a href="https://github.com/pingdotgg/t3code">T3 Code</a> (MIT) source code. Not affiliated with, endorsed by, or maintained by T3 Tools, Inc. Official upstream site at <a href="https://t3.codes">t3.codes</a>.</p>
       </footer>
     </main>
   </div>
