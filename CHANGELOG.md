@@ -2,6 +2,10 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.18-pr.16076.118] - 2026-12-30
+
+- **Sandboxed Linux/systemd host compatibility:** `HostProcess.Addresses`, `HostProcess.TunnelAddresses`, and `RemoteOpenTargets` now tolerate `os.networkInterfaces()` failures (`EAFNOSUPPORT` / errno 97, e.g. systemd `RestrictAddressFamilies` without `AF_NETLINK`) so `ws.rpc.subscribeServerConfig` completes on hardened hosts like `Coolify CI`. Pruned an implementation-detail call counter assertion from `DirectEndpoints.test.ts`.
+
 ## [0.1.18-pr.16076.117] - 2026-12-30
 
 - **Always-on server & appliance packaging:** run mncode headlessly with `deploy/docker` (loopback-bound by default, secret-safe `.dockerignore`) and `deploy/systemd`, alongside `mn bot` CLI parity and SQLite-backed background compaction state (`Mncode019`).
