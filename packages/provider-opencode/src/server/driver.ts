@@ -1,5 +1,8 @@
 import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/snapshotProbe";
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import {
+  ProviderDriverKind,
+  type ResolvedProviderInstanceEnvironment,
+} from "@t3tools/contracts/providerInstance";
 import type { ServerProviderModel } from "@t3tools/contracts/server";
 import { settingsSecretLiteral } from "@t3tools/contracts/settingsSecretValue";
 import { OpenCodeSettings } from "../settings.ts";
@@ -69,7 +72,11 @@ import {
   type ProbedOpenCode,
 } from "./versionProbe.ts";
 import * as OpenCodeServerOwner from "./OpenCodeServerOwner.ts";
-import { makeOpenCodeGatewaySource, openCodeGatewayStatusNote } from "./gateway.ts";
+import {
+  makeOpenCodeGatewaySource,
+  type OpenCodeGatewaySource,
+  openCodeGatewayStatusNote,
+} from "./gateway.ts";
 import * as OpenCode2Client from "./v2/OpenCode2ClientService.ts";
 import * as OpenCode2Server from "./v2/OpenCode2Server.ts";
 import {
@@ -251,6 +258,132 @@ function selectOpenCodeRuntimeTextGeneration(
   };
 }
 
+export interface OpenCodeOrchestrationAdapterInput {
+  readonly instanceId: ProviderInstance["instanceId"];
+  readonly displayName: string | undefined;
+  readonly accentColor: string | undefined;
+  readonly environment: ResolvedProviderInstanceEnvironment;
+  readonly enabled: boolean;
+  readonly config: OpenCodeSettings;
+  readonly processEnv?: NodeJS.ProcessEnv;
+  readonly runtimeProbe?: OpenCodeRuntimeProbe;
+  readonly resolveRuntime?: Effect.Effect<ProbedOpenCode, OpenCodeRuntime.OpenCodeRuntimeError>;
+  readonly gateway?: OpenCodeGatewaySource;
+  readonly openCode2Client?: OpenCode2Client.OpenCode2Client["Service"];
+}
+
+export const makeOpenCodeOrchestrationAdapter = Effect.fn("makeOpenCodeOrchestrationAdapter")(
+  function* (input: OpenCodeOrchestrationAdapterInput) {
+    const httpClient = yield* HttpClient.HttpClient;
+    const openCodeRuntime = yield* OpenCodeRuntime.OpenCodeRuntime;
+    const host = yield* ProviderHost.ProviderHost;
+    const processEnv =
+      input.processEnv ?? (yield* mergeProviderInstanceEnvironment(input.environment));
+    const effectiveConfig = {
+      ...input.config,
+      enabled: input.enabled,
+      binaryPath: expandHomePath(input.config.binaryPath, yield* HostProcess.HomeDirectory),
+      serverPassword: settingsSecretLiteral(input.config.serverPassword),
+    } satisfies OpenCodeSettings;
+    const probeRuntime = (probeEnv: NodeJS.ProcessEnv) =>
+      probeOpenCodeRuntime(effectiveConfig, probeEnv).pipe(
+        Effect.provideService(HttpClient.HttpClient, httpClient),
+        Effect.provideService(OpenCodeRuntime.OpenCodeRuntime, openCodeRuntime),
+      );
+    const runtimeProbe =
+      input.runtimeProbe ??
+      (yield* makeOpenCodeRuntimeProbe(probeRuntime(providerProbeEnvironment(processEnv))));
+    const resolveRuntime =
+      input.resolveRuntime ??
+      (effectiveConfig.serverUrl.trim().length > 0
+        ? runtimeProbe.get
+        : runtimeProbe.lastSuccess.pipe(
+            Effect.flatMap(
+              Option.match({
+                onSome: Effect.succeed,
+                onNone: () => probeRuntime(processEnv).pipe(Effect.tap(runtimeProbe.record)),
+              }),
+            ),
+          ));
+    const openCodeV1Adapter = yield* makeLazyProviderAdapter({
+      instanceId: input.instanceId,
+      driver: DRIVER_KIND,
+      getCapabilities: () => Effect.succeed(OpenCodeProviderCapabilities),
+      planSelectionTransition: () => Effect.succeed(turnScopedSelectionTransition()),
+      loadModule: () => import("./adapter.ts"),
+      create: ({ OpenCodeAdapterDriver }) =>
+        OpenCodeAdapterDriver.create({
+          instanceId: input.instanceId,
+          displayName: input.displayName,
+          accentColor: input.accentColor,
+          environment: input.environment,
+          enabled: input.enabled,
+          config: effectiveConfig,
+        }),
+    });
+    const gateway = input.gateway ?? (yield* makeOpenCodeGatewaySource(input.instanceId));
+    const openCode2Client =
+      input.openCode2Client ??
+      (yield* OpenCode2Client.makeLazy.pipe(
+        Effect.provideService(HttpClient.HttpClient, httpClient),
+      ));
+    // Read at spawn, including after idle expiry. A shared server keeps its
+    // setting until it exits so a toggle cannot interrupt another thread.
+    const disableBackgroundCompaction = Effect.gen(function* () {
+      const runtime = yield* runtimeProbe.lastSuccess;
+      if (Option.isNone(runtime) || compareSemverVersions(runtime.value.version, "2.3.1") < 0) {
+        return false;
+      }
+      return !(yield* host.settings.get).backgroundCompactionEnabled;
+    }).pipe(Effect.orElseSucceed(() => true));
+    const makeOpenCode2Server = (loadsProjectConfig: boolean) =>
+      OpenCode2Server.make({
+        binaryPath: effectiveConfig.binaryPath,
+        serverUrl: effectiveConfig.serverUrl,
+        serverPassword: effectiveConfig.serverPassword,
+        directory: host.paths.cwd,
+        environment: processEnv,
+        prepareEnvironment: gateway.forProcess,
+        environmentKey: gateway.processKey,
+        loadsProjectConfig,
+        disableBackgroundCompaction,
+      }).pipe(
+        Effect.provideService(OpenCodeRuntime.OpenCodeRuntime, openCodeRuntime),
+        Effect.provideService(OpenCode2Client.OpenCode2Client, openCode2Client),
+      );
+    // Catalogs, text generation and restricted sessions never load the checkout's own config.
+    const openCode2Server = yield* makeOpenCode2Server(false);
+    // An external server's environment is its own, so every session shares it.
+    const fullAccessOpenCode2Server =
+      effectiveConfig.serverUrl.trim().length > 0
+        ? openCode2Server
+        : yield* makeOpenCode2Server(true);
+    const openCodeV2Adapter = yield* makeLazyProviderAdapter({
+      instanceId: input.instanceId,
+      driver: DRIVER_KIND,
+      getCapabilities: () => Effect.succeed(OpenCode2ProviderCapabilities),
+      planSelectionTransition: () => Effect.succeed(turnScopedSelectionTransition()),
+      loadModule: () => import("./v2/adapter.ts"),
+      create: ({ make }) =>
+        make(input.instanceId, fullAccessOpenCode2Server).pipe(
+          Effect.provideService(OpenCode2Server.OpenCode2Server, openCode2Server),
+        ),
+    });
+    const orchestrationAdapter = selectOpenCodeRuntimeAdapter({
+      probe: runtimeProbe,
+      resolve: resolveRuntime,
+      v1: openCodeV1Adapter,
+      v2: openCodeV2Adapter,
+    });
+    return {
+      orchestrationAdapter,
+      openCode2Server,
+      gateway,
+      openCode2Client,
+    };
+  },
+);
+
 export type OpenCodeDriverEnv =
   | OpenCodeAdapter.OpenCodeAdapterDriverEnv
   | ProviderHost.ProviderHost
@@ -377,74 +510,18 @@ export const OpenCodeDriver: ProviderDriver<
               Effect.andThen(cachedMaintenance({ fresh: true })),
             )
           : cachedMaintenance();
-    const openCodeV1Adapter = yield* makeLazyProviderAdapter({
-      instanceId,
-      driver: DRIVER_KIND,
-      getCapabilities: () => Effect.succeed(OpenCodeProviderCapabilities),
-      planSelectionTransition: () => Effect.succeed(turnScopedSelectionTransition()),
-      loadModule: () => import("./adapter.ts"),
-      create: ({ OpenCodeAdapterDriver }) =>
-        OpenCodeAdapterDriver.create({
-          instanceId,
-          displayName,
-          accentColor,
-          environment,
-          enabled,
-          config: effectiveConfig,
-        }),
-    });
-    const gateway = yield* makeOpenCodeGatewaySource(instanceId);
-    const openCode2Client = yield* OpenCode2Client.makeLazy.pipe(
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-    );
-    // Read at spawn, including after idle expiry. A shared server keeps its
-    // setting until it exits so a toggle cannot interrupt another thread.
-    const disableBackgroundCompaction = Effect.gen(function* () {
-      const runtime = yield* runtimeProbe.lastSuccess;
-      if (Option.isNone(runtime) || compareSemverVersions(runtime.value.version, "2.3.1") < 0) {
-        return false;
-      }
-      return !(yield* host.settings.get).backgroundCompactionEnabled;
-    }).pipe(Effect.orElseSucceed(() => true));
-    const makeOpenCode2Server = (loadsProjectConfig: boolean) =>
-      OpenCode2Server.make({
-        binaryPath: effectiveConfig.binaryPath,
-        serverUrl: effectiveConfig.serverUrl,
-        serverPassword: effectiveConfig.serverPassword,
-        directory: host.paths.cwd,
-        environment: processEnv,
-        prepareEnvironment: gateway.forProcess,
-        environmentKey: gateway.processKey,
-        loadsProjectConfig,
-        disableBackgroundCompaction,
-      }).pipe(
-        Effect.provideService(OpenCodeRuntime.OpenCodeRuntime, openCodeRuntime),
-        Effect.provideService(OpenCode2Client.OpenCode2Client, openCode2Client),
-      );
-    // Catalogs, text generation and restricted sessions never load the checkout's own config.
-    const openCode2Server = yield* makeOpenCode2Server(false);
-    // An external server's environment is its own, so every session shares it.
-    const fullAccessOpenCode2Server =
-      effectiveConfig.serverUrl.trim().length > 0
-        ? openCode2Server
-        : yield* makeOpenCode2Server(true);
-    const openCodeV2Adapter = yield* makeLazyProviderAdapter({
-      instanceId,
-      driver: DRIVER_KIND,
-      getCapabilities: () => Effect.succeed(OpenCode2ProviderCapabilities),
-      planSelectionTransition: () => Effect.succeed(turnScopedSelectionTransition()),
-      loadModule: () => import("./v2/adapter.ts"),
-      create: ({ make }) =>
-        make(instanceId, fullAccessOpenCode2Server).pipe(
-          Effect.provideService(OpenCode2Server.OpenCode2Server, openCode2Server),
-        ),
-    });
-    const orchestrationAdapter = selectOpenCodeRuntimeAdapter({
-      probe: runtimeProbe,
-      resolve: resolveRuntime,
-      v1: openCodeV1Adapter,
-      v2: openCodeV2Adapter,
-    });
+    const { orchestrationAdapter, openCode2Server, gateway } =
+      yield* makeOpenCodeOrchestrationAdapter({
+        instanceId,
+        displayName,
+        accentColor,
+        environment,
+        enabled,
+        config: effectiveConfig,
+        processEnv,
+        runtimeProbe,
+        resolveRuntime,
+      });
     const catalogWatch = yield* makeOpenCode2CatalogWatch(processEnv);
     // An external server may not have the host's cwd; without a location it uses its own default.
     const machineDirectory = (connection: OpenCode2Server.OpenCode2Connection) =>

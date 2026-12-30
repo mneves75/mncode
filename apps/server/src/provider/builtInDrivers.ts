@@ -12,6 +12,7 @@ import { OpenCodeDriver, type OpenCodeDriverEnv } from "@t3tools/provider-openco
 import { MuseDriver, type MuseDriverEnv } from "@t3tools/provider-muse/server/driver";
 import { PiDriver, type PiDriverEnv } from "@t3tools/provider-pi/server/driver";
 import { NoNameDriver, type NoNameDriverEnv } from "@t3tools/provider-noname/server";
+import { OpenKodoDriver, type OpenKodoDriverEnv } from "./Drivers/OpenKodoDriver.ts";
 import type {
   AnyProviderDriver,
   ProviderUsageReaderEnv,
@@ -28,6 +29,7 @@ export type BuiltInDriversEnv =
   | FxDriverEnv
   | KiroDriverEnv
   | OpenCodeDriverEnv
+  | OpenKodoDriverEnv
   | NoNameDriverEnv
   | PiDriverEnv
   | MuseDriverEnv;
@@ -42,6 +44,7 @@ export const BUILT_IN_DRIVERS: ReadonlyArray<AnyProviderDriver<BuiltInDriversEnv
   AntigravityDriver,
   KiroDriver,
   PiDriver,
+  OpenKodoDriver,
   NoNameDriver,
   MuseDriver,
   AcpRegistryDriver,
