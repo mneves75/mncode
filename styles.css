@@ -318,6 +318,15 @@ footer p { max-width: none }
   .workflow a { display: block }
   .workflow :is(b, span) { display: block; margin-top: 6px }
 }
+/* Keep the first paint stable while the deferred script enables the controls. */
+@media (scripting: enabled) {
+  #tema[hidden], .search[hidden] { display: flex !important; visibility: hidden }
+}
+@media (scripting: enabled) and (max-width: 900px) {
+  #menu[hidden] { display: flex !important; visibility: hidden }
+  body:not(.enhanced) .layout { display: flex; flex-direction: column }
+  body:not(.enhanced) aside { order: 1 }
+}
 @media (max-width: 900px) {
   :root { --bar: 64px }
   .bar { gap: 14px }
