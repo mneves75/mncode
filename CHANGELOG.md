@@ -2,6 +2,11 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.18-pr.16076.118] - 2026-12-30
+
+- **Command output:** Long logs and colored test results take less CPU to process. Progress lines still redraw in place, and clients that open a command after it finishes can read the compacted output with its colors intact.
+- **Terminal streaming:** Web, desktop and mobile clients allocate fewer temporary objects when splitting large writes and reading the latest output.
+
 ## [0.1.18-pr.16076.117] - 2026-12-30
 
 - **Always-on server & appliance packaging:** run mncode headlessly with `deploy/docker` (loopback-bound by default, secret-safe `.dockerignore`) and `deploy/systemd`, alongside `mn bot` CLI parity and SQLite-backed background compaction state (`Mncode019`).
