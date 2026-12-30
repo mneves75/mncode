@@ -1673,9 +1673,9 @@ export const layer = Layer.effect(
                 ),
               )
             : null;
-        const willContinue =
-          (run.status === "failed" && !undelivered && failure?.class === "usage_limit") ||
-          retryAt !== null;
+        const willContinueUsageLimit =
+          run.status === "failed" && !undelivered && failure?.class === "usage_limit";
+        const disableSpentOnce = !willContinueUsageLimit && retryAt === null;
         // Clears Queued in the same write, so no read sees the run as succeeded meanwhile.
         const updated = yield* sql<{
           readonly task_id: string;
@@ -1687,7 +1687,7 @@ export const layer = Layer.effect(
               last_run_error = ${error},
               last_run_queued = 0,
               enabled = CASE
-                WHEN ${!willContinue ? 1 : 0} = 1
+                WHEN ${disableSpentOnce ? 1 : 0} = 1
                   AND json_extract(schedule_json, '$.type') = 'once'
                   AND next_run_at IS NULL
                 THEN 0
@@ -1718,7 +1718,7 @@ export const layer = Layer.effect(
           yield* notifyChanged;
         }
         // Usage-limit recovery continues the thread in a new run; keep following until it settles.
-        if (willContinue) {
+        if (willContinueUsageLimit) {
           const waitFromSequence = yield* threadManagement.getThreadEventSequence(threadId);
           const latestShell = yield* threadManagement.getThreadShell(threadId);
           if (latestShell === null || latestShell.deletedAt !== null) return yield* finished;
@@ -3254,6 +3254,7 @@ export const layer = Layer.effect(
         withTaskLifecycleLock(
           input.id,
           Effect.gen(function* () {
+            let authorizedPrecheck: ScheduledTask | null = null;
             if (input.enabled) {
               const precheck = yield* findTask(input.id, origin);
               if (precheck === null) {
@@ -3265,6 +3266,7 @@ export const layer = Layer.effect(
               if (!precheck.enabled && precheck.threadId !== null) {
                 yield* requireDestinationThread(precheck.threadId, precheck.projectId, input.id);
               }
+              authorizedPrecheck = precheck;
             }
             return yield* sql
               .withTransaction(
@@ -3274,7 +3276,19 @@ export const layer = Layer.effect(
                     return yield* taskError("Schedule task not found.", { taskId: input.id });
                   }
                   const expectedGeneration = ensureTaskGeneration(input.id);
-                  if (options?.authorize !== undefined) {
+                  if (authorizedPrecheck !== null) {
+                    if (
+                      existing.createdAt !== authorizedPrecheck.createdAt ||
+                      existing.projectId !== authorizedPrecheck.projectId ||
+                      existing.threadId !== authorizedPrecheck.threadId ||
+                      existing.runtimeMode !== authorizedPrecheck.runtimeMode ||
+                      existing.interactionMode !== authorizedPrecheck.interactionMode
+                    ) {
+                      return yield* taskError("Schedule task changed while updating.", {
+                        taskId: input.id,
+                      });
+                    }
+                  } else if (options?.authorize !== undefined) {
                     yield* options.authorize(existing);
                   }
                   if (existing.enabled === input.enabled) return { task: existing, changed: false };
