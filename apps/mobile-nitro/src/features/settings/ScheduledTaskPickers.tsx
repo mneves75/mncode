@@ -6,6 +6,7 @@ import {
 } from "@t3tools/client-runtime/scheduled-task-worktree";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { quietThreadShellList } from "@t3tools/client-runtime/state/threads";
+import { mergeBranchRefPages } from "@t3tools/client-runtime/state/vcs";
 import {
   trimAsciiWhitespace,
   type EnvironmentId,
@@ -23,6 +24,7 @@ import { Text, View } from "nitro-ui-renderer";
 import { type MessageResolver, useMessages } from "../../i18n/messages.ts";
 import { formatQueryError } from "../../state/forge.ts";
 import { useThreadSearch } from "../../state/threadList.ts";
+import { orchestrationEnvironment } from "../../state/orchestration.ts";
 import {
   environmentProjects,
   environmentThreadShells,
@@ -41,6 +43,9 @@ import { ChoiceRow, Note, SettingsPage, ToggleRow } from "./controls.tsx";
 import { scheduledTaskEditorAtom, updateScheduledTaskEditorDraft } from "./scheduledTaskDraft.ts";
 
 const NO_THREAD_SHELL = Atom.make(null);
+const NO_THREAD_TITLES = Atom.make<AsyncResult.AsyncResult<Record<string, string>, unknown>>(
+  AsyncResult.success({}),
+);
 const NO_THREAD_FAMILY = Atom.make(AsyncResult.initial<never, never>());
 const PAGE_SIZE = 100;
 const FIRST_PAGE: ReadonlyArray<number | undefined> = [undefined];
@@ -74,8 +79,18 @@ export function useScheduledTaskDestinationLabel(
 ): string {
   const m = useMessages();
   const thread = useScheduledTaskThread(environmentId, threadId);
+  const titleLookup = useAtomValue(
+    environmentId !== null && threadId !== null && thread === null
+      ? orchestrationEnvironment.threadTitles({
+          environmentId,
+          input: { threadIds: [threadId] },
+        })
+      : NO_THREAD_TITLES,
+  );
   if (environmentId === null || threadId === null) return m(msg("Started by the first run"));
-  return thread?.title.trim() || m(msg`Thread ${{ id: threadId }}`);
+  const rawLookupTitle = AsyncResult.getOrElse(titleLookup, () => null)?.[threadId];
+  const lookupTitle = typeof rawLookupTitle === "string" ? rawLookupTitle.trim() : undefined;
+  return thread?.title.trim() || lookupTitle || m(msg`Thread ${{ id: threadId }}`);
 }
 
 function branchBadge(
@@ -134,12 +149,10 @@ export function useScheduledTaskBranches(
     const page = AsyncResult.getOrElse(result, () => null);
     return page === null ? [] : [page];
   });
-  const refs = new Map<string, VcsRef>();
-  for (const page of pages) for (const ref of page.refs) refs.set(ref.name, ref);
   const failed = results.find((result) => result._tag === "Failure");
   const nextCursor = pages.length === results.length ? (pages.at(-1)?.nextCursor ?? null) : null;
   return {
-    branches: [...refs.values()],
+    branches: mergeBranchRefPages(pages),
     loaded: pages.length > 0,
     loading: results.length > 0 && pages.length < results.length && failed === undefined,
     error: failed?._tag === "Failure" ? formatQueryError(failed.cause) : null,
@@ -296,7 +309,9 @@ export function ScheduledTaskBranchScreen() {
 }
 
 // Only this screen reads it, so it reseeds from live rows each time the screen opens.
-const destinationThreadShellsAtom = quietThreadShellList(environmentThreadShells.threadShellsAtom);
+const destinationThreadShellsAtom = quietThreadShellList(
+  environmentThreadShells.visibleThreadShellsAtom,
+);
 
 export function ScheduledTaskThreadScreen() {
   const theme = useTheme();

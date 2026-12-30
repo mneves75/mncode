@@ -2,12 +2,37 @@
 
 All notable changes to **mncode** are documented in this file.
 
-## [0.1.18-pr.16076.113] - 2026-12-29
+## [0.1.18-pr.16076.117] - 2026-12-30
 
 - **Always-on server & appliance packaging:** run mncode headlessly with `deploy/docker` (loopback-bound by default, secret-safe `.dockerignore`) and `deploy/systemd`, alongside `mn bot` CLI parity and SQLite-backed background compaction state (`Mncode019`).
 - **Multi-channel bots, rooms & worktree workers:** bidirectional Telegram, WhatsApp, Slack, and Discord adapters with raw-body signature verification and replay protection, allowlisted multi-bot rooms, worktree workers that interrupt active runs on cancellation and reject option-like git refs, pre-LLM routine `gateScript` (`full-access` guarded via MCP), and escalation timers (`Mncode018`).
 - **E2EE mobile notifications & iOS/Nitro polish:** sealed push notifications decrypted inside `ReactNitroNotificationService` with Keychain App Group sharing, cross-device dismissal watermarks, sticky approval dock, iOS biometric app lock (fail-closed on Android with Keystore push-key storage and legacy plaintext cleanup), bot App Intents, unified bot feed with promoted Bots tab, and a 5-step mobile polish pass (`44pt` touch targets, single horizontal tab/channel strips, rounded input wells, and inline mutation error feedback across `pt-BR` and English).
-- **OpenConnect relay v2 & security hardening:** `SpliceRelayDO`, `ConnectorHostDO`, 350 ms presence timeout with D1 fallback (`0004_environment_presence_cache.sql`), per-IP/per-account rate limiting (`429` + `Retry-After`) and WebSocket pre-DO validation, redacted structured security audit logs (`openconnect.security`), bounded PEM key caches, 80-bit recovery codes with full session revocation, per-user pending host-request caps, `/v1/splice` internal header stripping, safe URI decoding, and `nosniff` + HTTPS HSTS headers.
+- **OpenConnect relay v2 & production security hardening:** `SpliceRelayDO`, `ConnectorHostDO`, 350 ms presence timeout with D1 fallback (`0004_environment_presence_cache.sql`), per-IP/per-account rate limiting (`429` + `Retry-After`) and pre-DO WebSocket/env-route validation across `/v2/uplink`, `/v1/connector/uplink`, and `/v1/environments/:id/*`, redacted structured security audit logs (`openconnect.security`, `head_sampling_rate: 1`), bounded PEM key caches, 80-bit recovery codes with checked full session revocation, per-user pending host-request caps, `/v1/splice` internal header stripping, safe URI decoding (including passkey delete), and `nosniff` + HTTPS HSTS headers.
+
+## [0.1.18-pr.16076.116] - 2026-12-29
+
+- **Synced with T3 Code** (233 changes, through `5469e9c19c3`): includes the simplified mobile Environments list and per-machine page, pinned-thread reordering with Boring sidebar, restored **New thread on branch**, BetterOffice `0.8.0` Markdown export updates, and chat/terminal/performance fixes while keeping OpenConnect (zero Clerk), `MncodeMigrations`, Liquid Glass `AppIcon`, `AuthProvidersManageScope`, and search status filters.
+- **Prompt suggestions for all providers.** Providers without native next-prompt predictions now fall back to your configured background writing / title generation model (`textGenerationModelSelection`) when **Suggest next prompt** is enabled. Codex, Claude Code, and Pi (including OpenKodo when running those harnesses) keep using session predictions, OpenKodo on the OpenCode harness falls back to the configured writing model, and ACP providers keep using native suggestions when emitted.
+- **OpenConnect relay workflow & Relembra stdin hardening.** Updated `.github/workflows/deploy-relay.yml` to target `main` and fail fast on missing/unreadable config, and ignored harmless `EPIPE` errors when fast-exiting Relembra subcommands close stdin.
+- **iOS interaction polish (PR #50).** Rapid taps during pairing or approval send one response per pending request, buttons keep their size while loading, the Undo notice stays available while the pointer or focus is on it, and collapsed notice details leave the accessibility tree immediately.
+
+## [0.1.18-pr.16076.115] - 2026-12-29
+
+- **Terminal Play button across all clients and shells:** runnable shell code blocks now show **Run in terminal** on web, desktop, mobile, and mobile-nitro across POSIX shells (`sh`, `bash`, `zsh`, `fish`, `dash`, `ash`, `ksh`, `csh`, `tcsh`), modern shells (`nu`, `nushell`, `elvish`, `xonsh`, `ion`, `osh`, `ysh`, `oil`), Windows shells (`powershell`, `pwsh`, `ps1`, `posh`, `cmd`, `bat`, `batch`, `dos`, `dosbatch`, `winbatch`), session transcripts (`console`, `terminal`, `term`, `cli`, `shellsession`, `bash-session`, `zsh-session`), and prompted plain-text blocks (`$ `, `❯ `, `PS ...> `, `C:\...> `), with translations in all 11 locales.
+- **Multiline, bracketed paste & continuation support:** strips shell prompts and continuation markers (`> `, `>> `, `More? `) on prompted transcripts while preserving genuine unprompted redirections and escaped trailing spaces, uses chunk-safe bracketed paste when the terminal enables DECSET 2004, and keeps CommonMark heredoc indentation intact on mobile-nitro without promoting list-nested or blockquoted fences.
+- **Safer execution & streaming guards:** rejects control characters (including literal TAB, ESC/ANSI sequences, bare CR, bidi overrides, zero-width controls, and U+2028/U+2029), incomplete dangling continuations (`\`, `` ` ``, `^`), comment-only blocks, and suppresses Play while messages or reasoning traces are still streaming on web, mobile, and mobile-nitro.
+
+## [0.1.18-pr.16076.114] - 2026-12-29
+
+- **OpenKodo provider:** adds first-party OpenKodo support (`driverKind: "openkodo"`) across web, desktop, mobile, and mobile-nitro, including its own brand icon, filtered active chat models, encrypted `ok_live_...` API key storage with base-URL rebind protection, `ok_live_` telemetry scrubbing, and direct API key setup in **Add provider**. See the [OpenKodo setup guide](docs/user/providers-openkodo.md).
+- **Selectable agent harnesses:** run OpenKodo models through **Pi** (default), **OpenCode**, **Claude Code**, or **Codex**, with automatic model slug prefixing, per-harness reasoning effort mapping, and capability-based model filtering for Anthropic and Responses endpoints.
+- **Usage limits & background writing:** displays live **5 hours**, **7 days**, and monthly **Plan** usage bars in **Usage → Limits** from `/api/plugin/usage` with a link to `openkodo.ai/dashboard`, and adds an **OpenKodo** preset (`https://api.openkodo.ai/v1`) to **Text generators**.
+
+## [0.1.18-pr.16076.113] - 2026-12-29
+
+- **Scheduled tasks reliability & auto-pause:** spent or skipped one-time tasks (including failed dispatches, expired usage-limit recovery, refused workspace-preparation retries, and skipped gate scripts) now disable themselves instead of staying active with no next run; archiving a thread pauses its enabled schedules safely (ignoring delayed pause effects after unarchive) and refuses re-enable until unarchived or retargeted; startup self-heals stranded legacy rows.
+- **Clearer scheduled task errors & titles across web, mobile, and mobile-nitro:** failure-fatigue pauses preserve the underlying last error and clear stale errors on re-enable, raw thread-UUID and `[auto-disabled]` strings are formatted cleanly across all clients, archived/unlisted thread links resolve real titles instead of falling back to `"Open thread"`, and desktop cards show a full-title tooltip with wrapped error text on its own line.
+- **Atomic bot delivery settlement & replay correlation:** replayed `mn bot send` deliveries settle immediately from persisted terminal run state when the in-memory terminal cache misses (e.g., after restart), terminal delivery updates are atomic (first writer wins without overwriting summaries or timestamps), and `--id` CLI help reflects retry limits accurately.
 
 ## [0.1.18-pr.16076.112] - 2026-12-29
 

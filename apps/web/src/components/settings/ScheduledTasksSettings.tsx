@@ -65,6 +65,7 @@ import {
 } from "@t3tools/client-runtime/scheduled-task-webhook";
 import {
   nextLocalHour,
+  scheduledRunAtDraft,
   scheduleTimeZoneLabel,
 } from "@t3tools/client-runtime/scheduled-task-time-zone";
 import { scheduledTaskDefaultModel } from "@t3tools/client-runtime/scheduled-task-model";
@@ -133,6 +134,7 @@ import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { PageEmptyState, PageEmptyTile, PageEmptyTiles } from "../PageEmptyState";
 import { ConnectionStatusDot, connectionPhaseDotClassName } from "../ConnectionStatusDot";
 import { resolvePastedPath } from "@t3tools/shared/path";
+import { formatScheduledTaskError } from "@t3tools/shared/scheduledTaskError";
 import { markdownProseDirection, textDirection } from "~/textDirection";
 import { useManagedPolicy } from "~/state/managedPolicy";
 import { ManagedNotice } from "../ManagedPolicy";
@@ -145,7 +147,6 @@ import {
   WEBHOOK_SIGNATURE_DEFAULTS,
   changeDraftProject,
   scheduleDraftErrors,
-  toDateTimeLocalValue,
   webhookDeliveryLabel,
   defaultScheduledTaskProjectId,
   matchesScheduledTaskScope,
@@ -239,8 +240,7 @@ const EMPTY_DRAFT: DraftState = {
   scheduleMode: "fixed",
   intervalMinutes: "15",
   timeOfDay: "09:00",
-  runAt: "",
-  savedRunAt: "",
+  ...scheduledRunAtDraft(),
   weekdays: new Set([1, 2, 3, 4, 5]),
   projectId: "",
   threadId: "",
@@ -1034,58 +1034,64 @@ function ScheduledTaskRow({
         </span>
       }
       status={
-        <div className="flex flex-wrap items-center gap-2">
-          <span>
-            {scheduleLabel(
-              task.schedule,
-              timestampFormat,
-              timeZone,
-              task.nextRunAt,
-              messages,
-              locale,
-            )}{" "}
-            ·{" "}
-            {task.blockedByPolicy !== undefined ? (
-              task.blockedByPolicy
-            ) : !task.enabled ? (
-              gt`Paused`
-            ) : isWebhook ? (
-              gt`Listening`
-            ) : task.nextRunAt ? (
-              <T>
-                Next run <ScheduledRelativeLabel value={task.nextRunAt} />
-              </T>
-            ) : (
-              gt`Not scheduled`
-            )}
-          </span>
-          {runStatus === "queued" ? (
-            <Badge variant="outline">{gt({ context: "scheduled task run status" })`Queued`}</Badge>
-          ) : runStatus !== "never" ? (
-            <Badge variant={statusVariant(runStatus)}>
-              {messages(RUN_STATUS_LABELS[runStatus])}
-            </Badge>
-          ) : null}
-          {task.threadId !== null && scheduledTaskThreadMode(task) !== "new_thread" ? (
-            <ScheduledTaskThreadLink
-              environmentId={environmentId}
-              reference={{ threadId: task.threadId }}
-            />
-          ) : null}
-          {task.createdFrom && task.createdFrom.threadId !== task.threadId ? (
-            <span className="inline-flex min-w-0 items-center gap-1">
-              <T>
-                Scheduled by{" "}
-                <Var>
-                  <ScheduledTaskThreadLink
-                    environmentId={environmentId}
-                    reference={task.createdFrom}
-                  />
-                </Var>
-              </T>
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span>
+              {scheduleLabel(
+                task.schedule,
+                timestampFormat,
+                timeZone,
+                task.nextRunAt,
+                messages,
+                locale,
+              )}{" "}
+              ·{" "}
+              {task.blockedByPolicy !== undefined ? (
+                task.blockedByPolicy
+              ) : !task.enabled ? (
+                gt`Paused`
+              ) : isWebhook ? (
+                gt`Listening`
+              ) : task.nextRunAt ? (
+                <T>
+                  Next run <ScheduledRelativeLabel value={task.nextRunAt} />
+                </T>
+              ) : (
+                gt`Not scheduled`
+              )}
             </span>
+            {runStatus === "queued" ? (
+              <Badge variant="outline">
+                {gt({ context: "scheduled task run status" })`Queued`}
+              </Badge>
+            ) : runStatus !== "never" ? (
+              <Badge variant={statusVariant(runStatus)}>
+                {messages(RUN_STATUS_LABELS[runStatus])}
+              </Badge>
+            ) : null}
+            {task.threadId !== null && scheduledTaskThreadMode(task) !== "new_thread" ? (
+              <ScheduledTaskThreadLink
+                environmentId={environmentId}
+                reference={{ threadId: task.threadId }}
+              />
+            ) : null}
+            {task.createdFrom && task.createdFrom.threadId !== task.threadId ? (
+              <span className="inline-flex min-w-0 items-center gap-1">
+                <T>
+                  Scheduled by{" "}
+                  <Var>
+                    <ScheduledTaskThreadLink
+                      environmentId={environmentId}
+                      reference={task.createdFrom}
+                    />
+                  </Var>
+                </T>
+              </span>
+            ) : null}
+          </div>
+          {task.lastRunError ? (
+            <p className="text-destructive">{formatScheduledTaskError(task.lastRunError)}</p>
           ) : null}
-          {task.lastRunError ? <span className="text-destructive">{task.lastRunError}</span> : null}
         </div>
       }
       control={
@@ -1158,10 +1164,13 @@ function ScheduledTaskThreadLink({
 }) {
   const gt = useGT();
   const ref = threadReferenceRef(reference, environmentId);
-  const title = useThreadTitle(ref, environmentId) || reference.title?.trim() || gt`Open thread`;
+  const resolvedTitle = useThreadTitle(ref, environmentId) || reference.title?.trim();
+  const title = resolvedTitle || gt`Open thread`;
   const open = useLinkedThreadOpen(environmentId, ref.environmentId);
   const linkProps = {
-    className: "max-w-64 truncate underline underline-offset-2 hover:text-foreground",
+    title: resolvedTitle || undefined,
+    className:
+      "max-w-full truncate underline underline-offset-2 hover:text-foreground sm:max-w-[28rem]",
     dir: textDirection(title),
   };
   return open === "direct" ? (
@@ -1538,9 +1547,12 @@ function useScheduledTaskThreadTitle(
       ? threadFamilies.familyAtom(environmentId, ref.threadId)
       : null,
   );
-  return (
-    shellTitle ?? family.data?.threads.find((row) => row.id === threadId)?.title.trim() ?? null
+  const familyTitle = family.data?.threads.find((row) => row.id === threadId)?.title.trim();
+  const lookupTitle = useThreadTitle(
+    shellTitle === null && !familyTitle ? ref : null,
+    environmentId,
   );
+  return shellTitle || familyTitle || lookupTitle || null;
 }
 
 function ScheduledTaskDestination({
@@ -1754,7 +1766,7 @@ function ScheduledTaskEditorForm({
   // Only a loaded list counts: while disconnected `liveTask` is the task as it was when opened.
   const updatedTask = tasksQuery.data?.tasks.find((entry) => entry.id === draft.editingId);
   if (updatedTask && updatedTask !== session.task) {
-    setSession({ task: updatedTask, ...rebaseTaskDraft(session, updatedTask) });
+    setSession({ ...rebaseTaskDraft(session, updatedTask), task: updatedTask });
   }
   // Pinned first. The chosen project stays listed after it is archived.
   const projects = scopedProjects
@@ -2301,13 +2313,7 @@ function ScheduledTaskEditorForm({
                       return {
                         ...current,
                         scheduleMode: mode,
-                        // Keep the instant too, so an hour that repeats when clocks go back stays exact.
-                        ...(suggested === null
-                          ? {}
-                          : {
-                              runAt: toDateTimeLocalValue(suggested),
-                              savedRunAt: suggested.toISOString(),
-                            }),
+                        ...(suggested === null ? {} : scheduledRunAtDraft(suggested.toISOString())),
                         prompt:
                           mode === "webhook" && !current.prompt.trim()
                             ? DEFAULT_WEBHOOK_PROMPT

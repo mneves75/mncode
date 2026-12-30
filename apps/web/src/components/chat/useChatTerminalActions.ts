@@ -15,7 +15,8 @@ import { AuthTerminalReadScope, AuthTerminalOperateScope } from "@t3tools/contra
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ProjectScript } from "@t3tools/contracts/project";
-import { projectScriptTerminalInput } from "@t3tools/shared/projectScripts";
+import { shellCommandTerminalWrites } from "@t3tools/shared/projectScripts";
+import { isBracketedPasteEnabledInHistory } from "@t3tools/client-runtime/state/terminal";
 import { type SetStateAction } from "react";
 import {
   isAtomCommandInterrupted,
@@ -305,18 +306,28 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
       return;
     }
 
-    const writeResult = await terminalActions.writeToTerminal(
-      targetTerminalId,
-      options?.shellHistory === "preserve"
-        ? `${script.command}\r`
-        : projectScriptTerminalInput(script.command),
-      reportFailure,
-    );
-    if (!writeResult) return;
-    if (writeResult._tag === "Failure") {
-      if (!isAtomCommandInterrupted(writeResult))
-        reportFailure(squashAtomCommandFailure(writeResult));
-      return;
+    const bracketedPaste =
+      options?.shellHistory === "preserve" &&
+      openResult._tag === "Success" &&
+      typeof openResult.value?.history === "string"
+        ? isBracketedPasteEnabledInHistory(openResult.value.history)
+        : false;
+    const writes = shellCommandTerminalWrites(script.command, {
+      preserveHistory: options?.shellHistory === "preserve",
+      bracketedPaste,
+    });
+    for (const chunk of writes) {
+      const writeResult = await terminalActions.writeToTerminal(
+        targetTerminalId,
+        chunk,
+        reportFailure,
+      );
+      if (!writeResult) return;
+      if (writeResult._tag === "Failure") {
+        if (!isAtomCommandInterrupted(writeResult))
+          reportFailure(squashAtomCommandFailure(writeResult));
+        return;
+      }
     }
     if (
       script.autoOpenPreview &&

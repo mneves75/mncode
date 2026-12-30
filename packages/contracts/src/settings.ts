@@ -417,6 +417,7 @@ export const DEFAULT_ACCOUNT_ROTATION_CONFIG: AccountRotationConfig = Schema.dec
 )({});
 
 export const DiffColorScheme = Schema.Literals(["red-green", "blue-orange"]);
+export type DiffColorScheme = typeof DiffColorScheme.Type;
 
 /** The standard theme's dark mode: dark gray, or true black for OLED screens. */
 export const DarkStyle = Schema.Literals(["gray", "oled"]);
@@ -1787,7 +1788,7 @@ export const ServerSettings = Schema.Struct({
   workflowSkippedRunsKept: WorkflowSkippedRunsKept.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_WORKFLOW_SKIPPED_RUNS_KEPT)),
   ),
-  /** Claude and Codex predict the next prompt after completed turns. On unless stored false; see `ServerSettingsFullWire`. Codex follows a change at once; open Claude threads after they restart. */
+  /** Predict the next prompt after completed turns. Codex, Claude, and Pi use session predictions; ACP providers use native predictions when emitted; other providers fall back to `textGenerationModelSelection`. On unless stored false; see `ServerSettingsFullWire`. */
   promptSuggestionsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   /** Beta: harnesses compact a thread's context beside the turn. Codex threads follow a change at their next turn. */
   backgroundCompactionEnabled: Schema.Boolean.pipe(

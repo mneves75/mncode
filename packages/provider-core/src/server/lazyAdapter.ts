@@ -59,6 +59,7 @@ export interface LazyProviderAdapterOptions<Module, E, R> {
     input: ProviderSelectionTransitionInput,
   ) => Effect.Effect<ProviderSelectionTransitionPlan, ProviderAdapterError>;
   readonly hasNeedsOwnTurn?: boolean;
+  readonly hasReadSteers?: boolean;
   readonly loadModule: () => Promise<Module>;
   readonly create: (
     module: Module,
@@ -146,6 +147,16 @@ export const makeLazyProviderAdapter = Effect.fn("ProviderAdapter.makeLazy")(fun
             loaded?.needsOwnTurn ? loaded.needsOwnTurn(input) : Effect.succeed(false),
         }
       : {}),
+    // Asked right after a restart, before any session has loaded the adapter.
+    ...(options.hasReadSteers
+      ? {
+          readSteers: (input) =>
+            Cache.get(cache, "adapter").pipe(
+              Effect.flatMap((adapter) => adapter.readSteers?.(input) ?? Effect.succeed([])),
+              Effect.orElseSucceed(() => []),
+            ),
+        }
+      : {}),
     openSession: Effect.fn("ProviderAdapter.lazyOpenSession")(function* (input) {
       const adapter = yield* Cache.get(cache, "adapter").pipe(
         Effect.mapError(
@@ -210,6 +221,10 @@ export const makeLazyProviderTextGeneration = Effect.fn("ProviderTextGeneration.
       generateTranscriptionPostProcessing: (input) =>
         Effect.flatMap(resolve("generateTranscriptionPostProcessing"), (service) =>
           service.generateTranscriptionPostProcessing(input),
+        ),
+      generatePromptSuggestion: (input) =>
+        Effect.flatMap(resolve("generatePromptSuggestion"), (service) =>
+          service.generatePromptSuggestion(input),
         ),
       generateCommitMessage: (input) =>
         Effect.flatMap(resolve("generateCommitMessage"), (service) =>

@@ -819,7 +819,7 @@ const botSendCommand = Command.make("send", {
   ),
   id: Flag.String("id").pipe(
     Flag.withDescription(
-      "Idempotency key. The same key and message are sent once. If it never reached the bot's conversation, it is sent again; with --new-thread, use a new key.",
+      "Idempotency key. The same key and message are sent once. Confirmed pre-dispatch failures may be retried with the same key; ambiguous restart outcomes and --new-thread failures stay terminal: inspect the conversation or use a new key.",
     ),
     Flag.optional,
   ),

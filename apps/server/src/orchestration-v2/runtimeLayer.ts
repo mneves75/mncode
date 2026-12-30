@@ -48,6 +48,7 @@ import * as ProviderContinuationRequests from "@t3tools/provider-core/server/Pro
 import * as ProviderContinuationService from "./ProviderContinuationService.ts";
 import * as ThreadTitleRegenerationService from "./ThreadTitleRegenerationService.ts";
 import * as ProviderEventIngestor from "./ProviderEventIngestor.ts";
+import * as PromptSuggestionFallbackService from "./PromptSuggestionFallbackService.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as CommandOutputHub from "./CommandOutputHub.ts";
@@ -476,6 +477,9 @@ export const layerProduction = Layer.mergeAll(
   ),
   StretchBudgetService.layerUsageReactor.pipe(Layer.provide(layerOrchestratorProvided)),
   StuckRunDetector.layerDiagnosticReactor.pipe(Layer.provide(layerOrchestratorProvided)),
+  PromptSuggestionFallbackService.layerReactor.pipe(
+    Layer.provide(Layer.mergeAll(layerOrchestratorProvided, layerProviderSessionManagerProvided)),
+  ),
   layerAgentSessionScannerProvided,
   layerAgentSessionImporterProvided,
   EffectOutbox.layerPruneWorker.pipe(Layer.provide(EffectOutbox.layer)),

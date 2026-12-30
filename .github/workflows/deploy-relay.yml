@@ -15,7 +15,7 @@ jobs:
   deploy_relay:
     name: Deploy production OpenConnect relay
     # A manual run from another branch would deploy that branch to production.
-    if: github.repository == 'mneves75/mncode' && github.ref == 'refs/heads/marcus/mncode'
+    if: github.repository == 'mneves75/mncode' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -33,6 +33,26 @@ jobs:
             /*
             !/.repos/
           sparse-checkout-cone-mode: false
+
+      - name: Validate OpenConnect deploy configuration
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${CLOUDFLARE_ACCOUNT_ID:-}" || -z "${CLOUDFLARE_API_TOKEN:-}" ]]; then
+            echo "::error::Missing CLOUDFLARE_ACCOUNT_ID variable or CLOUDFLARE_API_TOKEN secret for the production environment." >&2
+            echo "Personal OpenConnect deployments use gitignored infra/openconnect/wrangler.local.jsonc." >&2
+            exit 1
+          fi
+          if [[ ! -r infra/openconnect/wrangler.jsonc ]]; then
+            echo "::error::Missing or unreadable infra/openconnect/wrangler.jsonc." >&2
+            exit 1
+          fi
+          if grep -q "REPLACE_WITH_D1_DATABASE_ID" infra/openconnect/wrangler.jsonc; then
+            echo "::error::infra/openconnect/wrangler.jsonc still contains placeholder D1 database IDs (REPLACE_WITH_D1_DATABASE_ID)." >&2
+            echo "Personal OpenConnect deployments use gitignored infra/openconnect/wrangler.local.jsonc." >&2
+            exit 1
+          fi
 
       - name: Setup Vite+
         uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0

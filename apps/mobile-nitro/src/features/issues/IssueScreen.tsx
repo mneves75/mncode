@@ -4,6 +4,7 @@ import { buildIssueBotLaunchInput, filterBotsForIssue } from "@t3tools/client-ru
 import { createIssueCommentPager } from "@t3tools/client-runtime/state/issues";
 import type { BotSummary } from "@t3tools/contracts/bots";
 import { executeAtomQuery, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { visibleLinkedThreads } from "@t3tools/client-runtime/state/threads";
 import { workflowRunsAboutIssue } from "@t3tools/client-runtime/workflows";
 import type {
   IssueActor,
@@ -37,7 +38,7 @@ import {
 } from "../../state/forge.ts";
 import { botEnvironment, runBotCommand, useEnvironmentBots } from "../../state/bots.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
-import { environmentProjects } from "../../state/threads.ts";
+import { environmentProjects, environmentThreadShells } from "../../state/threads.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { KeyboardInset } from "../../ui/KeyboardInset.tsx";
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
@@ -574,9 +575,19 @@ function LinkedThreads(props: Rows["linkedThreads"]) {
       },
     }),
   );
+  const hiddenKeys = useAtomValue(environmentThreadShells.hiddenThreadKeysAtom);
+  const hidingAnywhere = useAtomValue(environmentThreadShells.anyEnvironmentHidingAtom);
+  const loadedThreadRefs = useAtomValue(
+    environmentThreadShells.environmentThreadRefsAtom(environmentId),
+  );
   const projects = useAtomValue(environmentProjects.projectsAtom);
-  // The trial hides no thread tags, so every linked thread is shown.
-  const threads = AsyncResult.getOrElse(relations, () => null)?.threads ?? [];
+  const threads = visibleLinkedThreads(
+    AsyncResult.getOrElse(relations, () => null)?.threads ?? [],
+    environmentId,
+    loadedThreadRefs,
+    hiddenKeys,
+    hidingAnywhere,
+  );
   if (threads.length === 0) return null;
   return (
     <View layout={{ gap: 8, paddingBottom: 20 }}>

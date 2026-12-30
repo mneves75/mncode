@@ -14,7 +14,12 @@ type UndoNotice = {
   readonly undo: () => Promise<void>;
 };
 
-let notice: UndoNotice | null = null;
+type Interaction = "pointer" | "focus";
+let notice:
+  | (UndoNotice & {
+      readonly hold: (reason: Interaction, active: boolean) => void;
+    })
+  | null = null;
 let latestPublishedSequence = 0;
 let expiry: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
@@ -47,9 +52,19 @@ export function showThreadUndoNotice(options: UndoNotice) {
   }
   latestPublishedSequence = sequence;
   dismissThreadUndoNotice();
+  const holds = new Set<Interaction>();
   notice = {
     ...options,
     sequence,
+    hold: (reason, active) => {
+      if (notice?.claim !== options.claim) return;
+      if (active) {
+        holds.add(reason);
+        clearTimeout(expiry);
+      } else if (holds.delete(reason) && holds.size === 0) {
+        expiry = setTimeout(dismissThreadUndoNotice, 5_000);
+      }
+    },
     undo: async () => {
       if (notice?.claim !== options.claim || !options.claim.isCurrent()) return;
       dismissThreadUndoNotice();

@@ -122,12 +122,7 @@ import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thr
 import type { WorkflowOpening } from "@t3tools/client-runtime/state/subagentRuntime";
 import type { ToolCallVisibility } from "@t3tools/contracts/settings";
 import { encodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
-import {
-  hasThreadLinks,
-  hostedThreadLink,
-  parseThreadLinkHref,
-  threadLinkRefs,
-} from "@t3tools/shared/threadLinks";
+import { hasThreadLinks, hostedThreadLink, parseThreadLinkHref } from "@t3tools/shared/threadLinks";
 import { PROMPT_LINK_MAX_PROMPT_LENGTH, sanitizeLinkedPrompt } from "@t3tools/shared/promptLinks";
 import { parseWorkflowRunHref } from "@t3tools/shared/workflowRunLinks";
 import {
@@ -393,14 +388,13 @@ import {
 import {
   resolveThreadLink,
   useEnvironmentPreviewTunnelOff,
-  useLiveThreadLinkLabels,
   useQuietThreadShellSelector,
 } from "../../state/entities";
+import { useLiveThreadLinkLabels } from "./useLiveThreadLinkLabels";
 import { useThreadChipIcons } from "./useThreadChipIcons";
 import { useEnvironmentPresentation } from "../../state/presentation";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { useEnvironmentQuery } from "../../state/query";
-import { useLinkedEnvironments } from "../../state/peerLinks";
 import { serverEnvironment } from "../../state/server";
 import { useModelMentions } from "../../state/model-mentions";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
@@ -461,11 +455,6 @@ import { type PerfProbe, perfProbe } from "../development/perf-probe-hooks";
 // iOS interactive dismissal starts only once the finger reaches the keyboard, below the floating
 // composer, so a drag toward older messages dismisses it explicitly.
 const KEYBOARD_DISMISS_DRAG_DISTANCE = 16;
-
-const linkedThreadEnvironmentIds = (markdown: string, environmentId: EnvironmentId) =>
-  hasThreadLinks(markdown)
-    ? threadLinkRefs(markdown, environmentId).map((ref) => ref.environmentId)
-    : [];
 
 const WIDE_MARKDOWN_BLOCK_OPTIONS = {
   // iOS blockquotes and selectable text measure separately; definite bubble width matches UIKit's drawing width.
@@ -558,6 +547,7 @@ export interface ThreadFeedProps {
   readonly onIsAtEndChange?: (isAtEnd: boolean) => void;
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill>;
   readonly onUseArtifactTemplate?: (template: CodexArtifactTemplate) => void;
+  readonly onRunShellCommand?: ((command: string) => void) | undefined;
   readonly canCiteInThread?: boolean;
   readonly onCiteAssistantText?: (citation: AssistantCitation) => boolean;
   readonly onAttachPreviewFile?: AttachPreviewFile | undefined;
@@ -1517,6 +1507,7 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   readonly linkHandlers: MarkdownLinkHandlers;
   readonly reply?: MarkdownLinkReply | undefined;
   readonly onUseArtifactTemplate?: ((template: CodexArtifactTemplate) => void) | undefined;
+  readonly onRunShellCommand?: ((command: string) => void) | undefined;
   readonly renderImage: MarkdownImageRenderer;
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill> | undefined;
   /** The read-aloud button's id for this reply; its text is `markdown`. */
@@ -1527,14 +1518,7 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   const m = useMessages();
   const gt = useGT();
   const locale = useFormattingLocale();
-  const liveMarkdown = useLiveThreadLinkLabels(
-    props.markdown,
-    props.environmentId,
-    useLinkedEnvironments(
-      hasThreadLinks(props.markdown) ? props.environmentId : null,
-      linkedThreadEnvironmentIds(props.markdown, props.environmentId),
-    ),
-  );
+  const liveMarkdown = useLiveThreadLinkLabels(props.markdown, props.environmentId);
   const [quoteSelection, setQuoteSelection] = useState<{
     markdown: string;
     selectors: ReturnType<typeof collectMobileAssistantTextSelectors>;
@@ -1599,6 +1583,7 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
         markdownStyles={props.markdownStyles}
         linkHandlers={linkHandlers}
         onUseArtifactTemplate={props.onUseArtifactTemplate}
+        onRunShellCommand={props.onRunShellCommand}
         renderImage={props.renderImage}
         skills={props.skills}
         models={models}
@@ -1648,6 +1633,7 @@ function AssistantMarkdownBlocks(props: {
   readonly markdownStyles: MarkdownStyleSet;
   readonly linkHandlers: MarkdownLinkHandlers;
   readonly onUseArtifactTemplate?: ((template: CodexArtifactTemplate) => void) | undefined;
+  readonly onRunShellCommand?: ((command: string) => void) | undefined;
   readonly renderImage: MarkdownImageRenderer;
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill> | undefined;
   readonly models: ReturnType<typeof useModelMentions>;
@@ -1707,6 +1693,7 @@ function AssistantMarkdownBlocks(props: {
         models: props.models,
         textStyle: props.markdownStyles.nativeTextStyle,
         onCopyThought: props.onCopyThought,
+        onRunShellCommand: props.onRunShellCommand,
         onCiteText: props.onCiteText
           ? (text: string) =>
               props.onCiteText?.(text, `${props.citationPath ?? ""}${blockIndex}:${segmentIndex}`)
@@ -1955,6 +1942,7 @@ function ThreadAutomationMessageRow(props: {
   readonly reviewCommentColors: ReviewCommentColors;
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill>;
   readonly linkHandlers: MarkdownLinkHandlers;
+  readonly onRunShellCommand?: ((command: string) => void) | undefined;
   readonly renderImage: MarkdownImageRenderer;
   readonly onCancelPendingWorkRowCopy: () => void;
   readonly note: ReactNode;
@@ -2024,6 +2012,7 @@ function ThreadAutomationMessageRow(props: {
                 reviewCommentColors={props.reviewCommentColors}
                 skills={props.skills}
                 linkHandlers={props.linkHandlers}
+                onRunShellCommand={props.onRunShellCommand}
                 renderImage={props.renderImage}
                 onCancelPendingWorkRowCopy={props.onCancelPendingWorkRowCopy}
               />
@@ -2227,6 +2216,7 @@ type AssistantMessageRowProps = {
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill>;
   readonly onCiteAssistantText?: (citation: AssistantCitation) => void;
   readonly onUseArtifactTemplate?: (template: CodexArtifactTemplate) => void;
+  readonly onRunShellCommand?: ((command: string) => void) | undefined;
   readonly onPressPreview: (source: FilePreviewSource) => void;
   readonly onPlaybackStart: () => void;
   readonly onCancelPendingWorkRowCopy: () => void;
@@ -2279,6 +2269,7 @@ const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMe
             linkHandlers={props.markdownLinkHandlers}
             reply={message.projectedItem}
             onUseArtifactTemplate={props.onUseArtifactTemplate}
+            onRunShellCommand={message.streaming ? undefined : props.onRunShellCommand}
             renderImage={props.renderMarkdownImage}
             skills={props.skills}
             readAloudId={readAloudId}
@@ -2356,6 +2347,7 @@ function renderFeedEntry(
     | "environmentId"
     | "onOpenAgents"
     | "onUseArtifactTemplate"
+    | "onRunShellCommand"
     | "canCiteInThread"
     | "onCiteAssistantText"
     | "skills"
@@ -2562,6 +2554,7 @@ function renderFeedEntry(
             markdownStyles={markdownStyles.assistant}
             linkHandlers={props.markdownLinkHandlers}
             onUseArtifactTemplate={props.onUseArtifactTemplate}
+            onRunShellCommand={props.onRunShellCommand}
             renderImage={props.renderMarkdownImage}
             skills={props.skills}
           />
@@ -2853,6 +2846,7 @@ function renderFeedEntry(
           reviewCommentColors={props.reviewCommentColors}
           skills={props.skills}
           linkHandlers={props.markdownLinkHandlers}
+          onRunShellCommand={props.onRunShellCommand}
           renderImage={props.renderMarkdownImage}
           onCancelPendingWorkRowCopy={props.onCancelPendingWorkRowCopy}
           note={
@@ -3118,6 +3112,7 @@ function renderFeedEntry(
                           reviewCommentColors={props.reviewCommentColors}
                           skills={props.skills}
                           linkHandlers={props.markdownLinkHandlers}
+                          onRunShellCommand={props.onRunShellCommand}
                           renderImage={props.renderMarkdownImage}
                           onCancelPendingWorkRowCopy={props.onCancelPendingWorkRowCopy}
                           reply={message.projectedItem}
@@ -3218,6 +3213,7 @@ function renderFeedEntry(
         skills={props.skills}
         onCiteAssistantText={props.onCiteAssistantText}
         onUseArtifactTemplate={props.onUseArtifactTemplate}
+        onRunShellCommand={props.onRunShellCommand}
         onPressPreview={props.onPressPreview}
         onPlaybackStart={props.onPlaybackStart}
         onCancelPendingWorkRowCopy={props.onCancelPendingWorkRowCopy}
@@ -3272,6 +3268,7 @@ type UserMessageContentProps = {
   readonly reviewCommentColors: ReviewCommentColors;
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill>;
   readonly linkHandlers: MarkdownLinkHandlers;
+  readonly onRunShellCommand?: ((command: string) => void) | undefined;
   readonly renderImage: MarkdownImageRenderer;
   readonly onCancelPendingWorkRowCopy: () => void;
   /** The message's own item: inherited history belongs to the thread it came from. */
@@ -3318,14 +3315,7 @@ function UserMessageContent(props: UserMessageContentProps) {
   const navigation = useNavigation();
   const openThreadLink = useOpenThreadLink(props.environmentId);
   const { selectedThread } = useThreadSelection();
-  const liveText = useLiveThreadLinkLabels(
-    props.text,
-    props.environmentId,
-    useLinkedEnvironments(
-      hasThreadLinks(props.text) ? props.environmentId : null,
-      linkedThreadEnvironmentIds(props.text, props.environmentId),
-    ),
-  );
+  const liveText = useLiveThreadLinkLabels(props.text, props.environmentId);
   const threadIcons = useThreadChipIcons(props.environmentId, liveText, props.context?.records);
   const checkpoints = useFileLinkCheckpoints(props.text, props.linkHandlers, props.reply);
   const displayLabel = (label: string, contextId: string) => {
@@ -3502,6 +3492,7 @@ function UserMessageMarkdownContent(props: UserMessageContentProps) {
         models={models}
         textStyle={props.markdownStyles.nativeTextStyle}
         preserveSoftBreaks
+        onRunShellCommand={props.onRunShellCommand}
         {...props.linkHandlers}
         renderImage={props.renderImage}
       />
@@ -3536,6 +3527,7 @@ function UserMessageMarkdownContent(props: UserMessageContentProps) {
             models={models}
             textStyle={props.markdownStyles.nativeTextStyle}
             preserveSoftBreaks
+            onRunShellCommand={props.onRunShellCommand}
             {...props.linkHandlers}
             renderImage={props.renderImage}
           />
@@ -3728,21 +3720,18 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   // Reading stops on leaving the thread: when another thread shows, or this one closes. Screens
   // opened over it, such as a file preview, keep it reading.
   const readsHere = useCallback(
-    () =>
-      readAloudController
-        .getSnapshot()
-        .id?.startsWith(`${props.environmentId}:${props.threadId}:`) === true,
+    (id: string) => id.startsWith(`${props.environmentId}:${props.threadId}:`),
     [props.environmentId, props.threadId],
   );
   useFocusEffect(
     useCallback(() => {
-      if (readAloudController.getSnapshot().id && !readsHere()) readAloudController.stop();
+      readAloudController.stopMatching((id) => !readsHere(id));
     }, [readsHere]),
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Closing the thread stops its reading, which outlives the screen otherwise.
   useEffect(
     () => () => {
-      if (readsHere()) readAloudController.stop();
+      readAloudController.stopMatching(readsHere);
     },
     [readsHere],
   );
@@ -4571,6 +4560,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         : {})}
       markdownStyles={markdownStyles.assistant}
       linkHandlers={markdownLinkHandlers}
+      onRunShellCommand={options?.streaming ? undefined : props.onRunShellCommand}
       renderImage={renderMarkdownImage}
       skills={props.skills}
     />
@@ -5525,6 +5515,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             onEditPendingMessage: props.onEditPendingMessage,
             onOpenAgents: props.onOpenAgents,
             onUseArtifactTemplate: props.onUseArtifactTemplate,
+            onRunShellCommand: props.onRunShellCommand,
             canCiteInThread: props.canCiteInThread === true,
             onCiteAssistantText: props.onCiteAssistantText,
             threadId: props.threadId,

@@ -146,7 +146,9 @@ export const run = Effect.fn("Relembra.run")(function* (input: Binding, request:
               else resolve({ success: !error, output: stdout.trim() });
             },
           );
-          child.stdin?.on("error", reject);
+          child.stdin?.on("error", (err: NodeJS.ErrnoException) => {
+            if (err.code !== "EPIPE") reject(err);
+          });
           // Even an empty write can raise EPIPE on Linux if a read-only command already exited.
           child.stdin?.end(text || undefined);
         });

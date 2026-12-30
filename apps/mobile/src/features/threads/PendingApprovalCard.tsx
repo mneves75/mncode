@@ -6,6 +6,7 @@ import type {
   ProviderApprovalOption,
 } from "@t3tools/contracts/providerPolicy";
 import {
+  type ApprovalResponder,
   type ApprovalTextPart,
   approvalTextParts,
   FULL_ACCESS_OVERRIDE_QUESTION,
@@ -14,6 +15,7 @@ import {
   PUSH_HOOKS_APPROVAL_QUESTION,
   pushHooksApprovalRows,
 } from "@t3tools/client-runtime/state/thread-requests";
+import * as Haptics from "expo-haptics";
 import { T, useGT, useMessages, plural, part as gtPart } from "gt-react-native";
 import { type ComponentRef, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
@@ -28,10 +30,7 @@ export interface PendingApprovalCardProps {
   readonly canOperateThread: boolean;
   readonly approval: PendingApproval;
   readonly respondingApprovalId: RuntimeRequestId | null;
-  readonly onRespond: (
-    requestId: RuntimeRequestId,
-    decision: ProviderApprovalDecision,
-  ) => Promise<unknown>;
+  readonly onRespond: ApprovalResponder;
 }
 
 export function PendingApprovalCard(props: PendingApprovalCardProps) {
@@ -49,7 +48,25 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
   ];
   const warning = options.find((option) => option.warning)?.warning;
   const canRespond = props.approval.responseCapability === "live";
-  const disabled = !canRespond || props.respondingApprovalId === props.approval.requestId;
+  const submitting = useRef(false);
+  const [pending, setPending] = useState<ProviderApprovalDecision | null>(null);
+  const disabled =
+    !canRespond ||
+    !props.canOperateThread ||
+    pending !== null ||
+    props.respondingApprovalId === props.approval.requestId;
+  const respond = async (decision: ProviderApprovalDecision) => {
+    if (disabled || submitting.current) return;
+    submitting.current = true;
+    setPending(decision);
+    const result = await props.onRespond(props.approval.requestId, decision).finally(() => {
+      submitting.current = false;
+      setPending(null);
+    });
+    if (result?._tag === "Success" && decision === "accept") {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+    }
+  };
   const [explanationOpen, setExplanationOpen] = useState(false);
   // mncode's own question reads as the app asking: a plain sentence, then what it names.
   const { pushHooks } = props.approval;
@@ -143,8 +160,9 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
                     ? "danger"
                     : "secondary"
               }
-              disabled={disabled || !props.canOperateThread}
-              onPress={() => void props.onRespond(props.approval.requestId, option.decision)}
+              disabled={disabled}
+              loading={pending === option.decision}
+              onPress={() => void respond(option.decision)}
               fullWidth
             />
           ))}

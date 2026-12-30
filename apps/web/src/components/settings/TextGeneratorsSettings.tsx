@@ -6,6 +6,7 @@ import {
   textGeneratorDisplayName,
   textGeneratorKeyNote,
   textGeneratorKeyProblem,
+  textGeneratorLogo,
 } from "@t3tools/client-runtime/text-generators";
 import { secretForUrl } from "@t3tools/client-runtime/secret-request";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -279,9 +280,7 @@ function TextGeneratorWizard({
   const keyRequired = existing === null && preset.id !== "custom";
   // Presets know their URL; only a custom endpoint, or one already saved as such, asks for it.
   const showBaseUrl =
-    existing === null
-      ? preset.id === "custom"
-      : !["openai", "anthropic", "openrouter"].includes(textGeneratorBrand(existing));
+    existing === null ? preset.id === "custom" : textGeneratorLogo(existing) === null;
   const urlProblem = Option.isNone(config) ? gt`Enter an http:// or https:// address.` : null;
   const keyProblem = !keyValid
     ? gt`Enter a valid secret reference.`
@@ -371,7 +370,7 @@ function TextGeneratorWizard({
                     <div
                       role="radiogroup"
                       aria-label={gt`Service`}
-                      className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+                      className="grid grid-cols-2 gap-2 sm:grid-cols-5"
                     >
                       {TEXT_GENERATOR_PRESETS.map((candidate) => {
                         const selected = candidate.id === preset.id;
