@@ -7,7 +7,6 @@ All notable changes to **mncode** are documented in this file.
 - **OpenKodo provider:** adds first-party OpenKodo support (`driverKind: "openkodo"`) across web, desktop, mobile, and mobile-nitro, including its own brand icon, filtered active chat models, encrypted `ok_live_...` API key storage with base-URL rebind protection, `ok_live_` telemetry scrubbing, and direct API key setup in **Add provider**. See the [OpenKodo setup guide](docs/user/providers-openkodo.md).
 - **Selectable agent harnesses:** run OpenKodo models through **Pi** (default), **OpenCode**, **Claude Code**, or **Codex**, with automatic model slug prefixing, per-harness reasoning effort mapping, and capability-based model filtering for Anthropic and Responses endpoints.
 - **Usage limits & background writing:** displays live **5 hours**, **7 days**, and monthly **Plan** usage bars in **Usage → Limits** from `/api/plugin/usage` with a link to `openkodo.ai/dashboard`, and adds an **OpenKodo** preset (`https://api.openkodo.ai/v1`) to **Text generators**.
-- **Scheduled task reliability fixes:** restores the `setEnabled` TOCTOU/generation guard so concurrent `thread_id` changes are rejected when re-enabling, and keeps one-time workspace-preparation retries on the preparation-retry watcher instead of entering usage-limit recovery.
 
 ## [0.1.18-pr.16076.113] - 2026-12-29
 
