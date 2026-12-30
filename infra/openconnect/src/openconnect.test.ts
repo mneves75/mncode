@@ -12,6 +12,8 @@ import {
 } from "@t3tools/shared/edgeMux";
 import * as NodeSqlite from "node:sqlite";
 import * as Base64Url from "effect/encoding/Base64Url";
+import * as Schema from "effect/Schema";
+import { RelayProtectedError } from "@t3tools/contracts/relay";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
@@ -21,6 +23,7 @@ import {
   type EdgeUplinkWebSocketLike,
 } from "../../../apps/server/src/cloud/EdgeTunnelUplink.ts";
 
+const decodeRelayProtectedError = Schema.decodeUnknownSync(RelayProtectedError);
 const TEST_NOW_ISO = "2026-11-29T12:00:00.000Z";
 const TEST_NOW_MS = Date.parse(TEST_NOW_ISO);
 const TEST_NOW_SEC = Math.floor(TEST_NOW_MS / 1_000);
@@ -6030,7 +6033,7 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
     const linkUrl = "https://relay.example.com/v1/client/environment-links";
     const listUrl = "https://relay.example.com/v1/environments";
 
-    const linkWith = async (renewOnly?: boolean) => {
+    const linkWith = async (renewOnly?: boolean, managedTunnelsEnabled = true) => {
       const { challenge } = (await (
         await handler(
           new Request(chalUrl, {
@@ -6043,7 +6046,7 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
             body: JSON.stringify({
               notificationsEnabled: true,
               liveActivitiesEnabled: false,
-              managedTunnelsEnabled: false,
+              managedTunnelsEnabled,
             }),
           }),
           env,
@@ -6063,7 +6066,9 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
           environmentId: "env-renew-guard",
           environmentPublicKey: envKeys.publicKeyPem,
           descriptor: { environmentId: "env-renew-guard", label: "GuardBox" },
-          scopes: ["agent_activity_notifications"],
+          scopes: managedTunnelsEnabled
+            ? ["agent_activity_notifications", "managed_tunnels"]
+            : ["agent_activity_notifications"],
           endpoint: {
             httpBaseUrl: "https://local.tailnet.ts.net/",
             wsBaseUrl: "wss://local.tailnet.ts.net/ws",
@@ -6082,7 +6087,7 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
             proof,
             notificationsEnabled: true,
             liveActivitiesEnabled: false,
-            managedTunnelsEnabled: false,
+            managedTunnelsEnabled,
             ...(renewOnly === undefined ? {} : { renewOnly }),
           }),
         }),
@@ -6119,7 +6124,48 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
       expect((await linkWith(true)).status).toBe(200);
       expect(await getLinkedAt()).toBe(firstLinkedAt);
 
-      // Unlink with a stale linkedAt leaves the active link intact.
+      // Empty or whitespace ?linkedAt= fails closed with 400.
+      const emptyUrl = `${linkUrl}/env-renew-guard?linkedAt=%20%20`;
+      const emptyDel = await handler(
+        new Request(emptyUrl, {
+          method: "DELETE",
+          headers: {
+            authorization: `DPoP ${owner.access_token}`,
+            dpop: await makeDpopHeader(kp, "DELETE", emptyUrl, owner.access_token),
+          },
+        }),
+        env,
+      );
+      expect(emptyDel.status).toBe(400);
+      expect(await getLinkedAt()).toBe(firstLinkedAt);
+
+      // Unlink with a stale linkedAt leaves the managed link intact and triggers no edge unlink.
+      let edgeUnlinks = 0;
+      const realEdgeGet = env.ENV_EDGE.get.bind(env.ENV_EDGE);
+      const wrapEdge = (failRegisterOnce: { value: boolean }) => {
+        env.ENV_EDGE.get = (id: DurableObjectId) => {
+          const stub = realEdgeGet(id);
+          return {
+            ...stub,
+            fetch: (input: RequestInfo | URL, init?: RequestInit) => {
+              const reqUrl =
+                typeof input === "string"
+                  ? input
+                  : input instanceof URL
+                    ? input.toString()
+                    : input.url;
+              if (reqUrl.includes("/internal/unlink-account")) edgeUnlinks += 1;
+              if (failRegisterOnce.value && reqUrl.includes("/internal/register")) {
+                failRegisterOnce.value = false;
+                return Promise.resolve(new Response("boom", { status: 500 }));
+              }
+              return stub.fetch(input, init);
+            },
+          };
+        };
+      };
+      const failOnce = { value: false };
+      wrapEdge(failOnce);
       const staleUrl = `${linkUrl}/env-renew-guard?linkedAt=${encodeURIComponent("2026-01-01T00:00:00.000Z")}`;
       const staleDel = await handler(
         new Request(staleUrl, {
@@ -6133,9 +6179,17 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
       );
       expect(staleDel.status).toBe(200);
       expect(await staleDel.json()).toEqual({ ok: false });
+      expect(edgeUnlinks).toBe(0);
       expect(await getLinkedAt()).toBe(firstLinkedAt);
 
-      // Unlink with the current linkedAt revokes the link.
+      // A transient edge registration failure during renewal returns 502 but does not strand the host.
+      failOnce.value = true;
+      expect((await linkWith(true)).status).toBe(502);
+      expect(await getLinkedAt()).toBe(firstLinkedAt);
+      expect((await linkWith(true)).status).toBe(200);
+      expect(await getLinkedAt()).toBe(firstLinkedAt);
+
+      // Unlink with the current linkedAt revokes the link (and repeating is idempotent).
       const currentUrl = `${linkUrl}/env-renew-guard?linkedAt=${encodeURIComponent(firstLinkedAt!)}`;
       const currentDel = await handler(
         new Request(currentUrl, {
@@ -6150,11 +6204,25 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
       expect(currentDel.status).toBe(200);
       expect(await currentDel.json()).toEqual({ ok: true });
       expect(await getLinkedAt()).toBeNull();
+      const repeatDel = await handler(
+        new Request(currentUrl, {
+          method: "DELETE",
+          headers: {
+            authorization: `DPoP ${owner.access_token}`,
+            dpop: await makeDpopHeader(kp, "DELETE", currentUrl, owner.access_token),
+          },
+        }),
+        env,
+      );
+      expect(repeatDel.status).toBe(200);
+      expect(await repeatDel.json()).toEqual({ ok: true });
 
-      // renewOnly after unlink fails closed with link_removed and does not re-create it.
+      // renewOnly after unlink fails closed with a schema-valid RelayProtectedError(link_removed).
       const renewRemoved = await linkWith(true);
       expect(renewRemoved.status).toBe(400);
-      expect(await renewRemoved.json()).toMatchObject({
+      const decodedError = decodeRelayProtectedError(await renewRemoved.json());
+      expect(decodedError).toMatchObject({
+        _tag: "RelayEnvironmentLinkProofInvalidError",
         code: "environment_link_proof_invalid",
         reason: "link_removed",
       });
@@ -6165,6 +6233,11 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
       vi.setSystemTime(new Date(relinkIso));
       expect((await linkWith()).status).toBe(200);
       expect(await getLinkedAt()).toBe(relinkIso);
+
+      // Mode switch under renewOnly (t3_relay -> manual) preserves linkedAt.
+      expect((await linkWith(true, false)).status).toBe(200);
+      expect(await getLinkedAt()).toBe(relinkIso);
+      env.ENV_EDGE.get = realEdgeGet;
     } finally {
       vi.useRealTimers();
       resetRateLimitBucketsForTest();

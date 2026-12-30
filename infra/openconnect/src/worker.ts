@@ -962,7 +962,14 @@ export function createOpenConnectFetchHandler(options?: {
       if (!environmentId) {
         return wrap(Response.json({ error: "invalid_environment_id" }, { status: 400 }));
       }
-      const expectedLinkedAt = url.searchParams.get("linkedAt")?.trim() || undefined;
+      let expectedLinkedAt: string | undefined;
+      if (url.searchParams.has("linkedAt")) {
+        const trimmed = url.searchParams.get("linkedAt")?.trim() ?? "";
+        if (!trimmed) {
+          return wrap(Response.json({ error: "invalid_linked_at" }, { status: 400 }));
+        }
+        expectedLinkedAt = trimmed;
+      }
       const revRes = await vault.fetch("https://vault.internal/internal/links/revoke", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -975,9 +982,16 @@ export function createOpenConnectFetchHandler(options?: {
       if (!revRes.ok && revRes.status >= 500 && revRes.status !== 502) {
         return wrap(Response.json({ error: "environment_unlink_failed" }, { status: 500 }));
       }
+      const revBody =
+        expectedLinkedAt !== undefined && revRes.ok
+          ? ((await revRes
+              .clone()
+              .json()
+              .catch(() => null)) as { readonly ok?: boolean } | null)
+          : null;
       emitSecurityAuditEvent({
         action: "environment.unlink",
-        outcome: revRes.ok ? "allow" : "deny",
+        outcome: revRes.ok && revBody?.ok !== false ? "allow" : "deny",
         status: revRes.status,
         userId: principal.userId,
         environmentId,

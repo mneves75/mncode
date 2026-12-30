@@ -955,6 +955,7 @@ export class UserVaultStore {
           _tag: "RelayEnvironmentLinkProofInvalidError",
           code: "environment_link_proof_invalid",
           reason: "link_removed",
+          traceId: "openconnect",
         },
         { status: 400 },
       );
@@ -963,7 +964,10 @@ export class UserVaultStore {
       input.renewOnly === true && previous ? { ...input, linkedAt: previous.linkedAt } : input;
     if (previous?.endpointProviderKind === "t3_relay" && !nextInput.managedTunnelsEnabled) {
       const unlinked = await this.unlinkEnvironment(userId, environmentId, nowIso, nowMs);
-      if (!unlinked.ok) return unlinked;
+      if (!unlinked.ok) {
+        if (input.renewOnly === true) this.upsertEnvironmentLink(previous);
+        return unlinked;
+      }
     } else {
       const { pending } = await this.processDeletionOutbox(
         nowIso,
@@ -1035,6 +1039,10 @@ export class UserVaultStore {
     } catch {
       // An unanswered registration may still complete; enqueue fenced unlink.
       await this.unlinkEnvironment(userId, environmentId, nowIso, nowMs);
+      // Keep the vault link active on renewal failures so the next retry does not see link_removed.
+      if (input.renewOnly === true && previous) {
+        this.upsertEnvironmentLink(previous);
+      }
       return Response.json({ code: "environment_link_failed" }, { status: 502 });
     }
   }
