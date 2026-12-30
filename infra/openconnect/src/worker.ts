@@ -743,6 +743,7 @@ export function createOpenConnectFetchHandler(options?: {
         readonly liveActivitiesEnabled: boolean;
         readonly managedTunnelsEnabled: boolean;
         readonly holdWebhooksWhileOffline?: boolean;
+        readonly renewOnly?: boolean;
       };
       const unverified = decodeJwtUnverifiedPayload<{
         readonly environmentId?: string;
@@ -902,6 +903,7 @@ export function createOpenConnectFetchHandler(options?: {
           liveActivitiesEnabled: body.liveActivitiesEnabled,
           managedTunnelsEnabled,
           holdWebhooksWhileOffline,
+          renewOnly: body.renewOnly === true,
           lanHints: [],
         }),
       });
@@ -960,10 +962,15 @@ export function createOpenConnectFetchHandler(options?: {
       if (!environmentId) {
         return wrap(Response.json({ error: "invalid_environment_id" }, { status: 400 }));
       }
+      const expectedLinkedAt = url.searchParams.get("linkedAt")?.trim() || undefined;
       const revRes = await vault.fetch("https://vault.internal/internal/links/revoke", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ userId: principal.userId, environmentId }),
+        body: JSON.stringify({
+          userId: principal.userId,
+          environmentId,
+          ...(expectedLinkedAt ? { expectedLinkedAt } : {}),
+        }),
       });
       if (!revRes.ok && revRes.status >= 500 && revRes.status !== 502) {
         return wrap(Response.json({ error: "environment_unlink_failed" }, { status: 500 }));
