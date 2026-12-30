@@ -179,7 +179,11 @@ import {
   CLAUDE_RESUME_COMPACTION_NEVER_ANSWER,
   formatClaudeResumeCompactionQuestion,
 } from "@t3tools/shared/claudeCompaction";
-import { type ResolvedMcpServer, mcpServerVariableRecord } from "@t3tools/contracts/agentTools";
+import {
+  type ResolvedMcpServer,
+  mcpServerVariableRecord,
+  mcpToolNamesWithAliases,
+} from "@t3tools/contracts/agentTools";
 import {
   type MessageId,
   type ProviderThreadId,
@@ -3476,31 +3480,33 @@ export const CLAUDE_T3_MCP_TOOL_WILDCARD = "mcp__mncode__*";
 
 // Keep in sync with OrchestratorToolkit Tool.Readonly annotations; ClaudeAdapter.test.ts checks this.
 export const CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = [
-  "mcp__mncode__orchestrator_capabilities",
-  "mcp__mncode__list_scheduled_tasks",
-  "mcp__mncode__mn_background_wait",
-  "mcp__mncode__mn_thread_list",
-  "mcp__mncode__mn_thread_inspect",
-  "mcp__mncode__mn_thread_diff",
-  "mcp__mncode__mn_thread_wait",
-  "mcp__mncode__mn_worktree_status",
-  "mcp__mncode__mn_worktree_list",
-  "mcp__mncode__mn_project_list",
-  "mcp__mncode__mn_project_read",
-  "mcp__mncode__mn_thread_search",
-  "mcp__mncode__mn_preview_list",
-  "mcp__mncode__mn_preview_control_get",
-  "mcp__mncode__mn_environment_read",
-  "mcp__mncode__mn_environment_links",
-  "mcp__mncode__mn_environment_diagnostics",
-  "mcp__mncode__mn_mcp_servers_read",
-  "mcp__mncode__mn_theme_read",
-  "mcp__mncode__mn_widget_list",
-  "mcp__mncode__html_preview",
-  "mcp__mncode__html_render",
-  "mcp__mncode__send_to_user",
-  "mcp__mncode__mn_submit_output",
-];
+  "orchestrator_capabilities",
+  "list_scheduled_tasks",
+  "mn_background_wait",
+  "mn_thread_list",
+  "mn_thread_inspect",
+  "mn_thread_diff",
+  "mn_thread_wait",
+  "mn_worktree_status",
+  "mn_worktree_list",
+  "mn_project_list",
+  "mn_project_read",
+  "mn_thread_search",
+  "mn_preview_list",
+  "mn_preview_control_get",
+  "mn_environment_read",
+  "mn_environment_links",
+  "mn_environment_diagnostics",
+  "mn_mcp_servers_read",
+  "mn_theme_read",
+  "mn_widget_list",
+  "html_preview",
+  "html_render",
+  "send_to_user",
+  "mn_submit_output",
+]
+  .flatMap(mcpToolNamesWithAliases)
+  .map((name) => `mcp__mncode__${name}`);
 
 // The name this adapter registers mncode's MCP server under, and so the one Claude gives for it.
 const CLAUDE_T3_MCP_SERVER = "mncode";

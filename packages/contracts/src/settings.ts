@@ -94,6 +94,7 @@ import {
   SpeechPostProcessingPromptSettings,
 } from "./speech.ts";
 import {
+  canonicalMcpToolName,
   DisabledSkills,
   DisabledSkillsProjectOverride,
   McpServerConfig,
@@ -1623,7 +1624,20 @@ export const CodexMcpToolApproval = Schema.Struct({
 export type CodexMcpToolApproval = typeof CodexMcpToolApproval.Type;
 
 export function codexMcpToolApprovalKey(approval: CodexMcpToolApproval): string {
-  return JSON.stringify([approval.projectId, approval.instanceId, approval.server, approval.tool]);
+  const server =
+    approval.server === "t3-code"
+      ? "mncode"
+      : approval.server === "t3-code-direct"
+        ? "mncode-direct"
+        : approval.server;
+  return JSON.stringify([
+    approval.projectId,
+    approval.instanceId,
+    server,
+    server === "mncode" || server === "mncode-direct"
+      ? canonicalMcpToolName(approval.tool)
+      : approval.tool,
+  ]);
 }
 
 export const ServerSettings = Schema.Struct({

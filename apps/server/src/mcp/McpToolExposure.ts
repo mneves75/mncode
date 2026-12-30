@@ -1,3 +1,4 @@
+import { canonicalMcpToolName, legacyMcpToolName } from "@t3tools/contracts/agentTools";
 import type { McpToolExposureMode } from "@t3tools/provider-core/server/mcpSession";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -124,13 +125,17 @@ export const make = (
       ) {
         terms.push("schedule_task");
       }
+      const requestedNames = new Set(terms);
       const matches = tools()
-        .filter(
-          (tool) =>
-            tool.name !== TOOL_SEARCH &&
-            tool.name !== TOOL_CALL &&
-            (tool.isEnabled === undefined || tool.isEnabled()),
-        )
+        .filter((tool) => {
+          if (tool.name === TOOL_SEARCH || tool.name === TOOL_CALL) return false;
+          if (canonicalMcpToolName(tool.name) !== tool.name && !requestedNames.has(tool.name))
+            return false;
+          const legacy = legacyMcpToolName(tool.name);
+          if (legacy !== undefined && requestedNames.has(legacy) && !requestedNames.has(tool.name))
+            return false;
+          return tool.isEnabled === undefined || tool.isEnabled();
+        })
         .map((tool) => ({
           tool,
           score: score(tool, terms),

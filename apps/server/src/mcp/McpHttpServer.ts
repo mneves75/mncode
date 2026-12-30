@@ -1,3 +1,4 @@
+import { legacyMcpToolName } from "@t3tools/contracts/agentTools";
 import { graphemePrefix } from "@t3tools/shared/graphemes";
 import * as Cache from "effect/Cache";
 import * as Cause from "effect/Cause";
@@ -1993,19 +1994,53 @@ const withMcpGovernance = Effect.fn("McpHttpServer.withMcpGovernance")(function*
   return yield* registration.pipe(Effect.provideService(McpServer.McpServer, governedServer));
 });
 
+// Register after wrapping the handler so both names share policy, approvals and replay keys.
+const withLegacyToolNames = Effect.fn("McpHttpServer.withLegacyToolNames")(function* <A, E, R>(
+  registration: Effect.Effect<A, E, R>,
+) {
+  const server = yield* McpServer.McpServer;
+  const aliased = McpServer.McpServer.of({
+    ...server,
+    addTool: Effect.fnUntraced(function* (options) {
+      yield* server.addTool(options);
+      const name = legacyMcpToolName(options.tool.name);
+      if (name === undefined) return;
+      const { _meta, ...tool } = options.tool;
+      // Claude only needs one eagerly loaded copy of background_wait.
+      const meta = { ..._meta };
+      delete meta["anthropic/alwaysLoad"];
+      yield* server.addTool({
+        ...options,
+        tool: new McpSchema.Tool({
+          ...tool,
+          name,
+          ...(Object.keys(meta).length ? { _meta: meta } : {}),
+        }),
+        handle: (payload) =>
+          Effect.andThen(Effect.annotateCurrentSpan({ "mcp.tool.requested_name": name }), () =>
+            options.handle(payload),
+          ),
+      });
+    }),
+  });
+  return yield* registration.pipe(Effect.provideService(McpServer.McpServer, aliased));
+});
+
 export const toolkitRegistration = <Tools extends Record<string, Tool.Any>, EX, RX>(
   toolkit: Toolkit.Toolkit<Tools>,
   handlers: McpToolAccess.HandlersLayer<Tools, EX, RX>,
 ) =>
   Layer.effectDiscard(
-    withToolAnalytics(
-      withToolResultCapture(
-        withMcpGovernance(
-          withToolSpans(
-            withClientInput(
-              withAdvertisedSchemas(
-                toolkit,
-                McpServer.registerToolkit(decodeAsAdvertised(toolkit)),
+    withLegacyToolNames(
+      withToolAnalytics(
+        withToolResultCapture(
+          withMcpGovernance(
+            withToolSpans(
+              withClientInput(
+                withAdvertisedSchemas(
+                  toolkit,
+                  McpServer.registerToolkit(decodeAsAdvertised(toolkit)),
+                ),
               ),
             ),
           ),

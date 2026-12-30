@@ -1480,7 +1480,7 @@ it.effect("offers agent feedback tools only while the setting is on, to every cl
       yield* settings.updateSettings({ agentFeedback: { mode: "on-request" } });
       expect(yield* found).toEqual(expect.arrayContaining(["mn_feedback"]));
       for (const token of [agentToken, "cliToken"]) {
-        expect(yield* listed(token)).toEqual(["mn_feedback"]);
+        expect(yield* listed(token)).toEqual(["mn_feedback", "t3_feedback"]);
       }
 
       yield* settings.updateSettings({ agentFeedback: { mode: "off" } });
@@ -1928,6 +1928,8 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         tool("delegate_task", "Delegates a task."),
         tool("preview_open", "Opens a browser preview."),
         tool("schedule_task", "Schedules a task."),
+        tool("mn_project_list", "Lists projects."),
+        tool("mn_thread_wait", "Waits for a thread."),
         oversizedTool,
         smallBudgetTool,
         disabledTool,
@@ -1976,6 +1978,8 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
               delegate_task: reads,
               preview_open: reads,
               schedule_task: reads,
+              mn_project_list: reads,
+              mn_thread_wait: reads,
               oversized_budget_tool: reads,
               small_budget_tool: reads,
               disabled_secret: reads,
@@ -1994,12 +1998,16 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         Layer.build,
       );
       const httpClient = yield* HttpClient.HttpClient;
-      const session = (token: string, exposure?: "deferred" | "deferred-proxy") =>
+      const session = (token: string, exposure?: "deferred" | "deferred-proxy" | "direct") =>
         Effect.gen(function* () {
           const headers = {
             accept: "application/json, text/event-stream",
             authorization: `Bearer ${token}`,
-            ...(exposure === undefined ? {} : { "t3-tool-exposure": exposure }),
+            ...(exposure === "direct"
+              ? { "t3-direct-tools": "1" }
+              : exposure === undefined
+                ? {}
+                : { "t3-tool-exposure": exposure }),
           };
           const initialize = yield* httpClient.post("/mcp", {
             headers,
@@ -2069,6 +2077,8 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
       // Antigravity carries the deferred preference in its credential, with no header.
       const antigravity = yield* session(antigravityToken);
       const other = yield* session(otherToken);
+      const direct = yield* session(otherToken, "direct");
+      expect(yield* direct.listed).toEqual(["delegate_task", "mn_thread_wait", "t3_thread_wait"]);
       expect(yield* deferring.listed).toEqual(["delegate_task", "tool_search"]);
       expect(yield* proxying.listed).toEqual(["delegate_task", "tool_call", "tool_search"]);
       expect(yield* antigravity.listed).toEqual(["delegate_task", "tool_call", "tool_search"]);
@@ -2078,10 +2088,14 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         "device_list",
         "device_open",
         "device_screenshot",
+        "mn_project_list",
+        "mn_thread_wait",
         "oversized_budget_tool",
         "preview_open",
         "schedule_task",
         "small_budget_tool",
+        "t3_project_list",
+        "t3_thread_wait",
       ]);
       // Unlisted tools stay callable.
       expect((yield* deferring.call("schedule_task", {})).result?.structuredContent).toEqual({
@@ -2093,6 +2107,24 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         (yield* deferring.call("tool_search", { query: "browser" })).result?.structuredContent,
       ).toEqual({ tools: [{ name: "preview_open", description: "Opens a browser preview." }] });
       expect(yield* deferring.listed).toEqual(["delegate_task", "preview_open", "tool_search"]);
+
+      expect(
+        (yield* deferring.call("tool_search", { query: "projects" })).result?.structuredContent,
+      ).toEqual({ tools: [{ name: "mn_project_list", description: "Lists projects." }] });
+      yield* deferring.call("tool_search", { query: "t3_project_list" });
+      expect(yield* deferring.listed).toContain("t3_project_list");
+      const legacy = yield* proxying.call("tool_search", { query: "t3_project_list" });
+      expect(legacy.result?.structuredContent).toEqual({
+        tools: [
+          {
+            name: "t3_project_list",
+            description: "Lists projects.",
+            inputSchema: expect.anything(),
+          },
+        ],
+      });
+      const proxied = yield* proxying.call("tool_call", { name: "t3_project_list", arguments: {} });
+      expect(proxied.result?.structuredContent).toEqual({ ok: true });
 
       // Proxy deferred mode (Antigravity): returns inputSchema, skips disabled tools and list_changed, keeps fixed list.
       const proxySearchRaw = yield* proxying.callRaw("tool_search", { query: "browser" });
@@ -2207,10 +2239,14 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         "device_list",
         "device_open",
         "device_screenshot",
+        "mn_project_list",
+        "mn_thread_wait",
         "oversized_budget_tool",
         "preview_open",
         "schedule_task",
         "small_budget_tool",
+        "t3_project_list",
+        "t3_thread_wait",
       ]);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
