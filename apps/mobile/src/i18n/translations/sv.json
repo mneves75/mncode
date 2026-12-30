@@ -8559,5 +8559,6 @@
   "24acaf6376f08666": ["Temat ", ["theme"]],
   "fc81bc22e1922b68": ["Utseende ", ["mode"]],
   "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
-  "f6af455dd00e3791": "Sökning i arkiverade meddelanden kräver en nyare server. Matchar endast titlar."
+  "f6af455dd00e3791": "Sökning i arkiverade meddelanden kräver en nyare server. Matchar endast titlar.",
+  "c68470373c7ae380": "Kör i terminalen"
 }

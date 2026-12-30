@@ -423,6 +423,7 @@ export function ProposedPlanTimelineRow({
         cwd={ctx.markdownCwd}
         workspaceRoot={ctx.workspaceRoot}
         findActive={ctx.findActive}
+        onRunShellCommand={ctx.onRunShellCommand}
         citationSource={{
           messageId: MessageId.make(row.id),
           ...(ctx.threadRef ? { threadRef: ctx.threadRef } : {}),

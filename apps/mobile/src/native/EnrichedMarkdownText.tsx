@@ -1,3 +1,4 @@
+import { resolveRunnableShellCodeBlock } from "@t3tools/client-runtime/runnable-shell-code-block";
 import { decodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
 import { nativeMarkdown } from "../lib/nativeMarkdownStream";
 import { useGT } from "gt-react-native";
@@ -13,6 +14,7 @@ import {
   type SelectionCopyEvent,
   type TextSelectionMenuConfig,
 } from "react-native-enriched-markdown";
+import { resolveHighlightLanguage } from "../lib/highlightLanguage";
 import { codeFenceRenderer } from "./codeBlockMarkdown";
 import { HighlightedCodeBlock } from "./HighlightedCodeBlock";
 import { MermaidCodeBlock } from "./MermaidCodeBlock";
@@ -185,6 +187,7 @@ function codeBlockElement(
   scheme: HighlightScheme,
   accessibilityLabels: AccessibilityLabels,
   selectionMenuConfig: TextSelectionMenuConfig,
+  onRunShellCommand?: ((command: string) => void) | undefined,
 ): ReactElement | undefined {
   const renderer = codeFenceRenderer(block.language, mathRenderingEnabled);
   if (renderer.kind === "mermaid") {
@@ -212,6 +215,25 @@ function codeBlockElement(
         selectionMenuConfig={selectionMenuConfig}
       />
     ) : undefined;
+  }
+  const runnable =
+    onRunShellCommand !== undefined && block.isComplete
+      ? resolveRunnableShellCodeBlock({ code: block.code, language: block.language })
+      : null;
+  if (runnable !== null && markdownStyle.codeBlock) {
+    return (
+      <HighlightedCodeBlock
+        code={block.code}
+        fence={block.language}
+        language={resolveHighlightLanguage({ language: block.language })}
+        complete={block.isComplete}
+        scheme={scheme}
+        textStyle={textStyle}
+        codeStyle={markdownStyle.codeBlock}
+        runnableCommand={runnable.command}
+        onRunShellCommand={onRunShellCommand}
+      />
+    );
   }
   if (renderer.kind === "highlight" && markdownStyle.codeBlock) {
     return (
@@ -409,6 +431,7 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
         themeAppearance,
         accessibilityLabels,
         selectionMenuConfig,
+        props.onRunShellCommand,
       ),
   };
   const resolveNativeImageSource = useRetryingImageSource(resolveImageSource);

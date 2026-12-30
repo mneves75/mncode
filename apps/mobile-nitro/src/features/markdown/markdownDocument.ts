@@ -1,3 +1,4 @@
+import { resolveRunnableShellCodeBlock } from "@t3tools/client-runtime/runnable-shell-code-block";
 import { fileLinkLabel } from "@t3tools/shared/fileLinks";
 import { markdownWithWholeDisplayMath, mayContainMath } from "@t3tools/shared/markdownDisplayMath";
 import { markdownMathRanges } from "@t3tools/shared/markdownMath";
@@ -6,6 +7,7 @@ import {
   decodeMarkdownString,
   extractInlineCodeSpans,
   extractMarkdownLinkHrefs,
+  findTopLevelClosedCodeFences,
   INLINE_CODE_FILE_LINK_REGEX,
   inlineCodeFileLinkRegexFor,
   isInlineCodeFileLink,
@@ -348,8 +350,18 @@ export type MarkdownPart =
       readonly image: MarkdownImage;
     };
 
+export interface MarkdownRunnableCodeBlockPart {
+  readonly kind: "codeBlock";
+  readonly line: number;
+  readonly language: string;
+  readonly code: string;
+  readonly command: string;
+}
+
+export type MarkdownRenderPart = MarkdownPart | MarkdownRunnableCodeBlockPart;
+
 export function markdownCitationRange(
-  parts: ReadonlyArray<MarkdownPart>,
+  parts: ReadonlyArray<MarkdownRenderPart>,
   selected: number,
   rendered: (index: number) => string,
   start: number,
@@ -358,7 +370,7 @@ export function markdownCitationRange(
   let text = "";
   let offset = 0;
   for (const [index, part] of parts.entries()) {
-    if (part.kind === "image") continue;
+    if (part.kind !== "markdown") continue;
     const block = rendered(index);
     if (!block) continue;
     if (text) text += "\n";
@@ -874,6 +886,104 @@ export const markdownParts = cached((markdown: string): ReadonlyArray<MarkdownPa
   flush();
   return parts;
 });
+
+function stripCommonMarkFenceIndent(line: string, indent: number): string {
+  if (indent === 0) return line;
+  let removed = 0;
+  let pos = 0;
+  while (pos < line.length && removed < indent) {
+    const ch = line[pos];
+    if (ch === " ") {
+      removed += 1;
+      pos += 1;
+    } else if (ch === "\t") {
+      const next = removed + 4 - (removed % 4);
+      pos += 1;
+      if (next > indent) return " ".repeat(next - indent) + line.slice(pos);
+      removed = next;
+    } else {
+      break;
+    }
+  }
+  return line.slice(pos);
+}
+
+/**
+ * Splits closed top-level runnable shell fences (and standalone images when `splitImages` is true)
+ * so native views can attach a Play button. Unclosed, list-nested, or blockquoted fences stay
+ * inside markdown parts.
+ */
+function splitRunnableCodeBlocks(
+  base: ReadonlyArray<MarkdownPart>,
+): ReadonlyArray<MarkdownRenderPart> {
+  const out: MarkdownRenderPart[] = [];
+  for (const part of base) {
+    if (part.kind !== "markdown" || (!part.text.includes("```") && !part.text.includes("~~~"))) {
+      out.push(part);
+      continue;
+    }
+    const fences = findTopLevelClosedCodeFences(part.text);
+    if (fences.length === 0) {
+      out.push(part);
+      continue;
+    }
+    const lines = part.text.split(/\r?\n/);
+    let cursor = 0;
+    const flush = (end: number) => {
+      let from = cursor;
+      let to = end;
+      while (from < to && lines[from]!.trim().length === 0) from += 1;
+      while (to > from && lines[to - 1]!.trim().length === 0) to -= 1;
+      if (to <= from) return;
+      out.push({
+        kind: "markdown",
+        line: part.line + from,
+        text: lines.slice(from, to).join("\n"),
+      });
+    };
+    for (const fence of fences) {
+      const language = fence.info.trim().split(/\s+/)[0] ?? "";
+      const body = lines
+        .slice(fence.startLine + 1, fence.endLine)
+        .map((line) => stripCommonMarkFenceIndent(line, fence.indent))
+        .join("\n");
+      const runnable = resolveRunnableShellCodeBlock({ code: body, language });
+      if (runnable === null) continue;
+      flush(fence.startLine);
+      out.push({
+        kind: "codeBlock",
+        line: part.line + fence.startLine,
+        language,
+        code: body,
+        command: runnable.command,
+      });
+      cursor = fence.endLine + 1;
+    }
+    flush(lines.length);
+  }
+  return out;
+}
+
+const runnablePartsWithImages = cached((markdown: string): ReadonlyArray<MarkdownRenderPart> => {
+  const base = markdownParts(markdown);
+  if (!markdown.includes("```") && !markdown.includes("~~~")) return base;
+  return splitRunnableCodeBlocks(base);
+});
+
+const runnablePartsWithoutImages = cached((markdown: string): ReadonlyArray<MarkdownRenderPart> => {
+  const base: ReadonlyArray<MarkdownPart> = [{ kind: "markdown", line: 0, text: markdown }];
+  if (!markdown.includes("```") && !markdown.includes("~~~")) return base;
+  return splitRunnableCodeBlocks(base);
+});
+
+export function markdownPartsWithRunnableCodeBlocks(
+  markdown: string,
+  options?: { readonly splitImages?: boolean },
+): ReadonlyArray<MarkdownRenderPart> {
+  return options?.splitImages
+    ? runnablePartsWithImages(markdown)
+    : runnablePartsWithoutImages(markdown);
+}
 
 /**
  * Extracts inline markdown image destinations that remained inside a markdown text part

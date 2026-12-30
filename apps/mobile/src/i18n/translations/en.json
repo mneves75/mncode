@@ -8325,5 +8325,6 @@
   "24acaf6376f08666": [["theme"], " theme"],
   "fc81bc22e1922b68": [["mode"], " appearance"],
   "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
-  "f6af455dd00e3791": "Archived message search requires a newer server. Matching titles only."
+  "f6af455dd00e3791": "Archived message search requires a newer server. Matching titles only.",
+  "c68470373c7ae380": "Run in terminal"
 }

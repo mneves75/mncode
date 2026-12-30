@@ -15,20 +15,62 @@ import type { NativeMarkdownTextStyle } from "./SelectableMarkdownText.types";
 
 // Header names from enriched-markdown's CodeBlockLanguages.cpp that are not the fence capitalized.
 const FENCE_DISPLAY_NAMES: Readonly<Record<string, string>> = {
+  ash: "Shell",
+  bash: "Bash",
+  "bash-session": "Shell",
+  bat: "Batch",
+  batch: "Batch",
+  bourne: "Shell",
   cc: "C++",
+  cli: "Terminal",
+  cmd: "CMD",
+  console: "Console",
   cpp: "C++",
+  csh: "csh",
   cxx: "C++",
   cs: "C#",
   csharp: "C#",
+  dash: "Shell",
+  dos: "Batch",
+  dosbatch: "Batch",
+  elvish: "Elvish",
+  fish: "Fish",
   graphql: "GraphQL",
+  ion: "Ion",
+  ksh: "ksh",
+  mksh: "mksh",
+  nu: "Nushell",
+  nushell: "Nushell",
   objc: "Objective-C",
   objectivec: "Objective-C",
+  oil: "Oil",
+  osh: "OSH",
+  pdksh: "pdksh",
   php: "PHP",
+  posh: "PowerShell",
+  powershell: "PowerShell",
+  ps1: "PowerShell",
+  pwsh: "PowerShell",
   rb: "Ruby",
   scss: "SCSS",
+  sh: "Shell",
+  "sh-session": "Shell",
+  shell: "Shell",
+  "shell-script": "Shell",
+  "shell-session": "Shell",
+  shellscript: "Shell",
+  shellsession: "Shell",
   sql: "SQL",
+  tcsh: "tcsh",
+  term: "Terminal",
+  terminal: "Terminal",
   toml: "TOML",
+  winbatch: "Batch",
   xml: "XML",
+  xonsh: "Xonsh",
+  ysh: "YSH",
+  zsh: "Zsh",
+  "zsh-session": "Zsh",
 };
 
 // The native block's long-press menu, with its labels and iOS symbols.
@@ -51,8 +93,11 @@ export function HighlightedCodeBlock(props: {
   readonly scheme: HighlightScheme;
   readonly textStyle: NativeMarkdownTextStyle;
   readonly codeStyle: NonNullable<MarkdownStyle["codeBlock"]>;
+  readonly runnableCommand?: string | undefined;
+  readonly onRunShellCommand?: ((command: string) => void) | undefined;
 }) {
-  const { code, codeStyle, textStyle } = props;
+  const { code, codeStyle, textStyle, runnableCommand, onRunShellCommand } = props;
+  const canRun = runnableCommand !== undefined && onRunShellCommand !== undefined;
   const gt = useGT();
   const resolve = useMessages();
   const [wrapped, setWrapped] = useState(false);
@@ -88,13 +133,27 @@ export function HighlightedCodeBlock(props: {
       }) ?? code}
     </Text>
   );
+  const menuActions = canRun
+    ? [
+        {
+          id: "run-in-terminal",
+          title: resolve(msg("Run in terminal")),
+          image: "play.fill",
+        },
+        ...CODE_MENU_ACTIONS.map((action) => ({ ...action, title: resolve(action.title) })),
+      ]
+    : CODE_MENU_ACTIONS.map((action) => ({ ...action, title: resolve(action.title) }));
   // Inside the scroller: on iOS an ancestor JS responder disables a ScrollView's panning.
   const content = (
     <Menu
       shouldOpenOnLongPress
-      actions={CODE_MENU_ACTIONS.map((action) => ({ ...action, title: resolve(action.title) }))}
+      actions={menuActions}
       style={{ flexGrow: 1 }}
       onPressAction={({ nativeEvent }) => {
+        if (nativeEvent.event === "run-in-terminal" && canRun) {
+          onRunShellCommand(runnableCommand);
+          return;
+        }
         copyTextWithHaptic(
           nativeEvent.event === "copy-markdown" ? fencedCodeMarkdown(code, props.fence) : code,
         );
@@ -103,9 +162,14 @@ export function HighlightedCodeBlock(props: {
       <Pressable style={{ padding: codeStyle.padding }}>{text}</Pressable>
     </Menu>
   );
+  const label =
+    fence === "" && canRun
+      ? "Shell"
+      : (FENCE_DISPLAY_NAMES[fence] ??
+        (fence ? fence.charAt(0).toUpperCase() + fence.slice(1) : "Text"));
   return (
     <CodeBlockFrame
-      label={FENCE_DISPLAY_NAMES[fence] ?? fence.charAt(0).toUpperCase() + fence.slice(1)}
+      label={label}
       textStyle={textStyle}
       actions={
         <>
@@ -116,6 +180,14 @@ export function HighlightedCodeBlock(props: {
             active={wrapped}
             onPress={() => setWrapped((value) => !value)}
           />
+          {canRun ? (
+            <CodeBlockHeaderButton
+              icon="play.fill"
+              label={gt`Run in terminal`}
+              textStyle={textStyle}
+              onPress={() => onRunShellCommand(runnableCommand)}
+            />
+          ) : null}
           <CopyTextButton
             accessibilityLabel={gt`Copy code`}
             text={code}

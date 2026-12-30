@@ -530,7 +530,11 @@ export type ViewedImageRenderer = (
 
 export type RenderReasoning = (
   text: string,
-  options?: { readonly sourceId?: MessageId; readonly copyThought?: boolean },
+  options?: {
+    readonly sourceId?: MessageId;
+    readonly copyThought?: boolean;
+    readonly streaming?: boolean;
+  },
 ) => ReactNode;
 
 interface ThreadWorkLogProps {
@@ -700,7 +704,12 @@ function ThreadReasoningGroupEntry(props: {
           : gt`Loading output…`;
   return (
     <View>
-      {text ? props.renderReasoning(text, { copyThought: status === null }) : null}
+      {text
+        ? props.renderReasoning(text, {
+            copyThought: status === null,
+            streaming: props.row.lifecycleStatus === "inProgress" && Boolean(reasoning?.streaming),
+          })
+        : null}
       {status ? (
         <Text className="mt-1 font-mono text-2xs leading-normal text-foreground-muted">
           {status}
@@ -1755,7 +1764,12 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
           >
             {reasoningText !== null ? (
               <>
-                {reasoningText ? props.renderReasoning(reasoningText) : null}
+                {reasoningText
+                  ? props.renderReasoning(reasoningText, {
+                      streaming:
+                        row.lifecycleStatus === "inProgress" && Boolean(reasoning?.streaming),
+                    })
+                  : null}
                 {reasoningStatus ? (
                   <Text className="mt-1 font-mono text-2xs leading-normal text-foreground-muted">
                     {reasoningStatus}
