@@ -808,7 +808,7 @@ describe("ChatMarkdown details", () => {
 });
 
 describe("ChatMarkdown streaming", () => {
-  it("runs only a complete single-line shell block after a click", async () => {
+  it("runs complete shell, session, and prompted text blocks after a click", async () => {
     setup();
     const onRunShellCommand = vi.fn();
     const message = (text: string, isStreaming = false) => (
@@ -828,24 +828,37 @@ describe("ChatMarkdown streaming", () => {
     await act(async () => runButtons()[0]!.click());
     expect(onRunShellCommand).toHaveBeenCalledExactlyOnceWith("echo hello");
 
-    for (const text of [
-      "~~~bash\necho tilde\n~~~",
-      "> ```bash\n> echo quote\n> ```",
-      "````bash\necho four\n````",
-      "- Command\n\n  ```bash\n  echo list\n  ```",
-      "```bash\r\necho crlf\r\n```\r",
-    ]) {
+    for (const [text, expected] of [
+      ["~~~bash\necho tilde\n~~~", "echo tilde"],
+      ["> ```bash\n> echo quote\n> ```", "echo quote"],
+      ["````bash\necho four\n````", "echo four"],
+      ["- Command\n\n  ```bash\n  echo list\n  ```", "echo list"],
+      ["```bash\r\necho crlf\r\n```\r", "echo crlf"],
+      ["```bash\necho one\necho two\n```", "echo one\necho two"],
+      ["```bash\necho hello\n\n```", "echo hello"],
+      ["```bash\nprintf 'a\\tb'\n```", "printf 'a\\tb'"],
+      ["```console\n$ echo a \\\n>   b\na b\n```", "echo a \\\n  b"],
+      ["```cmd\necho win\n```", "echo win"],
+      ["```ps1\nWrite-Host ok\n```", "Write-Host ok"],
+      ["```nu\nls\n```", "ls"],
+      ["```\n$ echo untagged\noutput\n```", "echo untagged"],
+    ] as const) {
+      onRunShellCommand.mockClear();
       await rerender(message(text));
       expect(runButtons()).toHaveLength(1);
+      await act(async () => runButtons()[0]!.click());
+      expect(onRunShellCommand).toHaveBeenCalledExactlyOnceWith(expected);
     }
 
     for (const text of [
-      "```bash\necho one\necho two\n```",
       "```typescript\necho hello\n```",
       "```bash\n\n```",
-      "```bash\necho hello\n\n```",
+      "```bash\n# comment only\n```",
       "```bash\necho hello\\\n```",
+      "```bash\nprintf 'a\tb'\n```",
       "```bash\necho safe \u202e#\n```",
+      "```bash\necho \u001b[201~evil\n```",
+      "```\njust plain text\n```",
       "```bash\necho incomplete",
       "~~~bash\necho incomplete",
       "````bash\necho incomplete\n```",

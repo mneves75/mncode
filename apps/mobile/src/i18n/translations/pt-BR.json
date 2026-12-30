@@ -8771,5 +8771,6 @@
   "24acaf6376f08666": ["Tema ", ["theme"]],
   "fc81bc22e1922b68": ["Aparência ", ["mode"]],
   "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem.",
-  "f6af455dd00e3791": "A busca em mensagens arquivadas exige um servidor mais recente. Correspondência apenas nos títulos."
+  "f6af455dd00e3791": "A busca em mensagens arquivadas exige um servidor mais recente. Correspondência apenas nos títulos.",
+  "c68470373c7ae380": "Executar no terminal"
 }

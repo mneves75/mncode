@@ -383,6 +383,7 @@ export interface ThreadDetailScreenProps {
   ) => Promise<MessageId | null>;
   /** Queues a standalone text command, such as `/goal clear`, without touching the draft. */
   readonly onSendCommand: (text: string) => Promise<MessageId | null>;
+  readonly onRunShellCommand?: ((command: string) => void) | undefined;
   readonly onReconnectEnvironment: () => void;
   readonly canSwitchThreadProvider: boolean;
   readonly onRespondToApproval: ApprovalResponder;
@@ -1944,6 +1945,7 @@ function ThreadDetailBody(
         ? props.onAttachPreviewFile
         : undefined,
     onUseArtifactTemplate: handleUseArtifactTemplate,
+    onRunShellCommand: props.onRunShellCommand,
   } satisfies Omit<ComponentProps<typeof ThreadFeed>, "feed">;
 
   return (

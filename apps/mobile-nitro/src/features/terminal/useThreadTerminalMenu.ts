@@ -7,6 +7,7 @@ import {
   projectScriptRuntimeEnv,
   projectScriptTerminalInput,
   resolveProjectScripts,
+  shellCommandTerminalInput,
 } from "@t3tools/shared/projectScripts";
 import { projectScriptMenuLabel } from "@t3tools/shared/projectScriptsCopy";
 import type { StackNavigationProp } from "nitro-ui-navigation";
@@ -39,6 +40,65 @@ import {
   projectScriptMenuIcon,
   resolveProjectScriptTerminalId,
 } from "./terminalMenu.ts";
+
+export function useRunThreadShellCommand(input: {
+  readonly threadRef: ScopedThreadRef;
+  readonly navigation: StackNavigationProp<DetailRoutes>;
+  readonly onOpenTerminal?: (terminalId?: string) => void;
+}): ((command: string) => void) | undefined {
+  const { threadRef, navigation, onOpenTerminal } = input;
+  const { environmentId, threadId } = threadRef;
+  const m = useMessages();
+  const canOperate = useEnvironmentScope(environmentId, AuthTerminalOperateScope);
+  const shell = useAtomValue(environmentThreadShells.quietThreadShellAtom(threadRef));
+  const thread = useAtomValue(environmentThreadDetails.threadOutlineAtom(threadRef));
+  const detailWorktreePath = useAtomValue(environmentThreadDetails.worktreePathAtom(threadRef));
+  const project = useAtomValue(
+    projectAtomOrNone(environmentId, shell?.projectId ?? thread?.projection.thread.projectId),
+  );
+  const { sessions } = useKnownTerminalSessions({ environmentId, threadId });
+  const workspaceRoot = project?.workspaceRoot ?? null;
+  if (workspaceRoot === null || project === null || !canOperate) return undefined;
+
+  return (command: string) => {
+    if (!readEnvironmentScope(environmentId, AuthTerminalOperateScope)) return;
+    const menuSessions = buildTerminalMenuSessions(
+      { knownSessions: sessions ?? [], workspaceRoot },
+      m,
+    );
+    const listedIds = menuSessions.map((session) => session.terminalId);
+    const uniqueSuffix =
+      sessions === null || !readEnvironmentScope(environmentId, AuthTerminalReadScope)
+        ? { uniqueSuffix: randomUUID() }
+        : {};
+    const terminalId = resolveProjectScriptTerminalId({
+      existingTerminalIds: listedIds,
+      ...uniqueSuffix,
+      hasRunningTerminal: menuSessions.some(
+        (session) => session.status === "running" || session.status === "starting",
+      ),
+    });
+    const worktreePath = resolvePreferredThreadWorktreePath({
+      threadShellWorktreePath: shell?.worktreePath ?? null,
+      threadDetailWorktreePath: detailWorktreePath ?? null,
+    });
+    stagePendingTerminalLaunch({
+      target: { environmentId, threadId, terminalId },
+      launch: {
+        cwd: projectScriptCwd({ project: { cwd: workspaceRoot }, worktreePath }),
+        worktreePath,
+        env: projectScriptRuntimeEnv({ project: { cwd: workspaceRoot }, worktreePath }),
+        initialInput: shellCommandTerminalInput(command, { preserveHistory: true }),
+        stopOnSettle: false,
+      },
+    });
+    if (onOpenTerminal !== undefined) {
+      onOpenTerminal(terminalId);
+      return;
+    }
+    navigation.push("ThreadTerminal", { environmentId, threadId, terminalId });
+  };
+}
 
 /**
  * apps/mobile's thread Terminal menu (threadTerminalMenu): the thread's live shells and a new one

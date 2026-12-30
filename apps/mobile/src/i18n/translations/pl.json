@@ -9457,5 +9457,6 @@
   "24acaf6376f08666": ["Motyw ", ["theme"]],
   "fc81bc22e1922b68": ["Wygląd ", ["mode"]],
   "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne.",
-  "f6af455dd00e3791": "Wyszukiwanie w zarchiwizowanych wiadomościach wymaga nowszego serwera. Dopasowywane są tylko tytuły."
+  "f6af455dd00e3791": "Wyszukiwanie w zarchiwizowanych wiadomościach wymaga nowszego serwera. Dopasowywane są tylko tytuły.",
+  "c68470373c7ae380": "Uruchom w terminalu"
 }
