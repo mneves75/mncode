@@ -2,6 +2,12 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.18-pr.16076.115] - 2026-12-29
+
+- **Terminal Play button across all clients and shells:** runnable shell code blocks now show **Run in terminal** on web, desktop, mobile, and mobile-nitro across POSIX shells (`sh`, `bash`, `zsh`, `fish`, `dash`, `ash`, `ksh`, `csh`, `tcsh`), modern shells (`nu`, `nushell`, `elvish`, `xonsh`, `ion`, `osh`, `ysh`, `oil`), Windows shells (`powershell`, `pwsh`, `ps1`, `posh`, `cmd`, `bat`, `batch`, `dos`, `dosbatch`, `winbatch`), session transcripts (`console`, `terminal`, `term`, `cli`, `shellsession`, `bash-session`, `zsh-session`), and prompted plain-text blocks (`$ `, `❯ `, `PS ...> `, `C:\...> `), with translations in all 11 locales.
+- **Multiline, bracketed paste & continuation support:** strips shell prompts and continuation markers (`> `, `>> `, `More? `) on prompted transcripts while preserving genuine unprompted redirections and escaped trailing spaces, uses chunk-safe bracketed paste when the terminal enables DECSET 2004, and keeps CommonMark heredoc indentation intact on mobile-nitro without promoting list-nested or blockquoted fences.
+- **Safer execution & streaming guards:** rejects control characters (including literal TAB, ESC/ANSI sequences, bare CR, bidi overrides, zero-width controls, and U+2028/U+2029), incomplete dangling continuations (`\`, `` ` ``, `^`), comment-only blocks, and suppresses Play while messages or reasoning traces are still streaming on web, mobile, and mobile-nitro.
+
 ## [0.1.18-pr.16076.114] - 2026-12-29
 
 - **OpenKodo provider:** adds first-party OpenKodo support (`driverKind: "openkodo"`) across web, desktop, mobile, and mobile-nitro, including its own brand icon, filtered active chat models, encrypted `ok_live_...` API key storage with base-URL rebind protection, `ok_live_` telemetry scrubbing, and direct API key setup in **Add provider**. See the [OpenKodo setup guide](docs/user/providers-openkodo.md).
