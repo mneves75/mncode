@@ -217,7 +217,8 @@
         "muse",
         "githubCopilot",
         "acpRegistry",
-        "noname"
+        "noname",
+        "openkodo"
       ],
       "instances": {
         "claudeAgent": {

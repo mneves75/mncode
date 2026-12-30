@@ -6,6 +6,12 @@ All notable changes to **mncode** are documented in this file.
 
 - **iOS**. Rapid taps during pairing or approval send one response per pending request. Buttons keep their size while loading. The Undo notice stays available while the pointer or focus is on it, and collapsed notice details leave the accessibility tree immediately.
 
+## [0.1.18-pr.16076.114] - 2026-12-29
+
+- **OpenKodo provider:** adds first-party OpenKodo support (`driverKind: "openkodo"`) across web, desktop, mobile, and mobile-nitro, including its own brand icon, filtered active chat models, encrypted `ok_live_...` API key storage with base-URL rebind protection, `ok_live_` telemetry scrubbing, and direct API key setup in **Add provider**. See the [OpenKodo setup guide](docs/user/providers-openkodo.md).
+- **Selectable agent harnesses:** run OpenKodo models through **Pi** (default), **OpenCode**, **Claude Code**, or **Codex**, with automatic model slug prefixing, per-harness reasoning effort mapping, and capability-based model filtering for Anthropic and Responses endpoints.
+- **Usage limits & background writing:** displays live **5 hours**, **7 days**, and monthly **Plan** usage bars in **Usage → Limits** from `/api/plugin/usage` with a link to `openkodo.ai/dashboard`, and adds an **OpenKodo** preset (`https://api.openkodo.ai/v1`) to **Text generators**.
+
 ## [0.1.18-pr.16076.113] - 2026-12-29
 
 - **Scheduled tasks reliability & auto-pause:** spent or skipped one-time tasks (including failed dispatches, expired usage-limit recovery, refused workspace-preparation retries, and skipped gate scripts) now disable themselves instead of staying active with no next run; archiving a thread pauses its enabled schedules safely (ignoring delayed pause effects after unarchive) and refuses re-enable until unarchived or retargeted; startup self-heals stranded legacy rows.

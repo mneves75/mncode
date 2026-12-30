@@ -57,7 +57,15 @@ export function withOpenCodeGateway(
                 name: model.id,
                 ...(model.reasoningEfforts === undefined || model.reasoningEfforts.length === 0
                   ? {}
-                  : { reasoning: true }),
+                  : {
+                      reasoning: true,
+                      variants: Object.fromEntries(
+                        model.reasoningEfforts.map((effort) => [
+                          effort,
+                          { reasoningEffort: effort },
+                        ]),
+                      ),
+                    }),
                 ...(model.images === false
                   ? {}
                   : {

@@ -66,6 +66,7 @@ import { SettingsGroup } from "./SettingsGroup";
 import { SettingsRow } from "./settingsLayout";
 
 const CODEX_DRIVER_KIND = ProviderDriverKind.make("codex");
+const OPENKODO_DRIVER_KIND = ProviderDriverKind.make("openkodo");
 const ACP_DRIVER_KIND = ProviderDriverKind.make("acpRegistry");
 const ACP_DEFINITION = providerClients.get(ACP_DRIVER_KIND)!;
 const PROVIDER_OPTIONS = [
@@ -678,6 +679,17 @@ export function AddProviderInstanceDialog({
                           />
                         }
                       />
+                      {choice.kind === "provider" && driver === OPENKODO_DRIVER_KIND ? (
+                        <ProviderSettingsForm
+                          definition={definition}
+                          part="signIn"
+                          value={draft.config}
+                          idPrefix={`add-provider-${key}`}
+                          onChange={setConfig}
+                          managed={managedFields}
+                          environmentId={environmentId}
+                        />
+                      ) : null}
                       {choice.kind === "command" || choice.kind === "agentId" ? (
                         // The problem goes under the command, above its arguments.
                         <div
@@ -781,6 +793,7 @@ export function AddProviderInstanceDialog({
                           deriveProviderSettingsFields(definition, undefined, m).length > 0 ? (
                             <ProviderSettingsForm
                               definition={definition}
+                              part={driver === OPENKODO_DRIVER_KIND ? "launch" : undefined}
                               value={draft.config}
                               idPrefix={`add-provider-${key}`}
                               onChange={setConfig}

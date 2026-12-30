@@ -458,7 +458,12 @@ const LimitPoolCard = memo(function LimitPoolCard(props: {
           <PoolWindowRow
             key={`${window.kind}:${window.id}`}
             pool={window}
-            color={colors[usageProviderKind(pool.driver) ?? "codex"]}
+            color={(() => {
+              const kind = usageProviderKind(pool.driver);
+              if (kind) return colors[kind];
+              const fill = providerClients.get(pool.driver)?.icon?.fill;
+              return fill && fill.light === fill.dark ? fill.light : colors.codex;
+            })()}
             now={now}
             environmentIds={environmentIds}
             heading={inlineHeading ? heading : null}

@@ -188,6 +188,29 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
   ["Google account", msg("Google account")],
   ["Gemini API key", msg("Gemini API key")],
   ["Local command", msg("Local command")],
+  ["Agent harness", msg("Agent harness")],
+  ["Base URL", msg("Base URL")],
+  [
+    "OpenKodo API key (ok_live_...) from your dashboard.",
+    msg("OpenKodo API key (ok_live_...) from your dashboard."),
+  ],
+  ["OpenKodo dashboard", msg("OpenKodo dashboard")],
+  [
+    "Coding agent that runs tools and edits files against OpenKodo models. Pi and OpenCode support all chat models.",
+    msg(
+      "Coding agent that runs tools and edits files against OpenKodo models. Pi and OpenCode support all chat models.",
+    ),
+  ],
+  [
+    "OpenKodo API base URL. Leave blank for https://api.openkodo.ai.",
+    msg("OpenKodo API base URL. Leave blank for https://api.openkodo.ai."),
+  ],
+  [
+    "Program to run for the selected harness, as a name or a full path.",
+    msg("Program to run for the selected harness, as a name or a full path."),
+  ],
+  ["Extra arguments for the selected harness.", msg("Extra arguments for the selected harness.")],
+  ["Claude Code", msg("Claude Code")],
 ]);
 
 /** The translated copy of a label, description or placeholder a provider package authored. */
