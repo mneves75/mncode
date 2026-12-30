@@ -663,10 +663,13 @@ it.layer(layerProjectDeletionTest)("project deletion during thread commands", (i
           threadId,
         });
         yield* worker.drain();
-        assert.include(
-          (yield* tasks.list()).tasks.map((task) => task.id),
-          bound.id,
-        );
+        const afterArchive = (yield* tasks.list()).tasks;
+        const boundAfterArchive = afterArchive.find((task) => task.id === bound.id);
+        assert.isDefined(boundAfterArchive);
+        assert.isFalse(boundAfterArchive.enabled);
+        assert.isNull(boundAfterArchive.nextRunAt);
+        assert.isTrue(afterArchive.find((task) => task.id === independent.id)?.enabled);
+        assert.isTrue(afterArchive.find((task) => task.id === other.id)?.enabled);
 
         if (deletion === "thread") {
           yield* orchestrator.dispatch({

@@ -3,6 +3,7 @@ import {
   type AgentSafetyConfig,
 } from "@t3tools/contracts/controlPlane";
 import type { ScheduledTaskSchedule } from "@t3tools/contracts/scheduledTask";
+import { formatAutoDisabledScheduledTaskError } from "@t3tools/shared/scheduledTaskError";
 export type RoutineGuardViolation =
   | {
       readonly code: "agent_interval_below_floor";
@@ -63,6 +64,7 @@ export function evaluateRoutineFailureFatigue(input: {
   readonly priorConsecutiveFailures: number;
   readonly status: "succeeded" | "failed";
   readonly failureLimit?: number;
+  readonly lastError?: string | null;
 }): {
   readonly nextConsecutiveFailures: number;
   readonly shouldAutoDisable: boolean;
@@ -77,7 +79,7 @@ export function evaluateRoutineFailureFatigue(input: {
     return {
       nextConsecutiveFailures: next,
       shouldAutoDisable: true,
-      disabledReason: `[auto-disabled] Auto-disabled after ${next} consecutive failures (limit: ${limit}).`,
+      disabledReason: formatAutoDisabledScheduledTaskError(next, input.lastError),
     };
   }
   return { nextConsecutiveFailures: next, shouldAutoDisable: false, disabledReason: null };

@@ -6,6 +6,12 @@ All notable changes to **mncode** are documented in this file.
 
 - **iOS**. Rapid taps during pairing or approval send one response per pending request. Buttons keep their size while loading. The Undo notice stays available while the pointer or focus is on it, and collapsed notice details leave the accessibility tree immediately.
 
+## [0.1.18-pr.16076.113] - 2026-12-29
+
+- **Scheduled tasks reliability & auto-pause:** spent or skipped one-time tasks (including failed dispatches, expired usage-limit recovery, refused workspace-preparation retries, and skipped gate scripts) now disable themselves instead of staying active with no next run; archiving a thread pauses its enabled schedules safely (ignoring delayed pause effects after unarchive) and refuses re-enable until unarchived or retargeted; startup self-heals stranded legacy rows.
+- **Clearer scheduled task errors & titles across web, mobile, and mobile-nitro:** failure-fatigue pauses preserve the underlying last error and clear stale errors on re-enable, raw thread-UUID and `[auto-disabled]` strings are formatted cleanly across all clients, archived/unlisted thread links resolve real titles instead of falling back to `"Open thread"`, and desktop cards show a full-title tooltip with wrapped error text on its own line.
+- **Atomic bot delivery settlement & replay correlation:** replayed `mn bot send` deliveries settle immediately from persisted terminal run state when the in-memory terminal cache misses (e.g., after restart), terminal delivery updates are atomic (first writer wins without overwriting summaries or timestamps), and `--id` CLI help reflects retry limits accurately.
+
 ## [0.1.18-pr.16076.112] - 2026-12-29
 
 - **T3 tool names work again.** Older skills can call the 68 historical `t3_*` names. Both spellings use the current mncode contracts, permissions and approvals.

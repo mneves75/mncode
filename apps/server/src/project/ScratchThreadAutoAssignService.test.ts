@@ -219,6 +219,7 @@ function makeRuntimeTestLayer(options?: {
     setEnabled: unsupportedTask,
     delete: unsupportedTask,
     deleteForThread: unsupportedTask,
+    pauseForThread: () => Effect.void,
     moveThreadTasks: () => Effect.void,
     runNow: unsupportedTask,
     rotateWebhookToken: unsupportedTask,
