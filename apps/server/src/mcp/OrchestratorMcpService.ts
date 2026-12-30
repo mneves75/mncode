@@ -3215,7 +3215,7 @@ const make = Effect.gen(function* () {
         return yield* delegate(scope, input, Effect.void);
       }
       return yield* withDelegationCommandLock(
-        JSON.stringify([scope.requestNamespace, input.clientRequestId]),
+        `${scope.requestNamespace.length}:${scope.requestNamespace}:${input.clientRequestId}`,
         (unlock) => delegate(scope, input, unlock),
       );
     });

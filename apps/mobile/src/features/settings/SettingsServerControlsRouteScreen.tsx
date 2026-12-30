@@ -890,7 +890,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                   </View>
                   <View className="border-t border-border-subtle">
                     <SettingsSwitchRow
-                      icon="network"
+                      icon="point.3.connected.trianglepath.dotted"
                       label={gt`Balance delegated tasks`}
                       subtitle={managedSubtitle(
                         "autoBalanceDelegations",

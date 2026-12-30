@@ -4972,7 +4972,10 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
                 wrapThreads: (real) =>
                   ThreadManagementService.ThreadManagementService.of({
                     ...real,
-                    hasReceipt: () => Effect.succeed("retry" in testCase),
+                    hasReceipt: (commandId) =>
+                      Effect.succeed(
+                        "retry" in testCase && !String(commandId).includes(":remote-delegate:"),
+                      ),
                     assertProviderInstanceEnabled: () => Effect.void,
                     getThreadRecords: (threadId) =>
                       Effect.succeed(

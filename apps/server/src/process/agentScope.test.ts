@@ -495,6 +495,8 @@ describe("AgentScope service", () => {
                   verb === "set-property" && slice === "app-t3code-agents.slice",
               )
               .map((args) => args.slice(4));
+          expect(properties()).toEqual([]);
+          yield* scope.wrap({ command: "agent", args: [], name: "t", threadId: "a" });
           expect(properties()).toEqual([
             [`MemoryHigh=${3 * GiB}`, `MemoryMax=${3 * GiB}`],
             ["CPUQuota=150%"],
@@ -516,8 +518,9 @@ describe("AgentScope service", () => {
 
   it.effect("keeps finite defaults for malformed overrides and reserves host RAM", () =>
     withFakeSystemd(
-      ({ calls }) =>
-        Effect.sync(() => {
+      ({ scope, calls }) =>
+        Effect.gen(function* () {
+          yield* scope.wrap({ command: "agent", args: [], name: "t", threadId: "a" });
           expect(
             calls
               .find(

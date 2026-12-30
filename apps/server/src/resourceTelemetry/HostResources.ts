@@ -52,32 +52,33 @@ export class HostResources extends Context.Service<
 const GB = 1e9;
 const gigabytes = (bytes: number) => Math.round((bytes / GB) * 10) / 10;
 
-export const readMachine = (hostResources: HostResources["Service"]) =>
-  Effect.gen(function* () {
-    const [snapshot, pressure] = yield* Effect.all(
-      [hostResources.read, hostResources.readPressure],
-      {
-        concurrency: "unbounded",
-      },
-    );
-    return {
-      pressure: {
-        memory: pressure.memory,
-        cpu: pressure.cpu,
-        io: pressure.io,
-        disk: pressure.disk,
-      },
-      cpuCount: snapshot.cpuCount,
-      cpuUsedPercent:
-        snapshot.cpuUtilization === null ? null : Math.round(snapshot.cpuUtilization * 100),
-      memoryAvailableGb: gigabytes(snapshot.availableMemoryBytes),
-      memoryTotalGb: gigabytes(snapshot.totalMemoryBytes),
-      diskFreeGb:
-        snapshot.diskFreeBytes === undefined || snapshot.diskFreeBytes === null
-          ? null
-          : gigabytes(snapshot.diskFreeBytes),
-    };
-  });
+export const readMachine = Effect.fn("HostResources.readMachine")(function* (
+  hostResources: HostResources["Service"],
+) {
+  const [snapshot, pressure] = yield* Effect.all(
+    [hostResources.read, hostResources.readPressure],
+    {
+      concurrency: "unbounded",
+    },
+  );
+  return {
+    pressure: {
+      memory: pressure.memory,
+      cpu: pressure.cpu,
+      io: pressure.io,
+      disk: pressure.disk,
+    },
+    cpuCount: snapshot.cpuCount,
+    cpuUsedPercent:
+      snapshot.cpuUtilization === null ? null : Math.round(snapshot.cpuUtilization * 100),
+    memoryAvailableGb: gigabytes(snapshot.availableMemoryBytes),
+    memoryTotalGb: gigabytes(snapshot.totalMemoryBytes),
+    diskFreeGb:
+      snapshot.diskFreeBytes === undefined || snapshot.diskFreeBytes === null
+        ? null
+        : gigabytes(snapshot.diskFreeBytes),
+  };
+});
 
 interface HostCpuSample {
   readonly times: {
