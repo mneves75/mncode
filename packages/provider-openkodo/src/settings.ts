@@ -76,7 +76,10 @@ export const OpenKodoSettings = makeProviderSettingsSchema(
       Schema.annotateKey({
         title: "Launch arguments",
         description: "Extra arguments for the selected harness.",
-        providerSettingsForm: { clearWhenEmpty: "omit" },
+        providerSettingsForm: {
+          clearWhenEmpty: "omit",
+          visibleWhen: { field: "harness", values: ["pi", "claudeAgent", "codex"] },
+        },
       }),
     ),
     customModels: Schema.Array(CustomModelSetting).pipe(

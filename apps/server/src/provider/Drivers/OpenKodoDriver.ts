@@ -571,6 +571,9 @@ export const OpenKodoDriver: ProviderDriver<OpenKodoSettings, OpenKodoDriverEnv>
 
     const checkProvider = Effect.gen(function* () {
       const checkedAt = DateTime.formatIso(yield* DateTime.now);
+      if (!effectiveConfig.enabled) {
+        return stampIdentity(buildInitialOpenKodoSnapshot(effectiveConfig, checkedAt));
+      }
       const command = effectiveBinaryPath || meta.command;
       const probe = yield* probeHarnessBinary({
         command,
@@ -591,7 +594,7 @@ export const OpenKodoDriver: ProviderDriver<OpenKodoSettings, OpenKodoDriverEnv>
           status: "error",
           auth: { status: "unknown" },
           checkedAt,
-          supportsTextGeneration: Boolean(apiKey && parsedUrl.ok),
+          supportsTextGeneration: false,
           message: `OpenKodo uses ${meta.label} (${command}), which is not installed. Install it or pick another harness in Settings → Providers.`,
           models: [],
           slashCommands: [],
@@ -662,40 +665,45 @@ export const OpenKodoDriver: ProviderDriver<OpenKodoSettings, OpenKodoDriverEnv>
         });
       }
 
-      if (catalogResult._tag === "Success") {
+      const catalogSucceeded = catalogResult._tag === "Success";
+      const usageSucceeded = usageResult._tag === "Success";
+      if (catalogSucceeded) {
         latestCatalog = catalogResult.success;
         yield* Ref.set(catalogRef, catalogResult.success);
       }
       const catalog = yield* Ref.get(catalogRef);
       const harnessModels = filterOpenKodoModelsForHarness(catalog, harness);
       const models = toOpenKodoServerModels(harnessModels, harness, config.customModels);
-      const usage = usageResult._tag === "Success" ? usageResult.success : undefined;
+      const usage = usageSucceeded ? usageResult.success : undefined;
       const plan = usage?.plan;
       const usageLimits =
         usage?.usageLimits ?? makeUnavailableUsageLimits({ checkedAt, reason: "probeFailed" });
 
-      const catalogFailed = catalogResult._tag === "Failure";
+      const catalogFailed = !catalogSucceeded;
       const status = catalogFailed || harnessModels.length === 0 ? "warning" : "ready";
       const message = catalogFailed
         ? catalogResult.failure.message
         : harnessModels.length === 0
           ? `OpenKodo returned no models compatible with ${meta.label}. Try Pi or OpenCode.`
           : undefined;
+      const authenticated = catalogSucceeded || usageSucceeded || catalog.length > 0;
 
       return stampIdentity({
         enabled,
         installed: true,
         version: probe.version,
         status,
-        auth: {
-          status: "authenticated",
-          type: "apiKey",
-          label: plan ? `OpenKodo ${plan}` : "OpenKodo",
-          ...(usage?.email ? { email: usage.email } : {}),
-          ...(plan ? { subscriptionType: plan } : {}),
-        },
+        auth: authenticated
+          ? {
+              status: "authenticated",
+              type: "apiKey",
+              label: plan ? `OpenKodo ${plan}` : "OpenKodo",
+              ...(usage?.email ? { email: usage.email } : {}),
+              ...(plan ? { subscriptionType: plan } : {}),
+            }
+          : { status: "unknown" },
         checkedAt,
-        supportsTextGeneration: true,
+        supportsTextGeneration: authenticated && models.length > 0,
         ...(message === undefined ? {} : { message }),
         models,
         usageLimits,

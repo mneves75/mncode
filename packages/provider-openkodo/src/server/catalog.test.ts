@@ -138,6 +138,25 @@ describe("parseOpenKodoCatalogPayload", () => {
       "deepseek-v4.1-flash-1214",
       "gpt-6.3-astra",
     ]);
+    expect(
+      filterOpenKodoModelsForHarness(
+        models.filter((m) => m.id === "gpt-6.3-astra"),
+        "claudeAgent",
+      ),
+    ).toEqual([]);
+    expect(
+      filterOpenKodoModelsForHarness(
+        models.filter((m) => m.id === "claude-sonnet-5-6"),
+        "codex",
+      ),
+    ).toEqual([]);
+    const withoutPublic = parseOpenKodoCatalogPayload(MODELS_PAYLOAD, undefined);
+    expect(filterOpenKodoModelsForHarness(withoutPublic, "claudeAgent").map((m) => m.id)).toEqual(
+      withoutPublic.map((m) => m.id),
+    );
+    expect(filterOpenKodoModelsForHarness(withoutPublic, "codex").map((m) => m.id)).toEqual(
+      withoutPublic.map((m) => m.id),
+    );
 
     const claudeModels = toOpenKodoServerModels(
       filterOpenKodoModelsForHarness(models, "claudeAgent"),

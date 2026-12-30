@@ -83,6 +83,7 @@ function makeFakeSpawner(versionText: string) {
 const makeFakeEnvLayer = (input: {
   readonly binDir: string;
   readonly httpClient: HttpClient.HttpClient;
+  readonly spawner?: ChildProcessSpawner.ChildProcessSpawner["Service"];
   readonly versionText?: string;
 }) =>
   Layer.mergeAll(
@@ -97,7 +98,7 @@ const makeFakeEnvLayer = (input: {
     Layer.succeed(HostProcess.HomeDirectory, input.binDir),
     Layer.succeed(
       ChildProcessSpawner.ChildProcessSpawner,
-      makeFakeSpawner(input.versionText ?? "1.10.0\n"),
+      input.spawner ?? makeFakeSpawner(input.versionText ?? "1.10.0\n"),
     ),
     Layer.succeed(ClaudeAgentSdkQueryRunner, {} as never),
     Layer.succeed(CodexAppServerClientFactory, {} as never),
@@ -114,6 +115,65 @@ const makeFakeEnvLayer = (input: {
   );
 
 describe("OpenKodoDriver", () => {
+  it.live("skips harness probing and HTTP requests when disabled", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const binDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-openkodo-disabled-" });
+        const http = HttpClient.make(() => Effect.die("must not call HTTP"));
+        const spawner = ChildProcessSpawner.make(() => Effect.die("must not spawn harness"));
+        const instance = yield* OpenKodoDriver.create({
+          instanceId,
+          displayName: "OpenKodo",
+          environment: [],
+          enabled: false,
+          config: decodeOpenKodoSettings({ enabled: true, apiKey: "ok_live_test", harness: "pi" }),
+        }).pipe(Effect.provide(makeFakeEnvLayer({ binDir, httpClient: http, spawner })));
+        const snap = yield* instance.snapshot.refresh;
+        expect(snap.enabled).toBe(false);
+        expect(snap.status).toBe("disabled");
+        expect(snap.auth.status).toBe("unknown");
+        expect(snap.supportsTextGeneration).toBe(false);
+        expect(snap.models).toEqual([]);
+      }),
+    ).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.live("reports unknown auth and disables text generation on 503 responses", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const binDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-openkodo-503-" });
+        const fakePi = path.join(binDir, "pi");
+        yield* fs.writeFileString(fakePi, "#!/bin/sh\necho 1.10.0\n");
+        yield* fs.chmod(fakePi, 0o755);
+
+        const http = HttpClient.make((request) =>
+          Effect.succeed(
+            HttpClientResponse.fromWeb(request, new Response("unavailable", { status: 503 })),
+          ),
+        );
+        const instance = yield* OpenKodoDriver.create({
+          instanceId,
+          displayName: "OpenKodo",
+          environment: [],
+          enabled: true,
+          config: decodeOpenKodoSettings({
+            enabled: true,
+            apiKey: "ok_live_valid",
+            harness: "pi",
+          }),
+        }).pipe(Effect.provide(makeFakeEnvLayer({ binDir, httpClient: http })));
+        const snap = yield* instance.snapshot.refresh;
+        expect(snap.status).toBe("warning");
+        expect(snap.auth.status).toBe("unknown");
+        expect(snap.supportsTextGeneration).toBe(false);
+        expect(snap.models).toEqual([]);
+      }),
+    ).pipe(Effect.provide(NodeServices.layer)),
+  );
+
   it.live("reports not installed when harness binary is missing", () =>
     Effect.scoped(
       Effect.gen(function* () {

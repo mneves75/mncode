@@ -334,14 +334,10 @@ export function filterOpenKodoModelsForHarness(
   harness: OpenKodoHarness,
 ): ReadonlyArray<OpenKodoModel> {
   if (harness === "claudeAgent") {
-    return models.some((model) => model.supportsAnthropic === true)
-      ? models.filter((model) => model.supportsAnthropic !== false)
-      : models;
+    return models.filter((model) => model.supportsAnthropic !== false);
   }
   if (harness === "codex") {
-    return models.some((model) => model.supportsResponses === true)
-      ? models.filter((model) => model.supportsResponses !== false)
-      : models;
+    return models.filter((model) => model.supportsResponses !== false);
   }
   return models;
 }

@@ -16,7 +16,7 @@ OpenKodo is an LLM gateway rather than a standalone CLI, so each instance runs t
 - **Claude Code**: lists models compatible with OpenKodo's Anthropic Messages endpoint.
 - **Codex**: lists models compatible with OpenKodo's Responses endpoint.
 
-If a harness binary is installed outside your default `PATH`, set **Command**. Pass extra CLI flags in **Launch arguments**.
+If a harness binary is installed outside your default `PATH`, set **Command**. For **Pi**, **Claude Code**, and **Codex**, pass extra CLI flags in **Launch arguments** (**OpenCode** does not accept custom launch arguments).
 
 ## Base URL
 
