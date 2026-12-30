@@ -73,7 +73,11 @@ export const make = Effect.gen(function* () {
     );
     const magicDnsName =
       tailscaleStatus?.running === false ? null : (tailscaleStatus?.magicDnsName ?? null);
-    const hostAddresses = [...(yield* yield* HostProcess.Addresses)];
+    const hostAddresses = [
+      ...(yield* (yield* HostProcess.Addresses).pipe(
+        Effect.catchCause(() => Effect.succeed(new Set<string>())),
+      )),
+    ];
     // Status lists only IPv4; take the tailnet IPv6 address from the interfaces.
     const tailnetAddresses = new Set([
       ...(tailscaleStatus?.tailnetIpv4Addresses ?? []),
@@ -101,7 +105,9 @@ export const make = Effect.gen(function* () {
     }
 
     // Dialing a VPN tunnel address can loop inside the VPN client (Zscaler on macOS).
-    const tunnelAddresses = yield* yield* HostProcess.TunnelAddresses;
+    const tunnelAddresses = yield* (yield* HostProcess.TunnelAddresses).pipe(
+      Effect.catchCause(() => Effect.succeed(new Set<string>())),
+    );
     const lanAddresses = hostAddresses.filter(
       (address) =>
         !isLocalLoopbackHost(address) &&
