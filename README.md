@@ -27,7 +27,7 @@ Everything else builds on the MIT-licensed T3 Code architecture: the same thread
 
 ### Agent Control Plane
 
-You can [balance delegated tasks across linked machines](docs/user/remote-access.md#balance-delegated-tasks) that already have the same repository and [customize Linux agent memory and CPU limits](docs/user/background-service.md#limit-agent-memory-and-cpu). Automatic balancing is off by default.
+[Balancing delegated tasks across linked machines](docs/user/remote-access.md#balance-delegated-tasks) is off by default. Turn it on in **Settings → Maintenance**. Each machine uses its own checkout of the same repository, so local edits stay on the original machine. Linux hosts can also [reserve memory for other services and limit agent CPU use](docs/user/background-service.md#limit-agent-memory-and-cpu).
 
 In a checkout of this repository, use the [mncode-team skill](.agents/skills/mncode-team/SKILL.md) with a skill-aware agent. Try “Use mncode-team to check which models can build and review this project without starting any tasks.” It can use role preferences from t3-pstack, p3-stack or mneves-fable-orchestrator. Start delegation inside mncode. External MCP clients cannot call `delegate_task`.
 

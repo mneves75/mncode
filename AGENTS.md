@@ -79,7 +79,9 @@ See [00_development.md](docs/operations/00_development.md) for setup, ports, see
 
 ## Team workflows
 
-For requested multi-model work in mncode, see [mncode-team](.agents/skills/mncode-team/SKILL.md). Check live provider capabilities before assigning roles. An isolated child starts from the parent commit and sees only its brief, so keep uncommitted changes in mind when requesting review.
+For requested multi-model work in mncode, see [mncode-team](.agents/skills/mncode-team/SKILL.md). Check live provider capabilities before assigning roles. A child sees only its brief. For reviews of uncommitted changes, set `target.environmentId` to the current environment ID and use a shared checkout. For local commits, pin the same environment and use `isolation: "worktree"` to start from the parent commit.
+
+With [delegation balancing](docs/user/remote-access.md#balance-delegated-tasks) enabled, omitting the environment can send work to a linked machine. A linked child uses that machine's project root or starts an isolated checkout from its default branch. Verify the base commit before relying on its results.
 
 ## Verifying
 

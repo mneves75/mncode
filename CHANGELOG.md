@@ -4,8 +4,8 @@ All notable changes to **mncode** are documented in this file.
 
 ## [0.1.18-pr.16076.121] - 2026-12-30
 
-- **Balance delegated tasks** across linked machines with the same repository. Choose `auto` for one delegation or enable balancing under pressure in Maintenance. Explicit destinations stay pinned.
-- **Linux agent limits** now support a shared memory throttle, hard cap, host reserve and CPU quota through service environment variables.
+- **[Balance delegated tasks](docs/user/remote-access.md#balance-delegated-tasks)** across linked machines that already have the same repository. Choose `auto` for one delegation or enable balancing under pressure in Maintenance. Specify the current machine to keep work on your local checkout.
+- **[Linux agent limits](docs/user/background-service.md#limit-agent-memory-and-cpu)** let you reserve memory for other services, set memory thresholds and cap the CPU time agents share.
 
 ## [0.1.18-pr.16076.120] - 2026-12-30
 

@@ -8,7 +8,8 @@ execution model.
 
 - An environment keeps its ID across restarts and endpoint changes. Repository identity can
   correlate clones across environments (preferring `upstream` for PR features, grouping forks by
-  `origin`), but automatic delegation requires an explicit request or an enabled server preference. It must match the origin grouping key. The shared-upstream fallback for manually targeted tasks could send work to a different fork.
+  `origin`). Automatic delegation must match the origin grouping key. Reusing the shared-upstream
+  fallback for manually targeted tasks could send work to a different fork.
 - [Environment ID initialization](../../apps/server/src/environment/ServerEnvironment.ts) publishes
   atomically and retains repair state so concurrent initializers choose the same winner; do not
   sweep that recovery state as temp cleanup.
@@ -25,6 +26,10 @@ A [peer link](../../apps/server/src/peer/PeerLinks.ts) lets one environment's ag
 by signing in to the target's `/mcp` as an ordinary OAuth client (`t3code-peer-link`). The receiving
 side lists and revokes it in Sharing & access like any other session, and owns its expiry/renewal.
 
+- **Automatic retries keep their destination.** If a launch reply is lost, the child may already be
+  running. A retry with the same request ID must honor the recorded destination even if the load or
+  the balancing preference has changed. Keep pending routes until the local receipt confirms the
+  launch or the first attempt is known to have failed before dispatch.
 - **Mode ceilings always narrow.** Forwarded calls carry the calling agent's modes in
   `T3-Mode-Limit`, which the receiving `/mcp` can only intersect downward with the link's approved
   access.

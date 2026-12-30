@@ -29,6 +29,8 @@ Use `delegate_task` with the selected `target.providerInstanceId` and `target.mo
 
 Keep credentials out of briefs. Use one writer per checkout. For independent writers choose `isolation: "worktree"` only when the committed base contains their inputs. For review of uncommitted edits, freeze writes and use the shared checkout with an explicit no-edit brief. Supervision alone does not enforce read-only access.
 
+Pin `target.environmentId` to the current environment ID for local edits or unpublished commits. If balancing is enabled, omitting it can send the brief to another machine under load. Use `target.environmentId: "auto"` without `target.projectId` to compare linked checkouts for one task. Ask the child to confirm its base SHA before editing.
+
 ## Collect evidence
 
 Save each task ID. On completion wake, read `task_status` and retain its summary. Summaries preview up to 2,000 characters each. If `summariesTruncated` is true, request `fullSummaries: true` for that task to read and acknowledge the full result. A wait timeout leaves the child running. Do not resubmit or poll. Inspect `mn_attention_list` for blocked work when available. Use `task_cancel` for a specific obsolete task you own.

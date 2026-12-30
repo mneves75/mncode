@@ -121,6 +121,8 @@ For one task, ask the agent to use `target.environmentId: "auto"` with `delegate
 
 The link must allow the requested access and have one active project for the same repository and fork. The peer must offer the provider and model. The server never clones a project for balancing. It skips machines that fail to answer in time, report severe pressure or have less than 10 GB of known free disk space. Ties and missing matches keep work local. Turn the setting off to stop balancing future untargeted tasks.
 
+If the connection drops during launch, the task may already be running. Retry with the same `clientRequestId` if you supplied one. If the destination is unavailable, check whether the task started there before submitting a new request to avoid running it twice.
+
 ### Read a linked machine's threads
 
 Open a delegated task or thread link on a linked machine to follow it live (read-only) in the right panel without pairing your client directly. Click **Connect to interact** to pair and take action (one-click if the link has Full access and you can manage access). Files, images, and HTML renders stay on the remote machine until you connect directly.
