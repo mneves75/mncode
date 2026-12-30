@@ -117,7 +117,7 @@ Turn on **Balance delegated tasks** in Settings → Maintenance on the machine t
 
 Each machine uses its own files. A shared task uses the destination project's current branch. An isolated task starts from its default branch. Neither copies local edits or unpushed commits. If a task depends on the exact state of your checkout, specify your current environment ID.
 
-For one task, ask the agent to use `target.environmentId: "auto"` with `delegate_task`. This compares machines even when the local machine is idle. Name a specific environment to bypass balancing.
+For one task, ask the agent to use `target.environmentId: "auto"` with `delegate_task`. This compares machines even when the local machine is idle. Name a specific environment to bypass balancing. On Windows, CPU usage counts toward the comparison, but CPU pressure alone cannot trigger it.
 
 The link must allow the requested access and have one active project for the same repository and fork. The peer must offer the provider and model. The server never clones a project for balancing. It skips machines that fail to answer in time, report severe pressure or have less than 10 GB of known free disk space. Ties and missing matches keep work local. Turn the setting off to stop balancing future untargeted tasks.
 

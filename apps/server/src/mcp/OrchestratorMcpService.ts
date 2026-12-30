@@ -212,6 +212,7 @@ import {
 import { WITHHELD, withoutWebhookUrlToken } from "../scheduledTasks/webhookUrlToken.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
+import { isPeerTransportFailure } from "../peer/PeerMcpClient.ts";
 import type { Route as DelegationRoute } from "../peer/PeerLoadBalancer.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
 
@@ -1940,7 +1941,7 @@ const make = Effect.gen(function* () {
   >();
   const withDelegationCommandLock = <A, E, R>(
     key: string,
-    effect: Effect.Effect<A, E, R>,
+    run: (unlock: Effect.Effect<void>) => Effect.Effect<A, E, R>,
   ): Effect.Effect<A, E, R> =>
     Effect.suspend(() => {
       let entry = delegationCommandLocks.get(key);
@@ -1950,18 +1951,22 @@ const make = Effect.gen(function* () {
       }
       entry.waiters += 1;
       const activeEntry = entry;
-      return activeEntry.semaphore
-        .withPermits(1)(effect)
-        .pipe(
-          Effect.ensuring(
-            Effect.sync(() => {
-              activeEntry.waiters -= 1;
-              if (activeEntry.waiters <= 0 && delegationCommandLocks.get(key) === activeEntry) {
-                delegationCommandLocks.delete(key);
-              }
-            }),
-          ),
-        );
+      return Effect.uninterruptibleMask((restore) =>
+        Effect.gen(function* () {
+          yield* restore(activeEntry.semaphore.take(1));
+          const unlock = yield* Effect.cached(activeEntry.semaphore.release(1).pipe(Effect.asVoid));
+          return yield* restore(run(Effect.uninterruptible(unlock))).pipe(Effect.ensuring(unlock));
+        }),
+      ).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            activeEntry.waiters -= 1;
+            if (activeEntry.waiters <= 0 && delegationCommandLocks.get(key) === activeEntry) {
+              delegationCommandLocks.delete(key);
+            }
+          }),
+        ),
+      );
     });
 
   const requireProject = (projectId: ProjectId) =>
@@ -3195,17 +3200,26 @@ const make = Effect.gen(function* () {
     run: (
       scope: McpInvocationScope,
       input: OrchestratorMcpDelegateTaskInput,
+      unlockRoute: Effect.Effect<void>,
     ) => Effect.fn.Return<OrchestratorMcpDelegateTaskResult, OrchestratorMcpFailure>,
-  ) =>
-    Effect.fn("OrchestratorMcpService.delegateTask")(run, (effect, scope, input) =>
-      input.clientRequestId !== undefined &&
-      (input.target?.environmentId === "auto" || input.target?.environmentId === undefined)
-        ? withDelegationCommandLock(
-            JSON.stringify([scope.requestNamespace, input.clientRequestId]),
-            effect,
-          )
-        : effect,
-    );
+  ) => {
+    const delegate = Effect.fnUntraced(run);
+    return Effect.fn("OrchestratorMcpService.delegateTask")(function* (
+      scope: McpInvocationScope,
+      input: OrchestratorMcpDelegateTaskInput,
+    ) {
+      if (
+        input.clientRequestId === undefined ||
+        (input.target?.environmentId !== "auto" && input.target?.environmentId !== undefined)
+      ) {
+        return yield* delegate(scope, input, Effect.void);
+      }
+      return yield* withDelegationCommandLock(
+        JSON.stringify([scope.requestNamespace, input.clientRequestId]),
+        (unlock) => delegate(scope, input, unlock),
+      );
+    });
+  };
 
   return OrchestratorMcpService.of({
     scheduleTask: Effect.fn("OrchestratorMcpService.scheduleTask")(function* (scope, input) {
@@ -3825,7 +3839,7 @@ const make = Effect.gen(function* () {
         },
       };
     }),
-    delegateTask: serializedDelegation(function* (callerScope, input) {
+    delegateTask: serializedDelegation(function* (callerScope, input, unlockRoute) {
       const isTerminalTaskStatus = (
         status: OrchestratorMcpDelegateTaskResult["status"] | "idle" | "pending",
       ) =>
@@ -3976,6 +3990,7 @@ const make = Effect.gen(function* () {
       const requested = input.target?.environmentId;
       let environmentId = PeerForwarding.remoteTarget(callerScope, requested);
       let projectId = input.target?.projectId;
+      let pending: DelegationRoute | undefined;
       if (requested === "auto" && projectId !== undefined) {
         return yield* failure(
           "invalid_request",
@@ -3987,7 +4002,6 @@ const make = Effect.gen(function* () {
         const scope = yield* requireThreadScope(callerScope, "delegate_task");
         environmentId = undefined;
         const key = input.clientRequestId;
-        let pending: DelegationRoute | undefined;
         // Never re-route an accepted request when load, links or the preference change.
         if (key !== undefined) {
           const remoteId = stableCommandId({
@@ -3996,6 +4010,7 @@ const make = Effect.gen(function* () {
             operation: "remote-delegate",
           });
           if (yield* threadManagement.hasReceipt(remoteId)) {
+            yield* unlockRoute;
             const taskId = IdAllocator.derive.delegatedTaskNode({ commandId: remoteId });
             return yield* input.mode === "wait"
               ? awaitTask(scope, taskId, taskId, input.timeoutMs)
@@ -4068,11 +4083,15 @@ const make = Effect.gen(function* () {
           const pin =
             input.clientRequestId !== undefined &&
             (requested === "auto" || requested === undefined);
-          if (pin && target.projectId !== undefined) {
+          const clearPin =
+            sql`DELETE FROM mncode_pending_delegation_routes WHERE command_id = ${remoteCommandId}`.pipe(
+              Effect.ignore,
+            );
+          if (pin && pending === undefined && target.projectId !== undefined) {
             const [confirmed] = yield* sql<DelegationRoute>`
               INSERT INTO mncode_pending_delegation_routes (command_id, environment_id, project_id)
               VALUES (${remoteCommandId}, ${target.environmentId}, ${target.projectId})
-              ON CONFLICT(command_id) DO UPDATE SET command_id = excluded.command_id
+              ON CONFLICT(command_id) DO NOTHING
               RETURNING environment_id AS environmentId, project_id AS projectId
             `.pipe(
               Effect.mapError(routeFailure),
@@ -4093,18 +4112,27 @@ const make = Effect.gen(function* () {
               ...(title === undefined ? {} : { title }),
               target,
             })
-            .pipe(Effect.tapError(() => releaseRemoteLease));
-          if (pin) {
-            yield* sql`DELETE FROM mncode_pending_delegation_routes WHERE command_id = ${remoteCommandId}`.pipe(
-              Effect.ignore,
+            .pipe(
+              Effect.tapError((error) => {
+                // A failed retry says nothing about an earlier launch whose reply was lost.
+                if (!pin || pending !== undefined) return Effect.void;
+                const unsent =
+                  isPeerTransportFailure(error) &&
+                  (error.loss.kind === "unreachable" ||
+                    error.loss.kind === "sessionNotStarted" ||
+                    (error.loss.kind === "gateway" && !error.loss.toolRequestSent));
+                return unsent || error.code === "parent_not_active" ? clearPin : Effect.void;
+              }),
+              Effect.tapError(() => releaseRemoteLease),
             );
-          }
+          if (pin) yield* clearPin;
           return { taskId, acquiredRemoteStretchId, releaseRemoteLease };
         });
         const { taskId, acquiredRemoteStretchId, releaseRemoteLease } =
           yield* input.clientRequestId === undefined
             ? dispatchRemote
-            : withDelegationCommandLock(remoteCommandId, dispatchRemote);
+            : withDelegationCommandLock(remoteCommandId, () => dispatchRemote);
+        yield* unlockRoute;
         if (acquiredRemoteStretchId !== null) {
           // Event-driven settlement watcher: record sequence cursor before initial read so a
           // fast terminal transition never races past the subscription, without polling in a loop.
@@ -4373,7 +4401,8 @@ const make = Effect.gen(function* () {
           const { result, taskId, childThreadId, acquiredStretchId, releaseLease } =
             yield* input.clientRequestId === undefined
               ? dispatchLocal
-              : withDelegationCommandLock(commandId, dispatchLocal);
+              : withDelegationCommandLock(commandId, () => dispatchLocal);
+          yield* unlockRoute;
           const childRunEvent = result.storedEvents.find(
             (stored) =>
               stored.event.type === "run.created" && stored.event.threadId === childThreadId,

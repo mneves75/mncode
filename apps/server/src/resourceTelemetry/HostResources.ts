@@ -1165,8 +1165,8 @@ const make = Effect.fn("makeHostResources")(function* () {
         : undefined;
     // Load can far exceed busy CPUs (Linux counts disk waits; a swapping Mac read 9.6 on 8 cores
     // at 85% idle), so it means work waits for a CPU only while the CPUs are nearly all busy.
-    let hostCpu =
-      loadPerCpu !== null
+    const sampleCpu = Effect.fnUntraced(function* () {
+      return loadPerCpu !== null
         ? {
             ...readCpu(probes.cpus),
             quota: null,
@@ -1177,12 +1177,15 @@ const make = Effect.fn("makeHostResources")(function* () {
         : cgroup !== undefined
           ? yield* readServerCpu(cgroup, { ancestors: true })
           : null;
+    });
+    let hostCpu = yield* sampleCpu();
     let cpuIdle = cpuIdleBetween(yield* Ref.get(lastHostCpu), hostCpu);
-    if (cgroup !== undefined && cpuIdle === null) {
+    const needsIdle = cgroup !== undefined || grade(previous.cpu, loadPerCpu, 1.5, 3) !== "none";
+    if (needsIdle && cpuIdle === null) {
       // No recent reading to compare with, as on the first sample: take a second one now.
       const earlier = hostCpu;
       yield* Effect.sleep("200 millis");
-      hostCpu = yield* readServerCpu(cgroup, { ancestors: true });
+      hostCpu = yield* sampleCpu();
       cpuIdle = cpuIdleBetween(earlier, hostCpu);
     }
     yield* Ref.set(lastHostCpu, hostCpu);

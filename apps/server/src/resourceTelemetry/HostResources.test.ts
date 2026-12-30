@@ -27,6 +27,7 @@ interface DiskFixture {
 
 interface HostProbeOptions {
   readonly busy?: number;
+  readonly load?: number;
   readonly disk?: DiskFixture;
   readonly worktreesDisk?: DiskFixture | null;
   readonly disksByPath?: Readonly<Record<string, DiskFixture>>;
@@ -90,7 +91,7 @@ function makeHostProbes(options: HostProbeOptions = {}) {
     },
     totalmem: () => 4 * 1024 ** 3,
     freemem: () => 2 * 1024 ** 3,
-    loadavg: () => [0, 0, 0],
+    loadavg: () => [options.load ?? 0, 0, 0],
     availableParallelism: () => 8,
     cpus: () => {
       const elapsed = 100 * reads++;
@@ -1218,13 +1219,16 @@ const answersOnce = (level: number) => {
   });
 };
 
-const layerDarwin = (monitor: Partial<NativeTelemetryClient.NativeTelemetryClient["Service"]>) =>
+const layerDarwin = (
+  monitor: Partial<NativeTelemetryClient.NativeTelemetryClient["Service"]>,
+  options?: HostProbeOptions,
+) =>
   HostResources.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
         NativeTelemetryClient.layerTest(monitor),
         Layer.succeed(HostProcess.Platform, "darwin"),
-        makeHostProbes().layer,
+        makeHostProbes(options).layer,
         FileSystem.layerNoop({}),
         layerConfig,
         // Under pressure a new process may never start, so sampling must not spawn one.
@@ -1237,6 +1241,17 @@ const layerDarwin = (monitor: Partial<NativeTelemetryClient.NativeTelemetryClien
   );
 
 describe("HostResources pressure on macOS", () => {
+  it.effect("checks CPU idle time on the first high-load read without a subscriber", () =>
+    Effect.forEach([1, 0.1], (busy) =>
+      Effect.gen(function* () {
+        const host = yield* HostResources.HostResources;
+        const sample = yield* Effect.forkScoped(host.readPressure);
+        yield* TestClock.adjust("200 millis");
+        expect((yield* Fiber.join(sample)).cpu).toBe(busy === 1 ? "severe" : "none");
+      }).pipe(Effect.provide(layerDarwin({}, { busy, load: 32 }))),
+    ).pipe(Effect.asVoid),
+  );
+
   it.effect("keeps critical pressure visible but only warns above 8 GiB across the app", () => {
     let bytes = 2 * GiB;
     return Effect.gen(function* () {
