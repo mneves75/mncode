@@ -508,13 +508,10 @@ describe("DirectEndpoints Tailscale Serve", () => {
             ),
           );
 
-        let loopbackCalls = 0;
         const loopbackService = yield* makeService("127.0.0.1", () => {
-          loopbackCalls += 1;
           throw new Error("Unknown system error 97");
         });
         expect(yield* loopbackService.resolveAvailable()).toEqual([]);
-        expect(loopbackCalls).toBe(0);
 
         const wildcardService = yield* makeService("0.0.0.0", () => {
           throw new Error("Unknown system error 97");

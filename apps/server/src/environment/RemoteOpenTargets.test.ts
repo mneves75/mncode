@@ -274,4 +274,47 @@ describe("RemoteOpenTargets", () => {
         expect(dials).toBeLessThanOrEqual(4);
       }),
   );
+
+  it.effect(
+    "keeps advertising Tailscale SSH when host interface enumeration fails in a restricted sandbox",
+    () =>
+      Effect.gen(function* () {
+        const resolveWithSandboxError = (tailscale: {
+          readonly status: CommandResult;
+          readonly prefs: CommandResult;
+        }) =>
+          Effect.flatMap(RemoteOpenTargets.RemoteOpenTargets, (service) =>
+            service.resolveSettledTargets(),
+          ).pipe(
+            Effect.provideService(HostProcess.Platform, "linux"),
+            Effect.provideService(HostProcess.Hostname, "bb-1"),
+            Effect.provideService(HostProcess.Username, "t3-user"),
+            Effect.provideService(
+              HostProcess.Addresses,
+              Effect.sync(() => {
+                throw new Error("Unknown system error 97");
+              }),
+            ),
+            Effect.provideService(
+              HostProcess.TunnelAddresses,
+              Effect.sync(() => {
+                throw new Error("Unknown system error 97");
+              }),
+            ),
+            Effect.provide(
+              RemoteOpenTargets.layer.pipe(
+                Layer.provide(
+                  Layer.mergeAll(layerNet({ ipv4: false, ipv6: false }), ProcessRunner.layer),
+                ),
+                Layer.provide(layerSpawner(tailscale)),
+              ),
+            ),
+          );
+
+        expect(yield* resolveWithSandboxError(TAILSCALE_SSH)).toEqual([
+          { kind: "tailscale", host: "bb-1.tail1234.ts.net", username: "t3-user" },
+        ]);
+        expect(yield* resolveWithSandboxError(TAILSCALE_UP)).toEqual([]);
+      }),
+  );
 });
