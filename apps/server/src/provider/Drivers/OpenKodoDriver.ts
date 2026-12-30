@@ -650,6 +650,8 @@ export const OpenKodoDriver: ProviderDriver<OpenKodoSettings, OpenKodoDriverEnv>
         (catalogResult._tag === "Failure" && catalogResult.failure.kind === "unauthorized") ||
         (usageResult._tag === "Failure" && usageResult.failure.kind === "unauthorized");
       if (unauthorized) {
+        latestCatalog = [];
+        yield* Ref.set(catalogRef, []);
         return stampIdentity({
           enabled,
           installed: true,
@@ -686,7 +688,7 @@ export const OpenKodoDriver: ProviderDriver<OpenKodoSettings, OpenKodoDriverEnv>
         : harnessModels.length === 0
           ? `OpenKodo returned no models compatible with ${meta.label}. Try Pi or OpenCode.`
           : undefined;
-      const authenticated = catalogSucceeded || usageSucceeded || catalog.length > 0;
+      const authenticated = catalogSucceeded || usageSucceeded;
 
       return stampIdentity({
         enabled,

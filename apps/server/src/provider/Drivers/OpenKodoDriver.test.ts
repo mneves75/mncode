@@ -139,7 +139,7 @@ describe("OpenKodoDriver", () => {
     ).pipe(Effect.provide(NodeServices.layer)),
   );
 
-  it.live("reports unknown auth and disables text generation on 503 responses", () =>
+  it.live("requires live authenticated responses across 503, 200, and 401 transitions", () =>
     Effect.scoped(
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -149,11 +149,59 @@ describe("OpenKodoDriver", () => {
         yield* fs.writeFileString(fakePi, "#!/bin/sh\necho 1.10.0\n");
         yield* fs.chmod(fakePi, 0o755);
 
-        const http = HttpClient.make((request) =>
-          Effect.succeed(
+        let mode: "503" | "200" | "401" = "503";
+        const http = HttpClient.make((request) => {
+          const url = new URL(request.url);
+          if (mode === "503") {
+            return Effect.succeed(
+              HttpClientResponse.fromWeb(request, new Response("unavailable", { status: 503 })),
+            );
+          }
+          if (mode === "401") {
+            return Effect.succeed(
+              HttpClientResponse.fromWeb(
+                request,
+                new Response(JSON.stringify({ error: { message: "bad key" } }), { status: 401 }),
+              ),
+            );
+          }
+          if (url.pathname === "/v1/models") {
+            return Effect.succeed(
+              HttpClientResponse.fromWeb(
+                request,
+                new Response(
+                  JSON.stringify({
+                    data: [{ id: "deepseek-v4.1-flash-1214", name: "DeepSeek", context_length: 1 }],
+                  }),
+                  { status: 200 },
+                ),
+              ),
+            );
+          }
+          if (url.pathname === "/api/public/models") {
+            return Effect.succeed(
+              HttpClientResponse.fromWeb(
+                request,
+                new Response(
+                  JSON.stringify({
+                    models: [
+                      {
+                        code: "deepseek-v4.1-flash-1214",
+                        kind: "chat",
+                        is_active: true,
+                        capabilities: ["text"],
+                      },
+                    ],
+                  }),
+                  { status: 200 },
+                ),
+              ),
+            );
+          }
+          return Effect.succeed(
             HttpClientResponse.fromWeb(request, new Response("unavailable", { status: 503 })),
-          ),
-        );
+          );
+        });
         const instance = yield* OpenKodoDriver.create({
           instanceId,
           displayName: "OpenKodo",
@@ -165,11 +213,39 @@ describe("OpenKodoDriver", () => {
             harness: "pi",
           }),
         }).pipe(Effect.provide(makeFakeEnvLayer({ binDir, httpClient: http })));
-        const snap = yield* instance.snapshot.refresh;
-        expect(snap.status).toBe("warning");
-        expect(snap.auth.status).toBe("unknown");
-        expect(snap.supportsTextGeneration).toBe(false);
-        expect(snap.models).toEqual([]);
+
+        const initial503 = yield* instance.snapshot.refresh;
+        expect(initial503.status).toBe("warning");
+        expect(initial503.auth.status).toBe("unknown");
+        expect(initial503.supportsTextGeneration).toBe(false);
+        expect(initial503.models).toEqual([]);
+
+        mode = "200";
+        const ok = yield* instance.snapshot.refresh;
+        expect(ok.status).toBe("ready");
+        expect(ok.auth.status).toBe("authenticated");
+        expect(ok.supportsTextGeneration).toBe(true);
+        expect(ok.models).toHaveLength(1);
+
+        mode = "503";
+        const after200 = yield* instance.snapshot.refresh;
+        expect(after200.status).toBe("warning");
+        expect(after200.auth.status).toBe("unknown");
+        expect(after200.supportsTextGeneration).toBe(false);
+
+        mode = "401";
+        const rejected = yield* instance.snapshot.refresh;
+        expect(rejected.status).toBe("error");
+        expect(rejected.auth.status).toBe("unauthenticated");
+        expect(rejected.supportsTextGeneration).toBe(false);
+        expect(rejected.models).toEqual([]);
+
+        mode = "503";
+        const after401 = yield* instance.snapshot.refresh;
+        expect(after401.status).toBe("warning");
+        expect(after401.auth.status).toBe("unknown");
+        expect(after401.supportsTextGeneration).toBe(false);
+        expect(after401.models).toEqual([]);
       }),
     ).pipe(Effect.provide(NodeServices.layer)),
   );
