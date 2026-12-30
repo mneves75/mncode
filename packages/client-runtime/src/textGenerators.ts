@@ -53,7 +53,7 @@ type TextGenerators = ServerSettings["textGenerators"];
 const decodeTextGenerator = Schema.decodeUnknownOption(TextGeneratorConfig);
 
 export interface TextGeneratorPreset {
-  readonly id: "openai" | "openrouter" | "anthropic" | "custom";
+  readonly id: "openai" | "openrouter" | "openkodo" | "anthropic" | "custom";
   readonly label: string;
   readonly kind: TextGeneratorKind;
   /** Empty for a custom server, whose URL the user enters. */
@@ -67,6 +67,12 @@ export const TEXT_GENERATOR_PRESETS: ReadonlyArray<TextGeneratorPreset> = [
     label: "OpenRouter",
     kind: "openaiCompatible",
     baseUrl: "https://openrouter.ai/api/v1",
+  },
+  {
+    id: "openkodo",
+    label: "OpenKodo",
+    kind: "openaiCompatible",
+    baseUrl: "https://api.openkodo.ai/v1",
   },
   {
     id: "anthropic",
@@ -112,6 +118,9 @@ export function textGeneratorBrand(config: Pick<TextGeneratorConfig, "kind" | "b
   if (host === "openrouter.ai" || host.endsWith(".openrouter.ai")) {
     return ProviderDriverKind.make("openrouter");
   }
+  if (host === "openkodo.ai" || host.endsWith(".openkodo.ai")) {
+    return ProviderDriverKind.make("openkodo");
+  }
   if (host === "api.openai.com") return ProviderDriverKind.make("openai");
   if (url?.port === "11434" || host.includes("ollama")) return ProviderDriverKind.make("ollama");
   return ProviderDriverKind.make("openaiCompatible");
@@ -153,6 +162,8 @@ export function textGeneratorLogo(config: Pick<TextGeneratorConfig, "kind" | "ba
       return "codex";
     case "openrouter":
       return "openrouter";
+    case "openkodo":
+      return "openkodo";
     default:
       return null;
   }

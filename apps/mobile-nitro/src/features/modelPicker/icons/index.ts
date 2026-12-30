@@ -13,14 +13,16 @@ import fxLight from "./fx-light.svg";
 import fxDark from "./fx-dark.svg";
 import githubCopilotLight from "./githubCopilot-light.svg";
 import githubCopilotDark from "./githubCopilot-dark.svg";
-import grokLight from "./grok-light.svg";
-import grokDark from "./grok-dark.svg";
 import kiroLight from "./kiro-light.svg";
 import kiroDark from "./kiro-dark.svg";
 import museLight from "./muse-light.svg";
 import museDark from "./muse-dark.svg";
+import nonameLight from "./noname-light.svg";
+import nonameDark from "./noname-dark.svg";
 import opencodeLight from "./opencode-light.svg";
 import opencodeDark from "./opencode-dark.svg";
+import openkodoLight from "./openkodo-light.svg";
+import openkodoDark from "./openkodo-dark.svg";
 import openrouterLight from "./openrouter-light.svg";
 import openrouterDark from "./openrouter-dark.svg";
 import piLight from "./pi-light.svg";
@@ -34,10 +36,11 @@ export const providerIcons: Record<string, { light: ImageLoader; dark: ImageLoad
   cursor: { light: cursorLight, dark: cursorDark },
   fx: { light: fxLight, dark: fxDark },
   githubCopilot: { light: githubCopilotLight, dark: githubCopilotDark },
-  grok: { light: grokLight, dark: grokDark },
   kiro: { light: kiroLight, dark: kiroDark },
   muse: { light: museLight, dark: museDark },
+  noname: { light: nonameLight, dark: nonameDark },
   opencode: { light: opencodeLight, dark: opencodeDark },
+  openkodo: { light: openkodoLight, dark: openkodoDark },
   openrouter: { light: openrouterLight, dark: openrouterDark },
   pi: { light: piLight, dark: piDark },
   antigravity: { light: antigravity, dark: antigravity },

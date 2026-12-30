@@ -56,6 +56,7 @@ it("adds the managed provider to the user's config overlay without writing the t
           "GLM-5.3-Flash": {
             name: "GLM-5.3-Flash",
             reasoning: true,
+            variants: { high: { reasoningEffort: "high" } },
             attachment: true,
             modalities: { input: ["text", "image"], output: ["text"] },
             limit: { context: 813056, output: 32768 },

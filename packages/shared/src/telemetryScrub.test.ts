@@ -23,9 +23,9 @@ describe("scrubFeedback", () => {
     ],
     [
       "key prefixes and JWTs",
-      "sk-ant-api03-abcdefghijkl ghp_abcdefghijklmnop eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.c2ln",
+      "sk-ant-api03-abcdefghijkl ok_live_abcdefghijkl ghp_abcdefghijklmnop eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.c2ln",
       [],
-      "[redacted] [redacted] [redacted]",
+      "[redacted] [redacted] [redacted] [redacted]",
     ],
     [
       "long random runs, not long identifiers or paths",
