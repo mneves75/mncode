@@ -2,11 +2,17 @@
 
 All notable changes to **mncode** are documented in this file.
 
-## [0.1.18-pr.16076.114] - 2026-12-29
+## [0.1.18-pr.16076.115] - 2026-12-29
 
 - **Synced with T3 Code** (233 changes, through `5469e9c19c3`): includes the simplified mobile Environments list and per-machine page, pinned-thread reordering with Boring sidebar, restored **New thread on branch**, BetterOffice `0.8.0` Markdown export updates, and chat/terminal/performance fixes while keeping OpenConnect (zero Clerk), `MncodeMigrations`, Liquid Glass `AppIcon`, `AuthProvidersManageScope`, and search status filters.
-- **Prompt suggestions for all providers.** Providers without native next-prompt predictions now fall back to your configured background writing / title generation model (`textGenerationModelSelection`) when **Suggest next prompt** is enabled. Codex, Claude Code, and Pi keep using session predictions, and ACP providers keep using native suggestions when emitted.
+- **Prompt suggestions for all providers.** Providers without native next-prompt predictions now fall back to your configured background writing / title generation model (`textGenerationModelSelection`) when **Suggest next prompt** is enabled. Codex, Claude Code, and Pi (including OpenKodo when running those harnesses) keep using session predictions, OpenKodo on the OpenCode harness falls back to the configured writing model, and ACP providers keep using native suggestions when emitted.
 - **OpenConnect relay workflow & Relembra stdin hardening.** Updated `.github/workflows/deploy-relay.yml` to target `main` and fail fast on missing/unreadable config, and ignored harmless `EPIPE` errors when fast-exiting Relembra subcommands close stdin.
+
+## [0.1.18-pr.16076.114] - 2026-12-29
+
+- **OpenKodo provider:** adds first-party OpenKodo support (`driverKind: "openkodo"`) across web, desktop, mobile, and mobile-nitro, including its own brand icon, filtered active chat models, encrypted `ok_live_...` API key storage with base-URL rebind protection, `ok_live_` telemetry scrubbing, and direct API key setup in **Add provider**. See the [OpenKodo setup guide](docs/user/providers-openkodo.md).
+- **Selectable agent harnesses:** run OpenKodo models through **Pi** (default), **OpenCode**, **Claude Code**, or **Codex**, with automatic model slug prefixing, per-harness reasoning effort mapping, and capability-based model filtering for Anthropic and Responses endpoints.
+- **Usage limits & background writing:** displays live **5 hours**, **7 days**, and monthly **Plan** usage bars in **Usage → Limits** from `/api/plugin/usage` with a link to `openkodo.ai/dashboard`, and adds an **OpenKodo** preset (`https://api.openkodo.ai/v1`) to **Text generators**.
 
 ## [0.1.18-pr.16076.113] - 2026-12-29
 

@@ -1,7 +1,7 @@
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { describe, expect, it } from "vite-plus/test";
 
-import { nextTextGeneratorId } from "./textGenerators.ts";
+import { nextTextGeneratorId, textGeneratorBrand } from "./textGenerators.ts";
 
 describe("nextTextGeneratorId", () => {
   it("skips ids that would make a selection name another target", () => {
@@ -24,5 +24,11 @@ describe("nextTextGeneratorId", () => {
     // A driver's default instance id is taken even before it has a snapshot or config.
     expect(nextTextGeneratorId("cursor", settings, [])).toBe("cursor-2");
     expect(nextTextGeneratorId("openrouter", settings, providers)).toBe("openrouter");
+  });
+
+  it("recognizes OpenKodo endpoints as the openkodo brand", () => {
+    expect(
+      textGeneratorBrand({ kind: "openaiCompatible", baseUrl: "https://api.openkodo.ai/v1" }),
+    ).toBe("openkodo");
   });
 });

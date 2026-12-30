@@ -1,6 +1,6 @@
 {
   "name": "t3",
-  "version": "0.1.18-pr.16076.114",
+  "version": "0.1.18-pr.16076.115",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -58,6 +58,7 @@
     "@t3tools/provider-muse": "workspace:*",
     "@t3tools/provider-noname": "workspace:*",
     "@t3tools/provider-opencode": "workspace:*",
+    "@t3tools/provider-openkodo": "workspace:*",
     "@t3tools/provider-pi": "workspace:*",
     "@t3tools/source-control-azure-devops": "workspace:*",
     "@t3tools/source-control-bitbucket": "workspace:*",

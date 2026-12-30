@@ -27,6 +27,7 @@ import { kiroClient } from "@t3tools/provider-kiro/client";
 import { museClient } from "@t3tools/provider-muse/client";
 import { noNameClient } from "@t3tools/provider-noname/client";
 import { openCodeClient } from "@t3tools/provider-opencode/client";
+import { openKodoClient } from "@t3tools/provider-openkodo/client";
 import { piClient } from "@t3tools/provider-pi/client";
 import type { ProviderClientDefinition } from "@t3tools/provider-core/client";
 
@@ -55,6 +56,7 @@ const PACKAGED_CLIENTS: ReadonlyArray<ProviderClientDefinition> = [
   museClient,
   noNameClient,
   openCodeClient,
+  openKodoClient,
   piClient,
   acpRegistryClient,
 ];
@@ -103,6 +105,8 @@ const LAUNCH_CONFIG_FIELDS = [
   "commandPath",
   "commandArgs",
   "serverUrl",
+  "baseUrl",
+  "harness",
 ] as const;
 
 export type ProviderWriteVerdict =

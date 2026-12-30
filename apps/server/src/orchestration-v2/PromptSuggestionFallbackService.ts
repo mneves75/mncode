@@ -3,6 +3,7 @@ import type {
   OrchestrationV2DomainEvent,
   OrchestrationV2Run,
 } from "@t3tools/contracts/orchestrationV2";
+import type { ServerSettings as ServerSettingsValue } from "@t3tools/contracts/settings";
 import {
   canSuggestPrompt,
   formatPromptSuggestionContext,
@@ -36,6 +37,26 @@ const FALLBACK_PROMPT_SUGGESTION_TIMEOUT = "30 seconds" as const;
 const MAX_HANDLED_RUNS = 512;
 const MAX_CONTEXT_RUNS = 20;
 const RECENT_MESSAGE_LIMIT = 40;
+
+const isNativePromptSuggestionDriver = (
+  driver: string,
+  settings: ServerSettingsValue,
+  run: OrchestrationV2Run,
+) => {
+  if (NATIVE_PROMPT_SUGGESTION_DRIVERS.has(driver)) return true;
+  if (driver !== "openkodo") return false;
+  const instance =
+    settings.providerInstances[run.providerInstanceId] ??
+    settings.providerInstances[run.modelSelection.instanceId];
+  const config = instance?.config;
+  const harness =
+    config !== null && typeof config === "object" && !Array.isArray(config)
+      ? (config as { readonly harness?: unknown }).harness
+      : undefined;
+  return NATIVE_PROMPT_SUGGESTION_DRIVERS.has(
+    typeof harness === "string" && harness.length > 0 ? harness : "pi",
+  );
+};
 
 const isActiveRunStatus = (status: OrchestrationV2Run["status"]) =>
   status === "preparing" || status === "starting" || status === "running" || status === "waiting";
@@ -109,8 +130,12 @@ export const makeReactor = Effect.gen(function* () {
     if (isIneligibleRun(run)) return;
     if (yield* providerSessions.hasNativePromptSuggestion(threadId, run.id)) return;
 
+    const currentSettings = yield* serverSettings.getSettings;
     const registryDriver = yield* resolveRegistryDriver(run);
-    if (registryDriver !== undefined && NATIVE_PROMPT_SUGGESTION_DRIVERS.has(registryDriver)) {
+    if (
+      registryDriver !== undefined &&
+      isNativePromptSuggestionDriver(registryDriver, currentSettings, run)
+    ) {
       return;
     }
 
@@ -138,7 +163,10 @@ export const makeReactor = Effect.gen(function* () {
     const latest = latestExecutedKeptRun(runs);
     if (latest === null || latest.id !== run.id || latest.status !== "completed") return;
 
-    if (fallbackDriver !== undefined && NATIVE_PROMPT_SUGGESTION_DRIVERS.has(fallbackDriver)) {
+    if (
+      fallbackDriver !== undefined &&
+      isNativePromptSuggestionDriver(fallbackDriver, currentSettings, run)
+    ) {
       return;
     }
 

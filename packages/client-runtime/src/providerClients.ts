@@ -10,6 +10,7 @@ import { kiroClient } from "@t3tools/provider-kiro/client";
 import { museClient } from "@t3tools/provider-muse/client";
 import { noNameClient } from "@t3tools/provider-noname/client";
 import { openCodeClient } from "@t3tools/provider-opencode/client";
+import { openKodoClient } from "@t3tools/provider-openkodo/client";
 import { piClient } from "@t3tools/provider-pi/client";
 
 // OpenRouter's Ink and Cloud glyphs from https://openrouter.ai/brand.
@@ -62,6 +63,7 @@ export const providerClients = makeProviderClientRegistry([
   cursorClient,
   fxClient,
   openCodeClient,
+  openKodoClient,
   copilotClient,
   {
     driverKind: ProviderDriverKind.make("antigravity"),

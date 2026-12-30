@@ -779,6 +779,52 @@ describe("PromptSuggestionFallbackService", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "skips OpenKodo on native harnesses and falls back when OpenKodo uses the opencode harness",
+    () =>
+      Effect.gen(function* () {
+        const defaultPiState = baseFixture("openkodo");
+        const defaultPiHarness = yield* makeHarness({ state: defaultPiState });
+        yield* defaultPiHarness.emitRun(defaultPiState.runs[0]!);
+        assert.strictEqual(defaultPiHarness.generateCalls.length, 0);
+
+        const explicitPiState = baseFixture("openkodo");
+        const explicitPiHarness = yield* makeHarness({
+          state: explicitPiState,
+          settings: {
+            providerInstances: {
+              [ProviderInstanceId.make("openkodo")]: {
+                driver: ProviderDriverKind.make("openkodo"),
+                enabled: true,
+                config: { harness: "pi" },
+              },
+            },
+          },
+        });
+        yield* explicitPiHarness.emitRun(explicitPiState.runs[0]!);
+        assert.strictEqual(explicitPiHarness.generateCalls.length, 0);
+
+        const published = yield* Deferred.make<void>();
+        const openCodeState = baseFixture("openkodo");
+        const openCodeHarness = yield* makeHarness({
+          state: openCodeState,
+          settings: {
+            providerInstances: {
+              [ProviderInstanceId.make("openkodo")]: {
+                driver: ProviderDriverKind.make("openkodo"),
+                enabled: true,
+                config: { harness: "opencode" },
+              },
+            },
+          },
+          onPublish: () => Deferred.succeed(published, undefined).pipe(Effect.asVoid),
+        });
+        yield* openCodeHarness.emitRun(openCodeState.runs[0]!);
+        yield* Deferred.await(published);
+        assert.strictEqual(openCodeHarness.generateCalls.length, 1);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("skips fallback when disabled or for ineligible runs", () =>
     Effect.gen(function* () {
       const disabledState = baseFixture("opencode");
