@@ -1,4 +1,9 @@
-import type { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import {
+  CommandId,
+  type GitRefName,
+  type ProjectId,
+  type ThreadId,
+} from "@t3tools/contracts/baseSchemas";
 import type {
   BotWorkCancelInput,
   BotWorkItem,
@@ -7,7 +12,6 @@ import type {
   BotWorkStatus,
 } from "@t3tools/contracts/botAutomation";
 import { BotOperationError } from "@t3tools/contracts/bots";
-import type { GitRefName } from "@t3tools/contracts/baseSchemas";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
@@ -16,6 +20,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
+import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as BotAutomationStore from "./BotAutomationStore.ts";
 import { redactBotSummaryText } from "./BotMemoryService.ts";
 import * as BotService from "./BotService.ts";
@@ -53,6 +58,7 @@ const make = Effect.gen(function* () {
   const botService = yield* BotService.BotService;
   const random = yield* SecureRandom.SecureRandom;
   const orchestratorOpt = yield* Effect.serviceOption(Orchestrator.OrchestratorV2);
+  const threadsOpt = yield* Effect.serviceOption(ThreadManagementService.ThreadManagementService);
 
   const getWork: BotWorkService["Service"]["getWork"] = Effect.fn("BotWorkService.getWork")(
     function* (workId) {
@@ -157,6 +163,33 @@ const make = Effect.gen(function* () {
       completedAt: nowIso,
     };
     yield* automationStore.upsertWorkItem(updated).pipe(Effect.mapError(mapStoreError));
+    if (Option.isSome(orchestratorOpt) && Option.isSome(threadsOpt)) {
+      const records = yield* threadsOpt.value
+        .getThreadRecords(existing.workerThreadId, ["runs"])
+        .pipe(Effect.orElseSucceed(() => null));
+      const activeRun =
+        records === null ? undefined : ThreadManagementService.latestActiveRun(records);
+      if (activeRun !== undefined) {
+        yield* orchestratorOpt.value
+          .dispatch({
+            type: "run.interrupt",
+            commandId: CommandId.make(`bot_work_cancel_${yield* random.uuidV4()}`),
+            threadId: existing.workerThreadId,
+            runId: activeRun.id,
+            reason: "Bot work item cancelled",
+          })
+          .pipe(
+            Effect.tapError((cause) =>
+              Effect.logWarning("Failed to interrupt cancelled bot work run.", {
+                workId: existing.id,
+                workerThreadId: existing.workerThreadId,
+                cause,
+              }),
+            ),
+            Effect.orElseSucceed(() => undefined),
+          );
+      }
+    }
     yield* botStore.notifyChanged();
     return updated;
   });

@@ -211,7 +211,13 @@ const make = Effect.gen(function* () {
         })
         .pipe(
           Effect.tap(() => Effect.sync(() => dispatchedBotIds.push(target.id))),
-          Effect.catch(() => Effect.void),
+          Effect.catch((cause) =>
+            Effect.logWarning("Failed to dispatch room mention handoff.", {
+              roomId: room.id,
+              targetBotId: target.id,
+              cause,
+            }),
+          ),
         );
     }
 
@@ -243,7 +249,16 @@ const make = Effect.gen(function* () {
       const nowIso = DateTime.formatIso(yield* DateTime.now);
       yield* automationStore
         .upsertRoom({ ...room, threadId: roomThreadId, updatedAt: nowIso })
-        .pipe(Effect.ignore);
+        .pipe(
+          Effect.tapError((cause) =>
+            Effect.logWarning("Failed to persist room thread link.", {
+              roomId: room.id,
+              roomThreadId,
+              cause,
+            }),
+          ),
+          Effect.ignore,
+        );
     }
 
     return {
