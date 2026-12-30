@@ -22,7 +22,6 @@ import {
   useBotsEnvironmentIds,
   usePrimaryBotsEnvironmentId,
 } from "../../state/bots";
-import { useProjects } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { buildThreadRouteParams } from "../../threadRoutes";
@@ -89,12 +88,7 @@ export function BotWorkspaceView() {
   const restoreBot = useAtomCommand(botsEnvironment.restore, { reportFailure: false });
 
   const bot = botQuery.data?.bot ?? null;
-  const allProjects = useProjects();
-  const defaultProjectId =
-    bot?.assignedProjectIds[0] ??
-    (environmentId !== null
-      ? allProjects.find((project) => project.environmentId === environmentId)?.id
-      : undefined);
+  const defaultProjectId = bot?.assignedProjectIds[0];
   const requestedThreadId = parseOptionalNonEmptyId(search.thread, ThreadId.make);
   const activeThreadId = requestedThreadId ?? bot?.mainThreadId ?? null;
 
@@ -346,9 +340,15 @@ export function BotWorkspaceView() {
                   <T>Start chatting with this bot</T>
                 </EmptyTitle>
                 <EmptyDescription>
-                  {bot.description || (
-                    <T>Create the bot's main conversation thread to give it instructions.</T>
-                  )}
+                  {bot.description ||
+                    (bot.assignedProjectIds.length === 0 ? (
+                      <T>
+                        Create the bot's main conversation thread. Unassigned bots start without a
+                        project.
+                      </T>
+                    ) : (
+                      <T>Create the bot's main conversation thread to give it instructions.</T>
+                    ))}
                 </EmptyDescription>
               </EmptyHeader>
               <EmptyContent>

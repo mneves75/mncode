@@ -1,8 +1,14 @@
 import type { ReactNode } from "react";
 import { useEffect } from "react";
-import { View } from "react-native";
+import Animated, { FadeInDown, ReduceMotion } from "react-native-reanimated";
+
+import { MOBILE_MOTION } from "../../lib/designTokens";
 
 import { useComposerPopoverHost } from "./ComposerPopoverHost";
+
+const enterFromComposer = FadeInDown.duration(MOBILE_MOTION.adjust)
+  .withInitialValues({ transform: [{ translateY: 4 }] })
+  .reduceMotion(ReduceMotion.System);
 
 export function ComposerPopoverAnchor(props: {
   readonly children: ReactNode;
@@ -18,7 +24,8 @@ export function ComposerPopoverAnchor(props: {
     [popoverHeight],
   );
   return (
-    <View
+    <Animated.View
+      entering={props.passthrough ? undefined : enterFromComposer}
       pointerEvents={props.passthrough ? "none" : undefined}
       className="absolute inset-x-0 bottom-full z-10 mb-2"
       onLayout={(event) => {
@@ -26,6 +33,6 @@ export function ComposerPopoverAnchor(props: {
       }}
     >
       {props.children}
-    </View>
+    </Animated.View>
   );
 }

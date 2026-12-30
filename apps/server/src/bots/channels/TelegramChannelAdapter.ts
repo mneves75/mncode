@@ -32,7 +32,9 @@ import {
 } from "../BotAutomationPolicy.ts";
 import * as BotAutomationService from "../BotAutomationService.ts";
 import * as BotAutomationStore from "../BotAutomationStore.ts";
+import * as BotEventRouter from "../BotEventRouter.ts";
 import * as BotStore from "../BotStore.ts";
+import { decodeChannelCallbackData, resolveOptionAnswersFromInboxItem } from "./ChannelTypes.ts";
 
 export interface InboundChannelMessage {
   readonly channelKind: BotChannelKind;
@@ -65,6 +67,12 @@ const MAX_TELEGRAM_MESSAGES_PER_BOT_PER_HOUR = 60;
 const HOUR_MS = 60 * 60 * 1000;
 const TELEGRAM_SEND_TIMEOUT_MS = 10_000;
 
+export interface TelegramInlineKeyboardMarkup {
+  readonly inline_keyboard: ReadonlyArray<
+    ReadonlyArray<{ readonly text: string; readonly callback_data: string }>
+  >;
+}
+
 export class TelegramOutboundTransport extends Context.Service<
   TelegramOutboundTransport,
   {
@@ -72,6 +80,13 @@ export class TelegramOutboundTransport extends Context.Service<
       readonly botToken: string;
       readonly chatId: string;
       readonly text: string;
+      readonly replyMarkup?: TelegramInlineKeyboardMarkup | undefined;
+      readonly replyToMessageId?: string | number | undefined;
+    }) => Effect.Effect<void, BotOperationError>;
+    readonly answerCallbackQuery?: (input: {
+      readonly botToken: string;
+      readonly callbackQueryId: string;
+      readonly text?: string | undefined;
     }) => Effect.Effect<void, BotOperationError>;
   }
 >()("t3/bots/channels/TelegramChannelAdapter/TelegramOutboundTransport") {}
@@ -82,7 +97,7 @@ const TelegramSendMessageResponse = Schema.Struct({
 });
 const decodeTelegramSendMessageResponse = Schema.decodeUnknownEffect(TelegramSendMessageResponse);
 
-const defaultOutboundTransport: TelegramOutboundTransport["Service"] = {
+export const defaultTelegramOutboundTransport: TelegramOutboundTransport["Service"] = {
   sendMessage: Effect.fn("TelegramOutboundTransport.sendMessage")(
     function* (input) {
       const client = yield* HttpClient.HttpClient;
@@ -92,6 +107,10 @@ const defaultOutboundTransport: TelegramOutboundTransport["Service"] = {
         HttpClientRequest.bodyJson({
           chat_id: input.chatId,
           text: input.text,
+          ...(input.replyMarkup !== undefined ? { reply_markup: input.replyMarkup } : {}),
+          ...(input.replyToMessageId !== undefined
+            ? { reply_to_message_id: input.replyToMessageId }
+            : {}),
         }),
       );
       const response = yield* client
@@ -100,7 +119,7 @@ const defaultOutboundTransport: TelegramOutboundTransport["Service"] = {
       if (response.status < 200 || response.status >= 300) {
         return yield* new BotOperationError({
           code: "io_error",
-          message: "Failed to deliver Telegram pairing code.",
+          message: "Failed to deliver Telegram message.",
         });
       }
       const payload = yield* response.json;
@@ -108,7 +127,7 @@ const defaultOutboundTransport: TelegramOutboundTransport["Service"] = {
       if (!decoded.ok) {
         return yield* new BotOperationError({
           code: "io_error",
-          message: "Failed to deliver Telegram pairing code.",
+          message: "Failed to deliver Telegram message.",
         });
       }
     },
@@ -120,11 +139,39 @@ const defaultOutboundTransport: TelegramOutboundTransport["Service"] = {
         // oxlint-disable-next-line t3code/require-error-cause -- Telegram request URL embeds botToken; omit raw cause to prevent secret leakage.
         new BotOperationError({
           code: "io_error",
-          message: "Failed to deliver Telegram pairing code.",
+          message: "Failed to deliver Telegram message.",
+        }),
+    ),
+  ),
+  answerCallbackQuery: Effect.fn("TelegramOutboundTransport.answerCallbackQuery")(
+    function* (input) {
+      const client = yield* HttpClient.HttpClient;
+      const request = yield* HttpClientRequest.post(
+        `https://api.telegram.org/bot${encodeURIComponent(input.botToken)}/answerCallbackQuery`,
+      ).pipe(
+        HttpClientRequest.bodyJson({
+          callback_query_id: input.callbackQueryId,
+          ...(input.text !== undefined ? { text: input.text } : {}),
+        }),
+      );
+      yield* client
+        .execute(request)
+        .pipe(Effect.timeout(Duration.millis(TELEGRAM_SEND_TIMEOUT_MS)));
+    },
+    Effect.provide(FetchHttpClient.layer),
+    Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
+    Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
+    Effect.mapError(
+      () =>
+        // oxlint-disable-next-line t3code/require-error-cause -- Telegram request URL embeds botToken; omit raw cause to prevent secret leakage.
+        new BotOperationError({
+          code: "io_error",
+          message: "Failed to answer Telegram callback query.",
         }),
     ),
   ),
 };
+const defaultOutboundTransport = defaultTelegramOutboundTransport;
 
 function consumeSlidingWindow(
   buckets: Map<string, Array<number>>,
@@ -149,7 +196,7 @@ function consumeSlidingWindow(
   return true;
 }
 
-function parseTelegramUpdate(payload: unknown): InboundChannelMessage | null {
+function parseTelegramUpdate(payload: unknown, botHandle?: string): InboundChannelMessage | null {
   if (typeof payload !== "object" || payload === null) return null;
   const record = payload as Record<string, unknown>;
   const updateId = record.update_id;
@@ -163,7 +210,30 @@ function parseTelegramUpdate(payload: unknown): InboundChannelMessage | null {
   const from = message.from as Record<string, unknown> | undefined;
   const chat = message.chat as Record<string, unknown> | undefined;
   if (from?.id === undefined || chat?.id === undefined || from.is_bot === true) return null;
-  if (chat.type !== "private") return null;
+  const chatType = chat.type;
+  if (chatType !== "private" && chatType !== "group" && chatType !== "supergroup") return null;
+  let text = message.text;
+  if (chatType !== "private") {
+    const replyFrom = (
+      message.reply_to_message as { readonly from?: { readonly is_bot?: boolean } } | undefined
+    )?.from;
+    const isReplyToBot = replyFrom?.is_bot === true;
+    const isCommand = text.trimStart().startsWith("/");
+    const handleLower = botHandle?.toLowerCase();
+    const mentionMatch = handleLower
+      ? new RegExp(
+          `(^|\\s)@${handleLower.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=\\b|\\s|$)`,
+          "iu",
+        ).exec(text)
+      : null;
+    if (!isReplyToBot && !isCommand && mentionMatch === null) {
+      return null;
+    }
+    if (mentionMatch !== null) {
+      text = text.replace(mentionMatch[0], mentionMatch[1] ?? "").trim();
+      if (text.length === 0) return null;
+    }
+  }
   const externalPeerId = String(from.id);
   if (SYNTHETIC_TELEGRAM_SENDER_IDS.has(externalPeerId)) return null;
   const displayName =
@@ -178,14 +248,39 @@ function parseTelegramUpdate(payload: unknown): InboundChannelMessage | null {
     externalPeerId,
     externalChatId: String(chat.id),
     displayName,
-    text: message.text,
+    text,
   };
 }
 
-const telegramChannelAdapter: ChannelAdapter = {
-  kind: "telegram",
-  parseInbound: parseTelegramUpdate,
-};
+interface ParsedTelegramCallbackQuery {
+  readonly updateId: string;
+  readonly callbackQueryId: string;
+  readonly externalPeerId: string;
+  readonly externalChatId: string;
+  readonly data: string;
+}
+
+function parseTelegramCallbackQuery(payload: unknown): ParsedTelegramCallbackQuery | null {
+  if (typeof payload !== "object" || payload === null) return null;
+  const record = payload as Record<string, unknown>;
+  const updateId = record.update_id;
+  const cb = record.callback_query as Record<string, unknown> | undefined;
+  if (typeof updateId !== "number" && typeof updateId !== "string") return null;
+  if (!cb || typeof cb.id !== "string" || typeof cb.data !== "string") return null;
+  const from = cb.from as Record<string, unknown> | undefined;
+  const msg = cb.message as Record<string, unknown> | undefined;
+  const chat = msg?.chat as Record<string, unknown> | undefined;
+  if (from?.id === undefined || chat?.id === undefined || from.is_bot === true) return null;
+  const externalPeerId = String(from.id);
+  if (SYNTHETIC_TELEGRAM_SENDER_IDS.has(externalPeerId)) return null;
+  return {
+    updateId: String(updateId),
+    callbackQueryId: cb.id,
+    externalPeerId,
+    externalChatId: String(chat.id),
+    data: cb.data,
+  };
+}
 
 function stripHash(binding: BotAutomationStore.StoredChannelBinding): BotChannelBinding {
   const { pairingCodeHash: _hash, ...publicBinding } = binding;
@@ -228,6 +323,7 @@ const make = Effect.gen(function* () {
   const automationService = yield* BotAutomationService.BotAutomationService;
   const botStore = yield* BotStore.BotStore;
   const secretStoreOpt = yield* Effect.serviceOption(ServerSecretStore.ServerSecretStore);
+  const routerOpt = yield* Effect.serviceOption(BotEventRouter.BotEventRouter);
   const sql = yield* SqlClient.SqlClient;
   const random = yield* SecureRandom.SecureRandom;
   const outboundOpt = yield* Effect.serviceOption(TelegramOutboundTransport);
@@ -527,7 +623,68 @@ const make = Effect.gen(function* () {
       return { ok: true, status: "deduplicated" };
     }
 
-    const inbound = telegramChannelAdapter.parseInbound(input.parsedBody);
+    const callbackQuery = parseTelegramCallbackQuery(input.parsedBody);
+    if (callbackQuery !== null) {
+      const decoded = decodeChannelCallbackData(callbackQuery.data);
+      const binding = yield* automationStore
+        .findChannelBinding({
+          botId,
+          channelKind: "telegram",
+          externalPeerId: callbackQuery.externalPeerId,
+          externalChatId: callbackQuery.externalChatId,
+        })
+        .pipe(Effect.orElseSucceed(() => null));
+      let ackText = "Ignored";
+      let status: TelegramWebhookResult["status"] = "ignored";
+      if (binding?.pairingStatus === "approved" && decoded !== null && Option.isSome(routerOpt)) {
+        const item = yield* botStore
+          .getInboxItem(decoded.inboxItemId)
+          .pipe(Effect.orElseSucceed(() => null));
+        if (item !== null && item.botId === botId) {
+          const answers =
+            decoded.action === "option"
+              ? resolveOptionAnswersFromInboxItem(item, decoded.optionIndex)
+              : undefined;
+          const responded = yield* routerOpt.value
+            .respondToInboxItem({
+              botId,
+              itemId: decoded.inboxItemId,
+              ...(decoded.action === "approve"
+                ? { decision: "accept" as const }
+                : decoded.action === "decline"
+                  ? { decision: "decline" as const }
+                  : answers !== undefined
+                    ? { answers }
+                    : {}),
+            })
+            .pipe(
+              Effect.as(true),
+              Effect.orElseSucceed(() => false),
+            );
+          if (responded) {
+            ackText = decoded.action === "decline" ? "Declined" : "Recorded";
+            status = "accepted";
+          }
+        }
+      }
+      const botToken = yield* getSecret(secretKeyFor(botId, "botToken"));
+      if (botToken && outbound.answerCallbackQuery) {
+        yield* outbound
+          .answerCallbackQuery({
+            botToken,
+            callbackQueryId: callbackQuery.callbackQueryId,
+            text: ackText,
+          })
+          .pipe(Effect.ignore);
+      }
+      yield* acceptWebhookBody(scope, bodyHash, `callback:${nowMs}`).pipe(
+        Effect.provideService(SqlClient.SqlClient, sql),
+        Effect.ignore,
+      );
+      return { ok: true, status };
+    }
+
+    const inbound = parseTelegramUpdate(input.parsedBody, bot.handle);
     if (inbound === null) {
       yield* acceptWebhookBody(scope, bodyHash, `ignored:${nowMs}`).pipe(
         Effect.provideService(SqlClient.SqlClient, sql),

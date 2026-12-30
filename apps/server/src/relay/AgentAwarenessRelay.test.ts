@@ -18,7 +18,8 @@ import type {
 } from "@t3tools/contracts/orchestrationV2";
 import type { Project } from "@t3tools/contracts/project";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { RelayAgentActivityState } from "@t3tools/contracts/relay";
+import { RelayAgentActivityState, RelaySealedPushEnvelope } from "@t3tools/contracts/relay";
+import { openSealedPushPayload } from "@t3tools/shared/pushSeal";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -31,6 +32,8 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
@@ -38,12 +41,14 @@ import * as EnvironmentKeys from "../cloud/environmentKeys.ts";
 import {
   AGENT_ACTIVITY_PENDING_REMOVALS_SECRET,
   PUBLISH_AGENT_ACTIVITY_SECRET,
+  PUSH_SEAL_KEY_SECRET,
   RELAY_ENVIRONMENT_CREDENTIAL_SECRET,
   RELAY_ISSUER_SECRET,
   RELAY_URL_SECRET,
 } from "../cloud/config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as AgentAwarenessRelay from "./AgentAwarenessRelay.ts";
+import * as LocalPushDispatcher from "./LocalPushDispatcher.ts";
 
 const THREAD_ID = ThreadId.make("relay-thread");
 const SECOND_THREAD_ID = ThreadId.make("relay-thread-2");
@@ -120,7 +125,11 @@ function waitingChild(
   });
 }
 
-const PublishPayload = Schema.Struct({ state: Schema.NullOr(RelayAgentActivityState) });
+const PublishPayload = Schema.Struct({
+  state: Schema.NullOr(RelayAgentActivityState),
+  sealedPush: Schema.optional(RelaySealedPushEnvelope),
+  proof: Schema.optional(Schema.String),
+});
 const decodePublishPayload = Schema.decodeUnknownSync(Schema.fromJsonString(PublishPayload));
 
 describe("startup agent activity", () => {
@@ -172,6 +181,7 @@ const makeTestRelay = Effect.fnUntraced(function* (
     readonly domainEvents?: Stream.Stream<OrchestrationV2DomainEvent>;
     readonly catchUpThreads?: ReadonlyArray<OrchestrationV2ThreadShell>;
     readonly sharedSecrets?: ServerSecretStore.ServerSecretStore["Service"];
+    readonly localPush?: LocalPushDispatcher.LocalPushDispatcher["Service"];
   } = {},
 ) {
   const layerPlatform = Layer.mergeAll(NodeServices.layer, NodeCrypto.layer);
@@ -231,6 +241,8 @@ const makeTestRelay = Effect.fnUntraced(function* (
     readonly url: string;
     readonly authorization: string | null;
     readonly state: RelayAgentActivityState | null;
+    readonly sealedPush: RelaySealedPushEnvelope | undefined;
+    readonly proof: string | undefined;
   }> = [];
   const fetch: typeof globalThis.fetch = Object.assign(
     (
@@ -248,6 +260,8 @@ const makeTestRelay = Effect.fnUntraced(function* (
         url: String(input),
         authorization: new Headers(init?.headers).get("authorization"),
         state: payload.state,
+        sealedPush: payload.sealedPush,
+        proof: payload.proof,
       });
       try {
         return Promise.resolve(
@@ -276,12 +290,17 @@ const makeTestRelay = Effect.fnUntraced(function* (
     getById: () => Ref.get(currentProject).pipe(Effect.asSome),
   };
   const layerSecrets = Layer.succeed(ServerSecretStore.ServerSecretStore, secrets);
+  const layerLocalPush =
+    options.localPush !== undefined
+      ? Layer.succeed(LocalPushDispatcher.LocalPushDispatcher, options.localPush)
+      : Layer.empty;
   const relay = yield* AgentAwarenessRelay.makeWithSource({ threads, projects }).pipe(
     Effect.provide(
       Layer.mergeAll(
         EnvironmentKeys.layer,
         ServerEnvironment.layerIdentity,
         FetchHttpClient.layer,
+        layerLocalPush,
       ).pipe(
         Layer.provideMerge(layerSecrets),
         Layer.provide(layerConfig),
@@ -723,11 +742,15 @@ describe("AgentAwarenessRelay", () => {
         yield* relay.publishThread(THREAD_ID);
         assert.equal(publications[0]?.state?.phase, "waiting_for_approval");
         const before = publications.length;
-        // A later thread event moves the thread's time without changing the wait.
+        // A model pick moves the thread's time without changing the wait.
         yield* Ref.update(currentShell, (thread) =>
           thread === null
             ? null
-            : { ...thread, updatedAt: DateTime.makeUnsafe("2026-09-04T12:00:00.013Z") },
+            : {
+                ...thread,
+                modelSelection: { ...thread.modelSelection, model: "new-model" },
+                updatedAt: DateTime.makeUnsafe("2026-09-04T12:00:00.013Z"),
+              },
         );
         yield* TestClock.adjust("12 minutes");
         yield* relay.drain;
@@ -952,6 +975,35 @@ describe("AgentAwarenessRelay", () => {
       yield* relay.publishThread(THREAD_ID);
       assert.equal(publications.length, 2);
     }),
+  );
+
+  it.effect.each(["completed", "failed"] as const)(
+    "alerts once per %s run when the thread's model changes",
+    (status) =>
+      Effect.gen(function* () {
+        const { relay, currentShell, publications } = yield* makeTestRelay();
+        const publish = Effect.fnUntraced(function* (thread: OrchestrationV2ThreadShell) {
+          yield* Ref.set(currentShell, thread);
+          yield* relay.publishThread(THREAD_ID);
+          yield* TestClock.adjust("5 seconds");
+          yield* relay.drain;
+        });
+        yield* relay.publishThread(THREAD_ID);
+        const finished = shell({ status, latestRunId: RunId.make("first") });
+        yield* publish(finished);
+        const switched = {
+          ...finished,
+          modelSelection: { ...finished.modelSelection, model: "new-model" },
+        };
+        yield* publish(switched);
+        const results = () => publications.filter((p) => p.state?.phase === status);
+        assert.equal(results().length, 1);
+
+        // The next run can finish before the relay observes its running phase.
+        yield* publish({ ...switched, latestRunId: RunId.make("second") });
+        assert.equal(results().length, 2);
+        assert.equal(results()[1]?.state?.modelTitle, "new-model");
+      }),
   );
 
   it.effect("pauses all publishing for the relay's retry-after, then publishes once", () =>
@@ -1323,5 +1375,86 @@ it.effect("catches up after startup without polling after success", () =>
     assert.equal(catchUp.activitySnapshotReads, 3);
     assert.equal(publications.length, 2);
     assert.equal(publications[1]?.state?.threadId, THREAD_ID);
+  }),
+);
+
+it.effect(
+  "attaches decryptable sealedPush to payload and proof when PUSH_SEAL_KEY_SECRET is set",
+  () =>
+    Effect.gen(function* () {
+      const keyBytes = new Uint8Array(32);
+      keyBytes.fill(7);
+      const { relay, secrets, publications } = yield* makeTestRelay();
+      yield* secrets.set(PUSH_SEAL_KEY_SECRET, keyBytes);
+      yield* relay.publishThread(THREAD_ID);
+      assert.equal(publications.length, 1);
+      const env = publications[0]?.sealedPush;
+      assert.isDefined(env);
+      const envId = publications[0]?.state?.environmentId;
+      assert.isDefined(envId);
+      const proofSegment = publications[0]?.proof?.split(".")[1];
+      assert.isDefined(proofSegment);
+      const proofPayload = JSON.parse(Buffer.from(proofSegment, "base64url").toString("utf8")) as {
+        sealedPush?: RelaySealedPushEnvelope;
+      };
+      assert.deepEqual(proofPayload.sealedPush, env);
+      const opened = yield* Effect.promise(() =>
+        openSealedPushPayload({
+          keyBytes,
+          environmentId: envId,
+          envelope: env,
+        }),
+      );
+      assert.equal(opened.threadId, THREAD_ID);
+      assert.equal(opened.threadTitle, "Thread");
+      assert.equal(opened.phase, "running");
+    }),
+);
+
+it.effect("dispatches actionable phases via LocalPushDispatcher when unlinked", () =>
+  Effect.gen(function* () {
+    const webhookBodies: string[] = [];
+    const mockHttp = HttpClient.make((request) =>
+      Effect.sync(() => {
+        if (request.body._tag === "Uint8Array") {
+          webhookBodies.push(new TextDecoder().decode(request.body.body));
+        }
+        return HttpClientResponse.fromWeb(request, new Response("ok", { status: 200 }));
+      }),
+    );
+    const localPush = yield* LocalPushDispatcher.make({
+      webhookUrl: "https://hooks.example.test/local",
+      webhookSecret: "local-secret",
+    }).pipe(Effect.provideService(HttpClient.HttpClient, mockHttp));
+
+    const { relay, currentShell, publications } = yield* makeTestRelay({
+      linked: false,
+      localPush,
+    });
+    yield* relay.publishThread(THREAD_ID);
+    assert.equal(publications.length, 0);
+    assert.equal(webhookBodies.length, 0);
+
+    yield* Ref.set(
+      currentShell,
+      shell({
+        pendingRuntimeRequest: {
+          id: RuntimeRequestId.make("req-1"),
+          kind: "command",
+          createdAt: DateTime.makeUnsafe(NOW),
+        },
+      }),
+    );
+    yield* relay.publishThread(THREAD_ID);
+    yield* relay.publishThread(THREAD_ID);
+    assert.equal(publications.length, 0);
+    assert.equal(webhookBodies.length, 1);
+    const decoded = JSON.parse(webhookBodies[0] ?? "{}") as {
+      event?: string;
+      state?: { phase?: string; threadId?: string };
+    };
+    assert.equal(decoded.event, "agent_activity");
+    assert.equal(decoded.state?.phase, "waiting_for_approval");
+    assert.equal(decoded.state?.threadId, THREAD_ID);
   }),
 );

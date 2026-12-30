@@ -144,3 +144,20 @@ export function pendingThreadCreationShell(
     deletedAt: null,
   });
 }
+
+export function resolveReplyOutboxDeliveryAction(input: {
+  readonly threadExists: boolean;
+  readonly shellStatus: EnvironmentShellStatus;
+  readonly environmentConnected: boolean;
+}): ThreadOutboxDeliveryAction {
+  return resolveThreadOutboxDeliveryAction({
+    isCreation: false,
+    threadExists: input.threadExists,
+    shellStatus: input.shellStatus,
+    environmentConnected: input.environmentConnected,
+  });
+}
+
+export function isRepeatSafeReplyError(error: unknown): boolean {
+  return shouldRetryThreadOutboxDelivery(error);
+}

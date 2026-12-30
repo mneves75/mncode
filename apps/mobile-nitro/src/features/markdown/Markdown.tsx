@@ -15,10 +15,13 @@ import {
   markdownLinksJson,
   markdownCitationRange,
   markdownParts,
+  markdownPartsWithRunnableCodeBlocks,
+  type MarkdownRenderPart,
   markdownWithoutFileLinks,
   markdownWithWholeMath,
   preparedMarkdown,
 } from "./markdownDocument.ts";
+import { RunnableCodeBlock } from "./RunnableCodeBlock.tsx";
 import { fileLinkColor, markdownStyleJson, type MarkdownStyleVariant } from "./markdownStyle.ts";
 
 interface NativeMarkdownProps extends SharedViewProps {
@@ -169,6 +172,7 @@ export interface MarkdownProps {
   readonly onBlockSlotsLayout?: (layoutJson: string) => void;
   /** Draws images alone on a line, as apps/mobile's image renderer does; else the renderer does. */
   readonly renderImage?: (image: MarkdownImage, index: number) => ReactNode;
+  readonly onRunShellCommand?: ((command: string) => void) | undefined;
 }
 
 const PARTS_LAYOUT = { gap: 8, alignItems: "stretch" } as const;
@@ -182,24 +186,44 @@ const IMAGE_PART_LAYOUT = { alignItems: "flex-start" } as const;
  */
 interface CitationGroup {
   readonly views: Map<number, T3MarkdownView>;
-  parts: ReturnType<typeof markdownParts>;
+  parts: ReadonlyArray<MarkdownRenderPart>;
   cite: MarkdownProps["onCite"];
 }
 
 export const Markdown = memo(function Markdown(props: MarkdownProps) {
   const [group] = useState<CitationGroup>(() => ({ views: new Map(), parts: [], cite: undefined }));
-  const parts = props.renderImage ? markdownParts(props.text) : null;
+  const onRunShellCommand = !props.streaming ? props.onRunShellCommand : undefined;
+  const parts =
+    onRunShellCommand !== undefined
+      ? markdownPartsWithRunnableCodeBlocks(props.text, {
+          splitImages: Boolean(props.renderImage),
+        })
+      : props.renderImage
+        ? markdownParts(props.text)
+        : null;
   const cite = props.onCite;
   // A render that never commits must not change what the committed text views cite.
+  /* oxlint-disable react/immutability -- `group` is one mutable record per mounted Markdown; only event callbacks read it, never render. */
   useLayoutEffect(() => {
     group.parts = parts ?? [];
     group.cite = cite;
   }, [group, parts, cite]);
+  /* oxlint-enable react/immutability */
   if (parts === null || parts.length === 1) {
     const only = parts?.[0];
-    return only?.kind === "image" ? (
-      props.renderImage!(only.image, 0)
-    ) : (
+    if (only?.kind === "image" && props.renderImage) return props.renderImage(only.image, 0);
+    if (only?.kind === "codeBlock" && onRunShellCommand !== undefined) {
+      return (
+        <RunnableCodeBlock
+          code={only.code}
+          language={only.language}
+          command={only.command}
+          variant={props.variant}
+          onRun={onRunShellCommand}
+        />
+      );
+    }
+    return (
       <MarkdownText
         text={props.text}
         mathScrollKey={props.mathScrollKey}
@@ -225,8 +249,18 @@ export const Markdown = memo(function Markdown(props: MarkdownProps) {
       {parts.map((part, index) =>
         part.kind === "image" ? (
           <View key={`img:${part.line}:${part.slot ?? 0}`} layout={IMAGE_PART_LAYOUT}>
+            {/* oxlint-disable-next-line react/immutability -- map runs during render, so the count never changes after it */}
             {props.renderImage!(part.image, imageIndex++)}
           </View>
+        ) : part.kind === "codeBlock" ? (
+          <RunnableCodeBlock
+            key={`cmd:${part.line}`}
+            code={part.code}
+            language={part.language}
+            command={part.command}
+            variant={props.variant}
+            onRun={onRunShellCommand!}
+          />
         ) : (
           <MarkdownText
             key={`md:${part.line}`}

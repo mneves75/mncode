@@ -21,6 +21,7 @@ import {
   type ThreadListMessageMatches,
   type ThreadListProjectFolders,
 } from "@t3tools/client-runtime/state/thread-list";
+import type { ThreadSearchStatusFilter } from "@t3tools/client-runtime/state/thread-search";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import { useLocale, useMessages } from "gt-react-native";
@@ -167,6 +168,7 @@ export function useThreadList(input: {
   readonly environmentId: EnvironmentId | null;
   readonly projectRefs: LayoutInput["projectRefs"];
   readonly searchQuery: string;
+  readonly searchStatusFilter?: ThreadSearchStatusFilter;
   /** Threads that match the search by content, keyed like `threadSearchMatchKey`. */
   readonly searchMatches: ThreadListMessageMatches;
   readonly archivedThreads?: ReadonlyArray<EnvironmentThreadShell>;
@@ -283,7 +285,10 @@ export function useThreadList(input: {
     scopes,
     expanded: input.settledShelfExpanded,
     // A search lists only matches, so the shelf would page forever; loaded pages stay.
-    visibleCount: input.searchQuery.trim().length === 0 ? input.settledLimit : 0,
+    visibleCount:
+      input.searchQuery.trim().length === 0 && (input.searchStatusFilter ?? "all") === "all"
+        ? input.settledLimit
+        : 0,
   });
   const { isListed, unloadedCount } = olderSettledShelf;
   const layout = useMemo(
@@ -294,6 +299,9 @@ export function useThreadList(input: {
         environmentId: input.environmentId,
         projectRefs: input.projectRefs,
         searchQuery: input.searchQuery,
+        ...(input.searchStatusFilter === undefined
+          ? {}
+          : { searchStatusFilter: input.searchStatusFilter }),
         messageMatches: input.searchMatches,
         ...(input.archivedThreads === undefined ? {} : { archivedThreads: input.archivedThreads }),
         ...(input.archivedMatchedThreadKeys === undefined
@@ -336,6 +344,7 @@ export function useThreadList(input: {
       input.environmentId,
       input.projectRefs,
       input.searchQuery,
+      input.searchStatusFilter,
       input.searchMatches,
       input.archivedThreads,
       input.archivedMatchedThreadKeys,
@@ -364,6 +373,9 @@ export function useThreadList(input: {
   );
   const contentOnlyThreadKeys = useKeySet([...layout.contentOnlyThreadKeys].sort().join("\n"));
   const pendingTasks = useMemo(() => {
+    if (input.searchStatusFilter === "settled" || input.searchStatusFilter === "archived") {
+      return [];
+    }
     const scopedProjectKeys =
       input.projectRefs == null
         ? null
@@ -380,7 +392,13 @@ export function useThreadList(input: {
           )) &&
         (searchQuery.length === 0 || foldSearchText(pendingTask.title).includes(searchQuery)),
     );
-  }, [input.projectRefs, input.searchQuery, input.pendingTasks, input.environmentId]);
+  }, [
+    input.projectRefs,
+    input.searchQuery,
+    input.searchStatusFilter,
+    input.pendingTasks,
+    input.environmentId,
+  ]);
   const visibleReorderMask = visibleReorderSupportMask(
     layout.items,
     input.pinReorderEnvironmentIds,
@@ -405,6 +423,7 @@ export function useThreadList(input: {
       settledCount: layout.settledCount,
       settledShelfExpanded: input.settledShelfExpanded,
       settledShelfHeaderIndex: layout.settledShelfHeaderIndex,
+      archivedSectionHeaderIndex: layout.archivedSectionHeaderIndex,
       snoozeLabelNow: threadListMinute(input.now),
       pinReorderEnvironmentIds: visibleReorderEnvironmentIds.pinReorderEnvironmentIds,
       activeReorderEnvironmentIds: visibleReorderEnvironmentIds.activeReorderEnvironmentIds,

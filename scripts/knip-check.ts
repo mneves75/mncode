@@ -37,6 +37,7 @@ const EXPORT_WORKSPACES = [
   "packages/provider-pi",
   "packages/provider-muse",
   "packages/provider-opencode",
+  "packages/provider-openkodo",
   "packages/provider-copilot",
   "packages/provider-cursor",
   "packages/provider-noname",

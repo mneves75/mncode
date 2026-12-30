@@ -16,6 +16,7 @@ import { ScreenContent } from "../../components/ui/ScreenContent";
 import { RecentSearchList } from "./RecentSearchList";
 import { useActiveNewTask } from "../../state/active-new-task";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
+import { AppText } from "../../components/ui/AppText";
 import type { ThreadMoveDestination } from "../threads/threadOrder";
 import type { LegendListRef, LegendListState } from "@legendapp/list/react-native";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
@@ -26,8 +27,14 @@ import {
 } from "@t3tools/client-runtime/state/shell";
 import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
 import {
+  archivedSnapshotEnvironmentIds,
+  archivedSnapshotThreads,
+  hasPartialArchivedSearchFailure,
+  mergeArchivedSearchThreads,
+  resolveArchivedSearchLoadState,
   threadSearchMatchKey,
   threadSearchMatchThread,
+  type ThreadSearchStatusFilter,
 } from "@t3tools/client-runtime/state/thread-search";
 import type { ThreadSelectionState } from "@t3tools/client-runtime/state/thread-selection";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -81,6 +88,8 @@ import { useWorkspaceListEmptyTopInset } from "../layout/workspace/workspace-lis
 import { useNativeWorkspaceColumnsSupported } from "../../native/NativeWorkspaceColumns";
 import { requestThreadSearchMatchJump } from "@t3tools/client-runtime/thread-message-jump";
 import { useThreadListSearchMatches } from "../threads/useThreadListSearchMatches";
+import { ThreadSearchStatusBar } from "../threads/ThreadSearchStatusBar";
+import { useArchivedThreadSnapshots } from "../archive/useArchivedThreadSnapshots";
 import {
   useThreadListProjectFolders,
   useThreadList,
@@ -94,6 +103,7 @@ import { useThreadJumpShortcuts } from "../keyboard/threadKeyboardShortcuts";
 import { usePendingThreadOrder } from "../../state/thread-order";
 import { relayEnvironmentDiscovery } from "../../state/relay";
 import { threadListEnvironmentsAtom } from "../../state/presentation";
+import { environmentServerConfigsAtom } from "../../state/server";
 import { threadRowPermissionsAtom } from "../../state/thread-row-permissions-atom";
 import { DEFAULT_THREAD_ROW_PERMISSIONS } from "../../state/thread-row-permissions";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
@@ -105,6 +115,7 @@ import {
   ThreadListGroupHeader,
   ThreadListPendingRow,
   ThreadListRow,
+  ThreadListSectionDivider,
   ThreadListSettledShelfHeader,
   ThreadListSearchRemainderRow,
   ThreadListShowMoreRow,
@@ -378,6 +389,29 @@ export function HomeScreen(props: HomeScreenProps) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the row activation timer on unmount
   useEffect(() => () => clearTimeout(activationTimerRef.current), []);
   const hasSearchQuery = props.searchQuery.trim().length > 0;
+  const [searchStatusFilter, setSearchStatusFilter] = useState<ThreadSearchStatusFilter>("all");
+  const isSearchOpen = Boolean(props.searchActive);
+  const [wasSearchOpen, setWasSearchOpen] = useState(isSearchOpen);
+  if (wasSearchOpen !== isSearchOpen) {
+    setWasSearchOpen(isSearchOpen);
+    if (!isSearchOpen && !hasSearchQuery && searchStatusFilter !== "all") {
+      setSearchStatusFilter("all");
+    }
+  }
+  const showSearchStatusFilter = isSearchOpen || hasSearchQuery || searchStatusFilter !== "all";
+  const serverConfigs = useAtomValue(environmentServerConfigsAtom);
+  const archivedSnapshotEnvIds = archivedSnapshotEnvironmentIds(
+    searchEnvironmentIds,
+    props.searchQuery,
+    searchStatusFilter,
+    (environmentId) => serverConfigs.get(environmentId)?.archivedThreadSearch === true,
+  );
+  const browseArchived = searchStatusFilter === "archived" && props.searchQuery.trim().length < 2;
+  const hasLegacyArchivedSearch =
+    searchStatusFilter === "archived" &&
+    props.searchQuery.trim().length >= 2 &&
+    archivedSnapshotEnvIds.length > 0;
+  const archivedSnapshots = useArchivedThreadSnapshots(archivedSnapshotEnvIds);
   const handleListScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     onFabScroll?.(event);
     // A shrinking result list clamps the offset; keep the pre-search position for the list's remount.
@@ -459,7 +493,19 @@ export function HomeScreen(props: HomeScreenProps) {
     projectRefs: scopedProjectGroup?.projectRefs ?? null,
     query: props.searchQuery,
     selectedThreadKey,
+    statusFilter: searchStatusFilter,
   });
+  const hasArchivedSnapshotEnvs = archivedSnapshotEnvIds.length > 0;
+  const archivedThreadsForList = useMemo(
+    () =>
+      hasArchivedSnapshotEnvs
+        ? mergeArchivedSearchThreads(
+            browseArchived ? [] : archivedSearchThreads,
+            archivedSnapshotThreads(archivedSnapshots.snapshots),
+          )
+        : archivedSearchThreads,
+    [archivedSearchThreads, archivedSnapshots.snapshots, browseArchived, hasArchivedSnapshotEnvs],
+  );
   const handleSettleThread = props.onSettleThread;
   const handleSnoozeThread = props.onSnoozeThread;
   const handleUnsnoozeThread = props.onUnsnoozeThread;
@@ -473,7 +519,7 @@ export function HomeScreen(props: HomeScreenProps) {
   const handleUnsettleThread = props.onUnsettleThread;
   const [noticeClearance, setNoticeClearance] = useState(0);
   const [settledVisibleCount, setSettledVisibleCount] = useState(THREAD_LIST_SETTLED_INITIAL_COUNT);
-  const settledResetKey = `${props.selectedEnvironmentId ?? "all"}:${projectScopeKey ?? "all"}:${props.searchQuery.trim()}`;
+  const settledResetKey = `${props.selectedEnvironmentId ?? "all"}:${projectScopeKey ?? "all"}:${props.searchQuery.trim()}:${searchStatusFilter}`;
   const [lastSettledResetKey, setLastSettledResetKey] = useState(settledResetKey);
   if (lastSettledResetKey !== settledResetKey) {
     setLastSettledResetKey(settledResetKey);
@@ -565,8 +611,9 @@ export function HomeScreen(props: HomeScreenProps) {
     environmentId: props.selectedEnvironmentId,
     projectRefs: scopedProjectGroup === null ? null : scopedProjectGroup.projectRefs,
     searchQuery: props.searchQuery,
+    searchStatusFilter,
     searchMatches: threadSearchMatchByKey,
-    archivedThreads: archivedSearchThreads,
+    archivedThreads: archivedThreadsForList,
     archivedMatchedThreadKeys,
     projectTitleByKey: searchProjectTitleByKey,
     ...(searchEnvironmentLabelById === undefined
@@ -603,7 +650,7 @@ export function HomeScreen(props: HomeScreenProps) {
     onOpenThread(target);
   };
   const visibleThreads = threadListItems.flatMap((item) =>
-    item.type === "list-thread" ? [item.item.thread] : [],
+    item.type === "list-thread" && item.item.thread.archivedAt === null ? [item.item.thread] : [],
   );
   const hasVisibleThreads = visibleThreads.length > 0;
   const { onHasSelectableThreadsChange } = props;
@@ -633,6 +680,8 @@ export function HomeScreen(props: HomeScreenProps) {
   });
   const homeListItems = insertThreadListShelfSpacer(threadListItems);
   const hasAnyThreads =
+    showSearchStatusFilter ||
+    threadListItems.length > 0 ||
     props.threads.some((thread) => thread.archivedAt === null) ||
     props.pendingTasks.length > 0 ||
     threadListLayout.settledCount > 0 ||
@@ -829,6 +878,14 @@ export function HomeScreen(props: HomeScreenProps) {
         />
       );
     }
+    if (item.type === "list-search-section") {
+      return (
+        <ThreadListSectionDivider
+          label={gt({ context: "thread search status filter" })`Archived`}
+          pane={sidebarSurface ? "sidebar" : "screen"}
+        />
+      );
+    }
     const thread = item.item.thread;
     const threadKey = scopedThreadKey(thread.environmentId, thread.id);
     const searchMatchKey = threadSearchMatchKey({
@@ -847,10 +904,10 @@ export function HomeScreen(props: HomeScreenProps) {
         rowLayout={rowLayout}
         pane={sidebarSurface ? "sidebar" : "screen"}
         selected={threadKey === selectedThreadKey}
-        selectionMode={selectionMode}
-        multiSelected={selectedThreadKeys.has(threadKey)}
-        onStartMultiSelect={startSelection}
-        onToggleMultiSelect={toggleSelection}
+        selectionMode={selectionMode && !item.item.archived}
+        multiSelected={!item.item.archived && selectedThreadKeys.has(threadKey)}
+        onStartMultiSelect={item.item.archived ? undefined : startSelection}
+        onToggleMultiSelect={item.item.archived ? undefined : toggleSelection}
         fullSwipeWidth={fullSwipeWidth}
         onNewThreadOnBranch={props.onNewThreadOnBranch}
         thread={thread}
@@ -888,6 +945,7 @@ export function HomeScreen(props: HomeScreenProps) {
         searchMatch={searchMatch}
         // Only rows that show the query get it, so a new one does not render the others.
         searchQuery={searchMatch ? threadSearch.query : ""}
+        showStatusBadge={searchStatusFilter === "all" && hasSearchQuery}
         onSelectThread={selectThread}
         onOpenThreadPullRequests={handleOpenThreadPullRequests}
         onDeleteThread={handleDeleteThread}
@@ -944,6 +1002,7 @@ export function HomeScreen(props: HomeScreenProps) {
     rowPermissionsByEnvironmentId,
     environmentLabelsById,
     searchQuery: props.searchQuery,
+    searchStatusFilter,
     selectedThreadKey,
     selectionMode,
     selectedThreadKeys,
@@ -987,10 +1046,23 @@ export function HomeScreen(props: HomeScreenProps) {
     />
   );
 
+  const searchStatusBar = showSearchStatusFilter ? (
+    <ThreadSearchStatusBar
+      value={searchStatusFilter}
+      onChange={setSearchStatusFilter}
+      className={sidebarSurface ? "px-2 pb-2" : "px-4 pb-2"}
+    />
+  ) : null;
+  const legacyArchivedNotice = hasLegacyArchivedSearch ? (
+    <AppText className="px-4 py-2 text-center text-xs text-foreground-muted">
+      {gt`Archived message search requires a newer server. Matching titles only.`}
+    </AppText>
+  ) : null;
   const recentSearchesOverlay = (
     <RecentSearchList
-      active={Boolean(props.searchActive) && !hasSearchQuery}
+      active={Boolean(props.searchActive) && !hasSearchQuery && searchStatusFilter === "all"}
       onSelect={props.onSearchQueryChange}
+      header={searchStatusBar}
       surface={sidebarSurface ? "drawer" : "screen"}
       contentInsetAdjustmentBehavior="never"
       contentInset={Platform.OS === "ios" ? { top: contentTopInset } : undefined}
@@ -1087,17 +1159,65 @@ export function HomeScreen(props: HomeScreenProps) {
           }
         />
       ) : null}
+      {showSearchStatusFilter ? (
+        <ThreadSearchStatusBar
+          value={searchStatusFilter}
+          onChange={setSearchStatusFilter}
+          className={sidebarSurface ? "px-2 pb-2" : "px-4 pb-2"}
+        />
+      ) : null}
     </>
   );
 
+  const archivedLoadState =
+    searchStatusFilter === "archived"
+      ? resolveArchivedSearchLoadState({
+          browsingArchived: browseArchived,
+          totalEnvCount: searchEnvironmentIds.length,
+          snapshotEnvCount: archivedSnapshotEnvIds.length,
+          snapshotsLoading: archivedSnapshots.isLoading,
+          snapshotsError: archivedSnapshots.error !== null,
+          searchPending: threadSearch.isPending,
+          searchFailed: threadSearch.failed,
+          hasResults: threadListItems.length > 0,
+        })
+      : "idle";
+  const partialArchivedFailure =
+    searchStatusFilter === "archived" &&
+    hasPartialArchivedSearchFailure({
+      browsingArchived: browseArchived,
+      totalEnvCount: searchEnvironmentIds.length,
+      snapshotEnvCount: archivedSnapshotEnvIds.length,
+      snapshotsError: archivedSnapshots.error !== null,
+      searchFailed: threadSearch.failed,
+      hasResults: threadListItems.length > 0,
+    });
   const listEmpty =
-    hasSearchQuery && threadSearch.isPending ? (
+    archivedLoadState === "loading-snapshots" ? (
+      <EmptyState
+        title={gt`Loading archived threads…`}
+        detail={gt`Fetching archived threads from connected environments.`}
+        variant={Platform.OS === "android" ? "plain" : undefined}
+      />
+    ) : archivedLoadState === "failed-snapshots" ? (
+      <EmptyState
+        title={gt`Couldn't load archived threads`}
+        detail={archivedSnapshots.error ?? gt`Couldn't search thread messages`}
+        variant={Platform.OS === "android" ? "plain" : undefined}
+      />
+    ) : archivedLoadState === "failed-search" ? (
+      <EmptyState
+        title={gt`Search failed`}
+        detail={gt`Couldn't search messages for "${{ query: props.searchQuery }}". Change the search to try again.`}
+        variant={Platform.OS === "android" ? "plain" : undefined}
+      />
+    ) : hasSearchQuery && threadSearch.isPending ? (
       <EmptyState
         title={gt`Searching thread messages…`}
         detail={gt`Looking for "${{ query: props.searchQuery }}" in messages.`}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
-    ) : hasSearchQuery && threadSearch.failed ? (
+    ) : hasSearchQuery && searchStatusFilter !== "archived" && threadSearch.failed ? (
       <EmptyState
         title={gt`Search failed`}
         detail={gt`Couldn't search messages for "${{ query: props.searchQuery }}". Change the search to try again.`}
@@ -1106,7 +1226,27 @@ export function HomeScreen(props: HomeScreenProps) {
     ) : hasSearchQuery ? (
       <EmptyState
         title={gt`No results`}
-        detail={gt`No threads matching "${{ query: props.searchQuery }}".`}
+        detail={
+          searchStatusFilter === "active"
+            ? gt`No active threads matching "${{ query: props.searchQuery }}".`
+            : searchStatusFilter === "settled"
+              ? gt`No settled threads matching "${{ query: props.searchQuery }}".`
+              : searchStatusFilter === "archived"
+                ? gt`No archived threads matching "${{ query: props.searchQuery }}".`
+                : gt`No threads matching "${{ query: props.searchQuery }}".`
+        }
+        variant={Platform.OS === "android" ? "plain" : undefined}
+      />
+    ) : searchStatusFilter !== "all" ? (
+      <EmptyState
+        title={
+          searchStatusFilter === "active"
+            ? gt`No active threads`
+            : searchStatusFilter === "settled"
+              ? gt`No settled threads`
+              : gt`No archived threads`
+        }
+        detail={gt`Try another status filter or clear the search.`}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
     ) : scopedProjectGroup !== null ? (
@@ -1134,13 +1274,36 @@ export function HomeScreen(props: HomeScreenProps) {
       <View className={containerClassName}>
         <ScreenContent surface="screen">
           <View className="flex-1">
-            <View
-              className="flex-1 items-center justify-center px-4"
-              style={{ paddingBottom: insets.bottom }}
-            >
-              {listEmpty}
+            {showSearchStatusFilter ? (
+              <ThreadSearchStatusBar
+                value={searchStatusFilter}
+                onChange={setSearchStatusFilter}
+                className="px-4 pt-2"
+              />
+            ) : null}
+            <View className="flex-1">
+              <View
+                className="flex-1 items-center justify-center px-4"
+                style={{ paddingBottom: insets.bottom }}
+              >
+                {listEmpty}
+                {legacyArchivedNotice}
+              </View>
+              <RecentSearchList
+                active={
+                  Boolean(props.searchActive) && !hasSearchQuery && searchStatusFilter === "all"
+                }
+                onSelect={props.onSearchQueryChange}
+                surface={sidebarSurface ? "drawer" : "screen"}
+                contentInsetAdjustmentBehavior="never"
+                contentContainerStyle={{
+                  paddingTop: 8,
+                  paddingBottom: listPaddingBottom,
+                  paddingLeft: contentSideInsets?.left ?? 0,
+                  paddingRight: contentSideInsets?.right ?? 0,
+                }}
+              />
             </View>
-            {recentSearchesOverlay}
           </View>
         </ScreenContent>
         {bottomNotice}
@@ -1187,13 +1350,23 @@ export function HomeScreen(props: HomeScreenProps) {
                 ListHeaderComponentStyle={{ zIndex: 1 }}
                 ListFooterComponent={
                   hasSearchQuery ? (
-                    searchRemainder !== null && threadListItems.length > 0 ? (
-                      <ThreadListSearchRemainderRow
-                        pane={sidebarSurface ? "sidebar" : "screen"}
-                        remainder={searchRemainder}
-                        onShowMore={threadSearch.showMore}
-                      />
-                    ) : null
+                    <>
+                      {searchRemainder !== null && threadListItems.length > 0 ? (
+                        <ThreadListSearchRemainderRow
+                          pane={sidebarSurface ? "sidebar" : "screen"}
+                          remainder={searchRemainder}
+                          onShowMore={threadSearch.showMore}
+                        />
+                      ) : null}
+                      {partialArchivedFailure ? (
+                        <AppText className="px-4 py-2 text-center text-xs text-foreground-muted">
+                          {archivedSnapshots.error !== null
+                            ? gt`Couldn't load archived threads`
+                            : gt`Couldn't search thread messages`}
+                        </AppText>
+                      ) : null}
+                      {legacyArchivedNotice}
+                    </>
                   ) : settledShelfExpanded && threadListLayout.hiddenSettledCount > 0 ? (
                     <ThreadListShowMoreRow
                       pane={sidebarSurface ? "sidebar" : "screen"}

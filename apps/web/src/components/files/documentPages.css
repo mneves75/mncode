@@ -12,6 +12,7 @@ body {
   width: calc(100% - 40px);
   max-width: calc(860px * var(--zoom));
   min-height: calc(100vh - 40px);
+  min-height: calc(100dvh - 40px);
   display: flow-root;
   background: var(--card);
   overflow-wrap: anywhere;
@@ -57,6 +58,10 @@ pre,
 span[data-odf-whitespace],
 p[data-rtf-whitespace] {
   white-space: pre-wrap;
+}
+[data-rtf-caps],
+[data-odf-caps] {
+  text-transform: uppercase;
 }
 [data-odf-normal-weight] {
   font-weight: 400;

@@ -1,6 +1,7 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { type MessageResolver } from "../i18n/messages";
+import { promptLinkRepositoryOf } from "@t3tools/client-runtime/prompt-links";
 import { threadPullRequestLinkMode } from "@t3tools/client-runtime/thread-pull-request-compatibility";
 import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
 
@@ -24,6 +25,7 @@ import {
   getAddProjectInitialQuery,
   githubIncompleteOwnerRepositoryMessage,
   normalizePastedCloneUrl,
+  projectPathWhitespaceMessage,
   addProjectRemoteSourceLabel,
   addProjectRemoteSourcePathHint,
   addProjectRemoteSourceProvider,
@@ -31,7 +33,10 @@ import {
   type AddProjectRemoteSource,
   type AddProjectRemoteSourceReadiness,
 } from "@t3tools/client-runtime/operations/projects";
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import {
+  sourceControlClients,
+  sourceControlProviderName,
+} from "@t3tools/client-runtime/source-control-clients";
 import { connectionStatusText } from "@t3tools/client-runtime/connection";
 import {
   canPreloadBrowsePath,
@@ -126,11 +131,7 @@ import {
   queueWorkspaceFocusFromPalette,
   restoreWorkspaceFocusFromPalette,
 } from "../lib/workspaceFocus";
-import {
-  composerPromptLink,
-  copyPromptLink,
-  promptLinkRepositoryOf,
-} from "./promptLinks/copyPromptLink";
+import { composerPromptLink, copyPromptLink } from "./promptLinks/copyPromptLink";
 import { updateClientSettings, useClientSettings } from "../hooks/useSettings";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { readLocalApi } from "../localApi";
@@ -177,7 +178,10 @@ import {
   waitForProject,
 } from "../state/entities";
 import { visibleLinkedThreads } from "@t3tools/client-runtime/state/threads";
-import { filterSearchableThreads } from "@t3tools/client-runtime/state/thread-search";
+import {
+  filterSearchableThreads,
+  type ThreadSearchStatusFilter,
+} from "@t3tools/client-runtime/state/thread-search";
 import {
   resolveThreadActionProjectRef,
   startNewThreadFromContext,
@@ -192,7 +196,7 @@ import {
   isExplicitRelativeProjectPath,
   isFilesystemBrowseQuery,
   isScratchProject,
-  isUnrepresentablePickedProjectPath,
+  hasUnrepresentableProjectPathWhitespace,
   isUnsupportedWindowsProjectPath,
   resolveProjectPathForDispatch,
 } from "@t3tools/client-runtime/state/projects";
@@ -261,6 +265,7 @@ import {
 } from "./CommandPalette.logic";
 import { resolveEnvironmentOptionLabel } from "./BranchToolbar.logic";
 import { CommandPaletteContent, type PendingInputSelection } from "./CommandPaletteContent";
+import { SearchStatusFilter } from "./SearchStatusFilter";
 import {
   selectCommandPaletteClientSettings,
   useEnvironmentLookups,
@@ -490,6 +495,7 @@ function OpenCommandPaletteDialog(props: {
   const [enteredSearch, setEnteredSearch] = useState<typeof searchState | null>(null);
   const deferredQuery = enteredSearch === searchState ? query : lazyQuery;
   const isActionsOnly = deferredQuery.startsWith(">");
+  const [threadStatusFilter, setThreadStatusFilter] = useState<ThreadSearchStatusFilter>("all");
   const [highlight] = useState(createPaletteHighlight);
   const setHighlightedItemValue = (value: string | null) => highlight.setState({ value });
   const [interactedSearchQuery, setInteractedSearchQuery] = useState<string | null>(null);
@@ -1144,11 +1150,14 @@ function OpenCommandPaletteDialog(props: {
     remainder: threadSearchRemainder,
     leadingMessageValue,
     now: searchNow,
+    hasLegacyArchivedSearch,
+    archivedSearchFailure,
     isSearchPending: isThreadSearchPending,
     isSearchFailed: isThreadSearchFailed,
   } = useCommandPaletteThreadItems({
     activeThread: activeThread ?? null,
     threadSearchQuery,
+    statusFilter: threadStatusFilter,
     hasInteractedWithResults:
       threadSearchQuery.length > 0 && interactedSearchQuery === threadSearchQuery,
   });
@@ -1170,6 +1179,7 @@ function OpenCommandPaletteDialog(props: {
     viewGeneration.current += 1;
     browseNavigation.invalidate();
     setPendingBrowseItemValue(null);
+    setThreadStatusFilter("all");
     dispatchSearch({ type: "push", view });
     highlightClearedRef.current = true;
     setHighlightedItemValue(null);
@@ -1216,6 +1226,9 @@ function OpenCommandPaletteDialog(props: {
       };
     }
     setQuery(resolvedQuery);
+    if (resolvedQuery.startsWith(">") && threadStatusFilter !== "all") {
+      setThreadStatusFilter("all");
+    }
     if (nextQuery === "" && currentView?.initialQuery) {
       popView();
     }
@@ -1729,7 +1742,7 @@ function OpenCommandPaletteDialog(props: {
       icon: <LinkIcon className={ITEM_ICON_CLASS} />,
       run: () => copyPromptLink(plainPromptLink),
     });
-    if (promptLinkRepositoryOf(promptLinkInput.project) !== null) {
+    if (promptLinkRepositoryOf(promptLinkInput.project?.repositoryIdentity) !== null) {
       actionItems.push({
         kind: "action",
         value: "action:copy-prompt-link-with-context",
@@ -2423,6 +2436,7 @@ function OpenCommandPaletteDialog(props: {
           : allThreadItems,
       threadMessageItems: isLinkedThreadSearch ? [] : threadMessageItems,
       archivedThreadItems: isLinkedThreadSearch ? [] : archivedThreadItems,
+      ...(isLinkedThreadSearch ? {} : { threadStatusFilter }),
       ...(isLinkedThreadSearch ? {} : { threadLimit, remainder: threadSearchRemainder }),
       leadingMessageValue,
       now: searchNow,
@@ -2472,14 +2486,13 @@ function OpenCommandPaletteDialog(props: {
   ) => {
     // The trimmed path would name the folder's sibling and open or create the wrong project.
     if (
-      input.pathSource === "picked" &&
-      isUnrepresentablePickedProjectPath(input.rawCwd, input.platform)
+      hasUnrepresentableProjectPathWhitespace(input.rawCwd, input.platform, input.currentProjectCwd)
     ) {
       toastManager.add(
         stackedThreadToast({
           type: "error",
           title: gt`Failed to add project`,
-          description: gt`This folder's name ends in whitespace, which project paths cannot keep. Rename the folder, then choose it again.`,
+          description: messages(projectPathWhitespaceMessage),
         }),
       );
       return;
@@ -2522,11 +2535,7 @@ function OpenCommandPaletteDialog(props: {
     }
   };
 
-  const submitBrowseFolder = async (
-    rawCwd: string,
-    closeProjectView?: () => void,
-    pathSource: "typed" | "picked" = "typed",
-  ) => {
+  const submitBrowseFolder = async (rawCwd: string, closeProjectView?: () => void) => {
     if (!browseEnvironmentId) return;
     if (workspaceFolder !== null) {
       if (workspaceFolderSubmitting.current || !rawCwd.trim()) return;
@@ -2536,6 +2545,16 @@ function OpenCommandPaletteDialog(props: {
         browseEnvironmentPlatform,
       );
       if (path.length === 0) return;
+      if (
+        hasUnrepresentableProjectPathWhitespace(
+          rawCwd,
+          browseEnvironmentPlatform,
+          currentProjectCwdForBrowse,
+        )
+      ) {
+        setWorkspaceFolderError(messages(projectPathWhitespaceMessage));
+        return;
+      }
       const close = closeProjectView ?? captureProjectViewClose();
       const isCurrent = captureProjectViewCurrent();
       workspaceFolderSubmitting.current = true;
@@ -2583,7 +2602,6 @@ function OpenCommandPaletteDialog(props: {
         rawCwd,
         platform: browseEnvironmentPlatform,
         currentProjectCwd: currentProjectCwdForBrowse,
-        pathSource,
       },
       closeProjectView,
     );
@@ -2755,7 +2773,8 @@ function OpenCommandPaletteDialog(props: {
       return;
     }
 
-    const rawDestination = (destinationPathInput ?? query).trim();
+    const destinationInput = destinationPathInput ?? query;
+    const rawDestination = destinationInput.trim();
     if (
       !readEnvironmentScope(addProjectCloneFlow.environmentId, AuthSourceControlWriteScope) ||
       !readEnvironmentScope(addProjectCloneFlow.environmentId, AuthOrchestrationOperateScope)
@@ -2788,6 +2807,23 @@ function OpenCommandPaletteDialog(props: {
           type: "error",
           title: gt`Clone failed`,
           description: gt`Relative paths require an active project.`,
+        }),
+      );
+      return;
+    }
+
+    if (
+      hasUnrepresentableProjectPathWhitespace(
+        destinationInput,
+        browseEnvironmentPlatform,
+        currentProjectCwdForBrowse,
+      )
+    ) {
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title: gt`Clone failed`,
+          description: messages(projectPathWhitespaceMessage),
         }),
       );
       return;
@@ -3024,12 +3060,12 @@ function OpenCommandPaletteDialog(props: {
                 title:
                   newProjectPublishTargets.length > 1
                     ? gt`Create private repository`
-                    : gt`Create private repository on ${{ host: newProjectPublishTarget.definition.label }}`,
+                    : gt`Create private repository on ${{ host: sourceControlProviderName(newProjectPublishTarget.definition.kind) }}`,
                 description:
                   newProjectName.length > 0
                     ? getNewProjectRepository(newProjectPublishTarget, newProjectPathPreview)
                     : (newProjectPublishTarget.owner ??
-                      gt`Your ${{ host: newProjectPublishTarget.definition.label }} account`),
+                      gt`Your ${{ host: sourceControlProviderName(newProjectPublishTarget.definition.kind) }} account`),
                 icon: sourceControlHostIcon(newProjectPublishTarget.definition, ITEM_ICON_CLASS),
                 titleTrailingContent: (
                   <span className="ms-auto flex items-center gap-2">
@@ -3210,8 +3246,11 @@ function OpenCommandPaletteDialog(props: {
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
     const highlightedItemValue = highlight.getState().value;
-    if (event.key === "Enter" && (event.nativeEvent.isComposing || event.keyCode === 229)) {
-      // Confirming an IME candidate must not submit a path or select a row.
+    const composing = event.nativeEvent.isComposing || event.keyCode === 229;
+    if (event.key === "Enter" && (event.repeat || composing)) {
+      // Confirming an IME candidate must not submit a path or select a row, and a held Enter must
+      // not accept the next step, such as the proposed clone destination.
+      if (!composing) event.preventDefault();
       (event as typeof event & { preventBaseUIHandler?: () => void }).preventBaseUIHandler?.();
       return;
     }
@@ -3531,7 +3570,6 @@ function OpenCommandPaletteDialog(props: {
           rawCwd: selection.linuxPath,
           platform: "Linux",
           currentProjectCwd: null,
-          pathSource: "picked",
         },
         closeProjectView,
       );
@@ -3547,7 +3585,7 @@ function OpenCommandPaletteDialog(props: {
       );
       return;
     }
-    await submitBrowseFolder(pickedPath, closeProjectView, "picked");
+    await submitBrowseFolder(pickedPath, closeProjectView);
   };
 
   const submitButtonId = useId();
@@ -3648,6 +3686,19 @@ function OpenCommandPaletteDialog(props: {
     <span className="text-muted-foreground text-xs">
       <T>Searching messages…</T>
     </span>
+  ) : archivedSearchFailure !== null &&
+    !isLinkedThreadSearch &&
+    !isBrowsing &&
+    resultRows.rows.length > 0 ? (
+    <span className="text-muted-foreground text-xs">
+      {archivedSearchFailure === "snapshots"
+        ? gt`Couldn't load archived threads`
+        : gt`Couldn't search thread messages.`}
+    </span>
+  ) : hasLegacyArchivedSearch && !isLinkedThreadSearch && !isBrowsing ? (
+    <span className="text-muted-foreground text-xs">
+      <T>Archived message search requires a newer server. Matching titles only.</T>
+    </span>
   ) : null;
 
   return (
@@ -3738,6 +3789,23 @@ function OpenCommandPaletteDialog(props: {
           {workspaceFolderError}
         </div>
       ) : null}
+      {!isSubmenu &&
+      !isBrowsing &&
+      !isActionsOnly &&
+      !isLinkedThreadSearch &&
+      newProjectFlow === null &&
+      addProjectCloneFlow === null &&
+      workspaceFolder === null ? (
+        <SearchStatusFilter
+          className="border-b border-border/60 px-3 py-1.5"
+          value={threadStatusFilter}
+          onChange={(next) => {
+            setThreadStatusFilter(next);
+            clearTypedHighlight();
+            markSearchInteracted();
+          }}
+        />
+      ) : null}
       {browseAccessError ? (
         <div role="alert" className="px-4 py-3 text-sm text-muted-foreground">
           {browseAccessError}
@@ -3781,7 +3849,12 @@ function OpenCommandPaletteDialog(props: {
                   : isThreadSearchPending
                     ? { emptyStateMessage: gt`Searching thread messages…` }
                     : isThreadSearchFailed
-                      ? { emptyStateMessage: gt`Couldn't search thread messages.` }
+                      ? {
+                          emptyStateMessage:
+                            archivedSearchFailure === "snapshots"
+                              ? gt`Couldn't load archived threads`
+                              : gt`Couldn't search thread messages.`,
+                        }
                       : {})}
         />
       </CommandPaletteThreadQueryContext>

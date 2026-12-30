@@ -23,6 +23,8 @@ import * as Toolkit from "effect/ai/Toolkit";
 
 import * as AgentProfileService from "../../../agentProfiles/AgentProfileService.ts";
 import * as AttentionProjectionService from "../../../attention/AttentionProjectionService.ts";
+import * as BotMemoryService from "../../../bots/BotMemoryService.ts";
+import * as BotStore from "../../../bots/BotStore.ts";
 import * as McpAuditStore from "../../../mcpGovernance/McpAuditStore.ts";
 import * as AgentMemoryService from "../../../memory/AgentMemoryService.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
@@ -103,6 +105,8 @@ const MemoryFindTool = Tool.make("memory_find", {
   dependencies: [
     McpInvocationContext.McpInvocationContext,
     AgentMemoryService.AgentMemoryService,
+    BotMemoryService.BotMemoryService,
+    BotStore.BotStore,
     ThreadManagementService.ThreadManagementService,
   ],
 })
@@ -117,6 +121,8 @@ const MemoryNoteTool = Tool.make("memory_note", {
   dependencies: [
     McpInvocationContext.McpInvocationContext,
     AgentMemoryService.AgentMemoryService,
+    BotMemoryService.BotMemoryService,
+    BotStore.BotStore,
     ThreadManagementService.ThreadManagementService,
   ],
 })
@@ -131,6 +137,8 @@ const MemoryRetractTool = Tool.make("memory_retract", {
   dependencies: [
     McpInvocationContext.McpInvocationContext,
     AgentMemoryService.AgentMemoryService,
+    BotMemoryService.BotMemoryService,
+    BotStore.BotStore,
     ThreadManagementService.ThreadManagementService,
   ],
 })
@@ -145,6 +153,8 @@ const MemoryRestoreTool = Tool.make("memory_restore", {
   dependencies: [
     McpInvocationContext.McpInvocationContext,
     AgentMemoryService.AgentMemoryService,
+    BotMemoryService.BotMemoryService,
+    BotStore.BotStore,
     ThreadManagementService.ThreadManagementService,
   ],
 })

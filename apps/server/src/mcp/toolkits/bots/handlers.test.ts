@@ -1,11 +1,12 @@
 import { assert, describe, it } from "@effect/vitest";
-import { EnvironmentId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { BotId, EnvironmentId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -28,6 +29,7 @@ import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as McpToolAccessTestkit from "../../McpToolAccess.testkit.ts";
+import { advertisedJsonSchema } from "../../advertisedJsonSchema.ts";
 import * as BotsHandlers from "./handlers.ts";
 import { BotsToolkit } from "./tools.ts";
 
@@ -177,6 +179,106 @@ const threadCallerScope = (
 });
 
 describe("Bots MCP toolkit adversarial security guards (B-01, B-02, B-03)", () => {
+  it.live.skipIf(HostProcess.Platform.defaultValue() === "win32")(
+    "binds Relembra to a directly linked bot and keeps automatic turns read-only",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const dir = yield* fs.makeTempDirectoryScoped();
+        const project = ProjectId.make("project:mcp-test");
+        const main = ThreadId.make("selected-main");
+        const child = ThreadId.make("child");
+        const botId = BotId.make("selected");
+        const binary = dir + "/fixture-cli";
+        yield* fs.writeFileString(
+          binary,
+          `#!/bin/sh
+case "$*" in
+ "handoff --help") echo RELEMBRA_HANDOFF_KEY; exit 0 ;;
+ "handoff save"*) test "$(cat)" = scoped-marker || exit 1 ;;
+ "handoff resume"*) ;;
+ *) exit 1 ;;
+esac
+echo '{"ok":true,"data":{"text":"scoped-marker"}}'
+`,
+          { mode: 0o700 },
+        );
+        yield* Effect.gen(function* () {
+          yield* runMncodeMigrations();
+          const store = yield* BotStore.BotStore;
+          const bots = yield* BotService.BotService;
+          const bot = yield* bots.create({
+            name: "Worker",
+            rolePrompt: "Read the summary",
+            assignedProjectIds: [project],
+          });
+          const record = yield* store.getBot(bot.id);
+          assert.isNotNull(record);
+          const selected = { ...record!, id: botId, handle: "selected" };
+          yield* store.upsertBot(selected);
+          yield* store.linkThread({
+            threadId: main,
+            botId,
+            kind: "main",
+            parentThreadId: null,
+            createdAt: bot.createdAt,
+          });
+          const direct = threadCallerScope(main);
+          const read = { action: "handoff_resume" };
+          const write = { action: "handoff_save", text: "scoped-marker" };
+          const automated = { createdBy: "system", creationSource: "server" } as const;
+          const blocked = (payload: unknown) =>
+            assert.equal((payload as { code: string }).code, "invalid_request");
+          blocked(yield* callBotTool("relembra_read", read, threadCallerScope(child)));
+          blocked(
+            yield* callBotTool("relembra_read", read, threadCallerScope(ThreadId.make("unlinked"))),
+          );
+          blocked(yield* callBotTool("relembra_write", write, direct, "full-access", automated));
+          blocked(
+            yield* callBotTool(
+              "bot_memory_write",
+              {
+                botId,
+                relativePath: "playbooks/routine.md",
+                content: "scoped-marker",
+              },
+              direct,
+            ),
+          );
+          blocked(
+            yield* callBotTool(
+              "relembra_write",
+              { action: "note", text: "sk-" + "z".repeat(20) },
+              direct,
+            ),
+          );
+          assert.include(
+            String(yield* callBotTool("relembra_write", write, direct)),
+            "scoped-marker",
+          );
+          assert.include(
+            String(yield* callBotTool("relembra_read", read, direct, "full-access", automated)),
+            "scoped-marker",
+          );
+          yield* store.upsertBot({ ...selected, assignedProjectIds: [ProjectId.make("another")] });
+          blocked(yield* callBotTool("relembra_read", read, direct));
+        }).pipe(
+          Effect.provide(
+            makeServerLayer(dir, [project], new Map([[child, main]])).pipe(
+              Layer.provide(
+                ConfigProvider.layer(
+                  ConfigProvider.fromUnknown({
+                    MNCODE_RELEMBRA_BOT_IDS: botId,
+                    MNCODE_RELEMBRA_BIN: binary,
+                  }),
+                ),
+              ),
+            ),
+          ),
+        );
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
   it.effect(
     "blocks routine/handoff origin laundering, cross-bot tampering, IDENTITY.md writes, spoofed handoffs, and read-only silent suppression",
     () =>
@@ -602,6 +704,141 @@ describe("Bots MCP toolkit adversarial security guards (B-01, B-02, B-03)", () =
               threadCallerScope(ThreadId.make("t-shell-error")),
             )) as { code?: string };
             assert.equal(lookupErrRead.code, "invalid_request");
+
+            // useWorkerAgents=false hard-blocks bot_handoff_create and bot_spawn_thread.
+            yield* bots.update({ botId: workerA.id, useWorkerAgents: false });
+            const blockedSpawn = (yield* callBotTool(
+              "bot_spawn_thread",
+              { botId: workerA.id, projectId: projA, title: "Child" },
+              threadCallerScope(ThreadId.make("t-worker-a-main")),
+            )) as { code?: string };
+            assert.equal(blockedSpawn.code, "capability_denied");
+            const blockedHandoff = (yield* callBotTool(
+              "bot_handoff_create",
+              {
+                fromBotId: workerA.id,
+                toBotIdOrHandle: workerB.handle,
+                sourceThreadId: ThreadId.make("t-worker-a-main"),
+                prompt: "Delegate this",
+              },
+              threadCallerScope(ThreadId.make("t-worker-a-main")),
+            )) as { code?: string };
+            assert.equal(blockedHandoff.code, "capability_denied");
+
+            // C2: bot_work_spawn and bot_room_create enforce origin, self-bot, and useWorkerAgents guards.
+            const blockedWorkDisabled = (yield* callBotTool(
+              "bot_work_spawn",
+              {
+                botId: workerA.id,
+                parentThreadId: ThreadId.make("t-worker-a-main"),
+                projectId: projA,
+                title: "Worker",
+                prompt: "Do work",
+              },
+              threadCallerScope(ThreadId.make("t-worker-a-main")),
+            )) as { code?: string };
+            assert.equal(blockedWorkDisabled.code, "capability_denied");
+
+            const blockedWorkCrossBot = (yield* callBotTool(
+              "bot_work_spawn",
+              {
+                botId: workerB.id,
+                parentThreadId: ThreadId.make("t-worker-a-main"),
+                projectId: projA,
+                title: "Worker",
+                prompt: "Do work",
+              },
+              threadCallerScope(ThreadId.make("t-worker-a-main")),
+            )) as { code?: string };
+            assert.equal(blockedWorkCrossBot.code, "invalid_request");
+
+            const blockedWorkRoutine = (yield* callBotTool(
+              "bot_work_spawn",
+              {
+                botId: hatch.id,
+                parentThreadId: ThreadId.make("t-hatch-routine"),
+                projectId: projA,
+                title: "Worker",
+                prompt: "Do work",
+              },
+              threadCallerScope(ThreadId.make("t-hatch-routine")),
+            )) as { code?: string };
+            assert.equal(blockedWorkRoutine.code, "invalid_request");
+
+            const blockedRoomCrossBot = (yield* callBotTool(
+              "bot_room_create",
+              { name: "Cross", leadBotId: workerB.id },
+              threadCallerScope(ThreadId.make("t-worker-a-main")),
+            )) as { code?: string };
+            assert.equal(blockedRoomCrossBot.code, "invalid_request");
+
+            const blockedRoomRoutine = (yield* callBotTool(
+              "bot_room_create",
+              { name: "Routine", leadBotId: hatch.id },
+              threadCallerScope(ThreadId.make("t-hatch-routine")),
+            )) as { code?: string };
+            assert.equal(blockedRoomRoutine.code, "invalid_request");
+
+            // N2: setting gateScript via routines_upsert requires full-access runtime mode.
+            const blockedGateScript = (yield* callBotTool(
+              "bot_manage",
+              {
+                action: "routines_upsert",
+                botId: hatch.id,
+                title: "Gated",
+                prompt: "Check",
+                projectId: projA,
+                schedule: { type: "interval", everyMs: 60 * 60_000 },
+                gateScript: "echo hi",
+              },
+              {
+                ...threadCallerScope(ThreadId.make("t-user-approval")),
+                runtimeModeCeiling: "approval-required",
+              },
+            )) as { code?: string };
+            assert.equal(blockedGateScript.code, "capability_denied");
+
+            // bot_create must forward explicit execution controls rather than dropping them.
+            const createdDirect = (yield* callBotTool(
+              "bot_create",
+              {
+                name: "Direct Created Bot",
+                rolePrompt: "Work directly.",
+                assignedProjectIds: [projA],
+                useWorkerAgents: false,
+                trackTasksAndQuestions: false,
+                approvedByUser: true,
+              },
+              threadCallerScope(humanThreadId),
+            )) as { id?: string; code?: string };
+            assert.isUndefined(createdDirect.code);
+            assert.isDefined(createdDirect.id);
+            const persistedDirect = yield* bots.get(BotId.make(createdDirect.id!));
+            assert.equal(persistedDirect.useWorkerAgents, false);
+            assert.equal(persistedDirect.trackTasksAndQuestions, false);
+
+            // bot_update advertised MCP schema must keep null so agents know how to reset to Default.
+            const updateSchema = advertisedJsonSchema(BotsToolkit.tools.bot_update) as {
+              properties?: Record<
+                string,
+                { type?: string | ReadonlyArray<string>; anyOf?: ReadonlyArray<{ type?: string }> }
+              >;
+            };
+            const acceptsNull = (
+              prop:
+                | {
+                    type?: string | ReadonlyArray<string>;
+                    anyOf?: ReadonlyArray<{ type?: string }>;
+                  }
+                | undefined,
+            ) => {
+              if (!prop) return false;
+              if (prop.type === "null") return true;
+              if (Array.isArray(prop.type) && prop.type.includes("null")) return true;
+              return prop.anyOf?.some((branch) => branch.type === "null") ?? false;
+            };
+            assert.isTrue(acceptsNull(updateSchema.properties?.useWorkerAgents));
+            assert.isTrue(acceptsNull(updateSchema.properties?.trackTasksAndQuestions));
           }).pipe(
             Effect.provide(
               makeServerLayer(

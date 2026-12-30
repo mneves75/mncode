@@ -24,6 +24,14 @@ nonisolated struct T3IntentCatalog: Codable, Sendable {
     var environmentLabel: String
   }
 
+  struct Bot: Codable, Sendable {
+    var environmentId: String
+    var botId: String
+    var handle: String
+    var name: String
+    var environmentLabel: String
+  }
+
   /// Agent status across environments, computed by the app from its thread list.
   struct Agents: Codable, Sendable {
     var needYou: [String] = []
@@ -36,6 +44,7 @@ nonisolated struct T3IntentCatalog: Codable, Sendable {
   var threads: [Thread] = []
   var projects: [Project] = []
   var scheduledTasks: [ScheduledTask] = []
+  var bots: [Bot] = []
 
   static let appGroup = "group.com.t3tools.nitrotrial"
   static let storageKey = "t3.intents.catalog"

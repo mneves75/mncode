@@ -23,6 +23,7 @@ import {
   type OrchestrationV2Run,
   OrchestrationV2RuntimeRequest,
   OrchestrationV2Subagent,
+  type OrchestrationV2PendingBackgroundTask,
   type OrchestrationV2TurnItem,
   isOrchestrationV2WorkActive,
 } from "@t3tools/contracts/orchestrationV2";
@@ -72,6 +73,7 @@ import {
   type McpProviderSessionTools,
 } from "@t3tools/provider-core/server/mcpSession";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { latestExecutedRun } from "@t3tools/shared/orchestrationV2ThreadError";
 import { isNetworkPath } from "@t3tools/shared/path";
 import * as CommandRelay from "../mcp/CommandRelay.ts";
 import * as McpGateway from "../mcp/McpGateway.ts";
@@ -94,6 +96,8 @@ import {
   cancelledTurnItemWork,
   latestStartedRun,
   mergeRestartCancelledBackgroundWork,
+  rosterTaskOfItem,
+  withRosterTask,
 } from "./RestartBackgroundNote.ts";
 import * as CommandOutputHub from "./CommandOutputHub.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
@@ -344,7 +348,7 @@ export interface ProviderSessionManagerV2Shape {
   }) => Effect.Effect<void, ProviderSessionManagerV2Error>;
   /**
    * Holds the session busy for the run's turn while `effect` runs, so a start still waiting on
-   * its checkpoint baseline is not released as idle.
+   * its native fork or checkpoint baseline is not released as idle.
    */
   readonly holdForTurnStart: <A, E, R>(
     input: {
@@ -393,6 +397,14 @@ export interface ProviderSessionManagerV2Shape {
   readonly subscribePromptSuggestion: (
     threadId: ThreadId,
   ) => Stream.Stream<OrchestrationV2PromptSuggestion>;
+  readonly hasNativePromptSuggestion: (threadId: ThreadId, runId: RunId) => Effect.Effect<boolean>;
+  readonly clearPromptSuggestion: (threadId: ThreadId) => Effect.Effect<void>;
+  readonly publishPromptSuggestion: (input: {
+    readonly threadId: ThreadId;
+    readonly runId: RunId;
+    readonly text: string;
+    readonly onlyIfMissing?: boolean;
+  }) => Effect.Effect<void>;
 }
 
 export class ProviderSessionManagerV2 extends Context.Service<
@@ -606,6 +618,108 @@ export const layerWithOptions = (
       const promptSuggestionStore = yield* SubscriptionRef.make<
         ReadonlyMap<ThreadId, NonNullable<OrchestrationV2PromptSuggestion>>
       >(new Map());
+      const promptSuggestionLock = yield* KeyedLock.make<ThreadId>();
+      const isActivePromptSuggestionRunStatus = (status: OrchestrationV2Run["status"]) =>
+        status === "preparing" ||
+        status === "starting" ||
+        status === "running" ||
+        status === "waiting";
+      const isPromptSuggestionRunCurrent = (
+        threadId: ThreadId,
+        runId: RunId,
+        allowActive: boolean,
+      ) =>
+        projectionStore.getThreadRecords(threadId, ["runs"]).pipe(
+          Effect.map(({ thread, runs }) => {
+            if (thread.deletedAt !== null || thread.archivedAt !== null) return false;
+            const latest = latestExecutedRun(
+              runs.filter((candidate) => candidate.status !== "rolled_back"),
+            );
+            if (latest === null || latest.id !== runId) return false;
+            return (
+              latest.status === "completed" ||
+              (allowActive && isActivePromptSuggestionRunStatus(latest.status))
+            );
+          }),
+          Effect.orElseSucceed(() => false),
+        );
+      // Records native updates (including empty withdrawals) so fallback never overwrites them.
+      const nativePromptSuggestionRunByThread = new Map<ThreadId, RunId>();
+      const recordNativePromptSuggestion = (threadId: ThreadId, runId: RunId) => {
+        nativePromptSuggestionRunByThread.delete(threadId);
+        nativePromptSuggestionRunByThread.set(threadId, runId);
+        for (const existingThreadId of nativePromptSuggestionRunByThread.keys()) {
+          if (nativePromptSuggestionRunByThread.size <= MAX_PROMPT_SUGGESTIONS) break;
+          nativePromptSuggestionRunByThread.delete(existingThreadId);
+        }
+      };
+      const setPromptSuggestion = (threadId: ThreadId, runId: RunId, text: string) =>
+        SubscriptionRef.update(promptSuggestionStore, (current) => {
+          const next = new Map(current);
+          next.delete(threadId);
+          if (text === "") return next;
+          next.set(threadId, { runId, text });
+          for (const existingThreadId of next.keys()) {
+            if (next.size <= MAX_PROMPT_SUGGESTIONS) break;
+            next.delete(existingThreadId);
+          }
+          return next;
+        });
+      const applyNativePromptSuggestion = (threadId: ThreadId, runId: RunId, text: string) =>
+        promptSuggestionLock.withLock(
+          threadId,
+          Effect.gen(function* () {
+            if (!(yield* isPromptSuggestionRunCurrent(threadId, runId, true))) return;
+            recordNativePromptSuggestion(threadId, runId);
+            yield* setPromptSuggestion(threadId, runId, text);
+          }),
+        );
+      const publishFallbackPromptSuggestion = (input: {
+        readonly threadId: ThreadId;
+        readonly runId: RunId;
+        readonly text: string;
+        readonly onlyIfMissing?: boolean;
+      }) =>
+        promptSuggestionLock.withLock(
+          input.threadId,
+          Effect.gen(function* () {
+            if (!(yield* isPromptSuggestionRunCurrent(input.threadId, input.runId, false))) return;
+            yield* SubscriptionRef.update(promptSuggestionStore, (current) => {
+              if (
+                input.onlyIfMissing === true &&
+                (nativePromptSuggestionRunByThread.get(input.threadId) === input.runId ||
+                  current.get(input.threadId)?.runId === input.runId)
+              ) {
+                return current;
+              }
+              const next = new Map(current);
+              next.delete(input.threadId);
+              if (input.text === "") return next;
+              next.set(input.threadId, { runId: input.runId, text: input.text });
+              for (const existingThreadId of next.keys()) {
+                if (next.size <= MAX_PROMPT_SUGGESTIONS) break;
+                next.delete(existingThreadId);
+              }
+              return next;
+            });
+          }),
+        );
+      const clearPromptSuggestion = (threadId: ThreadId) =>
+        promptSuggestionLock.withLock(
+          threadId,
+          Effect.sync(() => {
+            nativePromptSuggestionRunByThread.delete(threadId);
+          }).pipe(
+            Effect.andThen(
+              SubscriptionRef.update(promptSuggestionStore, (current) => {
+                if (!current.has(threadId)) return current;
+                const next = new Map(current);
+                next.delete(threadId);
+                return next;
+              }),
+            ),
+          ),
+        );
       const idAllocator = yield* IdAllocator.IdAllocatorV2;
       const providerEventIngestor = yield* ProviderEventIngestor.ProviderEventIngestorV2;
       const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
@@ -829,6 +943,21 @@ export const layerWithOptions = (
           if (ready === "update") update = undefined;
         } while ((yield* check) === "retry");
       });
+      const readDelegatedTaskWait = Effect.fn("ProviderSessionManager.readDelegatedTaskWait")(
+        function* (threadId: ThreadId) {
+          const { thread, subagents } = yield* projectionStore.getThreadRecords(
+            threadId,
+            ["subagents"],
+            { subagentStatuses: ACTIVE_SUBAGENT_STATUSES },
+          );
+          const runIds = subagents.flatMap((task) =>
+            task.origin === "app_owned" && task.runId !== null ? [task.runId] : [],
+          );
+          if (runIds.length === 0) return { thread, waiting: false };
+          const { runs } = yield* projectionStore.getThreadRecords(threadId, ["runs"], { runIds });
+          return { thread, waiting: delegatedTaskWillWake({ thread, runs, subagents }) };
+        },
+      );
       const maxIdlePinMs = Math.max(0, options.maxIdlePinMs ?? DEFAULT_MAX_IDLE_PIN_MS);
       interface PreparedMcpCredential {
         readonly mcpCredentialId: string | undefined;
@@ -1087,20 +1216,8 @@ export const layerWithOptions = (
                 const agentEnds = [
                   ...(agentPullRequestEnds.byThread.get(threadId)?.values() ?? []),
                 ];
-                const { thread, subagents } = yield* projectionStore.getThreadRecords(
-                  threadId,
-                  ["subagents"],
-                  { subagentStatuses: ACTIVE_SUBAGENT_STATUSES },
-                );
-                const runIds = subagents.flatMap((task) =>
-                  task.origin === "app_owned" && task.runId !== null ? [task.runId] : [],
-                );
-                if (runIds.length > 0) {
-                  const { runs } = yield* projectionStore.getThreadRecords(threadId, ["runs"], {
-                    runIds,
-                  });
-                  if (delegatedTaskWillWake({ thread, runs, subagents })) return true;
-                }
+                const { thread, waiting } = yield* readDelegatedTaskWait(threadId);
+                if (waiting) return true;
                 if (thread.archivedAt !== null || thread.deletedAt !== null) return false;
                 const watches = threadPullRequestsOf(thread).flatMap((link) =>
                   link.watch !== undefined &&
@@ -1899,18 +2016,24 @@ export const layerWithOptions = (
           );
           // Either this release or the run's consumer ended it; a late completion means it finished.
           const lostItemIds = new Set(lostItems.map((item) => item.id));
+          const coveredTasks = new Set<OrchestrationV2PendingBackgroundTask>();
+          const lostItemWork = turnItems.flatMap((item) => {
+            const work = lostItemIds.has(item.id) ? cancelledTurnItemWork(item) : undefined;
+            const providerThreadId = awaitingProviderThreadId(item, runs);
+            if (work === undefined || providerThreadId == null) return [];
+            const task = rosterTaskOfItem(item, lostTasks);
+            // A subagent's shell also stands for the subagent that waits on it.
+            if (task !== undefined && task.parentTaskId === undefined) coveredTasks.add(task);
+            return [{ providerThreadId, work: withRosterTask(work, task) }];
+          });
           const lost = [
-            ...lostTasks.map((task) => ({
-              providerThreadId: released.providerThreadId,
-              work: cancelledRosterTaskWork(task),
-            })),
-            ...turnItems.flatMap((item) => {
-              const work = lostItemIds.has(item.id) ? cancelledTurnItemWork(item) : undefined;
-              const providerThreadId = awaitingProviderThreadId(item, runs);
-              return work === undefined || providerThreadId == null
-                ? []
-                : [{ providerThreadId, work }];
-            }),
+            ...lostTasks
+              .filter((task) => !coveredTasks.has(task))
+              .map((task) => ({
+                providerThreadId: released.providerThreadId,
+                work: cancelledRosterTaskWork(task),
+              })),
+            ...lostItemWork,
           ];
           const workByRun = new Map<RunId, { run: OrchestrationV2Run; work: Array<Work> }>();
           for (const { providerThreadId, work } of lost) {
@@ -2310,7 +2433,18 @@ export const layerWithOptions = (
                   Effect.map((child) => child === "awaiting_delivery"),
                 ),
               ),
-            );
+            ) ||
+            // agy resumed in a new process tells the agent that a restart stopped its subagents.
+            // Runtimes without their own idle time still close, so waiting parents free memory.
+            (probedRuntime.idleTimeoutMs !== undefined &&
+              Option.isSome(
+                yield* Effect.findFirst(entry.attachedThreadIds, (threadId) =>
+                  readDelegatedTaskWait(threadId).pipe(
+                    Effect.map(({ waiting }) => waiting),
+                    Effect.orElseSucceed(() => false),
+                  ),
+                ),
+              ));
           if (hasPendingWork) {
             const now = yield* Clock.currentTimeMillis;
             const pinnedSinceMs = entry.pinnedSinceMs ?? now;
@@ -3893,20 +4027,11 @@ export const layerWithOptions = (
               );
             }
             if (nativeEvent.type === "prompt_suggestion.updated") {
-              return SubscriptionRef.update(promptSuggestionStore, (current) => {
-                const next = new Map(current);
-                next.delete(nativeEvent.threadId);
-                if (nativeEvent.text === "") return next;
-                next.set(nativeEvent.threadId, {
-                  runId: nativeEvent.runId,
-                  text: nativeEvent.text,
-                });
-                for (const threadId of next.keys()) {
-                  if (next.size <= MAX_PROMPT_SUGGESTIONS) break;
-                  next.delete(threadId);
-                }
-                return next;
-              });
+              return applyNativePromptSuggestion(
+                nativeEvent.threadId,
+                nativeEvent.runId,
+                nativeEvent.text,
+              );
             }
             const tracked = retryStalls.track(nativeEvent);
             const event = tracked.event;
@@ -4887,12 +5012,18 @@ export const layerWithOptions = (
               suggestion === null
                 ? Effect.succeed(null)
                 : projectionStore.getThread(threadId).pipe(
-                    Effect.map((thread) => (thread.deletedAt === null ? suggestion : null)),
+                    Effect.map((thread) =>
+                      thread.deletedAt === null && thread.archivedAt === null ? suggestion : null,
+                    ),
                     Effect.orElseSucceed(() => null),
                   ),
             ),
             Stream.changes,
           ),
+        hasNativePromptSuggestion: (threadId, runId) =>
+          Effect.sync(() => nativePromptSuggestionRunByThread.get(threadId) === runId),
+        clearPromptSuggestion,
+        publishPromptSuggestion: publishFallbackPromptSuggestion,
       } satisfies ProviderSessionManagerV2Shape);
     }),
   );

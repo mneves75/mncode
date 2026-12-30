@@ -1,5 +1,9 @@
-import { ThreadId, type BotId } from "@t3tools/contracts/baseSchemas";
-import type { BotOperationError, BotRoutineSummary } from "@t3tools/contracts/bots";
+import { type BotId } from "@t3tools/contracts/baseSchemas";
+import {
+  resolveBotExecutionControls,
+  type BotOperationError,
+  type BotRoutineSummary,
+} from "@t3tools/contracts/bots";
 import type {
   OrchestrationV2ConversationMessage,
   OrchestrationV2Run,
@@ -15,9 +19,13 @@ import * as BotEventRouter from "../../../bots/BotEventRouter.ts";
 import type { BotFactoryCaller, BotMutationOrigin } from "../../../bots/BotFactoryPolicy.ts";
 import * as BotHandoffService from "../../../bots/BotHandoffService.ts";
 import * as BotMemoryService from "../../../bots/BotMemoryService.ts";
+import * as BotRoomService from "../../../bots/BotRoomService.ts";
 import * as BotService from "../../../bots/BotService.ts";
 import * as BotStore from "../../../bots/BotStore.ts";
-import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
+import * as BotWorkService from "../../../bots/BotWorkService.ts";
+import * as Relembra from "../../../bots/Relembra.ts";
+import { detectSecretPattern } from "../../../memory/AgentMemoryService.ts";
+import { resolveBotOrigin } from "../../botOrigin.ts";
 import * as ProjectStore from "../../../orchestration-v2/ProjectStore.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -53,73 +61,6 @@ const mapMemoryError = (error: BotMemoryService.BotMemoryError): OrchestratorMcp
 const mapStoreError = (error: BotStore.BotStoreError): OrchestratorMcpFailure =>
   new OrchestratorMcpFailure({ code: "orchestration_error", message: error.message });
 
-const MAX_LINEAGE_DEPTH = 16;
-
-const resolveThreadOriginFromLineage = Effect.fn("botsMcp.resolveThreadOriginFromLineage")(
-  function* (
-    store: BotStore.BotStore["Service"],
-    orchestratorOpt: Option.Option<Orchestrator.OrchestratorV2["Service"]>,
-    threadId: ThreadId | undefined,
-  ) {
-    if (threadId === undefined) {
-      return { origin: "human_thread" as BotMutationOrigin, threadLink: null };
-    }
-    let inheritedLink = yield* store.getThreadLink(threadId);
-    let currentThreadId: ThreadId | null = threadId;
-    let currentLink = inheritedLink;
-    let origin: BotMutationOrigin = "human_thread";
-    const visited = new Set<ThreadId>([threadId]);
-    let reachedRoot = false;
-
-    for (let step = 0; step < MAX_LINEAGE_DEPTH && currentThreadId !== null; step += 1) {
-      if (currentLink !== null) {
-        if (inheritedLink === null) {
-          inheritedLink = currentLink;
-        }
-        if (currentLink.kind === "routine") {
-          origin = "routine_run";
-          reachedRoot = true;
-          break;
-        }
-        if (currentLink.kind === "handoff") {
-          origin = "bot_handoff";
-        }
-      }
-
-      let nextParentId: ThreadId | null = currentLink?.parentThreadId ?? null;
-      if (nextParentId === null && Option.isSome(orchestratorOpt)) {
-        const lookupId: ThreadId = currentThreadId;
-        const shellResult = yield* orchestratorOpt.value
-          .getThreadShell(lookupId)
-          .pipe(Effect.result);
-        // Treat orchestrator lookup failures or missing shells as indeterminate lineage (fail closed),
-        // never as a confirmed root human thread.
-        if (shellResult._tag === "Failure" || shellResult.success === null) {
-          break;
-        }
-        nextParentId = shellResult.success.lineage.parentThreadId;
-      }
-
-      if (nextParentId === null) {
-        reachedRoot = true;
-        break;
-      }
-      if (visited.has(nextParentId)) {
-        break;
-      }
-      visited.add(nextParentId);
-      currentThreadId = nextParentId;
-      currentLink = yield* store.getThreadLink(nextParentId);
-    }
-
-    if (!reachedRoot && origin === "human_thread") {
-      origin = "bot_handoff";
-    }
-    return { origin, threadLink: inheritedLink };
-  },
-  Effect.mapError(mapStoreError),
-);
-
 const clampRuntimeMode = (mode: RuntimeMode, ceiling: RuntimeMode | undefined): RuntimeMode =>
   ceiling !== undefined && isRuntimeModeAbove(mode, ceiling) ? ceiling : mode;
 
@@ -146,13 +87,7 @@ const isUserStartedRun = (
 const resolveBotCallerContext = Effect.gen(function* () {
   const scope = yield* McpInvocationContext.McpInvocationContext;
   const loaded = yield* loadCaller();
-  const store = yield* BotStore.BotStore;
-  const orchestratorOpt = yield* Effect.serviceOption(Orchestrator.OrchestratorV2);
-  const { origin: lineageOrigin, threadLink } = yield* resolveThreadOriginFromLineage(
-    store,
-    orchestratorOpt,
-    scope.thread?.threadId,
-  );
+  const { origin: lineageOrigin, threadLink } = yield* resolveBotOrigin(scope.thread?.threadId);
   // Turns the user did not start are routine_run too, without altering the main thread link.
   let origin: BotMutationOrigin = lineageOrigin;
   if (scope.thread?.initiator === "scheduled") {
@@ -190,6 +125,7 @@ const resolveBotCallerContext = Effect.gen(function* () {
   return {
     scope,
     origin,
+    projectId: loaded.caller?.projectId,
     threadLink,
     callerBotId: threadLink?.botId as BotId | undefined,
     runtimeMode,
@@ -287,7 +223,75 @@ const assertUserStarted = (origin: BotMutationOrigin, action: string) =>
       )
     : Effect.void;
 
+const runRelembra = Effect.fn("mcp.bots.runRelembra")(function* (
+  request: Relembra.RelembraRequest,
+) {
+  const ctx = yield* resolveBotCallerContext;
+  const link = ctx.threadLink;
+  // A subagent can inherit restrictions from a parent without inheriting its private store.
+  if (link === null || link.threadId !== ctx.scope.thread?.threadId || !ctx.projectId) {
+    return yield* invalidBot("Relembra requires a directly linked bot thread.");
+  }
+  if (request.action !== "find" && request.action !== "handoff_resume") {
+    yield* assertUserStarted(ctx.origin, "update Relembra");
+  }
+  const memory = yield* BotMemoryService.BotMemoryService;
+  const config = memory.relembraFor(link.botId);
+  if (config === null) return yield* invalidBot("Relembra is not enabled for this bot.");
+  const store = yield* BotStore.BotStore;
+  const bot = yield* store.getBot(link.botId).pipe(Effect.mapError(mapStoreError));
+  if (
+    !bot ||
+    bot.archivedAt !== null ||
+    (bot.assignedProjectIds.length > 0 && !bot.assignedProjectIds.includes(ctx.projectId))
+  ) {
+    return yield* invalidBot("Relembra is unavailable in this project.");
+  }
+  const content = "text" in request ? request.text : "query" in request ? request.query : "";
+  if (detectSecretPattern(content) !== null)
+    return yield* invalidBot("Relembra does not accept secrets.");
+  return yield* Relembra.run(
+    { ...config, botId: link.botId, projectId: ctx.projectId },
+    request,
+  ).pipe(
+    Effect.mapError(
+      (error) =>
+        new OrchestratorMcpFailure({
+          code: error.reason === "unavailable" ? "orchestration_error" : "invalid_request",
+          message: error.message,
+        }),
+    ),
+  );
+});
+
 export const layer = McpToolAccess.toLayer(BotsToolkit, {
+  relembra_read: McpToolAccess.reads(({ action, query }) =>
+    action === "find"
+      ? Effect.flatMap(requireBotField(query, "query"), (value) =>
+          runRelembra({ action, query: value }),
+        )
+      : runRelembra({ action }),
+  ),
+  relembra_write: McpToolAccess.writesEnvironment(({ action, text, id, rev }) =>
+    Effect.gen(function* () {
+      if (action === "handoff_take" || action === "handoff_done") {
+        return yield* runRelembra({ action, rev: yield* requireBotField(rev, "rev") });
+      }
+      const content = yield* requireBotField(text, "text");
+      switch (action) {
+        case "handoff_save":
+          return yield* runRelembra({ action, text: content, rev });
+        case "supersede":
+          return yield* runRelembra({
+            action,
+            text: content,
+            id: yield* requireBotField(id, "id"),
+          });
+        case "note":
+          return yield* runRelembra({ action, text: content });
+      }
+    }),
+  ),
   bot_list: McpToolAccess.reads((input) =>
     Effect.flatMap(BotService.BotService, (bots) =>
       bots.list(input).pipe(Effect.mapError(mapBotError)),
@@ -323,6 +327,12 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
             quietHours: input.quietHours,
             allowSmartRouting: input.allowSmartRouting,
             smartRouteParticipants: input.smartRouteParticipants,
+            ...(input.useWorkerAgents !== undefined
+              ? { useWorkerAgents: input.useWorkerAgents }
+              : {}),
+            ...(input.trackTasksAndQuestions !== undefined
+              ? { trackTasksAndQuestions: input.trackTasksAndQuestions }
+              : {}),
           },
           {
             caller,
@@ -415,6 +425,23 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
           message: "A bot may only spawn threads for itself.",
         });
       }
+      if (ctx.callerBotId !== undefined) {
+        const store = yield* BotStore.BotStore;
+        const [callerBot, botSettings] = yield* Effect.all([
+          store.getBot(ctx.callerBotId).pipe(Effect.mapError(mapStoreError)),
+          store.getGlobalSettings().pipe(Effect.mapError(mapStoreError)),
+        ]);
+        if (
+          callerBot !== null &&
+          !resolveBotExecutionControls(callerBot, botSettings).useWorkerAgents
+        ) {
+          return yield* new OrchestratorMcpFailure({
+            code: "capability_denied",
+            message:
+              "Worker agent delegation is disabled for this bot. Complete the work directly in this conversation.",
+          });
+        }
+      }
       const bots = yield* BotService.BotService;
       return yield* bots
         .launchThread(
@@ -444,6 +471,7 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
       yield* assertBotReadable(ctx, input.botId);
       const store = yield* BotStore.BotStore;
       const memory = yield* BotMemoryService.BotMemoryService;
+      if (memory.relembraFor(input.botId)) return yield* invalidBot("Use Relembra for bot memory.");
       const bot = yield* store.getBot(input.botId).pipe(Effect.mapError(mapStoreError));
       if (bot === null) {
         return yield* new OrchestratorMcpFailure({
@@ -475,6 +503,7 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
       }
       const store = yield* BotStore.BotStore;
       const memory = yield* BotMemoryService.BotMemoryService;
+      if (memory.relembraFor(input.botId)) return yield* invalidBot("Use Relembra for bot memory.");
       const bot = yield* store.getBot(input.botId).pipe(Effect.mapError(mapStoreError));
       if (bot === null) {
         return yield* new OrchestratorMcpFailure({
@@ -568,6 +597,20 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
           message: "`sourceThreadId` must match the calling thread.",
+        });
+      }
+      const [callerBot, botSettings] = yield* Effect.all([
+        store.getBot(threadLink.botId).pipe(Effect.mapError(mapStoreError)),
+        store.getGlobalSettings().pipe(Effect.mapError(mapStoreError)),
+      ]);
+      if (
+        callerBot !== null &&
+        !resolveBotExecutionControls(callerBot, botSettings).useWorkerAgents
+      ) {
+        return yield* new OrchestratorMcpFailure({
+          code: "capability_denied",
+          message:
+            "Worker agent delegation is disabled for this bot. Complete the work directly in this conversation.",
         });
       }
       const activeParent = yield* store
@@ -746,6 +789,16 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
           case "routines_upsert": {
             const botId = yield* requireBotField(input.botId, "botId");
             yield* assertBotMutable(ctx, botId, "save bot routines");
+            if (
+              typeof input.gateScript === "string" &&
+              input.gateScript.trim().length > 0 &&
+              ctx.runtimeMode !== "full-access"
+            ) {
+              return yield* new OrchestratorMcpFailure({
+                code: "capability_denied",
+                message: "Setting a routine gateScript requires full-access runtime mode.",
+              });
+            }
             const title = yield* requireBotField(input.title, "title");
             const prompt = yield* requireBotField(input.prompt, "prompt");
             const projectId = yield* requireBotField(input.projectId, "projectId");
@@ -768,6 +821,7 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
                     ? {}
                     : { notificationMode: input.notificationMode }),
                   ...(input.endsAt === undefined ? {} : { endsAt: input.endsAt }),
+                  ...(input.gateScript === undefined ? {} : { gateScript: input.gateScript }),
                 },
                 ctx.origin,
               )
@@ -850,5 +904,83 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
         }
       }),
     ),
+  ),
+  bot_work_spawn: McpToolAccess.writesEnvironment((input) =>
+    Effect.gen(function* () {
+      const ctx = yield* resolveBotCallerContext;
+      yield* assertUserStarted(ctx.origin, "spawn worktree workers");
+      if (ctx.callerBotId !== undefined && input.botId !== ctx.callerBotId) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: "A bot may only spawn worktree workers for itself.",
+        });
+      }
+      if (ctx.callerBotId !== undefined) {
+        const store = yield* BotStore.BotStore;
+        const [callerBot, botSettings] = yield* Effect.all([
+          store.getBot(ctx.callerBotId).pipe(Effect.mapError(mapStoreError)),
+          store.getGlobalSettings().pipe(Effect.mapError(mapStoreError)),
+        ]);
+        if (
+          callerBot !== null &&
+          !resolveBotExecutionControls(callerBot, botSettings).useWorkerAgents
+        ) {
+          return yield* new OrchestratorMcpFailure({
+            code: "capability_denied",
+            message:
+              "Worker agent delegation is disabled for this bot. Complete the work directly in this conversation.",
+          });
+        }
+      }
+      const workOpt = yield* Effect.serviceOption(BotWorkService.BotWorkService);
+      if (Option.isNone(workOpt)) {
+        return yield* invalidBot("BotWorkService is unavailable.");
+      }
+      const item = yield* workOpt.value
+        .spawnWorktreeWorker({
+          ...input,
+          parentThreadId: ctx.scope.thread?.threadId ?? input.parentThreadId,
+        })
+        .pipe(Effect.mapError(mapBotError));
+      return { item };
+    }),
+  ),
+  bot_work_list: McpToolAccess.reads((input) =>
+    Effect.gen(function* () {
+      const workOpt = yield* Effect.serviceOption(BotWorkService.BotWorkService);
+      if (Option.isNone(workOpt)) {
+        return { items: [] };
+      }
+      const items = yield* workOpt.value.listWork(input).pipe(Effect.mapError(mapBotError));
+      return { items };
+    }),
+  ),
+  bot_room_create: McpToolAccess.writesEnvironment((input) =>
+    Effect.gen(function* () {
+      const ctx = yield* resolveBotCallerContext;
+      yield* assertUserStarted(ctx.origin, "create bot rooms");
+      if (ctx.callerBotId !== undefined && input.leadBotId !== ctx.callerBotId) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: "A bot may only create rooms where it is the lead bot.",
+        });
+      }
+      const roomsOpt = yield* Effect.serviceOption(BotRoomService.BotRoomService);
+      if (Option.isNone(roomsOpt)) {
+        return yield* invalidBot("BotRoomService is unavailable.");
+      }
+      const room = yield* roomsOpt.value.createRoom(input).pipe(Effect.mapError(mapBotError));
+      return { room };
+    }),
+  ),
+  bot_room_list: McpToolAccess.reads((input) =>
+    Effect.gen(function* () {
+      const roomsOpt = yield* Effect.serviceOption(BotRoomService.BotRoomService);
+      if (Option.isNone(roomsOpt)) {
+        return { rooms: [] };
+      }
+      const rooms = yield* roomsOpt.value.listRooms(input).pipe(Effect.mapError(mapBotError));
+      return { rooms };
+    }),
   ),
 });

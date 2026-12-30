@@ -129,6 +129,19 @@ describe("RPC authorization scopes", () => {
         AuthOrchestrationOperateScope,
       ]);
     }
+    for (const method of [WS_METHODS.botsRoomsList, WS_METHODS.botsWorkList]) {
+      expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationReadScope);
+    }
+    for (const method of [
+      WS_METHODS.botsRoomsCreate,
+      WS_METHODS.botsRoomsUpdate,
+      WS_METHODS.botsRoomsArchive,
+      WS_METHODS.botsRoomsSend,
+      WS_METHODS.botsWorkSpawn,
+      WS_METHODS.botsWorkCancel,
+    ]) {
+      expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationOperateScope);
+    }
   });
 });
 

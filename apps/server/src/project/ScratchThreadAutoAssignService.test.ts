@@ -64,6 +64,8 @@ import { layerNoTaskFolders } from "../../testkit/ProviderTurnStartFixtures.ts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as BotStore from "../bots/BotStore.ts";
+import { runMncodeMigrations } from "../persistence/MncodeMigrations.ts";
 import * as ManagedProjectFolders from "./ManagedProjectFolders.ts";
 import * as ProjectCloneTracker from "./ProjectCloneTracker.ts";
 import * as ProjectEnrichmentService from "./ProjectEnrichmentService.ts";
@@ -217,6 +219,7 @@ function makeRuntimeTestLayer(options?: {
     setEnabled: unsupportedTask,
     delete: unsupportedTask,
     deleteForThread: unsupportedTask,
+    pauseForThread: () => Effect.void,
     moveThreadTasks: () => Effect.void,
     runNow: unsupportedTask,
     rotateWebhookToken: unsupportedTask,
@@ -232,6 +235,7 @@ function makeRuntimeTestLayer(options?: {
   );
 
   return ScratchThreadAutoAssignService.layerWithOptions({ excludedTempRoots: [] }).pipe(
+    Layer.provideMerge(BotStore.layer),
     Layer.provideMerge(layerThreadWorkspace),
   );
 }
@@ -887,3 +891,115 @@ it.effect(
       }).pipe(Effect.provide(layer));
     }),
 );
+
+it.layer(makeRuntimeTestLayer())("ScratchThreadAutoAssignService bot guards", (it) => {
+  it.effect(
+    "never auto-assigns a bot main thread or a restricted bot thread to an unauthorized project",
+    () =>
+      Effect.gen(function* () {
+        yield* runMncodeMigrations();
+        const autoAssign = yield* ScratchThreadAutoAssignService.ScratchThreadAutoAssignService;
+        const botStore = yield* BotStore.BotStore;
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const workspace = yield* fileSystem.makeTempDirectoryScoped({
+          prefix: "t3-scratch-bot-guard-",
+        });
+        const repo = yield* initRepo(
+          path.join(workspace, "unauthorized-repo"),
+          "https://github.com/example/unauthorized-repo.git",
+        );
+
+        const botNowIso = "2026-12-28T00:00:00.000Z";
+        const mainBotId = "bot-scratch-main" as never;
+        const scopedBotId = "bot-scratch-scoped" as never;
+        yield* botStore.upsertBot({
+          id: mainBotId,
+          name: "Main Bot",
+          handle: "main-bot",
+          rolePrompt: "Stay in scratch.",
+          identityHash: "a".repeat(64),
+          avatar: { kind: "monogram", value: "MB", color: "slate" },
+          preferredModelSelection: null,
+          defaultRuntimeMode: null,
+          assignedProjectIds: [],
+          skillNames: [],
+          connectedAppIds: [],
+          browserProfileId: null,
+          mainThreadId: ThreadId.make("bot-main-thread"),
+          memoryRoot: path.join(workspace, "mem-main"),
+          createdAt: botNowIso,
+          updatedAt: botNowIso,
+          archivedAt: null,
+        });
+        yield* botStore.upsertBot({
+          id: scopedBotId,
+          name: "Scoped Bot",
+          handle: "scoped-bot",
+          rolePrompt: "Only allowed project.",
+          identityHash: "b".repeat(64),
+          avatar: { kind: "monogram", value: "SB", color: "slate" },
+          preferredModelSelection: null,
+          defaultRuntimeMode: null,
+          assignedProjectIds: [ProjectId.make("allowed-only")],
+          skillNames: [],
+          connectedAppIds: [],
+          browserProfileId: null,
+          mainThreadId: null,
+          memoryRoot: path.join(workspace, "mem-scoped"),
+          createdAt: botNowIso,
+          updatedAt: botNowIso,
+          archivedAt: null,
+        });
+
+        const mainThreadId = ThreadId.make("bot-main-thread");
+        const mainRunId = RunId.make("bot-main-run");
+        yield* botStore.linkThread({
+          threadId: mainThreadId,
+          botId: mainBotId,
+          kind: "main",
+          parentThreadId: null,
+          createdAt: botNowIso,
+        });
+        const { scratchProjectId: mainScratchId } = yield* seedCompletedScratchTurn({
+          threadId: mainThreadId,
+          runId: mainRunId,
+          fileName: path.join(repo, "README.md"),
+          folderSuffix: "2026-12-28-bot-main",
+          emitRunUpdated: false,
+        });
+        const mainResult = yield* autoAssign.evaluateThread({
+          threadId: mainThreadId,
+          completedRunId: mainRunId,
+        });
+        assert.isFalse(mainResult.moved);
+        const mainShell = yield* orchestrator.getThreadShell(mainThreadId);
+        assert.equal(mainShell?.projectId, mainScratchId);
+
+        const managedThreadId = ThreadId.make("bot-managed-thread");
+        const managedRunId = RunId.make("bot-managed-run");
+        yield* botStore.linkThread({
+          threadId: managedThreadId,
+          botId: scopedBotId,
+          kind: "managed",
+          parentThreadId: null,
+          createdAt: botNowIso,
+        });
+        const { scratchProjectId: managedScratchId } = yield* seedCompletedScratchTurn({
+          threadId: managedThreadId,
+          runId: managedRunId,
+          fileName: path.join(repo, "index.ts"),
+          folderSuffix: "2026-12-28-bot-managed",
+          emitRunUpdated: false,
+        });
+        const managedResult = yield* autoAssign.evaluateThread({
+          threadId: managedThreadId,
+          completedRunId: managedRunId,
+        });
+        assert.isFalse(managedResult.moved);
+        const managedShell = yield* orchestrator.getThreadShell(managedThreadId);
+        assert.equal(managedShell?.projectId, managedScratchId);
+      }),
+  );
+});

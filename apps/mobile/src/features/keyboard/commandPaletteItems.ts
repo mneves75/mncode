@@ -1,5 +1,9 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import { insertLead } from "@t3tools/client-runtime/state/thread-search";
+import {
+  insertLead,
+  type ThreadSearchStatus,
+  type ThreadSearchStatusFilter,
+} from "@t3tools/client-runtime/state/thread-search";
 import {
   foldSearchQuery,
   isMessagePhraseMatch,
@@ -24,6 +28,8 @@ export interface CommandPaletteItem {
   readonly searchTerms: ReadonlyArray<string>;
   /** Thread rows rank by match quality and use instead of by `searchTerms`. */
   readonly threadSearch?: ThreadSearchSubject;
+  /** Thread status for search status filtering. */
+  readonly status?: ThreadSearchStatus;
   /** Listed last in its group, as the thread already open. */
   readonly secondary?: boolean;
   /** Runs without closing the palette. */
@@ -40,6 +46,8 @@ export interface CommandPaletteResult extends CommandPaletteItem {
   readonly contextOnly?: boolean;
   /** Archived thread result, shown after active matches. */
   readonly archived?: boolean;
+  /** Returned directly by server archived search, so preserve even if local subject scoring differs. */
+  readonly serverMatched?: boolean;
   /** Title ranges the query matched, for highlighting. */
   readonly titleRanges?: ReadonlyArray<SearchRange>;
   /** Shown in place of the detail when the match is not in the title. */
@@ -62,10 +70,60 @@ export function filterCommandPaletteItems(
   threadLimit = PALETTE_THREAD_LIMIT,
   /** Closes the results when matching threads were left out, here or already (`threadsCut`). */
   remainder?: { readonly item: CommandPaletteResult; readonly threadsCut: boolean },
+  statusFilter: ThreadSearchStatusFilter = "all",
 ): CommandPaletteResult[] {
   const actionsOnly = query.startsWith(">");
   const normalizedQuery = foldSearchQuery(actionsOnly ? query.slice(1) : query);
-  const candidates = actionsOnly ? items.filter((item) => item.kind === "action") : items;
+  if (!actionsOnly && statusFilter === "archived") {
+    const archived = archivedItems ?? [];
+    let allMatched: CommandPaletteResult[];
+    if (!normalizedQuery) {
+      allMatched = [...archived];
+    } else {
+      const ranked = rankSearchGroups(
+        [{ group: "thread" as const, items: archived }],
+        (
+          item,
+          options,
+        ):
+          | (SearchTermsMatch & {
+              explain?: () => SearchMatchHint | undefined;
+            })
+          | null =>
+          item.threadSearch
+            ? scoreThreadSearch(normalizedQuery, item.threadSearch, now, options)
+            : scoreSearchTerms(
+                normalizedQuery,
+                [item.title, item.detail ?? "", ...item.searchTerms],
+                options,
+              ),
+      ).flatMap(({ ranked: entries }) =>
+        entries.map(({ item, match }) => {
+          const matchHint = match.explain?.();
+          return {
+            ...item,
+            titleRanges: match.ranges,
+            ...(matchHint ? { matchHint } : {}),
+          };
+        }),
+      );
+      const listedKeys = new Set(ranked.map((item) => item.key));
+      const preserved = archived.filter(
+        (item) =>
+          (item.fromMessages === true || item.serverMatched === true) && !listedKeys.has(item.key),
+      );
+      allMatched = [...ranked, ...preserved];
+    }
+    const visible = allMatched.slice(0, threadLimit);
+    const cut = (remainder?.threadsCut ?? false) || allMatched.length > threadLimit;
+    const last = cut && remainder ? [remainder.item] : [];
+    return [...visible, ...last];
+  }
+  const candidates = actionsOnly
+    ? items.filter((item) => item.kind === "action")
+    : statusFilter === "all"
+      ? items
+      : items.filter((item) => item.kind === "thread" && item.status === statusFilter);
   if (!normalizedQuery) return candidates.filter((item) => item.kind !== "project");
 
   // On equal match classes, groups keep this order, as on web.
@@ -128,14 +186,17 @@ export function filterCommandPaletteItems(
     }
   }
   const last = !actionsOnly && threadsCut && remainder ? [remainder.item] : [];
-  const archived = !actionsOnly && archivedItems && archivedItems.length > 0 ? archivedItems : [];
+  const archived =
+    !actionsOnly && statusFilter === "all" && archivedItems && archivedItems.length > 0
+      ? archivedItems
+      : [];
   if (actionsOnly || (messageMatchKeys.length === 0 && archived.length === 0)) {
     return [...ranked, ...last];
   }
 
   const listed = new Set([...namePhrases, ...ranked].map((item) => item.key));
   const threadByKey = new Map(
-    items.filter((item) => item.kind === "thread").map((item) => [item.key, item]),
+    candidates.filter((item) => item.kind === "thread").map((item) => [item.key, item]),
   );
   // `messageMatchKeys` arrive cut to what the palette shows; see `nextShownOrder`.
   const phrases: CommandPaletteResult[] = [];

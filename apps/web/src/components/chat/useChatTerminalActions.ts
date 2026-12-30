@@ -15,7 +15,8 @@ import { AuthTerminalReadScope, AuthTerminalOperateScope } from "@t3tools/contra
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ProjectScript } from "@t3tools/contracts/project";
-import { projectScriptTerminalInput } from "@t3tools/shared/projectScripts";
+import { shellCommandTerminalWrites } from "@t3tools/shared/projectScripts";
+import { isBracketedPasteEnabledInHistory } from "@t3tools/client-runtime/state/terminal";
 import { type SetStateAction } from "react";
 import {
   isAtomCommandInterrupted,
@@ -33,6 +34,9 @@ import { isPreviewAvailableFor } from "../../browser/previewRuntime";
 import { resolveDiscoveredServerUrl } from "../../browser/browserTargetResolver";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { cycleThreadTerminal } from "../../lib/cycleThreadTerminal";
+import { requestWorkspaceFocus } from "../../lib/workspaceFocus";
+import { uncoverTerminalDrawer } from "../../lib/revealThreadTerminal";
+import { readRightPanelSheetLayout } from "../../hooks/useRightPanelSheetLayout";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { confirmTerminalClose } from "../../lib/terminalCloseConfirm";
 import { findReusableProjectScriptTerminal } from "../../lib/projectScriptTerminal";
@@ -145,6 +149,20 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
     focusActiveDrawerTerminal(activeThreadRef);
   };
   const setTerminalOpenStable = useStableCallback(setTerminalOpen);
+  const uncoverDrawer = () => {
+    if (
+      !activeThreadRef ||
+      !uncoverTerminalDrawer(activeThreadRef, { sheetLayout: readRightPanelSheetLayout(view) })
+    )
+      return false;
+    // A closing sheet hands focus back to the message box, which drops the terminal's own waiting
+    // request while the drawer still loads.
+    requestWorkspaceFocus(
+      { area: "terminal", selector: "[data-active-terminal] textarea" },
+      view.document,
+    );
+    return true;
+  };
   const toggleTerminalVisibility = () => {
     if (!activeThreadRef) return;
     const nextOpen = !terminalUiState.terminalOpen;
@@ -154,6 +172,11 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
       !hasTerminalWriteAccess()
     )
       return;
+    // An open drawer behind the panel is shown, not closed unseen.
+    if (uncoverDrawer() && !nextOpen) {
+      focusActiveDrawerTerminal(activeThreadRef);
+      return;
+    }
     if (nextOpen && hasTerminalWriteAccess() && terminalUiState.terminalIds.length === 0) {
       // Server-created setup terminals exist before this client's drawer mounts.
       // Reuse them before allocating a shell from the still-empty UI state.
@@ -268,6 +291,7 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
       ...(options?.env ? { extraEnv: options.env } : {}),
     });
     if (!launched) return;
+    uncoverDrawer();
     const targetTerminalId = launched.terminalId;
     focusTerminal(activeThreadRef, targetTerminalId);
     const reportFailure = (error?: unknown) =>
@@ -282,18 +306,28 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
       return;
     }
 
-    const writeResult = await terminalActions.writeToTerminal(
-      targetTerminalId,
-      options?.shellHistory === "preserve"
-        ? `${script.command}\r`
-        : projectScriptTerminalInput(script.command),
-      reportFailure,
-    );
-    if (!writeResult) return;
-    if (writeResult._tag === "Failure") {
-      if (!isAtomCommandInterrupted(writeResult))
-        reportFailure(squashAtomCommandFailure(writeResult));
-      return;
+    const bracketedPaste =
+      options?.shellHistory === "preserve" &&
+      openResult._tag === "Success" &&
+      typeof openResult.value?.history === "string"
+        ? isBracketedPasteEnabledInHistory(openResult.value.history)
+        : false;
+    const writes = shellCommandTerminalWrites(script.command, {
+      preserveHistory: options?.shellHistory === "preserve",
+      bracketedPaste,
+    });
+    for (const chunk of writes) {
+      const writeResult = await terminalActions.writeToTerminal(
+        targetTerminalId,
+        chunk,
+        reportFailure,
+      );
+      if (!writeResult) return;
+      if (writeResult._tag === "Failure") {
+        if (!isAtomCommandInterrupted(writeResult))
+          reportFailure(squashAtomCommandFailure(writeResult));
+        return;
+      }
     }
     if (
       script.autoOpenPreview &&
@@ -410,6 +444,7 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
   };
   const requestClosePanelTerminalStable = useStableCallback(requestClosePanelTerminal);
   const openTerminalIfClosed = () => {
+    uncoverDrawer();
     if (!terminalUiState.terminalOpen) setTerminalOpen(true);
   };
   // A focused right-panel terminal takes the split/new/close chords; otherwise they act on the drawer.

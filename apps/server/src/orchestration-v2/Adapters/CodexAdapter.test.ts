@@ -990,6 +990,62 @@ describe("CodexAdapter session lifecycle & initialize", () => {
 });
 
 describe("CodexAdapter model, approvals, MCP & steering", () => {
+  it.effect("scopes automatic model updates to the requested native turn", () =>
+    Effect.gen(function* () {
+      const requests: unknown[] = [];
+      const { thread } = yield* openCodexHarness({
+        scenario: "one-turn-model",
+        client: {
+          userAgent: "codex-cli/0.180.0",
+          onRequest: (method, params, _controller, handle) => {
+            if (method !== "turn/settings/update") return handle();
+            requests.push(params);
+            return Effect.succeed({ status: "applied" });
+          },
+          onTurnStart: ({ threadId, turnId, controller }) =>
+            Effect.gen(function* () {
+              const usage = {
+                totalTokens: 15,
+                inputTokens: 10,
+                cachedInputTokens: 2,
+                outputTokens: 5,
+                reasoningOutputTokens: 1,
+              };
+              yield* controller.emitNotification("thread/tokenUsage/updated", {
+                threadId,
+                turnId,
+                tokenUsage: { total: usage, last: usage, modelContextWindow: 200_000 },
+              });
+              for (const [id, exitCode] of [
+                ["one", 1],
+                ["two", 1],
+                ["three", 0],
+              ] as const) {
+                yield* controller.emitCommand({
+                  threadId,
+                  turnId,
+                  id,
+                  command: "pnpm test",
+                  status: exitCode ? "failed" : "completed",
+                  exitCode,
+                });
+              }
+              yield* controller.completeTurn({ threadId, turnId, status: "completed" });
+            }),
+        },
+      });
+      yield* thread.turn("Repair", { temporaryModel: "expert" });
+      assert.lengthOf(requests, 2);
+      assert.deepInclude(requests[0], { model: "expert" });
+      assert.deepEqual(requests[1], {
+        ...(requests[0] as object),
+        model: CODEX_TEST_MODEL_SELECTION.model,
+      });
+      yield* thread.turn("Again");
+      assert.lengthOf(requests, 2);
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
   // regression: #53556 a resume that moves a thread to another model sends no thread/settings/updated
   it.effect("records the model Codex resumed the thread on over an older settings update", () =>
     Effect.gen(function* () {
@@ -2109,7 +2165,7 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
         url: "http://127.0.0.1:43123/mcp",
         tool_timeout_sec: 3_900,
         http_headers: { Authorization: "Bearer secret-codex-token" },
-        disabled_tools: ["mn_thread_wait", "delegate_task"],
+        disabled_tools: ["mn_thread_wait", "t3_thread_wait", "delegate_task"],
       });
       assert.deepEqual(config["mcp_servers.mncode-direct"], {
         url: "http://127.0.0.1:43123/mcp",
@@ -2118,7 +2174,7 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
           Authorization: "Bearer secret-codex-token",
           "t3-direct-tools": "1",
         },
-        enabled_tools: ["mn_thread_wait", "delegate_task"],
+        enabled_tools: ["mn_thread_wait", "t3_thread_wait", "delegate_task"],
         omit_tools_from: ["code_mode", "deferred"],
       });
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),

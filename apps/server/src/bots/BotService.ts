@@ -7,6 +7,7 @@ import {
 } from "@t3tools/contracts/baseSchemas";
 import {
   BotOperationError,
+  resolveBotExecutionControls,
   type BotActivityStatus,
   type BotAvatar,
   type BotCreateInput,
@@ -53,13 +54,14 @@ import * as Stream from "effect/Stream";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
+import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ThreadTurnContext from "../orchestration-v2/ThreadTurnContext.ts";
 import * as ScheduledTaskDispatchHooks from "../scheduledTasks/ScheduledTaskDispatchHooks.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
-import { telegramSecretKeysForBot } from "./BotAutomationPolicy.ts";
+import { allChannelSecretKeysForBot } from "./BotAutomationPolicy.ts";
 import {
   assertHumanInitiatedRoutineMutation,
   checkAutonomousRunBudget,
@@ -228,6 +230,9 @@ const make = Effect.gen(function* () {
   const path = yield* Path.Path;
   const random = yield* SecureRandom.SecureRandom;
   const projectStoreOpt = yield* Effect.serviceOption(ProjectStore.ProjectStoreV2);
+  const managedFoldersOpt = yield* Effect.serviceOption(
+    ManagedProjectFolders.ManagedProjectFolders,
+  );
   const threadLaunchOpt = yield* Effect.serviceOption(ThreadLaunchService.ThreadLaunchService);
   const scheduledTasksOpt = yield* Effect.serviceOption(ScheduledTaskService.ScheduledTaskService);
   const dispatchHooksOpt = yield* Effect.serviceOption(
@@ -392,6 +397,10 @@ const make = Effect.gen(function* () {
       ? {}
       : { smartRouteParticipants: bot.smartRouteParticipants }),
     ...(bot.freezePromptPrefix === undefined ? {} : { freezePromptPrefix: bot.freezePromptPrefix }),
+    ...(bot.useWorkerAgents === undefined ? {} : { useWorkerAgents: bot.useWorkerAgents }),
+    ...(bot.trackTasksAndQuestions === undefined
+      ? {}
+      : { trackTasksAndQuestions: bot.trackTasksAndQuestions }),
     handoffRevision: store.handoffRevision(bot.id),
     activity: bot.activity,
     pendingApprovalsCount: bot.pendingApprovalsCount,
@@ -617,6 +626,12 @@ const make = Effect.gen(function* () {
             ...(input.freezePromptPrefix === undefined
               ? {}
               : { freezePromptPrefix: input.freezePromptPrefix }),
+            ...(input.useWorkerAgents === undefined
+              ? {}
+              : { useWorkerAgents: input.useWorkerAgents }),
+            ...(input.trackTasksAndQuestions === undefined
+              ? {}
+              : { trackTasksAndQuestions: input.trackTasksAndQuestions }),
           };
 
           yield* store.upsertBot(record).pipe(Effect.mapError(mapStoreError));
@@ -757,8 +772,13 @@ const make = Effect.gen(function* () {
               ? existing.identityHash
               : yield* memory.hashContent(nextRolePrompt);
 
+          const {
+            useWorkerAgents: existingUseWorkerAgents,
+            trackTasksAndQuestions: existingTrackTasksAndQuestions,
+            ...existingWithoutExecutionControls
+          } = existing;
           const updated: BotRecord = {
-            ...existing,
+            ...existingWithoutExecutionControls,
             name: input.name ?? existing.name,
             handle: nextHandle,
             ...(input.title === undefined
@@ -831,6 +851,21 @@ const make = Effect.gen(function* () {
                 ? {}
                 : { freezePromptPrefix: existing.freezePromptPrefix }
               : { freezePromptPrefix: input.freezePromptPrefix }),
+            ...(input.useWorkerAgents === undefined
+              ? existingUseWorkerAgents === undefined || existingUseWorkerAgents === null
+                ? {}
+                : { useWorkerAgents: existingUseWorkerAgents }
+              : input.useWorkerAgents === null
+                ? {}
+                : { useWorkerAgents: input.useWorkerAgents }),
+            ...(input.trackTasksAndQuestions === undefined
+              ? existingTrackTasksAndQuestions === undefined ||
+                existingTrackTasksAndQuestions === null
+                ? {}
+                : { trackTasksAndQuestions: existingTrackTasksAndQuestions }
+              : input.trackTasksAndQuestions === null
+                ? {}
+                : { trackTasksAndQuestions: input.trackTasksAndQuestions }),
           };
 
           yield* store.upsertBot(updated).pipe(Effect.mapError(mapStoreError));
@@ -876,13 +911,13 @@ const make = Effect.gen(function* () {
               }
             }
             if (Option.isSome(secretStoreOpt)) {
-              const [tokenKey, secretKey] = telegramSecretKeysForBot(botId);
-              yield* Effect.all([
-                secretStoreOpt.value.remove(tokenKey),
-                secretStoreOpt.value.remove(secretKey),
-              ]).pipe(
+              yield* Effect.forEach(
+                allChannelSecretKeysForBot(botId),
+                (key) => secretStoreOpt.value.remove(key),
+                { discard: true },
+              ).pipe(
                 Effect.tapError((cause) =>
-                  Effect.logWarning("Failed clearing Telegram secrets for deleted bot", {
+                  Effect.logWarning("Failed clearing channel secrets for deleted bot", {
                     botId,
                     cause,
                   }),
@@ -891,7 +926,7 @@ const make = Effect.gen(function* () {
                   () =>
                     new BotOperationError({
                       code: "io_error",
-                      message: "Failed clearing Telegram secrets for bot. Retry deletion.",
+                      message: "Failed clearing channel secrets for bot. Retry deletion.",
                     }),
                 ),
               );
@@ -1002,6 +1037,7 @@ const make = Effect.gen(function* () {
         modelSelection,
         runtimeMode: modeOverride?.runtimeMode ?? bot.defaultRuntimeMode ?? DEFAULT_RUNTIME_MODE,
         interactionMode: modeOverride?.interactionMode ?? DEFAULT_PROVIDER_INTERACTION_MODE,
+        ...(input.gateScript === undefined ? {} : { gateScript: input.gateScript }),
         ...(modeOverride?.createdBy === undefined ? {} : { createdBy: modeOverride.createdBy }),
         ...(modeOverride?.creationSource === undefined
           ? {}
@@ -1072,6 +1108,7 @@ const make = Effect.gen(function* () {
       notificationMode: meta.notificationMode,
       endsAt: meta.endsAt,
       escalateAfterSeconds: meta.escalateAfterSeconds,
+      gateScript: finalTaskResult.task.gateScript ?? null,
     };
   });
 
@@ -1146,82 +1183,122 @@ const make = Effect.gen(function* () {
     );
   });
 
-  const ensureMainThread: BotService["Service"]["ensureMainThread"] = Effect.fn(
-    "BotService.ensureMainThread",
-  )(function* (input) {
-    const record = yield* store.getBot(input.botId).pipe(Effect.mapError(mapStoreError));
-    if (record === null) {
-      return yield* new BotOperationError({ code: "not_found", message: "Bot not found." });
-    }
-    if (record.mainThreadId !== null) {
-      return {
-        bot: yield* hydrateLiveState(record),
-        threadId: record.mainThreadId,
-      };
-    }
-
-    const projectId = input.projectId ?? record.assignedProjectIds[0];
-    if (projectId === undefined) {
-      return yield* new BotOperationError({
-        code: "invalid_request",
-        message: "Pick a project or assign one to this bot before opening its main thread.",
-      });
-    }
+  const assertProjectAllowed = Effect.fn("BotService.assertProjectAllowed")(function* (
+    record: BotRecord,
+    projectId: ProjectId,
+  ) {
     if (record.assignedProjectIds.length > 0 && !record.assignedProjectIds.includes(projectId)) {
       return yield* new BotOperationError({
         code: "policy_denied",
         message: `Project ${projectId} is not assigned to bot "@${record.handle}".`,
       });
     }
-    if (Option.isNone(threadLaunchOpt)) {
-      return yield* new BotOperationError({
-        code: "internal_error",
-        message: "ThreadLaunchService is unavailable.",
-      });
-    }
+  });
 
-    const modelSelection = yield* resolveDefaultModelSelection(record.preferredModelSelection);
-    const launched = yield* threadLaunchOpt.value
-      .launch({
-        commandId: CommandId.make(`bot_main_${yield* random.uuidV4()}`),
-        projectId,
-        title: `${record.name} (@${record.handle})`,
-        titleRenamed: true,
-        modelSelection,
-        runtimeMode: record.defaultRuntimeMode ?? DEFAULT_RUNTIME_MODE,
-        interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
-        workspaceStrategy: { type: "root" },
-        createdBy: "system",
-        creationSource: "server",
-      })
-      .pipe(
+  const resolveBotProjectId = Effect.fn("BotService.resolveBotProjectId")(function* (
+    record: BotRecord,
+    requestedProjectId: ProjectId | undefined,
+    actionLabel: string,
+  ) {
+    if (requestedProjectId !== undefined) {
+      yield* assertProjectAllowed(record, requestedProjectId);
+      return requestedProjectId;
+    }
+    if (record.assignedProjectIds.length > 0) {
+      return record.assignedProjectIds[0]!;
+    }
+    if (Option.isSome(managedFoldersOpt)) {
+      const scratch = yield* managedFoldersOpt.value.ensureScratchProject.pipe(
         Effect.mapError(
           (err) => new BotOperationError({ code: "internal_error", message: err.message }),
         ),
       );
-    const threadId = launched.threadId;
+      return scratch.projectId;
+    }
+    return yield* new BotOperationError({
+      code: "invalid_request",
+      message: `Pick a project or assign one to this bot before ${actionLabel}.`,
+    });
+  });
 
-    const nowIso = DateTime.formatIso(yield* DateTime.now);
-    const updated: BotRecord = {
-      ...record,
-      mainThreadId: threadId,
-      updatedAt: nowIso,
-    };
-    yield* store.upsertBot(updated).pipe(Effect.mapError(mapStoreError));
-    yield* store
-      .linkThread({
-        threadId,
-        botId: record.id,
-        kind: "main",
-        parentThreadId: null,
-        createdAt: nowIso,
-      })
-      .pipe(Effect.mapError(mapStoreError));
+  const ensureMainThread: BotService["Service"]["ensureMainThread"] = Effect.fn(
+    "BotService.ensureMainThread",
+  )(function* (input) {
+    return yield* writeLock.withPermits(1)(
+      Effect.gen(function* () {
+        if (deletingBotIds.has(input.botId)) {
+          return yield* new BotOperationError({ code: "not_found", message: "Bot not found." });
+        }
+        const record = yield* store.getBot(input.botId).pipe(Effect.mapError(mapStoreError));
+        if (record === null) {
+          return yield* new BotOperationError({ code: "not_found", message: "Bot not found." });
+        }
+        if (input.projectId !== undefined) {
+          yield* assertProjectAllowed(record, input.projectId);
+        }
+        if (record.mainThreadId !== null) {
+          return {
+            bot: yield* hydrateLiveState(record),
+            threadId: record.mainThreadId,
+          };
+        }
 
-    return {
-      bot: yield* hydrateLiveState(updated),
-      threadId,
-    };
+        const projectId = yield* resolveBotProjectId(
+          record,
+          input.projectId,
+          "opening its main thread",
+        );
+        if (Option.isNone(threadLaunchOpt)) {
+          return yield* new BotOperationError({
+            code: "internal_error",
+            message: "ThreadLaunchService is unavailable.",
+          });
+        }
+
+        const modelSelection = yield* resolveDefaultModelSelection(record.preferredModelSelection);
+        const launched = yield* threadLaunchOpt.value
+          .launch({
+            commandId: CommandId.make(`bot_main_${yield* random.uuidV4()}`),
+            projectId,
+            title: `${record.name} (@${record.handle})`,
+            titleRenamed: true,
+            modelSelection,
+            runtimeMode: record.defaultRuntimeMode ?? DEFAULT_RUNTIME_MODE,
+            interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
+            workspaceStrategy: { type: "root" },
+            createdBy: "system",
+            creationSource: "server",
+          })
+          .pipe(
+            Effect.mapError(
+              (err) => new BotOperationError({ code: "internal_error", message: err.message }),
+            ),
+          );
+        const threadId = launched.threadId;
+
+        const nowIso = DateTime.formatIso(yield* DateTime.now);
+        const updated: BotRecord = {
+          ...record,
+          mainThreadId: threadId,
+          updatedAt: nowIso,
+        };
+        yield* store.upsertBot(updated).pipe(Effect.mapError(mapStoreError));
+        yield* store
+          .linkThread({
+            threadId,
+            botId: record.id,
+            kind: "main",
+            parentThreadId: null,
+            createdAt: nowIso,
+          })
+          .pipe(Effect.mapError(mapStoreError));
+
+        return {
+          bot: yield* hydrateLiveState(updated),
+          threadId,
+        };
+      }),
+    );
   });
 
   const listThreads: BotService["Service"]["listThreads"] = Effect.fn("BotService.listThreads")(
@@ -1246,19 +1323,11 @@ const make = Effect.gen(function* () {
         });
       }
 
-      const projectId = input.projectId ?? record.assignedProjectIds[0];
-      if (projectId === undefined) {
-        return yield* new BotOperationError({
-          code: "invalid_request",
-          message: "Pick a project or assign one to this bot before launching a bot thread.",
-        });
-      }
-      if (record.assignedProjectIds.length > 0 && !record.assignedProjectIds.includes(projectId)) {
-        return yield* new BotOperationError({
-          code: "policy_denied",
-          message: `Project ${projectId} is not assigned to bot "@${record.handle}".`,
-        });
-      }
+      const projectId = yield* resolveBotProjectId(
+        record,
+        input.projectId,
+        "launching a bot thread",
+      );
       if (Option.isNone(threadLaunchOpt)) {
         return yield* new BotOperationError({
           code: "internal_error",
@@ -1322,7 +1391,7 @@ const make = Effect.gen(function* () {
           modelSelection,
           runtimeMode: record.defaultRuntimeMode ?? DEFAULT_RUNTIME_MODE,
           interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
-          workspaceStrategy: { type: "root" },
+          workspaceStrategy: input.workspaceStrategy ?? { type: "root" },
           ...(promptText === undefined
             ? {}
             : {
@@ -1387,7 +1456,9 @@ const make = Effect.gen(function* () {
                   notificationMode: meta.notificationMode,
                   endsAt: meta.endsAt,
                   escalateAfterSeconds: meta.escalateAfterSeconds,
+                  gateScript: task.gateScript ?? null,
                 }),
+            ...(meta === undefined ? { gateScript: task.gateScript ?? null } : {}),
           });
         }
       }
@@ -1510,6 +1581,9 @@ const make = Effect.gen(function* () {
     const next: BotGlobalSettings = {
       maxAutonomousRunsPerHour: input.maxAutonomousRunsPerHour ?? current.maxAutonomousRunsPerHour,
       silentNoUpdateEnabled: input.silentNoUpdateEnabled ?? current.silentNoUpdateEnabled,
+      defaultUseWorkerAgents: input.defaultUseWorkerAgents ?? current.defaultUseWorkerAgents,
+      defaultTrackTasksAndQuestions:
+        input.defaultTrackTasksAndQuestions ?? current.defaultTrackTasksAndQuestions,
     };
     return yield* store.setGlobalSettings(next);
   }, Effect.mapError(mapStoreError));
@@ -1744,9 +1818,19 @@ const make = Effect.gen(function* () {
         if (bot === null || bot.archivedAt !== null) return null;
         // The file is what the text is built from, and it can change without the bot's record.
         // Read first: a change in between is then told once more instead of missed.
-        const identity = yield* memory.readFile(bot, "IDENTITY.md");
-        const text = yield* memory.buildBotPromptContext(bot, { projectId: input.projectId });
-        return text === "" ? null : { text, revision: identity?.sha256 ?? bot.identityHash };
+        const [identity, settings] = yield* Effect.all([
+          memory.readFile(bot, "IDENTITY.md"),
+          store.getGlobalSettings().pipe(Effect.orElseSucceed(() => null)),
+        ]);
+        const controls = resolveBotExecutionControls(bot, settings);
+        const text = yield* memory.buildBotPromptContext(bot, {
+          projectId: input.projectId,
+          executionControls: controls,
+        });
+        const baseRevision = identity?.sha256 ?? bot.identityHash;
+        const backend = memory.relembraFor(bot.id) === null ? "" : ":relembra";
+        const revision = `${baseRevision}:w${controls.useWorkerAgents ? 1 : 0}:t${controls.trackTasksAndQuestions ? 1 : 0}${backend}`;
+        return text === "" ? null : { text, revision };
       }).pipe(
         Effect.mapError(
           (cause) =>

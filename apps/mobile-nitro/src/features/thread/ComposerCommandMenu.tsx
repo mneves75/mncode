@@ -20,6 +20,11 @@ import {
   rankComposerModelMentions,
 } from "@t3tools/client-runtime/composer-model-mentions";
 import {
+  formatComposerBotMention,
+  rankComposerBotMentions,
+} from "@t3tools/client-runtime/state/bots";
+import type { BotSummary } from "@t3tools/contracts/bots";
+import {
   dedupeProviderSkillsByName,
   dedupeSlashMenuItems,
   getProviderSkillsForSlashMenu,
@@ -105,6 +110,7 @@ import {
   setFreshSessionPending,
 } from "../../state/composerDrafts.ts";
 import { environmentPresentations } from "../../state/environments.ts";
+import { useEnvironmentBots } from "../../state/bots.ts";
 import { formatQueryError, pullRequests } from "../../state/forge.ts";
 import { peerLinkEnvironment } from "../../state/peerLinks.ts";
 import { projectEnvironment } from "../../state/projects.ts";
@@ -195,6 +201,13 @@ type CommandItem =
       readonly id: string;
       readonly type: "pull-request";
       readonly pullRequest: PullRequestContextMetadata;
+      readonly label: string;
+      readonly description: string;
+    }
+  | {
+      readonly id: string;
+      readonly type: "bot";
+      readonly bot: BotSummary;
       readonly label: string;
       readonly description: string;
     };
@@ -511,6 +524,8 @@ function replacementFor(item: CommandItem): string {
       return `/${item.command.name} `;
     case "model":
       return `${formatComposerModelMention(item.option.selection.instanceId, item.option.selection.model)} `;
+    case "bot":
+      return `${formatComposerBotMention(item.bot.handle)} `;
     case "model-picker":
       return "";
   }
@@ -680,6 +695,9 @@ function ItemIcon(props: { readonly item: CommandItem; readonly theme: Theme }) 
     return <Icon name={status.icon} size={14} color={toneColor(theme, status.tone)} />;
   }
   if (item.type === "thread") return <Icon name="text.bubble" size={14} color={theme.iconSubtle} />;
+  if (item.type === "bot") {
+    return <Icon name="person.crop.circle" size={14} color={theme.iconSubtle} />;
+  }
   if (item.type === "environment") {
     return <Icon name={MACHINE_SYMBOLS[item.machine]} size={14} color={theme.iconSubtle} />;
   }
@@ -884,9 +902,10 @@ function MenuPopover(props: {
   const [now] = useState(() => Date.now());
   const shells = useAtomValue(
     trigger.kind === "path" && trigger.query.trim() !== ""
-      ? environmentThreadShells.threadShellsAtom
+      ? environmentThreadShells.visibleThreadShellsAtom
       : NO_SHELLS,
   );
+  const environmentBots = useEnvironmentBots(trigger.kind === "path" ? environmentId : null);
   const projects = useAtomValue(
     trigger.kind === "path" && trigger.query.trim() !== ""
       ? environmentProjects.projectsAtom
@@ -950,6 +969,13 @@ function MenuPopover(props: {
               }${entry.title}`,
             }))
           : [
+              ...rankComposerBotMentions(environmentBots, pathQuery).map((bot): CommandItem => ({
+                id: `bot:${bot.id}`,
+                type: "bot",
+                bot,
+                label: bot.name,
+                description: formatComposerBotMention(bot.handle),
+              })),
               ...matchComposerThreadItems(
                 {
                   shells,

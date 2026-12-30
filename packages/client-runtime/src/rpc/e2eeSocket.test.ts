@@ -1,3 +1,6 @@
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Node crypto/zlib act as the host-side reference oracle when WebCrypto is stubbed.
+import * as NodeCrypto from "node:crypto";
+import * as NodeZlib from "node:zlib";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { ORCHESTRATION_PROTOCOL_VERSION } from "@t3tools/contracts/environment";
 import {
@@ -17,7 +20,9 @@ import {
   encodeJsonPayload,
   maybeCompressPayload,
   packBatchPayloads,
+  registerEdgeE2eeCryptoProvider,
 } from "@t3tools/shared/edgeMux";
+import { derivePushKeyId, openSealedPushPayload, sealPushPayload } from "@t3tools/shared/pushSeal";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -756,5 +761,153 @@ describe("createOpenConnectE2eeWebSocketConstructor", () => {
     const code = await closePromise;
     expect(code).toBe(1000);
     expect(events).toEqual(['msg:{"final":"must-arrive"}', "close:1000"]);
+  });
+
+  it("supports blind E2EE and sealed pushes via a registered native crypto provider when WebCrypto subtle is absent", async () => {
+    const hostKeys = await generateEd25519Pair();
+    const environmentId = "env-e2ee-hermes-provider";
+    const realCrypto = globalThis.crypto;
+    const realDecompression = globalThis.DecompressionStream;
+
+    const provider = {
+      randomBytes: (length: number) => new Uint8Array(NodeCrypto.randomBytes(length)),
+      sha256: async (data: Uint8Array) =>
+        new Uint8Array(NodeCrypto.createHash("sha256").update(data).digest()),
+      generateP256KeyPair: async () => {
+        const ecdh = NodeCrypto.createECDH("prime256v1");
+        ecdh.generateKeys();
+        return {
+          privateKeyRaw: new Uint8Array(ecdh.getPrivateKey()),
+          publicKeyRaw: new Uint8Array(ecdh.getPublicKey(undefined, "uncompressed")),
+        };
+      },
+      p256Ecdh: async (privateKeyRaw: Uint8Array, peerPublicRaw: Uint8Array) => {
+        const ecdh = NodeCrypto.createECDH("prime256v1");
+        ecdh.setPrivateKey(privateKeyRaw);
+        return new Uint8Array(ecdh.computeSecret(peerPublicRaw));
+      },
+      hkdfSha256: async (ikm: Uint8Array, salt: Uint8Array, info: Uint8Array, length: number) =>
+        new Uint8Array(NodeCrypto.hkdfSync("sha256", ikm, salt, info, length)),
+      aes256GcmEncrypt: async (
+        key: Uint8Array,
+        nonce: Uint8Array,
+        aad: Uint8Array,
+        plaintext: Uint8Array,
+      ) => {
+        const cipher = NodeCrypto.createCipheriv("aes-256-gcm", key, nonce);
+        cipher.setAAD(aad);
+        const enc = Buffer.concat([cipher.update(plaintext), cipher.final()]);
+        const tag = cipher.getAuthTag();
+        return new Uint8Array(Buffer.concat([enc, tag]));
+      },
+      aes256GcmDecrypt: async (
+        key: Uint8Array,
+        nonce: Uint8Array,
+        aad: Uint8Array,
+        ciphertextWithTag: Uint8Array,
+      ) => {
+        const decipher = NodeCrypto.createDecipheriv("aes-256-gcm", key, nonce);
+        decipher.setAAD(aad);
+        decipher.setAuthTag(ciphertextWithTag.subarray(ciphertextWithTag.byteLength - 16));
+        return new Uint8Array(
+          Buffer.concat([
+            decipher.update(ciphertextWithTag.subarray(0, ciphertextWithTag.byteLength - 16)),
+            decipher.final(),
+          ]),
+        );
+      },
+      verifyEd25519Spki: async (spkiDer: Uint8Array, sig: Uint8Array, message: Uint8Array) => {
+        const key = NodeCrypto.createPublicKey({
+          key: Buffer.from(spkiDer),
+          format: "der",
+          type: "spki",
+        });
+        return NodeCrypto.verify(null, message, key, sig);
+      },
+      deflateRaw: async (data: Uint8Array) => new Uint8Array(NodeZlib.deflateRawSync(data)),
+      inflateRaw: async (data: Uint8Array, maxOutputBytes: number) =>
+        new Uint8Array(NodeZlib.inflateRawSync(data, { maxOutputLength: maxOutputBytes })),
+    };
+
+    try {
+      Object.defineProperty(globalThis, "crypto", {
+        value: undefined,
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(globalThis, "DecompressionStream", {
+        value: undefined,
+        configurable: true,
+        writable: true,
+      });
+      expect(supportsOpenConnectE2eeRuntime()).toBe(false);
+
+      registerEdgeE2eeCryptoProvider(provider);
+      expect(supportsOpenConnectE2eeRuntime()).toBe(true);
+
+      const clientHandshake = await EdgeE2eeSession.createClientHandshake({ environmentId });
+      Object.defineProperty(globalThis, "crypto", {
+        value: realCrypto,
+        configurable: true,
+        writable: true,
+      });
+      const { ack, session: hostSession } = await EdgeE2eeSession.acceptClientHandshake({
+        init: clientHandshake.init,
+        environmentId,
+        environmentPrivateKeyPem: hostKeys.privateKeyPem,
+      });
+      Object.defineProperty(globalThis, "crypto", {
+        value: undefined,
+        configurable: true,
+        writable: true,
+      });
+
+      const clientSession = await clientHandshake.complete({
+        ack,
+        expectedEnvironmentPublicKeyPem: hostKeys.publicKeyPem,
+      });
+      const msg = new TextEncoder().encode("hermes-e2ee-roundtrip");
+      const encFrame = await clientSession.encryptFrame(7, msg);
+      const keyBytes = new Uint8Array(NodeCrypto.randomBytes(32));
+      const keyId = await derivePushKeyId(keyBytes);
+
+      Object.defineProperty(globalThis, "crypto", {
+        value: realCrypto,
+        configurable: true,
+        writable: true,
+      });
+      const decryptedByHost = await hostSession.decryptFrame(encFrame);
+      expect(new TextDecoder().decode(decryptedByHost)).toBe("hermes-e2ee-roundtrip");
+
+      const envelope = await sealPushPayload({
+        keyBytes,
+        keyId,
+        environmentId,
+        payload: { headline: "Approve command?", threadId: "t-1", botHandle: "atlas" },
+      });
+      Object.defineProperty(globalThis, "crypto", {
+        value: undefined,
+        configurable: true,
+        writable: true,
+      });
+      const opened = await openSealedPushPayload({ keyBytes, environmentId, envelope });
+      expect(opened).toEqual({
+        headline: "Approve command?",
+        threadId: "t-1",
+        botHandle: "atlas",
+      });
+    } finally {
+      registerEdgeE2eeCryptoProvider(null);
+      Object.defineProperty(globalThis, "crypto", {
+        value: realCrypto,
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(globalThis, "DecompressionStream", {
+        value: realDecompression,
+        configurable: true,
+        writable: true,
+      });
+    }
   });
 });

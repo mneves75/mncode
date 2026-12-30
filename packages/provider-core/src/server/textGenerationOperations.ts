@@ -13,6 +13,7 @@ import {
   buildBranchNamePrompt,
   buildCommitMessagePrompt,
   buildPrContentPrompt,
+  buildPromptSuggestionPrompt,
   buildReviewGuidePrompt,
   buildThreadTitlePrompt,
 } from "./textGenerationPrompts.ts";
@@ -105,6 +106,25 @@ export const decodeJsonReply = <S extends Schema.Top>(
         }),
     ),
   );
+};
+
+const MAX_PROMPT_SUGGESTION_CHARS = 240;
+
+export const sanitizePromptSuggestion = (raw: string): string => {
+  let text = raw.trim();
+  if (text.length >= 2) {
+    const first = text[0];
+    const last = text[text.length - 1];
+    if ((first === '"' && last === '"') || (first === "'" && last === "'")) {
+      text = text.slice(1, -1).trim();
+    }
+  }
+  if (!text || text.toLowerCase() === "suggestion") return "";
+  if (/[\r\n\u2028\u2029]/.test(text) || text.includes("```")) return "";
+  if (/\p{Cc}/u.test(text.replaceAll("\t", ""))) return "";
+  text = text.replaceAll(/[ \t]+/g, " ").trim();
+  if (!text || text.length > MAX_PROMPT_SUGGESTION_CHARS) return "";
+  return text;
 };
 
 export const generatedThreadTitle = (raw: string) => {
@@ -210,6 +230,7 @@ export function fromRunner(
         projectTitle: input.projectTitle,
         previousTitle: input.previousTitle,
         forkSource: input.forkSource,
+        referencedThreadTitles: input.referencedThreadTitles,
         linkedContext: input.linkedContext,
         attachments: input.attachments,
         instructions: input.instructions,
@@ -235,6 +256,22 @@ export function fromRunner(
       });
     });
 
+  const generatePromptSuggestion: ProviderTextGeneration["generatePromptSuggestion"] = Effect.fn(
+    `${name}.generatePromptSuggestion`,
+  )(function* (input) {
+    const generated = yield* run({
+      operation: "generatePromptSuggestion",
+      cwd: input.cwd,
+      modelSelection: input.modelSelection,
+      responseTimeout: input.responseTimeout,
+      ...buildPromptSuggestionPrompt({
+        conversation: input.conversation,
+        projectTitle: input.projectTitle,
+      }),
+    });
+    return { suggestion: sanitizePromptSuggestion(generated.suggestion) };
+  });
+
   const generateReviewGuide: ProviderTextGeneration["generateReviewGuide"] = Effect.fn(
     `${name}.generateReviewGuide`,
   )(function* (input) {
@@ -252,6 +289,7 @@ export function fromRunner(
     generatePrContent,
     generateBranchName,
     generateThreadTitle,
+    generatePromptSuggestion,
     generateReviewGuide,
     generateTranscriptionPostProcessing,
   } satisfies ProviderTextGeneration;

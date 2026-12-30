@@ -43,10 +43,15 @@ import {
   type ThreadSelectionState,
 } from "@t3tools/client-runtime/state/thread-selection";
 import {
+  archivedSnapshotEnvironmentIds,
+  archivedSnapshotThreads,
   filterSearchableThreads,
   groupProjectIdsByEnvironment,
+  hasPartialArchivedSearchFailure,
   leadFor,
+  mergeArchivedSearchThreads,
   nextShownOrder,
+  resolveArchivedSearchLoadState,
   threadSearchMatchKey,
   threadSearchMatchThread,
   threadSearchRemainder,
@@ -54,6 +59,7 @@ import {
   type EnvironmentThreadSearchMatch,
   type ShownOrder,
   type ThreadSearchRemainder,
+  type ThreadSearchStatusFilter,
 } from "@t3tools/client-runtime/state/thread-search";
 import {
   deriveHomeEmptyState,
@@ -103,6 +109,7 @@ import {
   type ListDataSourceConfig,
   type ListItem,
   type ListRenderers,
+  Text,
   type ViewRef,
   View,
 } from "nitro-ui-renderer";
@@ -133,6 +140,7 @@ import {
   useOlderSettledShelfGrowth,
 } from "../../state/olderSettledShelf.ts";
 import type { Preferences } from "../../state/preferences.logic.ts";
+import { environmentPresentations } from "../../state/environments.ts";
 import { preferencesAtom, readPreferences, savePreferences } from "../../state/preferences.ts";
 import {
   environmentOperateScopesAtom,
@@ -169,6 +177,11 @@ import { useTheme } from "../../ui/theme.ts";
 import { impactHaptic, isListScrolling, waitForScrollIdle } from "../../ui/uikit.ts";
 import { reviewPrompt } from "../appStore/reviewPrompt.ts";
 import { HostPressurePill } from "./HostPressurePill.tsx";
+import {
+  SafeUnifiedFeedHeader,
+  UnifiedFeedHeader,
+  type UnifiedFeedHeaderProps,
+} from "./UnifiedFeedHeader.tsx";
 import * as Actions from "./threadListActions.ts";
 import { ThreadListSelectionBar } from "./ThreadListSelectionBar.tsx";
 import { ThreadSearchRecents } from "./ThreadSearchRecents.tsx";
@@ -187,12 +200,15 @@ import {
 } from "../keyboard/hardwareKeyboardCommands.ts";
 import { PendingTaskRow } from "./PendingTaskRow.tsx";
 import { useScreenSize } from "../thread/embedWidth.ts";
+import { useArchivedThreadSnapshots } from "../../state/archivedThreads.ts";
 import {
   HomeEmptyState,
   ListEmptyCard,
   ProjectFolderHeader,
   ProjectFolderMoreRow,
   SearchRemainderRow,
+  SearchSectionHeader,
+  SearchStatusBar,
   SHELF_MIN_HEIGHT,
   ShelfHeader,
   ShowMoreRow,
@@ -225,6 +241,7 @@ const NO_HARDWARE_COMMANDS: ReadonlyArray<HardwareKeyboardCommand> = [];
 // already holds the right one, so React updates it instead of rebuilding it mid-scroll.
 type Rows = {
   shelfGap: null;
+  unifiedFeed: UnifiedFeedHeaderProps;
   chips: { readonly groups: ReadonlyArray<FilterGroup | ChipButton> };
   group: Parameters<typeof ThreadGroupHeader>[0] & { readonly sidebarPane: boolean };
   thread: ThreadRowData;
@@ -272,6 +289,19 @@ type Rows = {
     readonly onShowMore: () => void;
     readonly sidebarPane: boolean;
   };
+  searchStatus: {
+    readonly value: ThreadSearchStatusFilter;
+    readonly onChange: (value: ThreadSearchStatusFilter) => void;
+    readonly inset: number;
+  };
+  searchSection: {
+    readonly label: string;
+    readonly sidebarPane: boolean;
+  };
+  searchNotice: {
+    readonly text: string;
+    readonly sidebarPane: boolean;
+  };
   empty: { readonly title: string; readonly detail: string };
 };
 
@@ -285,6 +315,7 @@ const SHELF_PREFERENCE = {
 
 const chatRenderers: ListRenderers<Rows> = {
   shelfGap: ({ item }) => <View layout={{ height: item.height }} />,
+  unifiedFeed: ({ item }) => <UnifiedFeedHeader {...item.data} />,
   chips: ({ item }) => <MenuChips groups={item.data.groups} inset={20} />,
   group: ({ item }) => <ThreadGroupHeader {...item.data} />,
   thread: ({ item }) => <ThreadListRow {...item.data} />,
@@ -324,6 +355,11 @@ const chatRenderers: ListRenderers<Rows> = {
     />
   ),
   searchRemainder: ({ item }) => <SearchRemainderRow {...item.data} />,
+  searchStatus: ({ item }) => <SearchStatusBar {...item.data} />,
+  searchSection: ({ item }) => <SearchSectionHeader {...item.data} />,
+  searchNotice: ({ item }) => (
+    <SearchNoticeRow text={item.data.text} sidebarPane={item.data.sidebarPane} />
+  ),
   empty: ({ item }) => <ListEmptyCard title={item.data.title} detail={item.data.detail} />,
 };
 
@@ -411,6 +447,7 @@ function threadRowCellType(
 
 const rowContent: NonNullable<ListDataSourceConfig<Rows>["isContentEqualByType"]> = {
   shelfGap: () => true,
+  unifiedFeed: (left, right) => left.key === right.key,
   chips: (left, right) => left.key === right.key,
   group: (left, right) =>
     threadGroupHeadingsEqual(left.data.heading, right.data.heading) &&
@@ -458,6 +495,12 @@ const rowContent: NonNullable<ListDataSourceConfig<Rows>["isContentEqualByType"]
     left.data.remainder === right.data.remainder &&
     left.data.onShowMore === right.data.onShowMore &&
     left.data.sidebarPane === right.data.sidebarPane,
+  searchStatus: (left, right) =>
+    left.data.value === right.data.value && left.data.inset === right.data.inset,
+  searchSection: (left, right) =>
+    left.data.label === right.data.label && left.data.sidebarPane === right.data.sidebarPane,
+  searchNotice: (left, right) =>
+    left.data.text === right.data.text && left.data.sidebarPane === right.data.sidebarPane,
   empty: (left, right) =>
     left.data.title === right.data.title && left.data.detail === right.data.detail,
 };
@@ -474,6 +517,25 @@ function sameListItem<Key extends keyof Rows & string>(
     rowContent[next.type]?.(previous, next) === true
   );
 }
+
+const ignoreArchivedThread = (_thread: EnvironmentThreadShell) => {};
+
+function SearchNoticeRow(props: { readonly text: string; readonly sidebarPane: boolean }) {
+  const theme = useTheme();
+  return (
+    <View layout={{ paddingLeft: 16, paddingRight: 16, paddingTop: 8, paddingBottom: 8 }}>
+      <Text
+        fontSize={12}
+        color={props.sidebarPane ? theme.drawerForegroundMuted : theme.muted}
+        textAlign="center"
+      >
+        {props.text}
+      </Text>
+    </View>
+  );
+}
+
+const EMPTY_ENVIRONMENT_IDS: ReadonlyArray<EnvironmentId> = [];
 
 const NO_MATCHES: ReadonlyMap<string, EnvironmentThreadSearchMatch & { readonly leads: boolean }> =
   new Map();
@@ -496,18 +558,21 @@ function useThreadListSearchMatches(input: {
   readonly selectedThreadKey: string | null;
   readonly projectTitleByKey: ReadonlyMap<string, string>;
   readonly environmentLabelById: ReadonlyMap<EnvironmentId, string> | undefined;
+  readonly statusFilter?: ThreadSearchStatusFilter;
 }) {
   const { threads, projectRefs, projectTitleByKey, environmentLabelById } = input;
+  const statusFilter = input.statusFilter ?? "all";
   const [now] = useState(() => Date.now());
   const [shownOrder, setShownOrder] = useState<ShownOrder | null>(null);
   const scope = useMemo(
     () => ({
-      includeArchived: true,
+      includeArchived: statusFilter === "all" || statusFilter === "archived",
+      ...(statusFilter === "all" ? {} : { status: statusFilter }),
       ...(projectRefs === null
         ? {}
         : { projectIdsByEnvironment: groupProjectIdsByEnvironment(projectRefs) }),
     }),
-    [projectRefs],
+    [projectRefs, statusFilter],
   );
   const search = useThreadSearch(input.environmentIds, input.query, scope);
   const hasMatches = search.matches.length > 0;
@@ -734,6 +799,16 @@ function ChatsContent() {
   }, []);
   const searchField = useSearchField();
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchStatusFilter, setSearchStatusFilter] = useState<ThreadSearchStatusFilter>("all");
+  const [wasSearchOpen, setWasSearchOpen] = useState(false);
+  if (wasSearchOpen !== searchOpen) {
+    setWasSearchOpen(searchOpen);
+    if (!searchOpen && !searching && searchStatusFilter !== "all") {
+      setSearchStatusFilter("all");
+    }
+  }
+  const showSearchStatusFilter = searchOpen || searching || searchStatusFilter !== "all";
+  const browseArchived = searchStatusFilter === "archived" && searchQuery.length < 2;
 
   // apps/mobile's list chips: one machine or all, one project group or all, saved across launches.
   const connectedEnvironments = environments.filter(
@@ -906,6 +981,27 @@ function ChatsContent() {
   );
   const environmentCount = environments.length;
   const searchEnvironmentLabelById = environmentCount > 1 ? labelByEnvironmentId : undefined;
+  const serverConfigs = useAtomValueWhileVisible(
+    environmentPresentations.serverConfigsAtom,
+    focused,
+  );
+  const archivedSnapshotEnvIds = useMemo(
+    () =>
+      archivedSnapshotEnvironmentIds(
+        searchEnvironmentIds,
+        query,
+        searchStatusFilter,
+        (environmentId) => serverConfigs.get(environmentId)?.archivedThreadSearch === true,
+      ),
+    [query, searchEnvironmentIds, searchStatusFilter, serverConfigs],
+  );
+  const hasLegacyArchivedSearch =
+    searchStatusFilter === "archived" &&
+    query.trim().length >= 2 &&
+    archivedSnapshotEnvIds.length > 0;
+  const archivedSnapshots = useArchivedThreadSnapshots(
+    focused && archivedSnapshotEnvIds.length > 0 ? archivedSnapshotEnvIds : EMPTY_ENVIRONMENT_IDS,
+  );
   const {
     search: threadSearch,
     searchMatches,
@@ -919,11 +1015,27 @@ function ChatsContent() {
     selectedThreadKey,
     projectTitleByKey: searchProjectTitleByKey,
     environmentLabelById: searchEnvironmentLabelById,
+    statusFilter: searchStatusFilter,
   });
+  const archivedThreadsForList = useMemo(
+    () =>
+      archivedSnapshotEnvIds.length > 0
+        ? mergeArchivedSearchThreads(
+            browseArchived ? [] : archivedSearchThreads,
+            archivedSnapshotThreads(archivedSnapshots.snapshots),
+          )
+        : archivedSearchThreads,
+    [
+      archivedSearchThreads,
+      archivedSnapshotEnvIds.length,
+      archivedSnapshots.snapshots,
+      browseArchived,
+    ],
+  );
 
   const [settledVisibleCount, setSettledVisibleCount] = useState(THREAD_LIST_SETTLED_INITIAL_COUNT);
   const [selection, setSelection] = useState<ThreadSelectionState>(IDLE_THREAD_SELECTION);
-  const settledResetKey = `${environmentFilter}:${projectFilter}:${searchQuery}`;
+  const settledResetKey = `${environmentFilter}:${projectFilter}:${searchQuery}:${searchStatusFilter}`;
   const [lastSettledResetKey, setLastSettledResetKey] = useState(settledResetKey);
   const resetSelection = lastSettledResetKey !== settledResetKey;
   if (resetSelection) {
@@ -1032,7 +1144,8 @@ function ChatsContent() {
     scopes: olderSettledScopes,
     expanded: settledShelfExpanded,
     // A search lists only matches, so the shelf would page forever; loaded pages stay.
-    visibleCount: searchQuery.length === 0 ? settledVisibleCount : 0,
+    visibleCount:
+      searchQuery.length === 0 && searchStatusFilter === "all" ? settledVisibleCount : 0,
   });
   const { isListed: isListedSettled, unloadedCount: countUnloadedSettled } = olderSettledShelf;
   const unloadedSettledCount = useMemo(
@@ -1058,8 +1171,9 @@ function ChatsContent() {
         environmentId: environmentFilter === "all" ? null : environmentFilter,
         projectRefs,
         searchQuery: query,
+        searchStatusFilter,
         messageMatches: searchMatches,
-        archivedThreads: archivedSearchThreads,
+        archivedThreads: archivedThreadsForList,
         archivedMatchedThreadKeys,
         projectTitleByKey: searchProjectTitleByKey,
         ...(searchEnvironmentLabelById === undefined
@@ -1085,8 +1199,9 @@ function ChatsContent() {
       environmentFilter,
       projectRefs,
       query,
+      searchStatusFilter,
       searchMatches,
-      archivedSearchThreads,
+      archivedThreadsForList,
       archivedMatchedThreadKeys,
       searchProjectTitleByKey,
       searchEnvironmentLabelById,
@@ -1109,6 +1224,9 @@ function ChatsContent() {
     layout.listedSettledThreads,
   );
   const pendingTasks = useMemo(() => {
+    if (searchStatusFilter === "settled" || searchStatusFilter === "archived") {
+      return [];
+    }
     const scopedProjectKeys =
       projectRefs === null
         ? null
@@ -1121,7 +1239,7 @@ function ChatsContent() {
           scopedProjectKeys.has(`${task.environmentId}:${task.projectId}`)) &&
         (foldedQuery === "" || foldSearchText(task.title).includes(foldedQuery)),
     );
-  }, [allPendingTasks, environmentFilter, projectRefs, searchQuery]);
+  }, [allPendingTasks, environmentFilter, projectRefs, searchQuery, searchStatusFilter]);
   const snoozeLabelNow = `${now.slice(0, 16)}:00.000Z`;
   const items = useMemo(
     () =>
@@ -1138,6 +1256,7 @@ function ChatsContent() {
         settledCount: layout.settledCount,
         settledShelfExpanded,
         settledShelfHeaderIndex: layout.settledShelfHeaderIndex,
+        archivedSectionHeaderIndex: layout.archivedSectionHeaderIndex,
         snoozeLabelNow,
         moveAvailability,
         groupHeadings: layout.groupHeadings,
@@ -1178,7 +1297,12 @@ function ChatsContent() {
   );
 
   const visibleThreads = useMemo(
-    () => items.flatMap((item) => (item.type === "list-thread" ? [item.item.thread] : [])),
+    () =>
+      items.flatMap((item) =>
+        item.type === "list-thread" && item.item.thread.archivedAt === null
+          ? [item.item.thread]
+          : [],
+      ),
     [items],
   );
   const visibleKeys = useMemo(() => visibleThreads.map(threadSelectionKey), [visibleThreads]);
@@ -1328,7 +1452,7 @@ function ChatsContent() {
   const syncingEnvironmentIds = useAtomValueWhileVisible(staleThreadRowEnvironmentIdsAtom, focused);
   const contextFor = useCallback(
     (item: ThreadListThreadRow): ThreadRowContext => {
-      const { thread, pinned } = item.item;
+      const { thread, pinned, archived } = item.item;
       const environmentId = thread.environmentId;
       const matchKey = threadSearchMatchKey({ environmentId, threadId: thread.id });
       // Only rows listed for their messages show one.
@@ -1363,14 +1487,16 @@ function ChatsContent() {
         searchMatch,
         // Only rows that show the query get it, so a new one does not render the others.
         searchQuery: searchMatch ? rowSearchQuery : "",
+        showStatusBadge: searchStatusFilter === "all" && searching,
         threadSwipes: preferences.threadSwipes,
         titleQuery: searchQuery,
         rowLayout: threadRowLayout,
         selected: selectedThreadKey === `${environmentId}:${thread.id}`,
-        selectionMode,
-        multiSelected: selectedThreadKeys?.has(`${environmentId}:${thread.id}`) ?? false,
-        onStartMultiSelect: startMultiSelect,
-        onToggleMultiSelect: toggleMultiSelect,
+        selectionMode: selectionMode && !archived,
+        multiSelected:
+          !archived && (selectedThreadKeys?.has(`${environmentId}:${thread.id}`) ?? false),
+        onStartMultiSelect: archived ? ignoreArchivedThread : startMultiSelect,
+        onToggleMultiSelect: archived ? ignoreArchivedThread : toggleMultiSelect,
         sidebarPane: inSidebar,
         syncing: syncingEnvironmentIds.has(environmentId),
       };
@@ -1393,6 +1519,8 @@ function ChatsContent() {
       searchMatches,
       rowSearchQuery,
       searchQuery,
+      searchStatusFilter,
+      searching,
       threadRowLayout,
       preferences.threadSwipes,
       selectedThreadKey,
@@ -1451,41 +1579,98 @@ function ChatsContent() {
 
   const selectedEnvironmentLabel =
     environmentFilter === "all" ? null : (labelByEnvironmentId.get(environmentFilter) ?? null);
+  const archivedLoadState =
+    searchStatusFilter === "archived"
+      ? resolveArchivedSearchLoadState({
+          browsingArchived: browseArchived,
+          totalEnvCount: searchEnvironmentIds.length,
+          snapshotEnvCount: archivedSnapshotEnvIds.length,
+          snapshotsLoading: archivedSnapshots.isLoading,
+          snapshotsError: archivedSnapshots.error !== null,
+          searchPending: threadSearch.isPending,
+          searchFailed: threadSearch.failed,
+          hasResults: items.length > 0,
+        })
+      : "idle";
+  const partialArchivedFailure =
+    searchStatusFilter === "archived" &&
+    hasPartialArchivedSearchFailure({
+      browsingArchived: browseArchived,
+      totalEnvCount: searchEnvironmentIds.length,
+      snapshotEnvCount: archivedSnapshotEnvIds.length,
+      snapshotsError: archivedSnapshots.error !== null,
+      searchFailed: threadSearch.failed,
+      hasResults: items.length > 0,
+    });
   const listEmpty =
-    searchQuery !== "" && threadSearch.isPending
+    archivedLoadState === "loading-snapshots"
       ? {
-          title: m(msg("Searching thread messages…")),
-          detail: m(msg`Looking for "${{ query: searchQuery }}" in messages.`),
+          title: m(msg("Loading archived threads…")),
+          detail: m(msg("Fetching archived threads from connected environments.")),
         }
-      : searchQuery !== "" && threadSearch.failed
+      : archivedLoadState === "failed-snapshots"
         ? {
-            title: m(msg("Search failed")),
-            detail: m(
-              msg`Couldn't search messages for "${{ query: searchQuery }}". Change the search to try again.`,
-            ),
+            title: m(msg("Couldn't load archived threads")),
+            detail: archivedSnapshots.error ?? m(msg("Couldn't search thread messages")),
           }
-        : searchQuery !== ""
+        : archivedLoadState === "failed-search"
           ? {
-              title: m(msg("No results")),
-              detail: m(msg`No threads matching "${{ query: searchQuery }}".`),
+              title: m(msg("Search failed")),
+              detail: m(
+                msg`Couldn't search messages for "${{ query: searchQuery }}". Change the search to try again.`,
+              ),
             }
-          : projectScope !== null
+          : searchQuery !== "" && threadSearch.isPending
             ? {
-                title: m(msg`No threads in ${{ name: projectScope.title }}`),
-                detail: m(msg("Choose another project or create a new task.")),
+                title: m(msg("Searching thread messages…")),
+                detail: m(msg`Looking for "${{ query: searchQuery }}" in messages.`),
               }
-            : environmentFilter !== "all"
+            : searchQuery !== "" && searchStatusFilter !== "archived" && threadSearch.failed
               ? {
-                  title:
-                    selectedEnvironmentLabel === null
-                      ? m(msg("No threads in this environment"))
-                      : m(msg`No threads in ${{ name: selectedEnvironmentLabel }}`),
-                  detail: m(msg("Choose another environment or create a new task.")),
+                  title: m(msg("Search failed")),
+                  detail: m(
+                    msg`Couldn't search messages for "${{ query: searchQuery }}". Change the search to try again.`,
+                  ),
                 }
-              : {
-                  title: m(msg("No threads yet")),
-                  detail: m(msg("Create a task to start a new coding session.")),
-                };
+              : searchQuery !== ""
+                ? {
+                    title: m(msg("No results")),
+                    detail:
+                      searchStatusFilter === "active"
+                        ? m(msg`No active threads matching "${{ query: searchQuery }}".`)
+                        : searchStatusFilter === "settled"
+                          ? m(msg`No settled threads matching "${{ query: searchQuery }}".`)
+                          : searchStatusFilter === "archived"
+                            ? m(msg`No archived threads matching "${{ query: searchQuery }}".`)
+                            : m(msg`No threads matching "${{ query: searchQuery }}".`),
+                  }
+                : searchStatusFilter !== "all"
+                  ? {
+                      title:
+                        searchStatusFilter === "active"
+                          ? m(msg("No active threads"))
+                          : searchStatusFilter === "settled"
+                            ? m(msg("No settled threads"))
+                            : m(msg("No archived threads")),
+                      detail: m(msg("Try another status filter or clear the search.")),
+                    }
+                  : projectScope !== null
+                    ? {
+                        title: m(msg`No threads in ${{ name: projectScope.title }}`),
+                        detail: m(msg("Choose another project or create a new task.")),
+                      }
+                    : environmentFilter !== "all"
+                      ? {
+                          title:
+                            selectedEnvironmentLabel === null
+                              ? m(msg("No threads in this environment"))
+                              : m(msg`No threads in ${{ name: selectedEnvironmentLabel }}`),
+                          detail: m(msg("Choose another environment or create a new task.")),
+                        }
+                      : {
+                          title: m(msg("No threads yet")),
+                          detail: m(msg("Create a task to start a new coding session.")),
+                        };
 
   const [rows] = useState(() => new ListDataSource<Rows>({ isContentEqualByType: rowContent }));
   const [noticeClearance, setNoticeClearance] = useState(0);
@@ -1537,6 +1722,7 @@ function ChatsContent() {
   );
 
   const hasAnyThreads =
+    showSearchStatusFilter ||
     threads.some((thread) => thread.archivedAt === null) ||
     allPendingTasks.length > 0 ||
     layout.settledCount > 0 ||
@@ -1663,6 +1849,15 @@ function ChatsContent() {
             onPress: () => toggleProjectFolderShowAll(entry.folderKey),
           },
         });
+      } else if (entry.type === "list-search-section") {
+        listRows.push({
+          type: "searchSection",
+          key: entry.key,
+          data: {
+            label: m(msg({ context: "thread search status filter" })`Archived`),
+            sidebarPane: inSidebar,
+          },
+        });
       } else {
         const kind: ShelfKind =
           entry.type === "list-working-shelf"
@@ -1700,6 +1895,29 @@ function ChatsContent() {
         key: "empty",
         data: { title: emptyTitle, detail: emptyDetail },
       });
+    if (partialArchivedFailure) {
+      listRows.push({
+        type: "searchNotice",
+        key: "partial-archived-search-error",
+        data: {
+          text:
+            archivedSnapshots.error !== null
+              ? m(msg("Couldn't load archived threads"))
+              : m(msg("Couldn't search thread messages")),
+          sidebarPane: inSidebar,
+        },
+      });
+    }
+    if (hasLegacyArchivedSearch) {
+      listRows.push({
+        type: "searchNotice",
+        key: "legacy-archived-search-notice",
+        data: {
+          text: m(msg("Archived message search requires a newer server. Matching titles only.")),
+          sidebarPane: inSidebar,
+        },
+      });
+    }
     if (settledShelfExpanded && hiddenSettledCount > 0) {
       listRows.push({
         type: "showMore",
@@ -1712,7 +1930,57 @@ function ChatsContent() {
         },
       });
     }
-    const next: ListItem<Rows>[] = [...chips, ...listRows];
+    const statusRow: ListItem<Rows>[] = showSearchStatusFilter
+      ? [
+          {
+            type: "searchStatus",
+            key: "search-status",
+            data: {
+              value: searchStatusFilter,
+              onChange: setSearchStatusFilter,
+              inset: inSidebar ? 12 : 16,
+            },
+          },
+        ]
+      : [];
+    const unifiedFeedEnvironments = filterEnvironments.map((environment) => ({
+      environmentId: environment.environmentId,
+      name: environment.environmentLabel,
+      connectionState: environment.connectionState,
+    }));
+    const unifiedFeedKey = `unifiedFeed:${environmentFilter}:${unifiedFeedEnvironments
+      .map((env) => `${env.environmentId}:${env.name}:${env.connectionState}`)
+      .join("|")}`;
+    const unifiedFeedRow: ListItem<Rows>[] =
+      !searching && !selectionMode && unifiedFeedEnvironments.length > 0
+        ? [
+            {
+              type: "unifiedFeed",
+              key: unifiedFeedKey,
+              data: {
+                environments: unifiedFeedEnvironments,
+                selectedEnvironmentId: environmentFilter === "all" ? null : environmentFilter,
+                onSelectEnvironment: (environmentId) =>
+                  saveFilters({ environmentId, projectKey: null }),
+                onOpenThread: (environmentId, threadId, title) =>
+                  selectSplitDetail<DetailRoutes, "Thread">(stackNavigation, splitRole, "Thread", {
+                    environmentId,
+                    threadId,
+                    title,
+                    subtitle: "",
+                  }),
+                onOpenNewBot: (environmentId) =>
+                  selectSplitDetail<DetailRoutes, "BotEditor">(
+                    stackNavigation,
+                    splitRole,
+                    "BotEditor",
+                    { environmentId },
+                  ),
+              },
+            },
+          ]
+        : [];
+    const next: ListItem<Rows>[] = [...unifiedFeedRow, ...chips, ...statusRow, ...listRows];
     if (gap > 0) {
       const firstShelf = next.findIndex((row) => row.type === "shelf");
       if (firstShelf >= 0) {
@@ -1774,8 +2042,21 @@ function ChatsContent() {
     showMoreSettled,
     searchRemainder,
     showMoreSearchResults,
+    showSearchStatusFilter,
+    searchStatusFilter,
+    partialArchivedFailure,
+    archivedSnapshots.error,
+    hasLegacyArchivedSearch,
     rows,
     inSidebar,
+    filterEnvironments,
+    environmentFilter,
+    searching,
+    selectionMode,
+    saveFilters,
+    splitRole,
+    stackNavigation,
+    m,
   ]);
 
   // Cancel and the clear button empty the field in one step; apps/mobile remembers the search then.
@@ -1788,7 +2069,8 @@ function ChatsContent() {
   // Android keeps Environment and Project in this menu; iOS shows them as chips above the list.
   const headerFilterGroups = Platform.OS === "android" && environmentCount > 0 ? chipGroups : [];
   const searchHistory = preferences.threadSearchHistory;
-  const showSearchRecents = searchOpen && query === "" && searchHistory.length > 0;
+  const showSearchRecents =
+    searchOpen && query === "" && searchStatusFilter === "all" && searchHistory.length > 0;
   const openEnvironments = () =>
     openAppLink({ kind: "settings", screen: { name: "Environments" } });
   const openAddEnvironment = () =>
@@ -1964,6 +2246,30 @@ function ChatsContent() {
           : {})}
         railCompose
       />
+      {!hasAnyThreads && !searching && !selectionMode ? (
+        <SafeUnifiedFeedHeader
+          environments={filterEnvironments.map((environment) => ({
+            environmentId: environment.environmentId,
+            name: environment.environmentLabel,
+            connectionState: environment.connectionState,
+          }))}
+          selectedEnvironmentId={environmentFilter === "all" ? null : environmentFilter}
+          onSelectEnvironment={(environmentId) => saveFilters({ environmentId, projectKey: null })}
+          onOpenThread={(environmentId, threadId, title) =>
+            selectSplitDetail<DetailRoutes, "Thread">(stackNavigation, splitRole, "Thread", {
+              environmentId,
+              threadId,
+              title,
+              subtitle: "",
+            })
+          }
+          onOpenNewBot={(environmentId) =>
+            selectSplitDetail<DetailRoutes, "BotEditor">(stackNavigation, splitRole, "BotEditor", {
+              environmentId,
+            })
+          }
+        />
+      ) : null}
       {hasAnyThreads ? (
         chatsList
       ) : (
@@ -1985,6 +2291,15 @@ function ChatsContent() {
           <ThreadSearchRecents
             searches={searchHistory}
             sidebarPane={inSidebar}
+            header={
+              showSearchStatusFilter ? (
+                <SearchStatusBar
+                  value={searchStatusFilter}
+                  onChange={setSearchStatusFilter}
+                  inset={inSidebar ? 12 : 16}
+                />
+              ) : undefined
+            }
             onSelect={searchField.setText}
             onClear={() => void savePreferences({ threadSearchHistory: [] })}
           />

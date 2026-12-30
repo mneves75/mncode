@@ -148,6 +148,7 @@ import {
 } from "./threadGroupActions";
 import type { BulkThreadListHandlers } from "./ThreadListSelectionBar";
 import {
+  canSettleSnoozedThread,
   layoutThreadListRowMenuActions,
   resolveThreadListProviderStack,
   resolveThreadListRowStatus,
@@ -226,16 +227,16 @@ const STATUS_LABEL_BY_STATUS: Partial<Record<ThreadListStatus, StatusLabel>> = {
   input: {
     label: msg({ context: "thread status, waiting for user input" })`Input`,
     icon: "questionmark.circle.fill",
-    className: "text-adaptive-indigo-600-300",
-    iconTintClassName: "accent-adaptive-indigo-600-300",
+    className: "text-warning-foreground",
+    iconTintClassName: "accent-warning-foreground",
   },
   action: {
     label: msg({
       context: "thread status, the agent waits until the user does something outside the thread",
     })`Needs you`,
     icon: "person.crop.circle.badge.exclamationmark.fill",
-    className: "text-adaptive-indigo-600-300",
-    iconTintClassName: "accent-adaptive-indigo-600-300",
+    className: "text-warning-foreground",
+    iconTintClassName: "accent-warning-foreground",
   },
   request: {
     label: msg({ context: "thread status, a guest request is waiting" })`Request`,
@@ -481,7 +482,7 @@ function ThreadListSection(props: {
   );
 }
 
-const ThreadListSectionDivider = memo(function ThreadListSectionDivider(props: {
+export const ThreadListSectionDivider = memo(function ThreadListSectionDivider(props: {
   readonly label: string;
   readonly pane?: "screen" | "sidebar";
 }) {
@@ -1605,6 +1606,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   readonly activationKey?: string;
   readonly searchMatch?: EnvironmentThreadSearchMatch;
   readonly searchQuery?: string;
+  readonly showStatusBadge?: boolean;
   readonly simultaneousSwipeGesture?: ComponentProps<typeof ThreadSwipeable>["simultaneousWith"];
   /** A sample row in the layout editor: no swipe actions, context menu, or live lookups. */
   readonly preview?: boolean;
@@ -1635,6 +1637,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     onStartMultiSelect,
     onToggleMultiSelect,
   } = props;
+  const isArchived = thread.archivedAt !== null;
   const snoozedRow = props.snoozed === true;
   const pinnedRow = props.pinned === true;
   const selectionMode = props.selectionMode === true;
@@ -1747,10 +1750,18 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     },
     m,
   );
+  const statusAccessibilitySuffix = isArchived
+    ? gt({ context: "thread search status filter" })`Archived`
+    : props.showStatusBadge && variant === "slim" && !snoozedRow
+      ? gt({ context: "thread search status filter" })`Settled`
+      : null;
+  const accessibilityWithStatus = statusAccessibilitySuffix
+    ? `${baseAccessibilityLabel}, ${statusAccessibilitySuffix}`
+    : baseAccessibilityLabel;
   const rowAccessibilityLabel =
     hostPressure === null
-      ? baseAccessibilityLabel
-      : `${baseAccessibilityLabel}, ${hostPressure.title}`;
+      ? accessibilityWithStatus
+      : `${accessibilityWithStatus}, ${hostPressure.title}`;
 
   const visitThread = useAtomCommand(threadEnvironment.visit, { reportFailure: false });
   const markThreadUnread = useAtomCommand(threadEnvironment.markUnread, { reportFailure: false });
@@ -1844,7 +1855,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   const handleMoveDown = useCallback(() => onMoveThread?.(thread, "down"), [onMoveThread, thread]);
   const handleArchive = useCallback(() => onArchiveThread(thread), [onArchiveThread, thread]);
 
-  const canUnsettle = variant === "slim";
+  const canUnsettle = variant === "slim" && !isArchived;
   // The gate's only time-dependent edge is the queued-turn grace window, so its
   // expiry is known without a clock: evaluate at the message's own timestamp.
   // A gate held by runtime status has no expiry, and no clock tick opens it.
@@ -2108,7 +2119,16 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       return layoutThreadListRowMenuActions(
         {
           ...shared,
-          direct: [localized(SNOOZED_MENU_ACTIONS[0]!), ...quickTail],
+          direct: [
+            localized(SNOOZED_MENU_ACTIONS[0]!),
+            ...(canSettleSnoozedThread({
+              settledOverride: thread.settledOverride,
+              settlementSupported: props.settlementSupported,
+            })
+              ? [localized(CARD_MENU_ACTIONS[0]!)]
+              : []),
+            ...quickTail,
+          ],
           organize: organizeBase,
           trailing: trailingWithArchive,
           destructive: [localized(SNOOZED_MENU_ACTIONS[1]!)],
@@ -2409,10 +2429,12 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       onPress: () => handleMenuAction({ nativeEvent: { event: id } }),
     };
   }
-  const primaryAction = swipeButton(buttons.primary ?? buttons.secondary);
-  const secondaryAction = buttons.primary === null ? null : swipeButton(buttons.secondary);
+  const primaryAction = isArchived ? null : swipeButton(buttons.primary ?? buttons.secondary);
+  const secondaryAction =
+    isArchived || buttons.primary === null ? null : swipeButton(buttons.secondary);
   const canUseMenu =
-    canOperateThread || (triageOnly && TRIAGE_MENU_ACTION_IDS.has(swipeActions.primary));
+    !isArchived &&
+    (canOperateThread || (triageOnly && TRIAGE_MENU_ACTION_IDS.has(swipeActions.primary)));
 
   const projectIconFallbacks = props.projectIconFallbacks ?? [];
   const muteTitle =
@@ -2901,16 +2923,41 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
               </Text>
             </View>
           ) : (
-            <Text
-              className={cn(
-                inFolder ? "text-xs tabular-nums" : "font-mono text-sm tabular-nums",
-                selected
-                  ? selectedThreadRowColors.mutedForegroundClassName
-                  : rowAppearance.tertiaryForegroundClassName,
-              )}
-            >
-              {timeLabel}
-            </Text>
+            <View className="flex-row items-center gap-1.5">
+              {isArchived ? (
+                <SymbolView
+                  name="archivebox"
+                  size={12}
+                  tintColorClassName={
+                    selected
+                      ? selectedThreadRowColors.mutedIconTintClassName
+                      : rowAppearance.mutedIconTintClassName
+                  }
+                  type="monochrome"
+                />
+              ) : props.showStatusBadge && variant === "slim" && !snoozedRow ? (
+                <Text
+                  className={cn(
+                    "text-xs",
+                    selected
+                      ? selectedThreadRowColors.mutedForegroundClassName
+                      : rowAppearance.tertiaryForegroundClassName,
+                  )}
+                >
+                  {gt({ context: "thread search status filter" })`Settled`}
+                </Text>
+              ) : null}
+              <Text
+                className={cn(
+                  inFolder ? "text-xs tabular-nums" : "font-mono text-sm tabular-nums",
+                  selected
+                    ? selectedThreadRowColors.mutedForegroundClassName
+                    : rowAppearance.tertiaryForegroundClassName,
+                )}
+              >
+                {timeLabel}
+              </Text>
+            </View>
           )}
         </View>
       </RowPressable>

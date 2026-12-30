@@ -502,6 +502,8 @@ const T3_MCP_TOOL_DEFINITIONS = {
   mn_attention_list: tool(["List", "Listing", "Listed", "attention items"], "thread-list"),
   mn_mcp_audit_list: tool(["List", "Listing", "Listed", "MCP audit events"], "mcp-server-list"),
   memory_find: tool(["Search", "Searching", "Searched", "memory notes"], "thread-search"),
+  relembra_read: tool(["Read", "Reading", "Read", "Relembra"], "thread-read"),
+  relembra_write: tool(["Update", "Updating", "Updated", "Relembra"], "thread-update"),
   memory_note: tool(["Save", "Saving", "Saved", "a memory note"], "thread-update"),
   memory_retract: tool(["Retract", "Retracting", "Retracted", "a memory note"], "thread-update"),
   training_preview_dataset: tool(
@@ -542,6 +544,10 @@ const T3_MCP_TOOL_DEFINITIONS = {
     ["List", "Listing", "Listed", "connected bot apps"],
     "environment-links",
   ),
+  bot_work_spawn: tool(["Spawn", "Spawning", "Spawned", "a bot worker"], "thread-create"),
+  bot_work_list: tool(["List", "Listing", "Listed", "bot work items"], "thread-list"),
+  bot_room_create: tool(["Create", "Creating", "Created", "a bot room"], "thread-create"),
+  bot_room_list: tool(["List", "Listing", "Listed", "bot rooms"], "thread-list"),
   mn_thread_move_workspace: tool(["Move", "Moving", "Moved", "thread workspace"], "thread-update"),
   mn_thread_diff: tool(["Inspect", "Inspecting", "Inspected", "thread diffs"], "thread-read"),
   mn_thread_checkpoint_rollback: tool(

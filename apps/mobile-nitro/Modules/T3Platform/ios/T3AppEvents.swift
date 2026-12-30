@@ -29,7 +29,26 @@ public final class T3AppEvents: NSObject, UNUserNotificationCenterDelegate, @unc
   /// Call from `application(_:didFinishLaunchingWithOptions:)`: a tap that launched the app is
   /// only delivered to a delegate set before launch finishes.
   public func install() {
-    UNUserNotificationCenter.current().delegate = self
+    let center = UNUserNotificationCenter.current()
+    center.delegate = self
+    let approve = UNNotificationAction(
+      identifier: "APPROVE", title: "Approve", options: [.authenticationRequired])
+    let decline = UNNotificationAction(
+      identifier: "DECLINE", title: "Decline", options: [.destructive, .authenticationRequired])
+    let apply = UNNotificationAction(
+      identifier: "APPLY", title: "Apply", options: [.authenticationRequired])
+    let reject = UNNotificationAction(
+      identifier: "REJECT", title: "Reject", options: [.destructive, .authenticationRequired])
+    let botApproval = UNNotificationCategory(
+      identifier: "BOT_APPROVAL", actions: [approve, decline], intentIdentifiers: [], options: [])
+    let botProposal = UNNotificationCategory(
+      identifier: "BOT_PROPOSAL", actions: [apply, reject], intentIdentifiers: [], options: [])
+    let threadApproval = UNNotificationCategory(
+      identifier: "THREAD_APPROVAL",
+      actions: [approve, decline],
+      intentIdentifiers: [],
+      options: [])
+    center.setNotificationCategories([botApproval, botProposal, threadApproval])
   }
 
   public func open(_ url: URL) {
@@ -205,7 +224,18 @@ public final class T3AppEvents: NSObject, UNUserNotificationCenterDelegate, @unc
     willPresent notification: UNNotification,
     withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
   ) {
-    let deepLink = (notification.request.content.userInfo["body"] as? [String: Any])?["deepLink"]
+    let bodyDict = notification.request.content.userInfo["body"] as? [String: Any]
+    if let envId = bodyDict?["environmentId"] as? String,
+      let notifId = bodyDict?["notificationId"] as? String,
+      let epoch = bodyDict?["notificationEpoch"] as? Int,
+      let seq = bodyDict?["notificationSeq"] as? Int,
+      T3PushDismissalLedger.isDismissed(
+        environmentId: envId, notificationId: notifId, epoch: epoch, seq: seq)
+    {
+      completionHandler([])
+      return
+    }
+    let deepLink = bodyDict?["deepLink"]
     let suppressed = lock.withLock { suppressedDeepLink }
     // The thread on screen already shows what the notification says.
     if let deepLink = deepLink as? String, deepLink == suppressed {
@@ -215,15 +245,38 @@ public final class T3AppEvents: NSObject, UNUserNotificationCenterDelegate, @unc
     }
   }
 
+  private static let supportedInteractiveActions: Set<String> = [
+    "APPROVE", "DECLINE", "APPLY", "REJECT",
+  ]
+
   public func userNotificationCenter(
     _ center: UNUserNotificationCenter,
     didReceive response: UNNotificationResponse,
     withCompletionHandler completionHandler: @escaping () -> Void
   ) {
     defer { completionHandler() }
+    let actionId = response.actionIdentifier
+    let isDefault = actionId == UNNotificationDefaultActionIdentifier
+    let isInteractive = Self.supportedInteractiveActions.contains(actionId)
+    guard isDefault || isInteractive,
+      let rawBody = response.notification.request.content.userInfo["body"] as? [String: Any]
+    else { return }
+    if let envId = rawBody["environmentId"] as? String,
+      let notifId = rawBody["notificationId"] as? String,
+      let epoch = rawBody["notificationEpoch"] as? Int,
+      let seq = rawBody["notificationSeq"] as? Int
+    {
+      T3PushDismissalLedger.record(
+        environmentId: envId, notificationId: notifId, epoch: epoch, seq: seq)
+    }
+    var payload = rawBody
+    if isInteractive {
+      payload["actionIdentifier"] = actionId
+    }
     guard
-      response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-      let body = Self.body(of: response.notification)
+      JSONSerialization.isValidJSONObject(payload),
+      let data = try? JSONSerialization.data(withJSONObject: payload),
+      let body = String(data: data, encoding: .utf8)
     else { return }
     let listener: (any Callback<(String), Void>)? = lock.withLock {
       if responseListener == nil { pendingResponses.append(body) }

@@ -12,7 +12,11 @@ import {
   threadGroupPinnable,
   type ThreadGroupDestination,
 } from "@t3tools/client-runtime/state/thread-groups";
-import type { ThreadSearchRemainder } from "@t3tools/client-runtime/state/thread-search";
+import {
+  THREAD_SEARCH_STATUS_FILTERS,
+  type ThreadSearchRemainder,
+  type ThreadSearchStatusFilter,
+} from "@t3tools/client-runtime/state/thread-search";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import { flattenThemeColor, themeColorWithAlpha } from "@t3tools/shared/mobileTheme";
 import { msg, plural, part } from "gt-i18n";
@@ -589,6 +593,91 @@ export function ShowMoreRow(props: {
               )}
       </Text>
     </Pressable>
+  );
+}
+
+const SEARCH_STATUS_LABELS = {
+  all: msg({ context: "thread search status filter" })`All`,
+  active: msg({ context: "thread search status filter" })`Active`,
+  settled: msg({ context: "thread search status filter" })`Settled`,
+  archived: msg({ context: "thread search status filter" })`Archived`,
+} as const;
+
+export function SearchStatusBar(props: {
+  readonly value: ThreadSearchStatusFilter;
+  readonly onChange: (value: ThreadSearchStatusFilter) => void;
+  readonly inset?: number;
+}) {
+  const theme = useTheme();
+  const m = useMessages();
+  const inset = props.inset ?? 16;
+  return (
+    <View layout={{ paddingLeft: inset, paddingRight: inset, paddingBottom: 8 }}>
+      <View
+        layout={{ flexDirection: "row", padding: 2, gap: 2 }}
+        style={{ background: theme.card, borderColor: theme.border, cornerRadius: 10 }}
+      >
+        {THREAD_SEARCH_STATUS_FILTERS.map((status) => {
+          const selected = status === props.value;
+          return (
+            <Pressable
+              key={status}
+              onPress={() => props.onChange(status)}
+              layout={{
+                flex: 1,
+                minHeight: 30,
+                alignItems: "center",
+                justifyContent: "center",
+                paddingLeft: 6,
+                paddingRight: 6,
+              }}
+              style={{
+                background: selected ? theme.splitSelection : theme.screenClear,
+                cornerRadius: 8,
+              }}
+            >
+              <Text
+                fontSize={13}
+                fontWeight={selected ? "semibold" : "regular"}
+                color={selected ? theme.foreground : theme.muted}
+                numberOfLines={1}
+              >
+                {m(SEARCH_STATUS_LABELS[status])}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+export function SearchSectionHeader(props: {
+  readonly label: string;
+  readonly sidebarPane?: boolean;
+}) {
+  const theme = useTheme();
+  const color = props.sidebarPane === true ? theme.drawerForegroundMuted : theme.muted;
+  const borderColor = props.sidebarPane === true ? theme.border : theme.border;
+  const inset = props.sidebarPane === true ? SIDEBAR_EDGE_INSET : 20;
+  return (
+    <View
+      layout={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        paddingTop: 10,
+        paddingBottom: 4,
+        paddingLeft: inset,
+        paddingRight: inset,
+      }}
+    >
+      <View layout={{ flex: 1, height: 1 }} style={{ background: borderColor }} />
+      <Text fontSize={12} fontWeight="medium" color={color} numberOfLines={1}>
+        {props.label}
+      </Text>
+      <View layout={{ flex: 1, height: 1 }} style={{ background: borderColor }} />
+    </View>
   );
 }
 

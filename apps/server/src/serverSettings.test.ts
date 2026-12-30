@@ -136,7 +136,12 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       assert.sameDeepMembers([...saved.codexMcpToolApprovals], [approval, other]);
       const secondTool = { ...approval, tool: "mn_thread_wait" };
       yield* service.updateSettings({ rememberCodexMcpToolApproval: secondTool });
-      yield* service.updateSettings({ revokeCodexMcpToolApprovals: [approval, secondTool] });
+      yield* service.updateSettings({
+        revokeCodexMcpToolApprovals: [
+          approval,
+          { ...secondTool, server: "mncode-direct", tool: "t3_thread_wait" },
+        ],
+      });
       const revoked = yield* decodeServerSettingsJson(
         yield* fs.readFileString(config.settingsPath),
       );
@@ -2742,7 +2747,8 @@ it.effect("publishes edits made before the restored settings watch is registered
                     );
                   }
                   if (directory !== active) {
-                    // Avoid real OS fs.watch events from the pre-start symlink creation racing the test clock.
+                    // The symlink itself never changes. A late native event for its creation
+                    // would publish the old value before the simulated replacement.
                     options?.onReady?.();
                     return Stream.never;
                   }

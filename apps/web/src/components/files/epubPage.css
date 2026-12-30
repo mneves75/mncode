@@ -29,10 +29,12 @@ html:where([data-image][data-fixed]),
   display: grid;
   place-items: center;
   min-height: 100vh;
+  min-height: 100dvh;
 }
 :where(html[data-image]:not([data-fixed])) :is(img, svg) {
   max-width: 100vw;
   max-height: 100vh;
+  max-height: 100dvh;
   height: auto;
   object-fit: contain;
 }

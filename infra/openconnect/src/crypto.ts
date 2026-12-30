@@ -41,8 +41,8 @@ export function randomUserCode(): string {
 export function generateRecoveryCodes(count = 8): ReadonlyArray<string> {
   const codes: Array<string> = [];
   for (let i = 0; i < count; i++) {
-    const hex = randomHex(5).toUpperCase();
-    codes.push(`${hex.slice(0, 5)}-${hex.slice(5, 10)}`);
+    const hex = randomHex(10).toUpperCase();
+    codes.push(`${hex.slice(0, 5)}-${hex.slice(5, 10)}-${hex.slice(10, 15)}-${hex.slice(15, 20)}`);
   }
   return codes;
 }
@@ -81,8 +81,17 @@ export async function verifyPkceS256(
   return timingSafeEqual(computed, expectedChallenge);
 }
 
+const MAX_IMPORTED_KEY_CACHE = 256;
 const importedPrivateKeyCache = new Map<string, CryptoKey>();
 const importedPublicKeyCache = new Map<string, CryptoKey>();
+
+function setBoundedCache(cache: Map<string, CryptoKey>, key: string, value: CryptoKey): void {
+  if (cache.size >= MAX_IMPORTED_KEY_CACHE) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(key, value);
+}
 
 async function importEd25519Private(pem: string): Promise<CryptoKey> {
   const cached = importedPrivateKeyCache.get(pem);
@@ -94,7 +103,7 @@ async function importEd25519Private(pem: string): Promise<CryptoKey> {
     false,
     ["sign"],
   );
-  importedPrivateKeyCache.set(pem, key);
+  setBoundedCache(importedPrivateKeyCache, pem, key);
   return key;
 }
 
@@ -108,7 +117,7 @@ async function importEd25519Public(pem: string): Promise<CryptoKey> {
     true,
     ["verify"],
   );
-  importedPublicKeyCache.set(pem, key);
+  setBoundedCache(importedPublicKeyCache, pem, key);
   return key;
 }
 

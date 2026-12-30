@@ -105,8 +105,56 @@ import {
   BotAutomationDelivery,
   BotAutomationSendInput,
   BotAutomationSendResult,
+  BotRoomArchiveInput,
+  BotRoomCreateInput,
+  BotRoomListInput,
+  BotRoomSendInput,
+  BotRoomUpdateInput,
+  BotTodayDigestResult,
+  BotWorkCancelInput,
+  BotWorkListInput,
+  BotWorkSpawnInput,
 } from "./botAutomation.ts";
-import { BotListResult } from "./bots.ts";
+import {
+  BotChannelMutationResult,
+  BotChannelsApprovePairingInput,
+  BotChannelsListInput,
+  BotChannelsListResult,
+  BotChannelsRevokeInput,
+  BotChannelsUpsertInput,
+  BotChannelsUpsertResult,
+  BotCreateInput,
+  BotDeleteInput,
+  BotDeleteResult,
+  BotInboxDismissInput,
+  BotInboxListInput,
+  BotInboxListResult,
+  BotInboxRespondInput,
+  BotInboxRespondResult,
+  BotListResult,
+  BotMemoryListInput,
+  BotMemoryListResult,
+  BotMemoryReadInput,
+  BotMemoryReadResult,
+  BotMemoryWriteInput,
+  BotMemoryWriteResult,
+  BotMutationResult,
+  BotProposalMutationResult,
+  BotProposalsListInput,
+  BotProposalsListResult,
+  BotProposalsResolveInput,
+  BotRoomMutationResult,
+  BotRoomSendResult,
+  BotRoomsListResult,
+  BotRoutineListInput,
+  BotRoutineListResult,
+  BotRoutineRunTestInput,
+  BotRoutineRunTestResult,
+  BotTodayGetInput,
+  BotUpdateInput,
+  BotWorkListResult,
+  BotWorkMutationResult,
+} from "./bots.ts";
 import { PeerLinkClientPairingCredential, PeerLinkClientPairingRequest } from "./peerLink.ts";
 import { SecretReference } from "./secretReference.ts";
 import {
@@ -1279,12 +1327,177 @@ const TelegramWebhookAck = Schema.Struct({
   pairingCodeHint: Schema.optional(Schema.String),
 });
 
+const ChannelWebhookAck = Schema.Struct({
+  ok: Schema.Boolean,
+  status: Schema.Literals(["accepted", "deduplicated", "pairing_required", "ignored", "pong"]),
+  pairingCodeHint: Schema.optional(Schema.String),
+  challenge: Schema.optional(Schema.String),
+  type: Schema.optional(Schema.Number),
+});
+
+const WhatsAppVerifyQuery = Schema.Struct({
+  "hub.mode": Schema.optionalKey(Schema.String),
+  "hub.verify_token": Schema.optionalKey(Schema.String),
+  "hub.challenge": Schema.optionalKey(Schema.String),
+});
+
+const BotOperationHttpErrors = [
+  ...EnvironmentScopedOperationErrors,
+  BotAutomationConflictError,
+  BotAutomationNotFoundError,
+  BotAutomationBadRequestError,
+] as const;
+
 class EnvironmentBotsHttpApi extends HttpApiGroup.make("bots")
   .add(
     HttpApiEndpoint.get("list", "/api/bots/list", {
       headers: OptionalBearerHeaders,
       success: BotListResult,
       error: EnvironmentScopedOperationErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("create", "/api/bots/create", {
+      headers: OptionalBearerHeaders,
+      payload: BotCreateInput,
+      success: BotMutationResult,
+      error: BotOperationHttpErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("update", "/api/bots/update", {
+      headers: OptionalBearerHeaders,
+      payload: BotUpdateInput,
+      success: BotMutationResult,
+      error: BotOperationHttpErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("delete", "/api/bots/delete", {
+      headers: OptionalBearerHeaders,
+      payload: BotDeleteInput,
+      success: BotDeleteResult,
+      error: BotOperationHttpErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("today", "/api/bots/today", {
+      headers: OptionalBearerHeaders,
+      payload: BotTodayGetInput,
+      success: BotTodayDigestResult,
+      error: BotOperationHttpErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("inboxList", "/api/bots/inbox/list", {
+      headers: OptionalBearerHeaders,
+      payload: BotInboxListInput,
+      success: BotInboxListResult,
+      error: BotOperationHttpErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("inboxRespond", "/api/bots/inbox/respond", {
+      headers: OptionalBearerHeaders,
+      payload: BotInboxRespondInput,
+      success: BotInboxRespondResult,
+      error: BotOperationHttpErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("inboxDismiss", "/api/bots/inbox/dismiss", {
+      headers: OptionalBearerHeaders,
+      payload: BotInboxDismissInput,
+      success: BotInboxRespondResult,
+      error: BotOperationHttpErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("proposalsList", "/api/bots/proposals/list", {
+      headers: OptionalBearerHeaders,
+      payload: BotProposalsListInput,
+      success: BotProposalsListResult,
+      error: BotOperationHttpErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("proposalsResolve", "/api/bots/proposals/resolve", {
+      headers: OptionalBearerHeaders,
+      payload: BotProposalsResolveInput,
+      success: BotProposalMutationResult,
+      error: BotOperationHttpErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("routinesList", "/api/bots/routines/list", {
+      headers: OptionalBearerHeaders,
+      payload: BotRoutineListInput,
+      success: BotRoutineListResult,
+      error: BotOperationHttpErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("routineRunTest", "/api/bots/routines/run-test", {
+      headers: OptionalBearerHeaders,
+      payload: BotRoutineRunTestInput,
+      success: BotRoutineRunTestResult,
+      error: BotOperationHttpErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("memoryList", "/api/bots/memory/list", {
+      headers: OptionalBearerHeaders,
+      payload: BotMemoryListInput,
+      success: BotMemoryListResult,
+      error: BotOperationHttpErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("memoryRead", "/api/bots/memory/read", {
+      headers: OptionalBearerHeaders,
+      payload: BotMemoryReadInput,
+      success: BotMemoryReadResult,
+      error: BotOperationHttpErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("memoryWrite", "/api/bots/memory/write", {
+      headers: OptionalBearerHeaders,
+      payload: BotMemoryWriteInput,
+      success: BotMemoryWriteResult,
+      error: BotOperationHttpErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("channelsList", "/api/bots/channels/list", {
+      headers: OptionalBearerHeaders,
+      payload: BotChannelsListInput,
+      success: BotChannelsListResult,
+      error: BotOperationHttpErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("channelsUpsert", "/api/bots/channels/upsert", {
+      headers: OptionalBearerHeaders,
+      payload: BotChannelsUpsertInput,
+      success: BotChannelsUpsertResult,
+      error: BotOperationHttpErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("channelsApprovePairing", "/api/bots/channels/approve-pairing", {
+      headers: OptionalBearerHeaders,
+      payload: BotChannelsApprovePairingInput,
+      success: BotChannelMutationResult,
+      error: BotOperationHttpErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("channelsRevoke", "/api/bots/channels/revoke", {
+      headers: OptionalBearerHeaders,
+      payload: BotChannelsRevokeInput,
+      success: BotChannelMutationResult,
+      error: BotOperationHttpErrors,
     }).middleware(EnvironmentAuthenticatedAuth),
   )
   .add(
@@ -1319,6 +1532,114 @@ class EnvironmentBotsHttpApi extends HttpApiGroup.make("bots")
         EnvironmentHttpInternalServerError,
       ],
     }),
+  )
+  .add(
+    HttpApiEndpoint.get("whatsappVerify", "/api/bots/channels/whatsapp/webhook/:botId", {
+      params: TelegramWebhookParams,
+      query: WhatsAppVerifyQuery,
+      success: Schema.String,
+      error: [EnvironmentHttpUnauthorizedError, EnvironmentHttpInternalServerError],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("whatsappWebhook", "/api/bots/channels/whatsapp/webhook/:botId", {
+      params: TelegramWebhookParams,
+      success: ChannelWebhookAck,
+      error: [
+        EnvironmentHttpUnauthorizedError,
+        BotAutomationNotFoundError,
+        BotAutomationBadRequestError,
+        EnvironmentHttpInternalServerError,
+      ],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("slackWebhook", "/api/bots/channels/slack/webhook/:botId", {
+      params: TelegramWebhookParams,
+      success: ChannelWebhookAck,
+      error: [
+        EnvironmentHttpUnauthorizedError,
+        BotAutomationNotFoundError,
+        BotAutomationBadRequestError,
+        EnvironmentHttpInternalServerError,
+      ],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("discordWebhook", "/api/bots/channels/discord/webhook/:botId", {
+      params: TelegramWebhookParams,
+      success: ChannelWebhookAck,
+      error: [
+        EnvironmentHttpUnauthorizedError,
+        BotAutomationNotFoundError,
+        BotAutomationBadRequestError,
+        EnvironmentHttpInternalServerError,
+      ],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("roomsList", "/api/bots/rooms/list", {
+      headers: OptionalBearerHeaders,
+      payload: BotRoomListInput,
+      success: BotRoomsListResult,
+      error: BotOperationHttpErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("roomsCreate", "/api/bots/rooms/create", {
+      headers: OptionalBearerHeaders,
+      payload: BotRoomCreateInput,
+      success: BotRoomMutationResult,
+      error: BotOperationHttpErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("roomsUpdate", "/api/bots/rooms/update", {
+      headers: OptionalBearerHeaders,
+      payload: BotRoomUpdateInput,
+      success: BotRoomMutationResult,
+      error: BotOperationHttpErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("roomsArchive", "/api/bots/rooms/archive", {
+      headers: OptionalBearerHeaders,
+      payload: BotRoomArchiveInput,
+      success: BotRoomMutationResult,
+      error: BotOperationHttpErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("roomsSend", "/api/bots/rooms/send", {
+      headers: OptionalBearerHeaders,
+      payload: BotRoomSendInput,
+      success: BotRoomSendResult,
+      error: BotOperationHttpErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("workList", "/api/bots/work/list", {
+      headers: OptionalBearerHeaders,
+      payload: BotWorkListInput,
+      success: BotWorkListResult,
+      error: BotOperationHttpErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("workSpawn", "/api/bots/work/spawn", {
+      headers: OptionalBearerHeaders,
+      payload: BotWorkSpawnInput,
+      success: BotWorkMutationResult,
+      error: BotOperationHttpErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("workCancel", "/api/bots/work/cancel", {
+      headers: OptionalBearerHeaders,
+      payload: BotWorkCancelInput,
+      success: BotWorkMutationResult,
+      error: BotOperationHttpErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
   ) {}
 
 export class EnvironmentHttpApi extends HttpApi.make("environment")

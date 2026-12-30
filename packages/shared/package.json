@@ -224,6 +224,7 @@
     "./assistantInsights": "./src/assistantInsights.ts",
     "./hostRequest": "./src/hostRequest.ts",
     "./turnFoldReplies": "./src/turnFoldReplies.ts",
+    "./scheduledTaskError": "./src/scheduledTaskError.ts",
     "./mentionRules": {
       "types": "./src/mentions/mentionRules.ts",
       "import": "./src/mentions/mentionRules.ts"
@@ -235,6 +236,10 @@
     "./edgeMux": {
       "types": "./src/edgeMux.ts",
       "import": "./src/edgeMux.ts"
+    },
+    "./pushSeal": {
+      "types": "./src/pushSeal.ts",
+      "import": "./src/pushSeal.ts"
     },
     "./originValidation": {
       "types": "./src/originValidation.ts",
@@ -259,6 +264,7 @@
     }
   },
   "dependencies": {
+    "@lezer/markdown": "1.8.3",
     "@noble/curves": "catalog:",
     "@noble/hashes": "catalog:",
     "@t3tools/contracts": "workspace:*",

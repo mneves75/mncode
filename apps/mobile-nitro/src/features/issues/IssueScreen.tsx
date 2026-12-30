@@ -1,7 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import { buildIssueBotLaunchInput, filterBotsForIssue } from "@t3tools/client-runtime/state/bots";
 import { createIssueCommentPager } from "@t3tools/client-runtime/state/issues";
+import type { BotSummary } from "@t3tools/contracts/bots";
 import { executeAtomQuery, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { visibleLinkedThreads } from "@t3tools/client-runtime/state/threads";
 import { workflowRunsAboutIssue } from "@t3tools/client-runtime/workflows";
 import type {
   IssueActor,
@@ -33,8 +36,9 @@ import {
   formatQueryError,
   issues,
 } from "../../state/forge.ts";
+import { botEnvironment, runBotCommand, useEnvironmentBots } from "../../state/bots.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
-import { environmentProjects } from "../../state/threads.ts";
+import { environmentProjects, environmentThreadShells } from "../../state/threads.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { KeyboardInset } from "../../ui/KeyboardInset.tsx";
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
@@ -461,6 +465,98 @@ function LinkedPullRequests(props: Rows["linkedPullRequests"]) {
   );
 }
 
+function SendIssueToBot(props: { readonly detail: IssueDetail }) {
+  const m = useMessages();
+  const theme = useTheme();
+  const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
+  const { params } = useIssueContext();
+  const { environmentId } = issueTarget(params);
+  const canLaunch = useAtomValue(botEnvironment.threadsLaunch.permissionAtom(environmentId));
+  const activeBots = filterBotsForIssue(
+    useEnvironmentBots(environmentId, { includeArchived: false }),
+    params.projectId,
+  );
+  const [sending, setSending] = useState(false);
+  const [errorText, setErrorText] = useState<string | null>(null);
+
+  if (!canLaunch || activeBots.length === 0) return null;
+
+  const sendToBot = async (bot: BotSummary) => {
+    if (sending) return;
+    setSending(true);
+    setErrorText(null);
+    const result = await runBotCommand(botEnvironment.threadsLaunch, {
+      environmentId,
+      input: buildIssueBotLaunchInput({
+        bot,
+        projectId: params.projectId,
+        issue: {
+          displayKey: props.detail.displayKey,
+          title: props.detail.title,
+          url: props.detail.url,
+          state: props.detail.state.name,
+          labels: props.detail.labels,
+          body: props.detail.body,
+        },
+      }),
+    });
+    setSending(false);
+    if (result._tag === "Failure") {
+      setErrorText(m(msg("Could not send issue to bot")));
+      return;
+    }
+    navigation.push("Thread", {
+      environmentId,
+      threadId: result.value.threadId,
+      title: `${props.detail.displayKey}: ${props.detail.title}`,
+      subtitle: bot.name,
+    });
+  };
+
+  return (
+    <View layout={{ alignSelf: "flex-start", gap: 4 }}>
+      <View
+        style={{ background: theme.groupedCard, cornerRadius: 12 }}
+        layout={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 6,
+          paddingLeft: 12,
+          paddingRight: 12,
+          paddingTop: 8,
+          paddingBottom: 8,
+          minHeight: 44,
+        }}
+      >
+        <Icon name="text.bubble" size={14} color={theme.iconMuted} />
+        <Text fontSize={13} fontWeight="medium" color={theme.foreground}>
+          {sending ? m(msg("Sending...")) : m(msg("Send to bot"))}
+        </Text>
+        <MenuOverlay
+          accessibilityTitle={m(msg("Send to bot"))}
+          items={activeBots.map((bot) => ({
+            id: bot.id,
+            title: bot.name,
+            group: m(msg("Send to bot")),
+            on: false,
+          }))}
+          onSelect={(id) => {
+            const picked = activeBots.find((bot) => bot.id === id);
+            if (picked) void sendToBot(picked);
+          }}
+        />
+      </View>
+      <View layout={{ minHeight: 16 }}>
+        {errorText !== null ? (
+          <Text fontSize={12} color={theme.danger}>
+            {errorText}
+          </Text>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
 /** The threads this issue is linked to, most recently active first; hidden while there are none. */
 function LinkedThreads(props: Rows["linkedThreads"]) {
   const m = useMessages();
@@ -479,9 +575,19 @@ function LinkedThreads(props: Rows["linkedThreads"]) {
       },
     }),
   );
+  const hiddenKeys = useAtomValue(environmentThreadShells.hiddenThreadKeysAtom);
+  const hidingAnywhere = useAtomValue(environmentThreadShells.anyEnvironmentHidingAtom);
+  const loadedThreadRefs = useAtomValue(
+    environmentThreadShells.environmentThreadRefsAtom(environmentId),
+  );
   const projects = useAtomValue(environmentProjects.projectsAtom);
-  // The trial hides no thread tags, so every linked thread is shown.
-  const threads = AsyncResult.getOrElse(relations, () => null)?.threads ?? [];
+  const threads = visibleLinkedThreads(
+    AsyncResult.getOrElse(relations, () => null)?.threads ?? [],
+    environmentId,
+    loadedThreadRefs,
+    hiddenKeys,
+    hidingAnywhere,
+  );
   if (threads.length === 0) return null;
   return (
     <View layout={{ gap: 8, paddingBottom: 20 }}>
@@ -677,7 +783,12 @@ const renderers: ListRenderers<Rows> = {
     <Description detail={item.data.detail} canReact={item.data.canReact} />
   ),
   linkedPullRequests: ({ item }) => <LinkedPullRequests detail={item.data.detail} />,
-  linkedThreads: ({ item }) => <LinkedThreadsRow detail={item.data.detail} />,
+  linkedThreads: ({ item }) => (
+    <View layout={{ gap: 12 }}>
+      <SendIssueToBot detail={item.data.detail} />
+      <LinkedThreadsRow detail={item.data.detail} />
+    </View>
+  ),
   workflowRuns: ({ item }) => <WorkflowRunsRow detail={item.data.detail} />,
   heading: ({ item }) => <Heading title={item.data.title} />,
   older: ({ item }) => <OlderRow loading={item.data.loading} disabled={item.data.disabled} />,
@@ -717,6 +828,7 @@ function IssueDetailsInspectorPane(props: {
         />
         <ScrollPage gap={16} paddingTop={12} paddingBottom={24} paddingHorizontal={16}>
           <Identity detail={detail} access={props.access} busy={props.busy} />
+          <SendIssueToBot detail={detail} />
           {detail.linkedPullRequests.length > 0 ? <LinkedPullRequests detail={detail} /> : null}
           <LinkedThreads detail={detail} />
         </ScrollPage>

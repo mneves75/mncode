@@ -10,6 +10,7 @@ import * as Command from "effect/cli/Command";
 import * as GlobalFlag from "effect/cli/GlobalFlag";
 import * as CliError from "effect/cli/CliError";
 
+import { stopOnAppBundleUpdate } from "../appBundleWatch.ts";
 import { awaitServiceLauncherStop } from "../cloud/serviceLauncherClient.ts";
 import * as ServerConfig from "../config.ts";
 import { stopOnLauncherLoss } from "../launcherWatch.ts";
@@ -80,7 +81,9 @@ const runServerCommand = Effect.fnUntraced(
       ),
       awaitServiceLauncherStop().pipe(Effect.andThen(Effect.interrupt)),
     );
-    if (config.mode !== "desktop" || config.desktopBootstrapToken === undefined) return yield* run;
+    if (config.mode !== "desktop" || config.desktopBootstrapToken === undefined) {
+      return yield* stopOnAppBundleUpdate(run);
+    }
     return yield* stopOnLauncherLoss(run).pipe(
       Effect.catchTags({
         MigrationError: (cause) =>

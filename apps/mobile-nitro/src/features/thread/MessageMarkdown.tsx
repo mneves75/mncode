@@ -40,7 +40,16 @@ import {
   threadLinkCandidates,
 } from "@t3tools/shared/threadLinks";
 import { msg } from "gt-i18n";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Platform } from "nitro-ui-core";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
 import { Image, Text, View } from "nitro-ui-renderer";
@@ -836,6 +845,7 @@ function InlineResolvedMarkdown(props: {
   readonly windowsDrivePaths: boolean | undefined;
   readonly onImagePress: (url: string) => void;
   readonly renderImage: (image: MarkdownImage, index: number) => React.ReactNode;
+  readonly onRunShellCommand?: ((command: string) => void) | undefined;
 }) {
   const [signedByHref, setSignedByHref] = useState<ReadonlyMap<string, string>>(() => new Map());
   const onResolved = useCallback((href: string, signedUrl: string | null) => {
@@ -883,6 +893,7 @@ function InlineResolvedMarkdown(props: {
         windowsDrivePaths={props.windowsDrivePaths}
         onImagePress={props.onImagePress}
         renderImage={props.renderImage}
+        onRunShellCommand={props.onRunShellCommand}
       />
     </>
   );
@@ -890,6 +901,7 @@ function InlineResolvedMarkdown(props: {
 
 interface MessageMarkdownProps {
   readonly onCite?: ((text: string, start: number, end: number) => void) | undefined;
+  readonly onRunShellCommand?: ((command: string) => void) | undefined;
   readonly threadRef: ScopedThreadRef;
   readonly text: string;
   readonly streaming?: boolean;
@@ -1200,6 +1212,7 @@ const MessageMarkdownContent = memo(function MessageMarkdownContent(
         windowsDrivePaths={windowsDrivePaths}
         onImagePress={onImagePress}
         renderImage={renderImage}
+        onRunShellCommand={props.onRunShellCommand}
       />
     );
   }
@@ -1218,6 +1231,7 @@ const MessageMarkdownContent = memo(function MessageMarkdownContent(
       windowsDrivePaths={windowsDrivePaths}
       onImagePress={onImagePress}
       renderImage={renderImage}
+      onRunShellCommand={props.onRunShellCommand}
     />
   );
 });
@@ -1387,6 +1401,14 @@ function EnvironmentVideoEmbed(props: {
   );
 }
 
+// A loaded image can replace its placeholder without a commit in the containing card.
+export const MarkdownImageLayoutContext = createContext<React.EffectCallback | null>(null);
+
+function useImageLayoutNotification() {
+  const onLayout = useContext(MarkdownImageLayoutContext);
+  useEffect(() => onLayout?.());
+}
+
 function EnvironmentMessageImage(props: {
   readonly environmentId: EnvironmentId;
   readonly sourceUrl: string;
@@ -1403,6 +1425,7 @@ function EnvironmentMessageImage(props: {
   readonly gallery: MessageImageGallery;
   readonly navigation: Navigation;
 }) {
+  useImageLayoutNotification();
   const theme = useTheme();
   const thumbnail = useRef<NativeView | null>(null);
   const m = useMessages();
@@ -1517,6 +1540,7 @@ function DirectMessageImage(props: {
   readonly gallery: MessageImageGallery;
   readonly navigation: Navigation;
 }) {
+  useImageLayoutNotification();
   const theme = useTheme();
   const thumbnail = useRef<NativeView | null>(null);
   const forgeAsset = useAssetUrlState(props.environmentId, props.forgeResource ?? null);

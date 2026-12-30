@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import {
@@ -22,12 +23,15 @@ import {
   BotInstructionProposalTarget,
   BotNotificationMode,
   BotQuietHours,
+  BotRoom,
   BotRoutineDeliveryMode,
   BotTodayDigestResult,
   BotTodayOverrideState,
   BotTodayTopic,
+  BotWorkItem,
 } from "./botAutomation.ts";
 import { ModelSelection } from "./modelSelection.ts";
+import { OrchestrationV2ThreadLaunchWorkspaceStrategy } from "./orchestrationV2.ts";
 import {
   ProviderApprovalDecision,
   ProviderUserInputAnswers,
@@ -134,6 +138,8 @@ export const BotRecord = Schema.Struct({
   allowSmartRouting: Schema.optional(Schema.Boolean),
   smartRouteParticipants: Schema.optional(Schema.Array(BotHandle)),
   freezePromptPrefix: Schema.optional(Schema.Boolean),
+  useWorkerAgents: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  trackTasksAndQuestions: Schema.optional(Schema.NullOr(Schema.Boolean)),
 });
 export type BotRecord = typeof BotRecord.Type;
 
@@ -172,6 +178,8 @@ export const BotSummary = Schema.Struct({
   allowSmartRouting: Schema.optional(Schema.Boolean),
   smartRouteParticipants: Schema.optional(Schema.Array(BotHandle)),
   freezePromptPrefix: Schema.optional(Schema.Boolean),
+  useWorkerAgents: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  trackTasksAndQuestions: Schema.optional(Schema.NullOr(Schema.Boolean)),
   handoffRevision: Schema.optional(NonNegativeInt),
   ...BotLiveState.fields,
 });
@@ -342,8 +350,38 @@ export type BotConnectedAppSetupRecipe = typeof BotConnectedAppSetupRecipe.Type;
 export const BotGlobalSettings = Schema.Struct({
   maxAutonomousRunsPerHour: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 500 })),
   silentNoUpdateEnabled: Schema.Boolean,
+  defaultUseWorkerAgents: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  defaultTrackTasksAndQuestions: Schema.Boolean.pipe(
+    Schema.withDecodingDefault(Effect.succeed(true)),
+  ),
 });
 export type BotGlobalSettings = typeof BotGlobalSettings.Type;
+
+export interface ResolvedBotExecutionControls {
+  readonly useWorkerAgents: boolean;
+  readonly trackTasksAndQuestions: boolean;
+  readonly useWorkerAgentsSource: "bot" | "global";
+  readonly trackTasksAndQuestionsSource: "bot" | "global";
+}
+
+export function resolveBotExecutionControls(
+  bot: Pick<BotRecord, "useWorkerAgents" | "trackTasksAndQuestions">,
+  settings?: Pick<
+    BotGlobalSettings,
+    "defaultUseWorkerAgents" | "defaultTrackTasksAndQuestions"
+  > | null,
+): ResolvedBotExecutionControls {
+  const globalWorkers = settings?.defaultUseWorkerAgents ?? true;
+  const globalTasks = settings?.defaultTrackTasksAndQuestions ?? true;
+  const hasBotWorkers = typeof bot.useWorkerAgents === "boolean";
+  const hasBotTasks = typeof bot.trackTasksAndQuestions === "boolean";
+  return {
+    useWorkerAgents: hasBotWorkers ? bot.useWorkerAgents! : globalWorkers,
+    trackTasksAndQuestions: hasBotTasks ? bot.trackTasksAndQuestions! : globalTasks,
+    useWorkerAgentsSource: hasBotWorkers ? "bot" : "global",
+    trackTasksAndQuestionsSource: hasBotTasks ? "bot" : "global",
+  };
+}
 
 export const BotOperationErrorCode = Schema.Literals([
   "not_found",
@@ -412,6 +450,8 @@ export const BotCreateInput = Schema.Struct({
     Schema.Array(BotHandle).pipe(Schema.check(Schema.isMaxLength(20))),
   ),
   freezePromptPrefix: Schema.optional(Schema.Boolean),
+  useWorkerAgents: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  trackTasksAndQuestions: Schema.optional(Schema.NullOr(Schema.Boolean)),
 });
 export type BotCreateInput = typeof BotCreateInput.Type;
 
@@ -444,6 +484,8 @@ export const BotUpdateInput = Schema.Struct({
     Schema.Array(BotHandle).pipe(Schema.check(Schema.isMaxLength(20))),
   ),
   freezePromptPrefix: Schema.optional(Schema.Boolean),
+  useWorkerAgents: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  trackTasksAndQuestions: Schema.optional(Schema.NullOr(Schema.Boolean)),
 });
 export type BotUpdateInput = typeof BotUpdateInput.Type;
 
@@ -524,6 +566,7 @@ export const BotThreadsLaunchInput = Schema.Struct({
   kind: Schema.optional(Schema.Literals(["managed", "routine", "handoff"])),
   playbookSlug: Schema.optional(BotSlug),
   parentThreadId: Schema.optional(ThreadId),
+  workspaceStrategy: Schema.optional(OrchestrationV2ThreadLaunchWorkspaceStrategy),
 });
 export type BotThreadsLaunchInput = typeof BotThreadsLaunchInput.Type;
 
@@ -625,6 +668,7 @@ export const BotRoutineSummary = Schema.Struct({
   escalateAfterSeconds: Schema.optional(
     Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 30, maximum: 86_400 }))),
   ),
+  gateScript: Schema.optional(Schema.NullOr(Schema.String)),
 });
 export type BotRoutineSummary = typeof BotRoutineSummary.Type;
 
@@ -653,6 +697,7 @@ export const BotRoutineUpsertInput = Schema.Struct({
   escalateAfterSeconds: Schema.optional(
     Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 30, maximum: 86_400 }))),
   ),
+  gateScript: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
 });
 export type BotRoutineUpsertInput = typeof BotRoutineUpsertInput.Type;
 
@@ -755,6 +800,8 @@ export const BotSettingsUpdateInput = Schema.Struct({
     Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 500 })),
   ),
   silentNoUpdateEnabled: Schema.optional(Schema.Boolean),
+  defaultUseWorkerAgents: Schema.optional(Schema.Boolean),
+  defaultTrackTasksAndQuestions: Schema.optional(Schema.Boolean),
 });
 export type BotSettingsUpdateInput = typeof BotSettingsUpdateInput.Type;
 
@@ -809,6 +856,8 @@ export const BotFactoryCreateInput = Schema.Struct({
   smartRouteParticipants: Schema.optional(
     Schema.Array(BotHandle).pipe(Schema.check(Schema.isMaxLength(32))),
   ),
+  useWorkerAgents: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  trackTasksAndQuestions: Schema.optional(Schema.NullOr(Schema.Boolean)),
   approvedByUser: Schema.optional(Schema.Boolean),
 });
 export type BotFactoryCreateInput = typeof BotFactoryCreateInput.Type;
@@ -836,6 +885,12 @@ export const BotFactoryUpdateInput = Schema.Struct({
   smartRouteParticipants: Schema.optional(
     Schema.Array(BotHandle).pipe(Schema.check(Schema.isMaxLength(32))),
   ),
+  useWorkerAgents: Schema.optional(Schema.NullOr(Schema.Boolean)).annotateKey({
+    advertiseNull: true,
+  }),
+  trackTasksAndQuestions: Schema.optional(Schema.NullOr(Schema.Boolean)).annotateKey({
+    advertiseNull: true,
+  }),
   archived: Schema.optional(Schema.Boolean),
 });
 export type BotFactoryUpdateInput = typeof BotFactoryUpdateInput.Type;
@@ -897,6 +952,7 @@ export type BotProposalMutationResult = typeof BotProposalMutationResult.Type;
 
 export const BotChannelsListInput = Schema.Struct({
   botId: BotId,
+  channelKind: Schema.optional(BotChannelKind),
 });
 export type BotChannelsListInput = typeof BotChannelsListInput.Type;
 
@@ -911,6 +967,13 @@ export const BotChannelsUpsertInput = Schema.Struct({
   channelKind: BotChannelKind,
   botToken: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(512)))),
   webhookSecret: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(256)))),
+  signingSecret: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(256)))),
+  phoneNumberId: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(128)))),
+  verifyToken: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(256)))),
+  applicationPublicKey: Schema.optional(
+    Schema.NullOr(Schema.String.check(Schema.isMaxLength(128))),
+  ),
+  webhookUrl: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(1024)))),
   clearSecrets: Schema.optional(Schema.Boolean),
 });
 export type BotChannelsUpsertInput = typeof BotChannelsUpsertInput.Type;
@@ -935,3 +998,30 @@ export const BotChannelMutationResult = Schema.Struct({
   binding: BotChannelBinding,
 });
 export type BotChannelMutationResult = typeof BotChannelMutationResult.Type;
+
+export const BotRoomsListResult = Schema.Struct({
+  rooms: Schema.Array(BotRoom),
+});
+export type BotRoomsListResult = typeof BotRoomsListResult.Type;
+
+export const BotRoomMutationResult = Schema.Struct({
+  room: BotRoom,
+});
+export type BotRoomMutationResult = typeof BotRoomMutationResult.Type;
+
+export const BotRoomSendResult = Schema.Struct({
+  roomId: TrimmedNonEmptyString,
+  dispatchedToLead: Schema.Boolean,
+  dispatchedBotIds: Schema.Array(BotId),
+});
+export type BotRoomSendResult = typeof BotRoomSendResult.Type;
+
+export const BotWorkListResult = Schema.Struct({
+  items: Schema.Array(BotWorkItem),
+});
+export type BotWorkListResult = typeof BotWorkListResult.Type;
+
+export const BotWorkMutationResult = Schema.Struct({
+  item: BotWorkItem,
+});
+export type BotWorkMutationResult = typeof BotWorkMutationResult.Type;

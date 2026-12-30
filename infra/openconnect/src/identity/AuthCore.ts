@@ -9,6 +9,7 @@ import { verifyDpopProofWebCrypto } from "@t3tools/shared/dpopWebCrypto";
 import { isAllowedOrigin } from "@t3tools/shared/originValidation";
 import * as Base64Url from "effect/encoding/Base64Url";
 
+import { emitSecurityAuditEvent } from "../auditLog.ts";
 import {
   decodeJwtUnverifiedHeaderTyp,
   derEcdsaToP1363,
@@ -25,6 +26,7 @@ import {
   verifyJwksJwt,
   verifyPkceS256,
 } from "../crypto.ts";
+import { checkRateLimit, clientIpFromRequest, rateLimitExceededResponse } from "../rateLimit.ts";
 import {
   getUserVaultStub,
   indexDbPrimary,
@@ -1657,6 +1659,13 @@ export class AuthCore {
         recoveryCodes,
         locationHint: hint,
       });
+      emitSecurityAuditEvent({
+        action: "auth.signup",
+        outcome: "allow",
+        status: 201,
+        userId: ticket.sub,
+        clientId,
+      });
       return Response.json(session.body, {
         status: 201,
         headers: {
@@ -1668,6 +1677,21 @@ export class AuthCore {
 
     // 2. Discoverable Passkey Login (explicit HTTP 404 on unknown credential for WebAuthn Signal API)
     if (method === "POST" && path === "/v1/auth/passkey/login/options") {
+      const rl = checkRateLimit({
+        key: `passkey_opts:${clientIpFromRequest(request)}`,
+        limit: 30,
+        windowMs: 60_000,
+      });
+      if (!rl.allowed) {
+        emitSecurityAuditEvent({
+          action: "auth.passkey.options",
+          outcome: "deny",
+          status: 429,
+          route: path,
+          reason: "rate_limited",
+        });
+        return rateLimitExceededResponse(rl.retryAfterSeconds);
+      }
       const challenge = randomBase64Url(32);
       const nowMs = Date.now();
       const nowSec = Math.floor(nowMs / 1_000);
@@ -1795,6 +1819,14 @@ export class AuthCore {
         requireUserVerification: ticket.expectedUv === "required",
       });
       if (!assertion.ok) {
+        emitSecurityAuditEvent({
+          action: "auth.passkey.login",
+          outcome: "deny",
+          status: 401,
+          userId: indexRow.user_id,
+          clientId,
+          reason: "invalid_assertion",
+        });
         return Response.json({ error: "invalid_assertion" }, { status: 401 });
       }
 
@@ -1829,6 +1861,13 @@ export class AuthCore {
         includeProfile: true,
         locationHint: hint,
       });
+      emitSecurityAuditEvent({
+        action: "auth.passkey.login",
+        outcome: "allow",
+        status: 200,
+        userId: indexRow.user_id,
+        clientId,
+      });
       return Response.json(session.body, {
         headers: {
           "set-cookie": session.setCookie,
@@ -1839,6 +1878,22 @@ export class AuthCore {
 
     // 3. Recovery code login
     if (method === "POST" && path === "/v1/auth/recovery/verify") {
+      const ip = clientIpFromRequest(request);
+      const ipRl = checkRateLimit({
+        key: `recovery_ip:${ip}`,
+        limit: 5,
+        windowMs: 15 * 60_000,
+      });
+      if (!ipRl.allowed) {
+        emitSecurityAuditEvent({
+          action: "auth.recovery.verify",
+          outcome: "deny",
+          status: 429,
+          route: path,
+          reason: "rate_limited_ip",
+        });
+        return rateLimitExceededResponse(ipRl.retryAfterSeconds);
+      }
       const body = (await request.json()) as {
         readonly email: string;
         readonly recoveryCode: string;
@@ -1848,12 +1903,39 @@ export class AuthCore {
       if (!isRegisteredPublicClientId(clientId)) {
         return Response.json({ error: "invalid_client" }, { status: 400 });
       }
+      const emailHash = await sha256Hex(body.email.trim().toLowerCase());
+      const acctRl = checkRateLimit({
+        key: `recovery_acct:${emailHash}`,
+        limit: 5,
+        windowMs: 15 * 60_000,
+      });
+      if (!acctRl.allowed) {
+        emitSecurityAuditEvent({
+          action: "auth.recovery.verify",
+          outcome: "deny",
+          status: 429,
+          emailHashPrefix: emailHash,
+          route: path,
+          reason: "rate_limited_account",
+        });
+        return rateLimitExceededResponse(acctRl.retryAfterSeconds);
+      }
       const db = indexDbPrimary(this.env);
       const emailRow = await db
         .prepare(`SELECT user_id FROM users_by_email WHERE email_hash = ?`)
-        .bind(await sha256Hex(body.email.trim().toLowerCase()))
+        .bind(emailHash)
         .first<{ user_id: string }>();
-      if (!emailRow) return Response.json({ error: "invalid_recovery_code" }, { status: 401 });
+      if (!emailRow) {
+        emitSecurityAuditEvent({
+          action: "auth.recovery.verify",
+          outcome: "deny",
+          status: 401,
+          emailHashPrefix: emailHash,
+          clientId,
+          reason: "unknown_account",
+        });
+        return Response.json({ error: "invalid_recovery_code" }, { status: 401 });
+      }
       const vault = getUserVaultStub(this.env, emailRow.user_id, hint);
       const consumeRes = await vault.fetch("https://vault.internal/internal/recovery/consume", {
         method: "POST",
@@ -1864,13 +1946,47 @@ export class AuthCore {
         return Response.json({ error: "account_deleted" }, { status: 403 });
       }
       const { ok } = (await consumeRes.json()) as { readonly ok: boolean };
-      if (!ok) return Response.json({ error: "invalid_recovery_code" }, { status: 401 });
+      if (!ok) {
+        emitSecurityAuditEvent({
+          action: "auth.recovery.verify",
+          outcome: "deny",
+          status: 401,
+          userId: emailRow.user_id,
+          clientId,
+          reason: "invalid_code",
+        });
+        return Response.json({ error: "invalid_recovery_code" }, { status: 401 });
+      }
+      const revokeRes = await vault.fetch("https://vault.internal/internal/refresh/revoke-client", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ clientId: null }),
+      });
+      if (!revokeRes.ok) {
+        emitSecurityAuditEvent({
+          action: "auth.recovery.verify",
+          outcome: "error",
+          status: 500,
+          userId: emailRow.user_id,
+          clientId,
+          reason: "session_revocation_failed",
+        });
+        return Response.json({ error: "session_revocation_failed" }, { status: 500 });
+      }
       const session = await this.issueSessionBundle({
         userId: emailRow.user_id,
         clientId,
         scopes: resolveDefaultSessionScopes(clientId),
         includeProfile: true,
         locationHint: hint,
+      });
+      emitSecurityAuditEvent({
+        action: "auth.recovery.verify",
+        outcome: "allow",
+        status: 200,
+        userId: emailRow.user_id,
+        clientId,
+        reason: "sessions_revoked",
       });
       return Response.json(session.body, {
         headers: { "set-cookie": session.setCookie, "cache-control": "no-store" },
@@ -2001,6 +2117,21 @@ export class AuthCore {
 
     // 5. RFC 8628 Device Authorization Grant (`POST /oauth/device_authorization`)
     if (method === "POST" && path === "/oauth/device_authorization") {
+      const rl = checkRateLimit({
+        key: `device_auth:${clientIpFromRequest(request)}`,
+        limit: 20,
+        windowMs: 60_000,
+      });
+      if (!rl.allowed) {
+        emitSecurityAuditEvent({
+          action: "oauth.device_authorization",
+          outcome: "deny",
+          status: 429,
+          route: path,
+          reason: "rate_limited",
+        });
+        return rateLimitExceededResponse(rl.retryAfterSeconds);
+      }
       const form = await this.readFormOrJson(request);
       const clientId = typeof form.client_id === "string" ? form.client_id : "t3-cli";
       if (!REGISTERED_PUBLIC_CLIENT_IDS.has(clientId)) {
@@ -2085,6 +2216,12 @@ export class AuthCore {
       if ((upd.meta?.changes ?? 0) !== 1) {
         return Response.json({ error: "device_code_invalid" }, { status: 404 });
       }
+      emitSecurityAuditEvent({
+        action: `oauth.device.${nextStatus}`,
+        outcome: "allow",
+        status: 200,
+        userId: authResult.userId,
+      });
       return Response.json({ ok: true, status: nextStatus });
     }
 
@@ -2095,6 +2232,21 @@ export class AuthCore {
 
     // 7. Social / OIDC Federation: Apple (`POST form_post`), GitHub (OAuth 2.0), Google / Generic OIDC
     if (method === "GET" && path.startsWith("/v1/auth/oidc/") && path.endsWith("/start")) {
+      const rl = checkRateLimit({
+        key: `oidc_start:${clientIpFromRequest(request)}`,
+        limit: 30,
+        windowMs: 60_000,
+      });
+      if (!rl.allowed) {
+        emitSecurityAuditEvent({
+          action: "auth.oidc.start",
+          outcome: "deny",
+          status: 429,
+          route: path,
+          reason: "rate_limited",
+        });
+        return rateLimitExceededResponse(rl.retryAfterSeconds);
+      }
       const provider = path.split("/")[4] as OpenConnectOAuthProvider;
       return this.handleProviderStart(request, provider);
     }
@@ -2513,7 +2665,15 @@ export class AuthCore {
       if (!this.isAccountManagementAuthorized(authResult)) {
         return Response.json({ error: "invalid_scope" }, { status: 403 });
       }
-      const credId = decodeURIComponent(path.slice("/v1/auth/passkeys/".length));
+      let credId: string;
+      try {
+        credId = decodeURIComponent(path.slice("/v1/auth/passkeys/".length));
+      } catch {
+        return Response.json({ error: "invalid_credential_id" }, { status: 400 });
+      }
+      if (!credId) {
+        return Response.json({ error: "invalid_credential_id" }, { status: 400 });
+      }
       const vault = getUserVaultStub(this.env, authResult.userId, hint);
       const res = await vault.fetch("https://vault.internal/internal/passkeys/delete", {
         method: "POST",

@@ -12,6 +12,7 @@
 		B85AAA02305B23CA002C8DF6 /* NitroUIApp in Frameworks */ = {isa = PBXBuildFile; productRef = B85AAA01305B23CA002C8DF6 /* NitroUIApp */; };
 		D10000013080000000000001 /* ReactNitroWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = D10000023080000000000001 /* ReactNitroWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		D20000013080000000000001 /* ReactNitroShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = D20000023080000000000001 /* ReactNitroShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		D40000013080000000000001 /* ReactNitroNotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = D40000023080000000000001 /* ReactNitroNotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -29,6 +30,13 @@
 			remoteGlobalIDString = D20000103080000000000001;
 			remoteInfo = ReactNitroShare;
 		};
+		D40000033080000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B85AA9E0305B1D50002C8DF6 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D40000103080000000000001;
+			remoteInfo = ReactNitroNotificationService;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -40,6 +48,7 @@
 			files = (
 				D10000013080000000000001 /* ReactNitroWidgets.appex in Embed Foundation Extensions */,
 				D20000013080000000000001 /* ReactNitroShare.appex in Embed Foundation Extensions */,
+				D40000013080000000000001 /* ReactNitroNotificationService.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -53,6 +62,7 @@
 		B85AA9E8305B1D50002C8DF6 /* ReactNitro.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "ReactNitro.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		D10000023080000000000001 /* ReactNitroWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "ReactNitroWidgets.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 		D20000023080000000000001 /* ReactNitroShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "ReactNitroShare.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
+		D40000023080000000000001 /* ReactNitroNotificationService.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "ReactNitroNotificationService.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -78,6 +88,14 @@
 				ReactNitroShare.entitlements,
 			);
 			target = D20000103080000000000001 /* ReactNitroShare */;
+		};
+		D40000053080000000000001 /* Exceptions for "ReactNitroNotificationService" folder in "ReactNitroNotificationService" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+				ReactNitroNotificationService.entitlements,
+			);
+			target = D40000103080000000000001 /* ReactNitroNotificationService */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -106,6 +124,14 @@
 			path = "ReactNitroShare";
 			sourceTree = "<group>";
 		};
+		D40000063080000000000001 /* ReactNitroNotificationService */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				D40000053080000000000001 /* Exceptions for "ReactNitroNotificationService" folder in "ReactNitroNotificationService" target */,
+			);
+			path = "ReactNitroNotificationService";
+			sourceTree = "<group>";
+		};
 		D30000063080000000000001 /* T3Intents */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = "T3Intents";
@@ -130,6 +156,11 @@
 			files = (
 			);
 		};
+		D40000123080000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -141,6 +172,7 @@
 				B85AA9EA305B1D50002C8DF6 /* ReactNitro */,
 				D10000063080000000000001 /* ReactNitroWidgets */,
 				D20000063080000000000001 /* ReactNitroShare */,
+				D40000063080000000000001 /* ReactNitroNotificationService */,
 				D30000063080000000000001 /* T3Intents */,
 				B85AA9E9305B1D50002C8DF6 /* Products */,
 			);
@@ -152,6 +184,7 @@
 				B85AA9E8305B1D50002C8DF6 /* ReactNitro.app */,
 				D10000023080000000000001 /* ReactNitroWidgets.appex */,
 				D20000023080000000000001 /* ReactNitroShare.appex */,
+				D40000023080000000000001 /* ReactNitroNotificationService.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -174,6 +207,7 @@
 			dependencies = (
 				D10000043080000000000001 /* PBXTargetDependency */,
 				D20000043080000000000001 /* PBXTargetDependency */,
+				D40000043080000000000001 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				B85AA9EA305B1D50002C8DF6 /* ReactNitro */,
@@ -228,6 +262,26 @@
 			productReference = D20000023080000000000001 /* ReactNitroShare.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		D40000103080000000000001 /* ReactNitroNotificationService */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D40000203080000000000001 /* Build configuration list for PBXNativeTarget "ReactNitroNotificationService" */;
+			buildPhases = (
+				D40000113080000000000001 /* Sources */,
+				D40000123080000000000001 /* Frameworks */,
+				D40000133080000000000001 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				D40000063080000000000001 /* ReactNitroNotificationService */,
+			);
+			name = "ReactNitroNotificationService";
+			productName = "ReactNitroNotificationService";
+			productReference = D40000023080000000000001 /* ReactNitroNotificationService.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -245,6 +299,9 @@
 						CreatedOnToolsVersion = 27.0;
 					};
 					D20000103080000000000001 = {
+						CreatedOnToolsVersion = 27.0;
+					};
+					D40000103080000000000001 = {
 						CreatedOnToolsVersion = 27.0;
 					};
 				};
@@ -269,6 +326,7 @@
 				B85AA9E7305B1D50002C8DF6 /* ReactNitro */,
 				D10000103080000000000001 /* ReactNitroWidgets */,
 				D20000103080000000000001 /* ReactNitroShare */,
+				D40000103080000000000001 /* ReactNitroNotificationService */,
 			);
 		};
 /* End PBXProject section */
@@ -286,6 +344,11 @@
 			);
 		};
 		D20000133080000000000001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		D40000133080000000000001 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			files = (
 			);
@@ -333,6 +396,11 @@
 			files = (
 			);
 		};
+		D40000113080000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -345,6 +413,11 @@
 			isa = PBXTargetDependency;
 			target = D20000103080000000000001 /* ReactNitroShare */;
 			targetProxy = D20000033080000000000001 /* PBXContainerItemProxy */;
+		};
+		D40000043080000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D40000103080000000000001 /* ReactNitroNotificationService */;
+			targetProxy = D40000033080000000000001 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -533,6 +606,60 @@
 			};
 			name = Release;
 		};
+		D40000213080000000000001 /* Debug configuration for PBXNativeTarget "ReactNitroNotificationService" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				APP_DISPLAY_NAME = "T3Nitro Dev Notification Service";
+				CODE_SIGN_ENTITLEMENTS = ReactNitroNotificationService/ReactNitroNotificationService.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 50;
+				DEVELOPMENT_TEAM = ARK85ZXQ4Z;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ReactNitroNotificationService/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.3;
+				PRODUCT_BUNDLE_IDENTIFIER = com.t3tools.nitrotrial.dev.notification-service;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		D40000223080000000000001 /* Release configuration for PBXNativeTarget "ReactNitroNotificationService" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				APP_DISPLAY_NAME = "T3Nitro Notification Service";
+				CODE_SIGN_ENTITLEMENTS = ReactNitroNotificationService/ReactNitroNotificationService.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 50;
+				DEVELOPMENT_TEAM = ARK85ZXQ4Z;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ReactNitroNotificationService/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.3;
+				PRODUCT_BUNDLE_IDENTIFIER = com.t3tools.nitrotrial.notification-service;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 		B85AA9FE305B1D52002C8DF6 /* Debug configuration for PBXProject "ReactNitro" */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = AABBCCDD0000000000000001;
@@ -688,6 +815,14 @@
 			buildConfigurations = (
 				D20000213080000000000001 /* Debug configuration for PBXNativeTarget "ReactNitroShare" */,
 				D20000223080000000000001 /* Release configuration for PBXNativeTarget "ReactNitroShare" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		D40000203080000000000001 /* Build configuration list for PBXNativeTarget "ReactNitroNotificationService" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D40000213080000000000001 /* Debug configuration for PBXNativeTarget "ReactNitroNotificationService" */,
+				D40000223080000000000001 /* Release configuration for PBXNativeTarget "ReactNitroNotificationService" */,
 			);
 			defaultConfigurationName = Release;
 		};

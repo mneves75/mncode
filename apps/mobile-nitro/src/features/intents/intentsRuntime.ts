@@ -1,5 +1,6 @@
 import { atomCommandFailureMessage, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
+  BotId,
   EnvironmentId,
   ProjectId,
   ScheduledTaskId,
@@ -14,6 +15,7 @@ import { Platform } from "nitro-ui-core";
 import { m } from "../../i18n/messages.ts";
 import { openAppLink } from "../../navigation/rootNavigation.ts";
 import { randomUUID, t3Platform } from "../../platform/native.ts";
+import { botEnvironment, unifiedBotsByEnvironmentAtom } from "../../state/bots.ts";
 import { environmentPresentations } from "../../state/environments.ts";
 import { startNewChat } from "../../state/newChat.ts";
 import { readThreadCanSteer } from "../../state/threadRun.ts";
@@ -46,11 +48,20 @@ const catalogSourceAtom = Atom.make((get): IntentCatalogSource => {
       scheduledTasks.push({ environmentId, id: task.id, title: task.title });
     }
   }
+  const botsByEnvironment = get(unifiedBotsByEnvironmentAtom);
+  const bots: Array<NonNullable<IntentCatalogSource["bots"]>[number]> = [];
+  for (const [environmentId, list] of botsByEnvironment) {
+    if (!labels.has(environmentId)) continue;
+    for (const bot of list) {
+      if (bot.archivedAt !== null) continue;
+      bots.push({ environmentId, id: bot.id, handle: bot.handle, name: bot.name });
+    }
+  }
   return {
     labels,
     // Rows keep a running thread's status while the opened app connects. Siri counts it only on a
     // connected machine.
-    threads: get(environmentThreadShells.threadShellsAtom).map((thread) => {
+    threads: get(environmentThreadShells.visibleThreadShellsAtom).map((thread) => {
       const connectionPhase = presentations.get(thread.environmentId)?.connection.phase;
       // Idle threads have no phase.
       return thread.connectionPhase === undefined || thread.connectionPhase === connectionPhase
@@ -59,6 +70,7 @@ const catalogSourceAtom = Atom.make((get): IntentCatalogSource => {
     }),
     projects: get(environmentProjects.projectsAtom),
     scheduledTasks,
+    bots,
   };
 }).pipe(Atom.withLabel("nitro:intent-catalog-source"));
 
@@ -84,6 +96,17 @@ const IntentRequest = Schema.Union([
     action: Schema.Literal("runScheduledTask"),
     environmentId: EnvironmentId,
     taskId: ScheduledTaskId,
+  }),
+  Schema.Struct({
+    action: Schema.Literal("askBot"),
+    environmentId: EnvironmentId,
+    botId: BotId,
+    text: Schema.String,
+  }),
+  Schema.Struct({
+    action: Schema.Literal("approveBot"),
+    environmentId: EnvironmentId,
+    botId: BotId,
   }),
 ]);
 type IntentRequest = typeof IntentRequest.Type;
@@ -249,6 +272,64 @@ async function perform(request: IntentRequest, expiresAt: number | undefined): P
         return { ok: false, message: atomCommandFailureMessage(outcome, m) };
       }
       return { ok: true, message: m(msg`Started ${{ title: outcome.value.task.title }}.`) };
+    }
+    case "askBot": {
+      await waitForConnection(request.environmentId);
+      if (expired()) return expiredReply();
+      const ensured = await runAtomCommand(appAtomRegistry, botEnvironment.ensureMainThread, {
+        environmentId: request.environmentId,
+        input: { botId: request.botId },
+      });
+      if (ensured._tag === "Failure") {
+        return { ok: false, message: atomCommandFailureMessage(ensured, m) };
+      }
+      const ref = { environmentId: request.environmentId, threadId: ensured.value.threadId };
+      openAppLink({ kind: "thread", ...ref });
+      const threadAtom = environmentThreadDetails.threadAtom(ref);
+      if ((await waitForValue(threadAtom, 10_000)) === null) {
+        return threadMissingReply();
+      }
+      if (expired()) return expiredReply();
+      const sent = await sendMessage({
+        ...ref,
+        text: request.text,
+        canSteer: readThreadCanSteer(ref),
+      });
+      if (sent === null) return threadMissingReply();
+      if (sent._tag === "Failure") {
+        return { ok: false, message: atomCommandFailureMessage(sent, m) };
+      }
+      return { ok: true, message: m(msg("Message sent to bot.")) };
+    }
+    case "approveBot": {
+      await waitForConnection(request.environmentId);
+      if (expired()) return expiredReply();
+      const pending = await waitForValue(
+        Atom.map(
+          botEnvironment.inboxList({
+            environmentId: request.environmentId,
+            input: { botId: request.botId, status: "pending", limit: 10 },
+          }),
+          (result) => (AsyncResult.isSuccess(result) ? result.value : null),
+        ),
+        10_000,
+      );
+      if (pending === null) {
+        return { ok: false, message: m(msg("Could not load pending bot approvals.")) };
+      }
+      const approval = pending.items.find((item) => item.kind === "permission_approval");
+      if (!approval) {
+        return { ok: true, message: m(msg("No pending approvals for that bot.")) };
+      }
+      if (expired()) return expiredReply();
+      const responded = await runAtomCommand(appAtomRegistry, botEnvironment.inboxRespond, {
+        environmentId: request.environmentId,
+        input: { botId: request.botId, itemId: approval.id, decision: "accept" },
+      });
+      if (responded._tag === "Failure") {
+        return { ok: false, message: atomCommandFailureMessage(responded, m) };
+      }
+      return { ok: true, message: m(msg`Approved ${{ title: approval.title }}.`) };
     }
   }
 }

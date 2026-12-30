@@ -13,6 +13,7 @@ import { ProviderInstanceId, ProviderDriverKind } from "@t3tools/contracts/provi
 import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { DEFAULT_UNIFIED_SETTINGS, type UnifiedSettings } from "@t3tools/contracts/settings";
+import { useSyncExternalStore } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -60,17 +61,27 @@ const threadFamilyRead = {
   ],
 };
 
+const taskReaders = vi.hoisted(() => new Set<() => void>());
 const state = vi.hoisted(() => ({
   connected: true,
   pendingPhase: null as "connecting" | "connected" | null,
   tasksLoaded: true,
   remove: vi.fn(),
-  tasks: [] as ScheduledTask[],
+  taskRows: [] as ScheduledTask[],
+  get tasks() {
+    return this.taskRows;
+  },
+  set tasks(rows: ScheduledTask[]) {
+    this.taskRows = rows;
+    for (const notify of taskReaders) notify();
+  },
   secondary: false,
   providers: null as unknown as Atom.Writable<ReadonlyArray<ServerProvider>>,
   settings: null as unknown as UnifiedSettings,
   upsert: vi.fn(),
+  threadTitles: {} as Record<string, string>,
 }));
+const threadTitlesRead = { __threadTitles: true };
 const secondaryId = EnvironmentId.make("secondary");
 const permissions = new Map<string, Atom.Writable<boolean>>();
 type TaskList = { readonly tasks: ReadonlyArray<ScheduledTask>; readonly timeZone: string };
@@ -94,6 +105,7 @@ function setup() {
   state.providers = Atom.make<ReadonlyArray<ServerProvider>>([]);
   state.settings = DEFAULT_UNIFIED_SETTINGS;
   state.upsert.mockReset().mockReturnValue(Effect.succeed({ id: task.id }));
+  state.threadTitles = {};
   permissions.clear();
   taskLists.clear();
   permissions.set(environmentId, Atom.make(true));
@@ -172,18 +184,39 @@ vi.mock(import("../../state/threads"), async (original) => {
     threadFamilies: { ...actual.threadFamilies, familyAtom: (() => threadFamilyRead) as never },
   };
 });
-// Mirrors the real query: a null request (disconnected environment) has no data.
+function subscribeToTasks(notify: () => void) {
+  taskReaders.add(notify);
+  return () => void taskReaders.delete(notify);
+}
+vi.mock(import("../../state/orchestration"), () => ({
+  orchestrationEnvironment: { threadTitles: () => threadTitlesRead } as never,
+}));
+// Mirrors the real query: a null request (disconnected environment) has no data, and a changed
+// list re-renders its readers.
 vi.mock(import("../../state/query"), async (original) => ({
   ...(await original()),
-  useEnvironmentQuery: ((request: unknown) => ({
-    data:
-      request === null || request === threadFamilyRead
-        ? request
-        : { tasks: state.tasksLoaded ? state.tasks : [] },
-    error: null,
-    isPending: false,
-    refresh: vi.fn(),
-  })) as never,
+  useEnvironmentQuery: ((request: unknown) => {
+    const tasks = useSyncExternalStore(subscribeToTasks, () => state.tasks);
+    return {
+      data:
+        request === null || request === threadFamilyRead
+          ? request
+          : request === threadTitlesRead
+            ? state.threadTitles
+            : { tasks: state.tasksLoaded ? tasks : [] },
+      error: null,
+      isPending: false,
+      refresh: vi.fn(),
+    };
+  }) as never,
+  useEnvironmentQuerySelector: ((request: unknown, select: (result: unknown) => unknown) =>
+    select(
+      request === threadTitlesRead
+        ? AsyncResult.success(state.threadTitles)
+        : request === null
+          ? AsyncResult.initial()
+          : AsyncResult.success({ tasks: state.tasksLoaded ? state.tasks : [] }),
+    )) as never,
 }));
 vi.mock(import("../../state/environments"), async (original) => ({
   ...(await original()),
@@ -281,31 +314,24 @@ describe("ScheduledTasksSettings", () => {
     );
   });
 
-  it.each([false])(
-    "keeps model options when the same model is reselected (existing task: %s)",
-    async (editing) => {
-      const selection = setupEffortTask();
-      await using screen = await render(
-        <ScheduledTasksSettings {...(editing ? { taskId: task.id } : {})} />,
-      );
-      if (!editing) {
-        await screen.getByRole("button", { name: "New task" }).click();
-        await page.getByRole("combobox", { name: "Workspace" }).click();
-        await page.getByRole("option", { name: "Use the project checkout" }).click();
-      }
-      await fillTitleAndPrompt();
-      await page.getByRole("button", { name: "Model: GPT-5.4", exact: true }).click();
-      await page.getByRole("option", { name: /GPT-5.4/ }).click();
-      await expect.element(page.getByRole("button", { name: "High", exact: true })).toBeVisible();
-      await page.getByRole("button", { name: editing ? "Save task" : "Create task" }).click();
-      await vi.waitFor(() =>
-        expect(state.upsert).toHaveBeenLastCalledWith(expect.anything(), {
-          environmentId,
-          input: expect.objectContaining({ modelSelection: selection }),
-        }),
-      );
-    },
-  );
+  it("keeps model options when the same model is reselected on a new task", async () => {
+    const selection = setupEffortTask();
+    await using screen = await render(<ScheduledTasksSettings />);
+    await screen.getByRole("button", { name: "New task" }).click();
+    await page.getByRole("combobox", { name: "Workspace" }).click();
+    await page.getByRole("option", { name: "Use the project checkout" }).click();
+    await fillTitleAndPrompt();
+    await page.getByRole("button", { name: "Model: GPT-5.4", exact: true }).click();
+    await page.getByRole("option", { name: /GPT-5.4/ }).click();
+    await expect.element(page.getByRole("button", { name: "High", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Create task" }).click();
+    await vi.waitFor(() =>
+      expect(state.upsert).toHaveBeenLastCalledWith(expect.anything(), {
+        environmentId,
+        input: expect.objectContaining({ modelSelection: selection }),
+      }),
+    );
+  });
 
   it("saves a changed effort and drops options when switching models", async () => {
     const selection = setupEffortTask();
@@ -367,6 +393,28 @@ describe("ScheduledTasksSettings", () => {
       .toBeVisible();
   });
 
+  it("keeps changes another client saved while the form was open", async () => {
+    setupEffortTask();
+    await using screen = await render(<ScheduledTasksSettings taskId={task.id} />);
+    await userEvent.fill(page.getByRole("textbox", { name: "Name" }), "New title");
+    const live = { ...state.tasks[0]!, prompt: "Prompt from another client", enabled: false };
+    state.tasks = [live];
+    await screen.rerender(
+      <ScheduledTasksSettings environmentId={environmentId} taskId={task.id} />,
+    );
+    // Any task's run sends the whole list again.
+    state.tasks = [{ ...live }];
+    await screen.rerender(<ScheduledTasksSettings taskId={task.id} />);
+    await page.getByRole("button", { name: "Save task" }).click();
+    await vi.waitFor(() => expect(state.upsert).toHaveBeenCalledOnce());
+    // Fields left out of the request keep their stored value.
+    expect({ ...live, ...state.upsert.mock.lastCall?.[1].input }).toMatchObject({
+      title: "New title",
+      prompt: live.prompt,
+      enabled: false,
+    });
+  });
+
   it("shows loading instead of disconnected while a machine's config is pending", async () => {
     setup();
     state.connected = false;
@@ -406,5 +454,44 @@ describe("ScheduledTasksSettings", () => {
     await expect.element(create).toBeEnabled();
     await create.click();
     await expect.element(page.getByLabelText("Runs on")).toHaveTextContent("Secondary");
+  });
+
+  it("resolves archived thread titles and formats legacy error strings", async () => {
+    setup();
+    const archivedThreadId = ThreadId.make("2d4b6521-d625-4f92-a76f-1273468c82fb");
+    state.threadTitles = {
+      [archivedThreadId]: "Migrate Homelab to Mac Mini",
+    };
+    state.tasks = [
+      {
+        ...task,
+        id: ScheduledTaskId.make("archived-once"),
+        title: "HomeLab verification",
+        enabled: false,
+        schedule: { type: "once", runAt: "2026-12-02T21:20:00.000Z" },
+        threadId: archivedThreadId,
+        lastRunStatus: "failed",
+        lastRunError: `Thread ${archivedThreadId} is archived and cannot receive messages.`,
+      },
+      {
+        ...task,
+        id: ScheduledTaskId.make("legacy-auto"),
+        title: "Legacy auto-disabled",
+        enabled: false,
+        threadId: null,
+        lastRunStatus: "failed",
+        lastRunError: "[auto-disabled] Auto-disabled after 10 consecutive failures (limit: 10).",
+      },
+    ];
+    await using screen = await render(<ScheduledTasksSettings />);
+    await expect
+      .element(screen.getByRole("link", { name: "Migrate Homelab to Mac Mini" }))
+      .toBeVisible();
+    await expect
+      .element(
+        screen.getByText("That thread is archived. Unarchive it or pick another destination."),
+      )
+      .toBeVisible();
+    await expect.element(screen.getByText("Paused after 10 consecutive failures.")).toBeVisible();
   });
 });

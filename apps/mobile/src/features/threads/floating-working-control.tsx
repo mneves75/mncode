@@ -67,6 +67,7 @@ export function FloatingWorkingControl(props: {
   readonly devicePreview: { readonly count: number; readonly onPress: () => void } | null;
   readonly browserPreview: { readonly count: number; readonly onPress: () => void } | null;
   readonly showScrollToEnd: boolean;
+  readonly pendingAttentionCount?: number;
   readonly onScrollToEnd: () => void;
   readonly agents: SubagentPillSegment | null;
   readonly onOpenAgents: () => void;
@@ -96,8 +97,11 @@ export function FloatingWorkingControl(props: {
   const [previewWidth, setPreviewWidth] = useState(0);
   const agents = props.agents;
   const hasAgents = agents !== null;
+  const attentionCount = props.pendingAttentionCount ?? 0;
   // Only reserve the scroll button's slot while it is visible; otherwise match the composer's side inset.
-  const reservedWidth = props.showScrollToEnd ? SCROLL_BUTTON_WIDTH + CONTROL_ROW_GAP + 24 : 24;
+  const reservedWidth = props.showScrollToEnd
+    ? SCROLL_BUTTON_WIDTH + CONTROL_ROW_GAP + (attentionCount > 0 ? 112 : 24)
+    : 24;
   const availableLabelWidth = Math.max(
     0,
     Math.min(overlayWidth, windowWidth) -
@@ -338,6 +342,9 @@ export function FloatingWorkingControl(props: {
             {capsuleContent}
           </AnimatedGlassView>
 
+          {props.showScrollToEnd && attentionCount > 0 ? (
+            <NeedsYouJumpPill count={attentionCount} onPress={props.onScrollToEnd} />
+          ) : null}
           <AnimatedGlassView
             colorScheme={props.colorScheme}
             glassEffectStyle={{ style: props.showScrollToEnd ? "regular" : "none", animate: true }}
@@ -363,6 +370,9 @@ export function FloatingWorkingControl(props: {
             {capsuleContent}
           </Animated.View>
 
+          {props.showScrollToEnd && attentionCount > 0 ? (
+            <NeedsYouJumpPill count={attentionCount} onPress={props.onScrollToEnd} />
+          ) : null}
           <Animated.View
             pointerEvents={props.showScrollToEnd ? "auto" : "none"}
             accessibilityElementsHidden={!props.showScrollToEnd}
@@ -379,21 +389,31 @@ export function FloatingWorkingControl(props: {
           </Animated.View>
         </View>
       ) : NATIVE_LIQUID_GLASS_SUPPORTED ? (
-        <UniwindGlassView
-          colorScheme={props.colorScheme}
-          glassEffectStyle="regular"
-          isInteractive
-          className="h-11 w-11 items-center justify-center rounded-full"
-        >
-          <ScrollToEndButton onPress={props.onScrollToEnd} />
-        </UniwindGlassView>
+        <View pointerEvents="box-none" className="flex-row items-center gap-2">
+          {attentionCount > 0 ? (
+            <NeedsYouJumpPill count={attentionCount} onPress={props.onScrollToEnd} />
+          ) : null}
+          <UniwindGlassView
+            colorScheme={props.colorScheme}
+            glassEffectStyle="regular"
+            isInteractive
+            className="h-11 w-11 items-center justify-center rounded-full"
+          >
+            <ScrollToEndButton onPress={props.onScrollToEnd} />
+          </UniwindGlassView>
+        </View>
       ) : (
-        <ControlPill
-          accessibilityLabel={gt`Scroll to end`}
-          className="h-11 w-11 android:h-11 android:w-11 border border-border bg-glass-fallback shadow-md shadow-black/10"
-          icon={{ ios: "chevron.down", android: "keyboard_arrow_down" }}
-          onPress={props.onScrollToEnd}
-        />
+        <View pointerEvents="box-none" className="flex-row items-center gap-2">
+          {attentionCount > 0 ? (
+            <NeedsYouJumpPill count={attentionCount} onPress={props.onScrollToEnd} />
+          ) : null}
+          <ControlPill
+            accessibilityLabel={gt`Scroll to end`}
+            className="h-11 w-11 android:h-11 android:w-11 border border-border bg-glass-fallback shadow-md shadow-black/10"
+            icon={{ ios: "chevron.down", android: "keyboard_arrow_down" }}
+            onPress={props.onScrollToEnd}
+          />
+        </View>
       )}
     </Animated.View>
   );
@@ -600,6 +620,26 @@ function StatusLabelRow(props: {
         </View>
       )}
     </Animated.View>
+  );
+}
+
+function NeedsYouJumpPill(props: { readonly count: number; readonly onPress: () => void }) {
+  const gt = useGT();
+  const label = props.count > 1 ? gt`Needs you (${{ count: props.count }})` : gt`Needs you`;
+  return (
+    <Pressable
+      accessibilityLabel={label}
+      accessibilityRole="button"
+      onPress={props.onPress}
+      className="h-11 flex-row items-center justify-center rounded-full border border-warning/40 bg-warning/15 px-3.5 shadow-md shadow-black/10 active:opacity-80 android:h-12"
+    >
+      <Text
+        className="text-xs font-t3-bold text-warning-foreground"
+        style={{ fontVariant: ["tabular-nums"] }}
+      >
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 

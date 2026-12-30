@@ -94,6 +94,7 @@ import {
   SpeechPostProcessingPromptSettings,
 } from "./speech.ts";
 import {
+  canonicalMcpToolName,
   DisabledSkills,
   DisabledSkillsProjectOverride,
   McpServerConfig,
@@ -416,6 +417,7 @@ export const DEFAULT_ACCOUNT_ROTATION_CONFIG: AccountRotationConfig = Schema.dec
 )({});
 
 export const DiffColorScheme = Schema.Literals(["red-green", "blue-orange"]);
+export type DiffColorScheme = typeof DiffColorScheme.Type;
 
 /** The standard theme's dark mode: dark gray, or true black for OLED screens. */
 export const DarkStyle = Schema.Literals(["gray", "oled"]);
@@ -887,6 +889,10 @@ export function makeProviderSettingsSchema<const Fields extends Schema.Struct.Fi
 export const CodexSettings = makeProviderSettingsSchema(
   {
     setupMode: Schema.optionalKey(Schema.Literals(["managed", "existing"])).pipe(
+      Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
+    ),
+    /** The user moved it off its ChatGPT connection, so clients offer the way back. */
+    switchedFromChatGpt: Schema.optionalKey(Schema.Boolean).pipe(
       Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
     ),
     enabled: Schema.Boolean.pipe(
@@ -1619,7 +1625,20 @@ export const CodexMcpToolApproval = Schema.Struct({
 export type CodexMcpToolApproval = typeof CodexMcpToolApproval.Type;
 
 export function codexMcpToolApprovalKey(approval: CodexMcpToolApproval): string {
-  return JSON.stringify([approval.projectId, approval.instanceId, approval.server, approval.tool]);
+  const server =
+    approval.server === "t3-code"
+      ? "mncode"
+      : approval.server === "t3-code-direct"
+        ? "mncode-direct"
+        : approval.server;
+  return JSON.stringify([
+    approval.projectId,
+    approval.instanceId,
+    server,
+    server === "mncode" || server === "mncode-direct"
+      ? canonicalMcpToolName(approval.tool)
+      : approval.tool,
+  ]);
 }
 
 export const ServerSettings = Schema.Struct({
@@ -1769,7 +1788,7 @@ export const ServerSettings = Schema.Struct({
   workflowSkippedRunsKept: WorkflowSkippedRunsKept.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_WORKFLOW_SKIPPED_RUNS_KEPT)),
   ),
-  /** Claude and Codex predict the next prompt after completed turns. On unless stored false; see `ServerSettingsFullWire`. Codex follows a change at once; open Claude threads after they restart. */
+  /** Predict the next prompt after completed turns. Codex, Claude, and Pi use session predictions; ACP providers use native predictions when emitted; other providers fall back to `textGenerationModelSelection`. On unless stored false; see `ServerSettingsFullWire`. */
   promptSuggestionsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   /** Beta: harnesses compact a thread's context beside the turn. Codex threads follow a change at their next turn. */
   backgroundCompactionEnabled: Schema.Boolean.pipe(

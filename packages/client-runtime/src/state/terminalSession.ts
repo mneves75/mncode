@@ -186,6 +186,10 @@ function pasteModeAfter(current: PasteMode, data: string): PasteMode {
   return bracketed === current.bracketed && tail === current.tail ? current : { bracketed, tail };
 }
 
+export function isBracketedPasteEnabledInHistory(history: string): boolean {
+  return pasteModeAfter(INITIAL_PASTE_MODE, history).bracketed;
+}
+
 function nextGrid(
   current: TerminalGrid | null,
   source: { readonly cols?: number | undefined; readonly rows?: number | undefined },

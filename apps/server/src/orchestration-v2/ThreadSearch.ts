@@ -126,6 +126,7 @@ const SearchScopeFields = {
   /** The only threads to read, when the caller already knows them. */
   onlyThreadIds: Schema.optionalKey(TokenList),
   archived: Schema.optionalKey(Schema.Boolean),
+  settled: Schema.optionalKey(Schema.Literals(["active", "settled"])),
   /** Reads subagents' messages, each for the listed thread above it, instead of the threads' own. */
   subagents: Schema.optionalKey(Schema.Boolean),
 };
@@ -159,6 +160,7 @@ const WordsApartRequest = Schema.Struct({
   projectIds: Schema.NullOr(TokenList),
   excludedThreadIds: TokenList,
   archived: Schema.Boolean,
+  settled: Schema.optionalKey(Schema.Literals(["active", "settled"])),
   limit: Schema.Number,
 });
 const SearchRow = Schema.Struct({
@@ -554,11 +556,13 @@ const visibleThreadsQuery = (
   sql: SqlClient.SqlClient,
   {
     archived,
+    settled,
     projectIds,
     excludedThreadIds,
     onlyThreadIds,
   }: {
     readonly archived: boolean | undefined;
+    readonly settled?: "active" | "settled" | undefined;
     readonly projectIds: string | null;
     readonly excludedThreadIds: string;
     readonly onlyThreadIds?: string | undefined;
@@ -569,6 +573,13 @@ const visibleThreadsQuery = (
   CROSS JOIN projection_projects AS projects
     ON projects.project_id = threads.project_id
   WHERE ${archived === true ? searchableArchivedThreadCondition(sql, "threads") : searchableThreadCondition(sql, "threads")}
+    ${
+      archived === true || settled === undefined
+        ? sql``
+        : settled === "settled"
+          ? sql`AND (CASE WHEN json_valid(threads.payload_json) THEN json_extract(threads.payload_json, '$.settledOverride') END) = 'settled'`
+          : sql`AND COALESCE(CASE WHEN json_valid(threads.payload_json) THEN json_extract(threads.payload_json, '$.settledOverride') END, 'active') <> 'settled'`
+    }
     AND projects.deleted_at IS NULL
     ${projectIds === null ? sql`` : sql`AND threads.project_id IN (SELECT value FROM json_each(${projectIds}))`}
     AND threads.thread_id NOT IN (SELECT value FROM json_each(${excludedThreadIds}))
@@ -812,6 +823,7 @@ export const searchTextHttpLinkRowsQuery = (
     excludedThreadIds,
     onlyThreadIds,
     archived,
+    settled,
     subagents,
   }: typeof SearchTextHttpLinkRequest.Encoded,
 ) => {
@@ -819,6 +831,7 @@ export const searchTextHttpLinkRowsQuery = (
   const isSubagents = subagents === true;
   const visibleThreads = visibleThreadsQuery(sql, {
     archived,
+    settled,
     projectIds,
     excludedThreadIds,
     onlyThreadIds,
@@ -880,6 +893,7 @@ export const messageHitsQuery = (
     excludedThreadIds,
     onlyThreadIds,
     archived,
+    settled,
     subagents,
     beforeRowid,
   }: typeof SearchRequest.Encoded,
@@ -891,6 +905,7 @@ export const messageHitsQuery = (
   const indexMatch = cjkMatch ?? match;
   const visibleThreads = visibleThreadsQuery(sql, {
     archived,
+    settled,
     projectIds,
     excludedThreadIds,
     onlyThreadIds,
@@ -1089,6 +1104,7 @@ export interface ThreadSearchHit {
   readonly snippet?: string;
   readonly messageCreatedAt?: string | null;
   readonly archived?: boolean;
+  readonly status?: "active" | "settled" | "archived";
 }
 
 interface ThreadRowMatches {
@@ -1119,6 +1135,7 @@ export class ThreadSearch extends Context.Service<
         readonly projectId?: ProjectId | undefined;
         readonly includeArchived?: boolean | undefined;
         readonly allProjects?: boolean | undefined;
+        readonly status?: "all" | "active" | "settled" | "archived" | undefined;
       },
     ) => Effect.Effect<
       {
@@ -1467,6 +1484,7 @@ export const make = Effect.gen(function* () {
     readonly excludedThreadIds: ReadonlyArray<ThreadId>;
     readonly onlyThreadIds?: ReadonlyArray<ThreadId>;
     readonly archived: boolean;
+    readonly settled?: "active" | "settled" | undefined;
     readonly subagents: boolean;
     readonly expanded: boolean;
     readonly limit: number;
@@ -1494,6 +1512,7 @@ export const make = Effect.gen(function* () {
         excludedThreadIds: [...input.excludedThreadIds, ...best.keys()],
         ...(input.onlyThreadIds === undefined ? {} : { onlyThreadIds: input.onlyThreadIds }),
         archived: input.archived,
+        ...(input.settled === undefined ? {} : { settled: input.settled }),
         subagents: input.subagents,
         ...(beforeRowid === undefined ? {} : { beforeRowid }),
       });
@@ -1615,6 +1634,7 @@ export const make = Effect.gen(function* () {
             excludedThreadIds: input.excludedThreadIds,
             ...(input.onlyThreadIds === undefined ? {} : { onlyThreadIds: input.onlyThreadIds }),
             archived: input.archived,
+            ...(input.settled === undefined ? {} : { settled: input.settled }),
             subagents: input.subagents,
           }),
         );
@@ -1629,6 +1649,7 @@ export const make = Effect.gen(function* () {
       projectIds: Schema.NullOr(TokenList),
       excludedThreadIds: TokenList,
       archived: Schema.Boolean,
+      settled: Schema.optionalKey(Schema.Literals(["active", "settled"])),
     }),
     Result: Schema.Struct({ threadId: ThreadId, title: Schema.String }),
     execute: (request) => sql`
@@ -1670,6 +1691,7 @@ export const make = Effect.gen(function* () {
     readonly projectIds: ReadonlyArray<ProjectId> | null;
     readonly excludedThreadIds: ReadonlyArray<ThreadId>;
     readonly archived: boolean;
+    readonly settled?: "active" | "settled" | undefined;
     readonly includeSubagents: boolean;
     readonly limit: number;
   }) {
@@ -1680,7 +1702,12 @@ export const make = Effect.gen(function* () {
     const webUrlTokens = queryWebUrlTokens(input.query);
     const candidates = yield* read(
       Effect.gen(function* () {
-        const titles = yield* visibleTitles(input);
+        const titles = yield* visibleTitles({
+          projectIds: input.projectIds,
+          excludedThreadIds: input.excludedThreadIds,
+          archived: input.archived,
+          ...(input.settled === undefined ? {} : { settled: input.settled }),
+        });
         const words: Array<typeof SearchedWord.Type & { readonly hits: number }> = [];
         for (const word of typed) {
           const own = yield* wordInIndex(word, messageIndexTables(input));
@@ -1737,7 +1764,9 @@ export const make = Effect.gen(function* () {
           titles.map(({ threadId }) => threadId),
         );
         const threads = yield* wordsApartThreads({
-          ...input,
+          projectIds: input.projectIds,
+          archived: input.archived,
+          ...(input.settled === undefined ? {} : { settled: input.settled }),
           excludedThreadIds: [...input.excludedThreadIds, ...inTitle],
           words,
           limit: input.limit + 1,
@@ -1787,6 +1816,7 @@ export const make = Effect.gen(function* () {
       /** Off for an agent's search, which has no use for the user's picks. */
       readonly picks?: boolean;
       readonly archived?: boolean | undefined;
+      readonly settled?: "active" | "settled" | undefined;
       readonly expanded?: boolean | undefined;
       readonly includeSubagents?: boolean | undefined;
       readonly includeCommands?: boolean | undefined;
@@ -1798,6 +1828,7 @@ export const make = Effect.gen(function* () {
       query: input.query,
       projectIds: input.projectIds,
       archived: input.archived === true,
+      ...(input.settled === undefined ? {} : { settled: input.settled }),
       expanded,
       limit,
     };
@@ -1830,6 +1861,7 @@ export const make = Effect.gen(function* () {
         limit,
         listedThreads: visibleThreadsQuery(sql, {
           archived: scope.archived,
+          settled: scope.settled,
           projectIds: input.projectIds === null ? null : encodeTokenList(input.projectIds),
           excludedThreadIds: encodeTokenList([...excludedThreadIds, ...best.keys()]),
         }),
@@ -2013,47 +2045,11 @@ export const make = Effect.gen(function* () {
     const projectIds = effectiveProjectId === null ? null : [effectiveProjectId];
     const normalizedQuery = foldSearchQuery(input.query);
     const now = DateTime.toEpochMillis(yield* DateTime.now);
-    // Agents call this rarely, and a project has hundreds of threads, not
-    // millions, so ranking every active thread in memory stays cheap.
-    const rows = yield* read(titleCandidates({ projectIds, archived: false }));
-    const { subjects: candidates, kept } = yield* reuseSubjects(
-      rows,
-      titleCandidateSubjects,
-      () => true,
-      titleCandidateSubject,
-    );
-    titleCandidateSubjects = kept;
-    const titleById = new Map(
-      candidates.map((subject) => [subject.base.id, subject.title] as const),
-    );
-    const titleRanked = yield* rankTitles({
-      candidates,
-      normalizedQuery,
-      now,
-      // An agent's search has no use for the user's palette picks.
-      picks: false,
-    });
-    const titleHits: ThreadSearchHit[] = titleRanked.slice(0, limit).map(({ item }) => ({
-      threadId: item.base.id,
-      projectId: item.projectId,
-      title: item.title,
-      source: "title",
-    }));
-    // The message slots are for threads the titles miss: a weaker title match
-    // found again by its messages would push out a better one.
-    const shown = new Set(titleRanked.map(({ item }) => item.base.id));
-    const { matches, hasMore: hasMoreMessages } = yield* searchMessages({
-      query: input.query,
-      limit: 50,
-      projectIds,
-      excludedThreadIds: shown,
-      picks: false,
-      includeSubagents: true,
-      includeCommands: true,
-    });
+    const status = input.status;
     const toMessageThreadHits = (
       items: OrchestrationSearchThreadsResult["matches"],
       titles: ReadonlyMap<ThreadId, string>,
+      statusOf: (threadId: ThreadId) => "active" | "settled" | "archived",
       archived?: true,
     ): ThreadSearchHit[] =>
       items
@@ -2068,10 +2064,133 @@ export const make = Effect.gen(function* () {
           }) => ({
             ...match,
             title: titles.get(match.threadId)!,
+            status: statusOf(match.threadId),
             ...(archived === true ? { archived: true } : {}),
           }),
         );
-    const messageHits = toMessageThreadHits(matches, titleById);
+    const searchArchivedSection = Effect.fn("ThreadSearch.searchArchivedSection")(function* () {
+      const archivedCandidates = yield* archivedTitleSubjects(projectIds, null);
+      const archivedTitleById = new Map(
+        archivedCandidates.map((subject) => [subject.base.id, subject.title] as const),
+      );
+      const archivedTitleRanked = yield* rankTitles({
+        candidates: archivedCandidates,
+        normalizedQuery,
+        now,
+        picks: false,
+      });
+      const archivedShown = new Set(archivedTitleRanked.map(({ item }) => item.base.id));
+      const { matches: archivedMessageMatches, hasMore: hasMoreArchivedMessages } =
+        yield* searchMessages({
+          query: input.query,
+          limit: 50,
+          projectIds,
+          excludedThreadIds: archivedShown,
+          picks: false,
+          archived: true,
+          includeSubagents: true,
+          includeCommands: true,
+        });
+      const archivedMessageHits = toMessageThreadHits(
+        archivedMessageMatches,
+        archivedTitleById,
+        () => "archived",
+        true,
+      );
+      const archivedTitleHits: ThreadSearchHit[] = archivedTitleRanked
+        .slice(0, limit)
+        .map(({ item }) => ({
+          threadId: item.base.id,
+          projectId: item.projectId,
+          title: item.title,
+          source: "title",
+          status: "archived",
+          archived: true,
+        }));
+      return {
+        archivedTitleHits,
+        archivedTitleRanked,
+        archivedMessageHits,
+        hasMoreArchivedMessages,
+      };
+    });
+    if (status === "archived") {
+      const {
+        archivedTitleHits,
+        archivedTitleRanked,
+        archivedMessageHits,
+        hasMoreArchivedMessages,
+      } = yield* searchArchivedSection();
+      const messageSlots = Math.min(archivedMessageHits.length, Math.floor(limit / 5));
+      const archivedHits = [
+        ...archivedTitleHits.slice(0, limit - messageSlots),
+        ...archivedMessageHits,
+      ].slice(0, limit);
+      const archivedTotal = archivedTitleRanked.length + archivedMessageHits.length;
+      return {
+        matches: archivedHits,
+        ...(hasMoreArchivedMessages || archivedTotal > archivedHits.length
+          ? { hasMore: true as const }
+          : {}),
+      };
+    }
+    const wantArchived =
+      status === "all" || (status === undefined && input.includeArchived === true);
+    const settledScope = status === "active" || status === "settled" ? status : undefined;
+    // Agents call this rarely, and a project has hundreds of threads, not
+    // millions, so ranking every active thread in memory stays cheap.
+    const rows = yield* read(titleCandidates({ projectIds, archived: false }));
+    const { subjects: allCandidates, kept } = yield* reuseSubjects(
+      rows,
+      titleCandidateSubjects,
+      () => true,
+      titleCandidateSubject,
+    );
+    titleCandidateSubjects = kept;
+    const candidates =
+      settledScope === undefined
+        ? allCandidates
+        : allCandidates.filter((subject) =>
+            settledScope === "settled"
+              ? subject.base.settled === true
+              : subject.base.settled !== true,
+          );
+    const titleById = new Map(
+      candidates.map((subject) => [subject.base.id, subject.title] as const),
+    );
+    const settledById = new Map(
+      candidates.map((subject) => [subject.base.id, subject.base.settled === true] as const),
+    );
+    const statusOfActive = (threadId: ThreadId): "active" | "settled" =>
+      settledById.get(threadId) === true ? "settled" : "active";
+    const titleRanked = yield* rankTitles({
+      candidates,
+      normalizedQuery,
+      now,
+      // An agent's search has no use for the user's palette picks.
+      picks: false,
+    });
+    const titleHits: ThreadSearchHit[] = titleRanked.slice(0, limit).map(({ item }) => ({
+      threadId: item.base.id,
+      projectId: item.projectId,
+      title: item.title,
+      source: "title",
+      status: item.base.settled === true ? "settled" : "active",
+    }));
+    // The message slots are for threads the titles miss: a weaker title match
+    // found again by its messages would push out a better one.
+    const shown = new Set(titleRanked.map(({ item }) => item.base.id));
+    const { matches, hasMore: hasMoreMessages } = yield* searchMessages({
+      query: input.query,
+      limit: 50,
+      projectIds,
+      excludedThreadIds: shown,
+      picks: false,
+      ...(settledScope === undefined ? {} : { settled: settledScope }),
+      includeSubagents: true,
+      includeCommands: true,
+    });
+    const messageHits = toMessageThreadHits(matches, titleById, statusOfActive);
     // Titles come first, but a fifth of the slots stay for message matches,
     // as the palette keeps its "In messages" section.
     const messageSlots = Math.min(messageHits.length, Math.floor(limit / 5));
@@ -2084,44 +2203,10 @@ export const make = Effect.gen(function* () {
       matches: activeHits,
       ...(hasMoreMessages || activeTotal > activeHits.length ? { hasMore: true as const } : {}),
     };
-    if (input.includeArchived !== true) return activeResult;
+    if (!wantArchived) return activeResult;
 
-    const archivedCandidates = yield* archivedTitleSubjects(projectIds, null);
-    const archivedTitleById = new Map(
-      archivedCandidates.map((subject) => [subject.base.id, subject.title] as const),
-    );
-    const archivedTitleRanked = yield* rankTitles({
-      candidates: archivedCandidates,
-      normalizedQuery,
-      now,
-      picks: false,
-    });
-    const archivedShown = new Set(archivedTitleRanked.map(({ item }) => item.base.id));
-    const { matches: archivedMessageMatches, hasMore: hasMoreArchivedMessages } =
-      yield* searchMessages({
-        query: input.query,
-        limit: 50,
-        projectIds,
-        excludedThreadIds: archivedShown,
-        picks: false,
-        archived: true,
-        includeSubagents: true,
-        includeCommands: true,
-      });
-    const archivedMessageHits = toMessageThreadHits(
-      archivedMessageMatches,
-      archivedTitleById,
-      true,
-    );
-    const archivedTitleHits: ThreadSearchHit[] = archivedTitleRanked
-      .slice(0, limit)
-      .map(({ item }) => ({
-        threadId: item.base.id,
-        projectId: item.projectId,
-        title: item.title,
-        source: "title",
-        archived: true,
-      }));
+    const { archivedTitleHits, archivedTitleRanked, archivedMessageHits, hasMoreArchivedMessages } =
+      yield* searchArchivedSection();
     const totalArchived = archivedTitleHits.length + archivedMessageHits.length;
     if (totalArchived === 0) return activeResult;
     const reservedArchivedSlots =

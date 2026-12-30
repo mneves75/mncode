@@ -103,6 +103,8 @@ export function SidebarThreadSearchResults({
   listRef: RefObject<HTMLUListElement | null>;
   results: ReadonlyArray<EnvironmentThreadShell>;
   archivedResults?: ReadonlyArray<EnvironmentThreadShell>;
+  showArchivedHeader?: boolean;
+  showStatusBadges?: boolean;
   resultKeys: ReadonlyArray<string>;
   highlight: SearchHighlight;
   /** A highlight that left the results, which scrolls into view if it comes back. */
@@ -147,6 +149,7 @@ export function SidebarThreadSearchResults({
         key={isArchived ? `archived:${threadKey}` : threadKey}
         isSettled={isArchived || props.settledThreadKeys.has(threadKey)}
         isArchived={isArchived}
+        showStatusBadge={props.showStatusBadges === true}
         thread={thread}
         project={props.projectByKey.get(projectKey) ?? null}
         projectIconFallbacks={props.projectIconFallbacksByKey.get(projectKey)}
@@ -186,12 +189,14 @@ export function SidebarThreadSearchResults({
       {props.results.map((thread, index) => renderRow(thread, index, false))}
       {archivedResults.length > 0 ? (
         <>
-          <li
-            role="presentation"
-            className={`px-2.5 pb-1 text-2xs font-medium text-sidebar-muted-foreground/70 uppercase tracking-wide ${props.results.length > 0 ? "pt-3" : "pt-1"}`}
-          >
-            {gt`Archived`}
-          </li>
+          {props.showArchivedHeader !== false ? (
+            <li
+              role="presentation"
+              className={`px-2.5 pb-1 text-2xs font-medium text-sidebar-muted-foreground/70 uppercase tracking-wide ${props.results.length > 0 ? "pt-3" : "pt-1"}`}
+            >
+              {gt`Archived`}
+            </li>
+          ) : null}
           {archivedResults.map((thread, archivedIndex) =>
             renderRow(thread, props.results.length + archivedIndex, true),
           )}

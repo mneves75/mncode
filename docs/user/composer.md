@@ -73,6 +73,22 @@ Mobile keeps local copies of draft attachments so you can preview them and queue
 }
 ```
 
+## Use a specialist for one prompt
+
+Pick the starting model as usual, for example GPT-6.2 Sol. In a new message, put the specialist's model ID in brackets before your task and send both together.
+
+```text
+[auto-model gpt-6.3-astra] Fix the failing sync test and rerun it.
+```
+
+You can also paste the task on the next line. The prefix works in the web, desktop and mobile composers. Omit it on the next message to use your usual model. A prefix in a quote, a scheduled run or a message sent while steering an active turn doesn't enable routing.
+
+In a compatible Codex session (CLI 0.180.0 or later, without a linked inference server) or Claude Code session, mncode requests the specialist after two separate failures of the same shell command. When that exact command succeeds, it requests your starting model again. This happens at most once per prompt. An accepted switch can only affect requests that haven't started yet. A notice reports the provider's response. Your saved model stays the same.
+
+Switching models can make the provider charge for reading the full prompt again. To limit that risk, mncode skips the automatic switch if cache usage is unavailable or exceeds 32,768 tokens. Claude's measurement includes cache writes. Providers can expire or separate cache entries, so switching back doesn't guarantee a cache hit or lower cost.
+
+For another provider, specify its configured instance ID before the model ID, for example `[auto-model claudeAgent:claude-opus-5-5] Fix the sync test.` This also works as a request for help when the current provider lacks native switching. The agent is asked to consult one specialist through mncode delegation and continue itself. This depends on the agent following the request and having access to the delegation tools. The specialist gets a separate session and can access the workspace under its own permissions. Its brief and relevant errors can go to the selected provider. Only choose providers trusted with that project. This consultation has its own usage and cache.
+
 ## Rotate accounts and auto-switch on usage limits
 
 With several accounts for one provider (or a cross-provider fallback), turn on
@@ -124,7 +140,7 @@ On web and desktop, press `ArrowUp` in an empty composer to recall earlier promp
 
 ## Suggested next prompt
 
-After a turn completes, the empty composer shows a predicted next message (tab complete) for providers that support it. It is on by default. Turn it off in **Settings → Threads → Suggest next prompt** (web and desktop). Each environment keeps its own setting.
+After a turn completes, the empty composer shows a predicted next message (tab complete). Providers without native predictions fall back to your configured background writing / title generation model. It is on by default. Turn it off in **Settings → Threads → Suggest next prompt** (web and desktop). Each environment keeps its own setting.
 
 - Press `Tab` or `Right Arrow` to accept or `Escape` to dismiss. On mobile, type a space in the empty composer to accept.
 - Each suggestion uses one cached request against your plan's usage. Predictions never run tools.
@@ -248,9 +264,9 @@ When a preview asks for a file password, enter it and select **Unlock**. T3 Code
 
 Select an image or video attachment or link to preview it.
 
-- **Web and desktop**: Right-click media to save it or copy its path/URL.
+- **Web and desktop**: Right-click media to save it or copy its path/URL. To copy a still image, pause the video on the frame you want, right-click it, and choose **Copy video frame**. Some video hosts block frame copying.
 - **Desktop**: Right-click media or any file link and choose **Copy file** to paste the file itself into Finder, Explorer, or another app. A file on a remote environment is downloaded first. On Linux with Wayland, return to T3 Code if you switched away during the download; the copy finishes then.
-- **Mobile**: Long-press a thumbnail and choose **Save or share**.
+- **Mobile**: Long-press a thumbnail and choose **Save or share**. To copy a still image, pause the inline video and choose **Copy video frame** from the **…** menu below it, or use **File actions** in the file viewer. On iOS, exit the full-screen player first.
 
 File links point to the file on the environment's machine, so moving or deleting the original breaks the preview—save a copy if you need to keep it.
 

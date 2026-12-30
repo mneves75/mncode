@@ -6,6 +6,7 @@ import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useMemo, useCallback, type Dispatch, type SetStateAction } from "react";
 
 import { useProjects, useQuietThreadShell, useServerConfigs } from "../../state/entities";
+import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentQuery } from "../../state/query";
 import { threadFamilies } from "../../state/threads";
 import { createDraft } from "./scheduledTaskDraft";
@@ -44,8 +45,18 @@ export function useScheduledTaskDestinationLabel(
 ): string {
   const m = useMessages();
   const thread = useScheduledTaskThread(environmentId, threadId);
+  const titleLookup = useEnvironmentQuery(
+    environmentId !== null && threadId !== null && thread === null
+      ? orchestrationEnvironment.threadTitles({
+          environmentId,
+          input: { threadIds: [threadId] },
+        })
+      : null,
+  );
   if (environmentId === null || threadId === null) return m(msg("Started by the first run"));
-  return thread?.title.trim() || m(msg`Thread ${{ id: threadId }}`);
+  const rawLookupTitle = titleLookup.data?.[threadId];
+  const lookupTitle = typeof rawLookupTitle === "string" ? rawLookupTitle.trim() : undefined;
+  return thread?.title.trim() || lookupTitle || m(msg`Thread ${{ id: threadId }}`);
 }
 
 /** The form draft lives in an atom, so it survives while its native picker routes are on top. */

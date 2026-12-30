@@ -1,4 +1,11 @@
-import { BotId, CommandId, MessageId, RunId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import {
+  BotId,
+  BotInboxItemId,
+  CommandId,
+  MessageId,
+  RunId,
+  type ThreadId,
+} from "@t3tools/contracts/baseSchemas";
 import type {
   BotAutomationDelivery,
   BotAutomationSendInput,
@@ -17,6 +24,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
+import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import { sha256Hex } from "./BotAutomationPolicy.ts";
 import * as BotAutomationStore from "./BotAutomationStore.ts";
 import { redactBotSummaryText } from "./BotMemoryService.ts";
@@ -95,6 +103,7 @@ const make = Effect.gen(function* () {
   const botService = yield* BotService.BotService;
   const random = yield* SecureRandom.SecureRandom;
   const orchestratorOpt = yield* Effect.serviceOption(Orchestrator.OrchestratorV2);
+  const projectionStoreOpt = yield* Effect.serviceOption(ProjectionStore.ProjectionStoreV2);
   const recentTerminalByRun = new Map<
     string,
     {
@@ -303,11 +312,11 @@ const make = Effect.gen(function* () {
       const opensThread = input.targetThreadId === undefined && threadMode === "new";
       const reopened =
         !opensThread &&
-        delivery.errorMessage !== CONFLICT_ERROR_MESSAGE &&
         (yield* automationStore
           .reopenUnsentDelivery({
             id: delivery.id,
             keepErrorMessage: RESTART_ERROR_MESSAGE,
+            keepConflictErrorMessage: CONFLICT_ERROR_MESSAGE,
             nowIso,
           })
           .pipe(Effect.mapError(mapStoreError)));
@@ -373,17 +382,45 @@ const make = Effect.gen(function* () {
       })
       .pipe(Effect.mapError(mapStoreError));
     // Settle immediately if the run's terminal event arrived before updateDelivery persisted correlation.
-    const earlyTerminal =
+    let earlyTerminal =
       dispatchResult.runId !== null
         ? recentTerminalByRun.get(`${dispatchResult.threadId}\u0000${dispatchResult.runId}`)
         : recentTerminalByThread.get(dispatchResult.threadId);
+    if (
+      earlyTerminal === undefined &&
+      dispatchResult.runId !== null &&
+      Option.isSome(projectionStoreOpt)
+    ) {
+      const persistedRun = yield* projectionStoreOpt.value
+        .getRun(dispatchResult.threadId, dispatchResult.runId)
+        .pipe(Effect.orElseSucceed(() => undefined));
+      if (
+        persistedRun !== undefined &&
+        (persistedRun.status === "completed" ||
+          persistedRun.status === "failed" ||
+          persistedRun.status === "interrupted" ||
+          persistedRun.status === "cancelled" ||
+          persistedRun.status === "rolled_back")
+      ) {
+        const inboxItem = yield* botStore
+          .getInboxItem(BotInboxItemId.make(`bi_run_${bot.id}_${persistedRun.id}`))
+          .pipe(Effect.orElseSucceed(() => null));
+        earlyTerminal = {
+          runId: persistedRun.id,
+          status: persistedRun.status === "completed" ? "completed" : "failed",
+          summary:
+            inboxItem?.summary ??
+            (persistedRun.status === "completed" ? null : `Run ${persistedRun.status}.`),
+        };
+      }
+    }
     if (earlyTerminal !== undefined) {
       const safeSummary =
         earlyTerminal.summary === null
           ? null
           : redactBotSummaryText(earlyTerminal.summary).slice(0, MAX_RECEIPT_CHARS);
       yield* automationStore
-        .updateDelivery({
+        .settleDelivery({
           id: delivery.id,
           status: earlyTerminal.status,
           ...(dispatchResult.runId === null ? { runId: earlyTerminal.runId } : {}),
@@ -423,10 +460,11 @@ const make = Effect.gen(function* () {
       input.summary !== undefined && input.summary !== null && input.summary.trim().length > 0
         ? redactBotSummaryText(input.summary).slice(0, MAX_RECEIPT_CHARS)
         : null;
+    let settledCount = 0;
     for (const row of deliveries) {
       if (row.status === "completed" || row.status === "failed") continue;
-      yield* automationStore
-        .updateDelivery({
+      const settled = yield* automationStore
+        .settleDelivery({
           id: row.id,
           status: input.status,
           receiptSummary: input.status === "completed" ? (safeSummary ?? "Completed.") : null,
@@ -435,9 +473,10 @@ const make = Effect.gen(function* () {
           nowIso,
         })
         .pipe(Effect.mapError(mapStoreError));
+      if (settled) settledCount += 1;
     }
-    yield* botStore.notifyChanged();
-    return deliveries.length;
+    if (settledCount > 0) yield* botStore.notifyChanged();
+    return settledCount;
   });
 
   const reconcileStaleDeliveries: BotAutomationService["Service"]["reconcileStaleDeliveries"] =

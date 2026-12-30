@@ -3,13 +3,20 @@ import * as Effect from "effect/Effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
-import type { BotId, EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { BotNotificationMode, BotQuietHours } from "@t3tools/contracts/botAutomation";
+import type { BotId, EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
-  BotListInput,
-  BotManagedThreadLink,
-  BotSummary,
-  BotThreadKind,
+  BotNotificationMode,
+  BotQuietHours,
+  BotTodayDigestResult,
+  BotTodayItem,
+} from "@t3tools/contracts/botAutomation";
+import {
+  BOT_HANDLE_PATTERN,
+  type BotActivityStatus,
+  type BotListInput,
+  type BotManagedThreadLink,
+  type BotSummary,
+  type BotThreadKind,
 } from "@t3tools/contracts/bots";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import type { ServerConfig } from "@t3tools/contracts/server";
@@ -589,6 +596,12 @@ export function createBotEnvironmentAtoms<R, E>(
   const channelsRevisionAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make(0).pipe(Atom.withLabel(`environment-data:bots:rev:channels:${environmentId}`)),
   );
+  const roomsRevisionAtom = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make(0).pipe(Atom.withLabel(`environment-data:bots:rev:rooms:${environmentId}`)),
+  );
+  const workRevisionAtom = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make(0).pipe(Atom.withLabel(`environment-data:bots:rev:work:${environmentId}`)),
+  );
 
   const revisionAtoms = {
     bots: botsRevisionAtom,
@@ -600,6 +613,8 @@ export function createBotEnvironmentAtoms<R, E>(
     handoffs: handoffsRevisionAtom,
     proposals: proposalsRevisionAtom,
     channels: channelsRevisionAtom,
+    rooms: roomsRevisionAtom,
+    work: workRevisionAtom,
   };
 
   const bump = (
@@ -846,6 +861,18 @@ export function createBotEnvironmentAtoms<R, E>(
     refreshTrigger: perBotTrigger("channels"),
   });
 
+  const roomsList = createGuardedEnvironmentRpcQueryAtomFamily(runtime, {
+    label: "environment-data:bots:rooms:list",
+    tag: WS_METHODS.botsRoomsList,
+    refreshTrigger: ({ environmentId }) => roomsRevisionAtom(environmentId),
+  });
+
+  const workList = createGuardedEnvironmentRpcQueryAtomFamily(runtime, {
+    label: "environment-data:bots:work:list",
+    tag: WS_METHODS.botsWorkList,
+    refreshTrigger: ({ environmentId }) => workRevisionAtom(environmentId),
+  });
+
   const create = createEnvironmentRpcCommand(runtime, {
     label: "environment-data:bots:create",
     tag: WS_METHODS.botsCreate,
@@ -1050,6 +1077,45 @@ export function createBotEnvironmentAtoms<R, E>(
     onSuccess: ({ environmentId }, registry) => bump(registry, channelsRevisionAtom(environmentId)),
   });
 
+  const roomsCreate = createEnvironmentRpcCommand(runtime, {
+    label: "environment-data:bots:rooms:create",
+    tag: WS_METHODS.botsRoomsCreate,
+    onSuccess: ({ environmentId }, registry) =>
+      bumpAll(registry, environmentId, [roomsRevisionAtom, threadsRevisionAtom]),
+  });
+
+  const roomsUpdate = createEnvironmentRpcCommand(runtime, {
+    label: "environment-data:bots:rooms:update",
+    tag: WS_METHODS.botsRoomsUpdate,
+    onSuccess: ({ environmentId }, registry) => bump(registry, roomsRevisionAtom(environmentId)),
+  });
+
+  const roomsArchive = createEnvironmentRpcCommand(runtime, {
+    label: "environment-data:bots:rooms:archive",
+    tag: WS_METHODS.botsRoomsArchive,
+    onSuccess: ({ environmentId }, registry) => bump(registry, roomsRevisionAtom(environmentId)),
+  });
+
+  const roomsSend = createEnvironmentRpcCommand(runtime, {
+    label: "environment-data:bots:rooms:send",
+    tag: WS_METHODS.botsRoomsSend,
+    onSuccess: ({ environmentId }, registry) =>
+      bumpAll(registry, environmentId, [roomsRevisionAtom, handoffsRevisionAtom]),
+  });
+
+  const workSpawn = createEnvironmentRpcCommand(runtime, {
+    label: "environment-data:bots:work:spawn",
+    tag: WS_METHODS.botsWorkSpawn,
+    onSuccess: ({ environmentId }, registry) =>
+      bumpAll(registry, environmentId, [workRevisionAtom, threadsRevisionAtom]),
+  });
+
+  const workCancel = createEnvironmentRpcCommand(runtime, {
+    label: "environment-data:bots:work:cancel",
+    tag: WS_METHODS.botsWorkCancel,
+    onSuccess: ({ environmentId }, registry) => bump(registry, workRevisionAtom(environmentId)),
+  });
+
   return {
     live,
     subscribePermissionAtom: subscribePermissions.permissionAtom,
@@ -1087,6 +1153,8 @@ export function createBotEnvironmentAtoms<R, E>(
     todayGet,
     proposalsList,
     channelsList,
+    roomsList,
+    workList,
     create,
     update,
     archive,
@@ -1113,6 +1181,12 @@ export function createBotEnvironmentAtoms<R, E>(
     channelsUpsert,
     channelsApprovePairing,
     channelsRevoke,
+    roomsCreate,
+    roomsUpdate,
+    roomsArchive,
+    roomsSend,
+    workSpawn,
+    workCancel,
     refresh: (registry: AtomRegistry.AtomRegistry, environmentId: EnvironmentId) =>
       bumpAll(registry, environmentId, [
         botsRevisionAtom,
@@ -1127,6 +1201,8 @@ export function createBotEnvironmentAtoms<R, E>(
         todayRevisionAtom,
         proposalsRevisionAtom,
         channelsRevisionAtom,
+        roomsRevisionAtom,
+        workRevisionAtom,
       ]),
   };
 }
@@ -1178,6 +1254,87 @@ export function parseQuietHourRange(
   return { startHour, endHour };
 }
 
+export type BotExecutionControlMode = "inherit" | "on" | "off";
+
+export function executionControlModeFromValue(
+  value: boolean | null | undefined,
+): BotExecutionControlMode {
+  if (value === true) return "on";
+  if (value === false) return "off";
+  return "inherit";
+}
+
+export function executionControlValueFromMode(mode: BotExecutionControlMode): boolean | null {
+  if (mode === "on") return true;
+  if (mode === "off") return false;
+  return null;
+}
+
+export function cycleExecutionControlMode(mode: BotExecutionControlMode): BotExecutionControlMode {
+  if (mode === "inherit") return "on";
+  if (mode === "on") return "off";
+  return "inherit";
+}
+
+/** Excludes archived bots and bots restricted to a different project so issue dispatch never silently reroutes. */
+export function filterBotsForIssue(
+  bots: ReadonlyArray<BotSummary>,
+  projectId: ProjectId | undefined,
+): ReadonlyArray<BotSummary> {
+  return bots.filter(
+    (bot) =>
+      bot.archivedAt === null &&
+      (bot.assignedProjectIds.length === 0 ||
+        (projectId !== undefined && bot.assignedProjectIds.includes(projectId))),
+  );
+}
+
+export function buildIssueBotLaunchInput(args: {
+  readonly bot: BotSummary;
+  readonly issue: Parameters<typeof formatIssueForBotPrompt>[0];
+  readonly projectId?: ProjectId | undefined;
+}) {
+  const projectAllowed =
+    args.projectId !== undefined &&
+    (args.bot.assignedProjectIds.length === 0 ||
+      args.bot.assignedProjectIds.includes(args.projectId));
+  return {
+    botId: args.bot.id,
+    ...(projectAllowed ? { projectId: args.projectId } : {}),
+    title: `${args.issue.displayKey}: ${args.issue.title}`.slice(0, 120),
+    prompt: formatIssueForBotPrompt(args.issue),
+    ...(args.bot.mainThreadId !== null ? { parentThreadId: args.bot.mainThreadId } : {}),
+  };
+}
+
+const MAX_ISSUE_BOT_PROMPT_BODY_CHARS = 8_000;
+
+export function formatIssueForBotPrompt(issue: {
+  readonly displayKey: string;
+  readonly title: string;
+  readonly url: string;
+  readonly state?: string | null | undefined;
+  readonly labels?: ReadonlyArray<{ readonly name: string }> | undefined;
+  readonly body?: string | null | undefined;
+}): string {
+  const header = [`Issue ${issue.displayKey}: ${issue.title}`, `URL: ${issue.url}`];
+  if (issue.state) {
+    header.push(`State: ${issue.state}`);
+  }
+  if (issue.labels && issue.labels.length > 0) {
+    header.push(`Labels: ${issue.labels.map((label) => label.name).join(", ")}`);
+  }
+  const rawBody = (issue.body ?? "").trim();
+  const body =
+    rawBody.length > MAX_ISSUE_BOT_PROMPT_BODY_CHARS
+      ? `${rawBody.slice(0, MAX_ISSUE_BOT_PROMPT_BODY_CHARS)}\n\n[Description truncated]`
+      : rawBody;
+  const promptInstruction = "Review this issue and propose or implement the smallest correct fix.";
+  return body.length > 0
+    ? `${header.join("\n")}\n\n${body}\n\n${promptInstruction}`
+    : `${header.join("\n")}\n\n${promptInstruction}`;
+}
+
 export function filterBotSummaries(
   bots: ReadonlyArray<BotSummary>,
   options: { readonly archived: boolean; readonly query: string },
@@ -1194,4 +1351,298 @@ export function filterBotSummaries(
       (bot.description?.toLowerCase().includes(q) ?? false)
     );
   });
+}
+
+const BOT_ROUTINE_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export function isValidBotRoutineTime(value: string): boolean {
+  return BOT_ROUTINE_TIME_PATTERN.test(value.trim());
+}
+
+export type BotDisplayStatus = BotActivityStatus | "archived";
+
+export function resolveBotDisplayStatus(
+  bot: Pick<BotSummary, "activity" | "archivedAt">,
+): BotDisplayStatus {
+  return bot.archivedAt !== null ? "archived" : bot.activity;
+}
+
+export function findHatchBot(bots: ReadonlyArray<BotSummary>): BotSummary | null {
+  return (
+    bots.find(
+      (bot) =>
+        bot.archivedAt === null &&
+        (bot.template === "hatch" || bot.handle.toLowerCase() === "hatch"),
+    ) ?? null
+  );
+}
+
+export function suggestBotHandle(name: string): string {
+  const slug = name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 32);
+  if (slug.length === 0) return "";
+  return /^[a-z0-9]/.test(slug) ? slug : `b-${slug}`.slice(0, 32);
+}
+
+export function isValidBotHandle(handle: string): boolean {
+  return BOT_HANDLE_PATTERN.test(handle.trim().toLowerCase());
+}
+
+export function isProtectedBotMemoryFile(relativePath: string): boolean {
+  const normalized = relativePath.trim().toUpperCase();
+  return normalized === "IDENTITY.MD" || normalized === "MEMORY.MD";
+}
+
+export function normalizeTopicFilePath(rawName: string): string {
+  const trimmed = rawName
+    .trim()
+    .toLowerCase()
+    .replace(/^topics\//, "")
+    .replace(/\.md$/i, "")
+    .replace(/[^a-z0-9_-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 64);
+  return trimmed.length > 0 ? `topics/${trimmed}.md` : "";
+}
+
+export function normalizePlaybookSlug(rawSlug: string): string {
+  return rawSlug
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 64);
+}
+
+export function botAvatarInitials(bot: Pick<BotSummary, "name" | "handle" | "avatar">): string {
+  if (bot.avatar.kind === "monogram" && bot.avatar.value.trim().length > 0) {
+    return bot.avatar.value.trim().slice(0, 2).toUpperCase();
+  }
+  const words = bot.name.trim().split(/\s+/).filter(Boolean);
+  if (words.length >= 2) {
+    return `${words[0]![0] ?? ""}${words[1]![0] ?? ""}`.toUpperCase();
+  }
+  const source = bot.name.trim() || bot.handle.trim();
+  return source.slice(0, 2).toUpperCase() || "B";
+}
+
+const AVATAR_COLOR_SWATCHES = [
+  "#3B82F6",
+  "#10B981",
+  "#F59E0B",
+  "#EF4444",
+  "#06B6D4",
+  "#EC4899",
+  "#14B8A6",
+] as const;
+
+export function botAvatarTintHex(bot: Pick<BotSummary, "id" | "handle" | "avatar">): string {
+  const explicit = bot.avatar.color.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(explicit)) return explicit;
+  let hash = 0;
+  const seed = `${bot.handle}:${bot.id}`;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash = (hash * 31 + seed.charCodeAt(i)) | 0;
+  }
+  return AVATAR_COLOR_SWATCHES[Math.abs(hash) % AVATAR_COLOR_SWATCHES.length]!;
+}
+
+export function isBotConflictError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  if ("code" in error && (error as { readonly code?: unknown }).code === "conflict") return true;
+  if (error instanceof Error && error.message.toLowerCase().includes("conflict")) {
+    return true;
+  }
+  return false;
+}
+
+export function filterSidebarThreadsExcludingBots<
+  T extends {
+    readonly environmentId: EnvironmentId;
+    readonly id: ThreadId;
+    readonly parentThreadId?: ThreadId | null;
+  },
+>(
+  threads: ReadonlyArray<T>,
+  botThreadIdsByEnvironment: ReadonlyMap<EnvironmentId, ReadonlySet<ThreadId>>,
+): ReadonlyArray<T> {
+  if (threads.length === 0 || botThreadIdsByEnvironment.size === 0) return threads;
+  const byEnvironment = new Map<EnvironmentId, T[]>();
+  for (const thread of threads) {
+    const botThreadIds = botThreadIdsByEnvironment.get(thread.environmentId);
+    if (!botThreadIds || botThreadIds.size === 0) continue;
+    const bucket = byEnvironment.get(thread.environmentId);
+    if (bucket) {
+      bucket.push(thread);
+    } else {
+      byEnvironment.set(thread.environmentId, [thread]);
+    }
+  }
+  if (byEnvironment.size === 0) return threads;
+
+  const excludedByEnvironment = new Map<EnvironmentId, ReadonlySet<ThreadId>>();
+  let excludedCount = 0;
+  for (const [environmentId, envThreads] of byEnvironment) {
+    const botThreadIds = botThreadIdsByEnvironment.get(environmentId);
+    if (!botThreadIds || botThreadIds.size === 0) continue;
+    const kept = filterOutBotOwnedSidebarThreads(envThreads, botThreadIds);
+    if (kept.length === envThreads.length) continue;
+    const keptIds = new Set(kept.map((thread) => thread.id));
+    const excluded = new Set<ThreadId>();
+    for (const thread of envThreads) {
+      if (!keptIds.has(thread.id)) {
+        excluded.add(thread.id);
+        excludedCount += 1;
+      }
+    }
+    if (excluded.size > 0) {
+      excludedByEnvironment.set(environmentId, excluded);
+    }
+  }
+  if (excludedCount === 0) return threads;
+
+  return threads.filter(
+    (thread) => !excludedByEnvironment.get(thread.environmentId)?.has(thread.id),
+  );
+}
+
+export interface UnifiedFeedEnvironmentInput {
+  readonly environmentId: EnvironmentId;
+  readonly name: string;
+  readonly connectionState: string;
+}
+
+export interface UnifiedServerSummary {
+  readonly environmentId: EnvironmentId;
+  readonly name: string;
+  readonly connectionState: string;
+  readonly pendingCount: number;
+  readonly botCount: number;
+  readonly approvalCount: number;
+}
+
+export interface UnifiedBotStripItem {
+  readonly environmentId: EnvironmentId;
+  readonly environmentName: string;
+  readonly bot: BotSummary;
+  readonly displayStatus: BotDisplayStatus;
+  readonly attentionRank: number;
+}
+
+export interface UnifiedNeedsYouItem {
+  readonly environmentId: EnvironmentId;
+  readonly environmentName: string;
+  readonly item: BotTodayItem;
+}
+
+function botAttentionRank(bot: BotSummary): number {
+  if (bot.activity === "needs_approval") return 0;
+  if (bot.activity === "needs_input") return 1;
+  if (bot.activity === "error") return 2;
+  if (bot.pendingApprovalsCount > 0 || bot.pendingQuestionsCount > 0) return 3;
+  if (bot.unreadCount > 0) return 4;
+  if (bot.activity === "working") return 5;
+  return 6;
+}
+
+export function buildUnifiedMobileFeed<
+  T extends {
+    readonly environmentId: EnvironmentId;
+    readonly id: ThreadId;
+    readonly parentThreadId?: ThreadId | null;
+  },
+>(input: {
+  readonly environments: ReadonlyArray<UnifiedFeedEnvironmentInput>;
+  readonly botsByEnvironment: ReadonlyMap<EnvironmentId, ReadonlyArray<BotSummary>>;
+  readonly digestsByEnvironment: ReadonlyMap<EnvironmentId, BotTodayDigestResult>;
+  readonly threads: ReadonlyArray<T>;
+  readonly selectedEnvironmentId: EnvironmentId | null;
+}): {
+  readonly servers: ReadonlyArray<UnifiedServerSummary>;
+  readonly botsStrip: ReadonlyArray<UnifiedBotStripItem>;
+  readonly needsYou: ReadonlyArray<UnifiedNeedsYouItem>;
+  readonly activeThreads: ReadonlyArray<T>;
+} {
+  const envNameById = new Map<EnvironmentId, string>();
+  const servers: UnifiedServerSummary[] = [];
+  const botThreadIdsByEnvironment = new Map<EnvironmentId, ReadonlySet<ThreadId>>();
+
+  for (const env of input.environments) {
+    envNameById.set(env.environmentId, env.name);
+    const activeBots = (input.botsByEnvironment.get(env.environmentId) ?? []).filter(
+      (bot) => bot.archivedAt === null,
+    );
+    const mainIds = new Set<ThreadId>();
+    let approvalCount = 0;
+    for (const bot of activeBots) {
+      if (bot.mainThreadId !== null) mainIds.add(bot.mainThreadId);
+      approvalCount += bot.pendingApprovalsCount + bot.pendingQuestionsCount;
+    }
+    if (mainIds.size > 0) {
+      botThreadIdsByEnvironment.set(env.environmentId, mainIds);
+    }
+    const digest = input.digestsByEnvironment.get(env.environmentId);
+    const pendingCount = digest?.totalPendingCount ?? approvalCount;
+    servers.push({
+      environmentId: env.environmentId,
+      name: env.name,
+      connectionState: env.connectionState,
+      pendingCount,
+      botCount: activeBots.length,
+      approvalCount,
+    });
+  }
+
+  const matchesScope = (envId: EnvironmentId) =>
+    input.selectedEnvironmentId === null || input.selectedEnvironmentId === envId;
+
+  const botsStrip: UnifiedBotStripItem[] = [];
+  const needsYou: UnifiedNeedsYouItem[] = [];
+  for (const env of input.environments) {
+    if (!matchesScope(env.environmentId)) continue;
+    const environmentName = envNameById.get(env.environmentId) ?? env.name;
+    for (const bot of input.botsByEnvironment.get(env.environmentId) ?? []) {
+      if (bot.archivedAt !== null) continue;
+      botsStrip.push({
+        environmentId: env.environmentId,
+        environmentName,
+        bot,
+        displayStatus: resolveBotDisplayStatus(bot),
+        attentionRank: botAttentionRank(bot),
+      });
+    }
+    const digest = input.digestsByEnvironment.get(env.environmentId);
+    for (const item of digest?.items ?? []) {
+      needsYou.push({
+        environmentId: env.environmentId,
+        environmentName,
+        item,
+      });
+    }
+  }
+
+  botsStrip.sort((left, right) => {
+    if (left.attentionRank !== right.attentionRank) return left.attentionRank - right.attentionRank;
+    if (left.bot.unreadCount !== right.bot.unreadCount) {
+      return right.bot.unreadCount - left.bot.unreadCount;
+    }
+    return right.bot.updatedAt.localeCompare(left.bot.updatedAt);
+  });
+
+  needsYou.sort((left, right) => {
+    if (left.item.pinned !== right.item.pinned) return left.item.pinned ? -1 : 1;
+    if (left.item.priorityScore !== right.item.priorityScore) {
+      return right.item.priorityScore - left.item.priorityScore;
+    }
+    return right.item.createdAt.localeCompare(left.item.createdAt);
+  });
+
+  const scopedThreads = input.threads.filter((thread) => matchesScope(thread.environmentId));
+  const activeThreads = filterSidebarThreadsExcludingBots(scopedThreads, botThreadIdsByEnvironment);
+
+  return { servers, botsStrip, needsYou, activeThreads };
 }

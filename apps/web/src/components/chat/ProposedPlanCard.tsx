@@ -47,6 +47,7 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
   cwd,
   workspaceRoot,
   findActive = false,
+  onRunShellCommand,
   citationSource,
 }: {
   planMarkdown: string;
@@ -55,6 +56,7 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
   cwd: string | undefined;
   workspaceRoot: string | undefined;
   findActive?: boolean;
+  onRunShellCommand?: ((command: string) => void) | undefined;
   citationSource?: Omit<ComponentProps<typeof AssistantCitationSource>, "children">;
 }) {
   const gt = useGT();
@@ -233,6 +235,7 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
               threadRef={threadRef}
               isStreaming={false}
               headingLevelOffset={3}
+              onRunShellCommand={onRunShellCommand}
             />
           ) : citationSource ? (
             <AssistantCitationSource {...citationSource}>
@@ -243,6 +246,7 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
                 threadRef={threadRef}
                 isStreaming={false}
                 headingLevelOffset={3}
+                onRunShellCommand={onRunShellCommand}
               />
             </AssistantCitationSource>
           ) : (
@@ -253,6 +257,7 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
               threadRef={threadRef}
               isStreaming={false}
               headingLevelOffset={3}
+              onRunShellCommand={onRunShellCommand}
             />
           )}
           {isCollapsed ? (

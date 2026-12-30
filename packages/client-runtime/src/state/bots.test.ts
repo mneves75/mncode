@@ -20,6 +20,7 @@ import {
   BotId,
   EnvironmentId,
   IsoDateTime,
+  ProjectId,
   ThreadId,
 } from "@t3tools/contracts/baseSchemas";
 import type { BotListResult, BotManagedThreadLink, BotSummary } from "@t3tools/contracts/bots";
@@ -32,13 +33,25 @@ import { EnvironmentRegistry } from "../connection/registry.ts";
 import { EnvironmentSupervisor } from "../connection/supervisor.ts";
 import type { RpcSession } from "../rpc/session.ts";
 import {
+  botAvatarInitials,
+  botAvatarTintHex,
+  buildIssueBotLaunchInput,
+  buildUnifiedMobileFeed,
   collectBotOwnedThreadIds,
   createBotEnvironmentAtoms,
+  filterBotsForIssue,
   filterOutBotOwnedSidebarThreads,
+  findHatchBot,
   formatComposerBotMention,
   groupBotNestedThreads,
   isBotsCapabilityEnabled,
+  isProtectedBotMemoryFile,
+  isValidBotHandle,
+  isValidBotRoutineTime,
+  normalizePlaybookSlug,
+  normalizeTopicFilePath,
   rankComposerBotMentions,
+  suggestBotHandle,
   summarizeBotEnvironment,
 } from "./bots.ts";
 
@@ -753,4 +766,182 @@ describe("createBotEnvironmentAtoms reactive streams, permissions & commands", (
         expect(calls.some((c) => c.method === WS_METHODS.botsConnectedAppsConfigure)).toBe(true);
       }),
   );
+
+  it("filters issue recipients to compatible active bots and omits disallowed projectId", () => {
+    const projA = ProjectId.make("proj-a");
+    const projB = ProjectId.make("proj-b");
+    const scratchBot = makeBotSummary({
+      id: "b-scratch",
+      handle: "scratch",
+      name: "Scratch",
+      assignedProjectIds: [],
+      mainThreadId: ThreadId.make("t-scratch"),
+    });
+    const projABot = makeBotSummary({
+      id: "b-a",
+      handle: "alpha",
+      name: "Alpha",
+      assignedProjectIds: [projA],
+    });
+    const projBBot = makeBotSummary({
+      id: "b-b",
+      handle: "beta",
+      name: "Beta",
+      assignedProjectIds: [projB],
+    });
+    const archivedABot = makeBotSummary({
+      id: "b-arch",
+      handle: "old",
+      name: "Old",
+      assignedProjectIds: [projA],
+      archivedAt: IsoDateTime.make("2026-12-01T00:00:00.000Z"),
+    });
+    const allBots = [scratchBot, projABot, projBBot, archivedABot];
+
+    expect(filterBotsForIssue(allBots, projA).map((bot) => bot.id)).toEqual([
+      scratchBot.id,
+      projABot.id,
+    ]);
+    expect(filterBotsForIssue(allBots, undefined).map((bot) => bot.id)).toEqual([scratchBot.id]);
+
+    const issue = {
+      displayKey: "#42",
+      title: "Fix reset",
+      url: "https://example.com/42",
+      state: "open",
+      labels: [{ name: "bug" }],
+      body: "Details",
+    };
+    const matched = buildIssueBotLaunchInput({ bot: scratchBot, issue, projectId: projA });
+    expect(matched.projectId).toBe(projA);
+    expect(matched.parentThreadId).toBe(scratchBot.mainThreadId);
+    expect(matched.title).toBe("#42: Fix reset");
+    expect(matched.prompt).toContain("Issue #42: Fix reset");
+
+    const crossProject = buildIssueBotLaunchInput({ bot: projBBot, issue, projectId: projA });
+    expect("projectId" in crossProject).toBe(false);
+  });
+
+  it("exposes shared bot helpers and builds a deterministic unified mobile feed", () => {
+    expect(isValidBotRoutineTime("09:30")).toBe(true);
+    expect(isValidBotRoutineTime("25:00")).toBe(false);
+    expect(suggestBotHandle("Release Shepherd!")).toBe("release-shepherd");
+    expect(isValidBotHandle("release-shepherd")).toBe(true);
+    expect(isProtectedBotMemoryFile("identity.md")).toBe(true);
+    expect(normalizeTopicFilePath("topics/CI Alerts.md")).toBe("topics/ci-alerts.md");
+    expect(normalizePlaybookSlug("Deploy v2!")).toBe("deploy-v2");
+
+    const envA = EnvironmentId.make("env-a");
+    const envB = EnvironmentId.make("env-b");
+    const hatch = makeBotSummary({
+      id: "b-hatch",
+      handle: "hatch",
+      name: "Hatch Bot",
+      template: "hatch",
+      activity: "idle",
+      mainThreadId: ThreadId.make("t-hatch-main"),
+    });
+    const urgent = makeBotSummary({
+      id: "b-urgent",
+      handle: "ops",
+      name: "Ops",
+      activity: "needs_approval",
+      pendingApprovalsCount: 2,
+      unreadCount: 3,
+      mainThreadId: ThreadId.make("t-ops-main"),
+    });
+    expect(findHatchBot([urgent, hatch])?.id).toBe(hatch.id);
+    expect(botAvatarInitials(hatch)).toBe("HB");
+    expect(botAvatarTintHex(hatch)).toMatch(/^#[0-9a-fA-F]{6}$/);
+
+    const feed = buildUnifiedMobileFeed({
+      environments: [
+        { environmentId: envA, name: "Mac mini", connectionState: "connected" },
+        { environmentId: envB, name: "Homelab", connectionState: "connected" },
+      ],
+      botsByEnvironment: new Map([
+        [envA, [hatch]],
+        [envB, [urgent]],
+      ]),
+      digestsByEnvironment: new Map([
+        [
+          envA,
+          {
+            items: [
+              {
+                id: "item-low",
+                topic: "bots",
+                title: "Routine report",
+                detail: null,
+                botId: hatch.id,
+                threadId: hatch.mainThreadId,
+                inboxItemId: null,
+                priorityScore: 1,
+                pinned: false,
+                snoozedUntil: null,
+                createdAt: IsoDateTime.make("2026-12-29T10:00:00.000Z"),
+              },
+            ],
+            totalPendingCount: 1,
+            snoozedCount: 0,
+          },
+        ],
+        [
+          envB,
+          {
+            items: [
+              {
+                id: "item-high",
+                topic: "approvals",
+                title: "Approve deploy",
+                detail: "prod",
+                botId: urgent.id,
+                threadId: urgent.mainThreadId,
+                inboxItemId: null,
+                priorityScore: 10,
+                pinned: true,
+                snoozedUntil: null,
+                createdAt: IsoDateTime.make("2026-12-29T09:00:00.000Z"),
+              },
+            ],
+            totalPendingCount: 1,
+            snoozedCount: 0,
+          },
+        ],
+      ]),
+      threads: [
+        { environmentId: envA, id: ThreadId.make("t-hatch-main") },
+        { environmentId: envA, id: ThreadId.make("t-human-a") },
+        { environmentId: envB, id: ThreadId.make("t-human-b") },
+      ],
+      selectedEnvironmentId: null,
+    });
+
+    expect(feed.botsStrip.map((entry) => entry.bot.id)).toEqual([urgent.id, hatch.id]);
+    expect(feed.needsYou.map((entry) => entry.item.id)).toEqual(["item-high", "item-low"]);
+    expect(feed.activeThreads.map((thread) => thread.id)).toEqual([
+      ThreadId.make("t-human-a"),
+      ThreadId.make("t-human-b"),
+    ]);
+
+    const scoped = buildUnifiedMobileFeed({
+      environments: [
+        { environmentId: envA, name: "Mac mini", connectionState: "connected" },
+        { environmentId: envB, name: "Homelab", connectionState: "connected" },
+      ],
+      botsByEnvironment: new Map([
+        [envA, [hatch]],
+        [envB, [urgent]],
+      ]),
+      digestsByEnvironment: new Map(),
+      threads: [
+        { environmentId: envA, id: ThreadId.make("t-human-a") },
+        { environmentId: envB, id: ThreadId.make("t-human-b") },
+      ],
+      selectedEnvironmentId: envB,
+    });
+    expect(scoped.servers).toHaveLength(2);
+    expect(scoped.botsStrip.map((entry) => entry.bot.id)).toEqual([urgent.id]);
+    expect(scoped.activeThreads.map((thread) => thread.id)).toEqual([ThreadId.make("t-human-b")]);
+  });
 });

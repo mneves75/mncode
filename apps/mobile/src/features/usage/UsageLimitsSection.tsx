@@ -37,6 +37,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { useNowMinuteMs } from "../../lib/clock";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { useAtomValueWhileVisible } from "../home/home-route-visibility";
+import { getProviderClient } from "@t3tools/client-runtime/provider-clients";
 import {
   limitsAutoRefreshSetAtom,
   limitsRefreshFailuresAtom,
@@ -55,7 +56,9 @@ type Driver = ServerProvider["driver"];
 function useBarColor(driver: Driver): string | null {
   const colors = useProviderColors();
   const kind = usageProviderKind(driver);
-  return kind ? colors[kind] : null;
+  if (kind) return colors[kind];
+  const fill = getProviderClient(driver)?.icon?.fill;
+  return fill && fill.light === fill.dark ? fill.light : null;
 }
 
 function WindowRow(props: {

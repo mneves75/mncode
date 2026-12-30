@@ -17,6 +17,12 @@ import { ErrorBanner } from "../../../components/ui/ErrorBanner";
 import { ListSection } from "../../../components/ui/ListSection";
 import { ThemedSwitch } from "../../../components/ui/ThemedSwitch";
 import { cn } from "../../../lib/cn";
+import {
+  cycleExecutionControlMode,
+  executionControlModeFromValue,
+  executionControlValueFromMode,
+  type BotExecutionControlMode,
+} from "@t3tools/client-runtime/state/bots";
 import { botEnvironment } from "../../../state/bots";
 import { BotAutonomyMobileSection } from "./BotAutomationMobileSection";
 import { useProjects } from "../../../state/entities";
@@ -55,17 +61,56 @@ export function BotSettingsSection(props: {
   const [syncedSettingsKey, setSyncedSettingsKey] = useState<string | null>(null);
   const [maxRunsInput, setMaxRunsInput] = useState("30");
   const [silentNoUpdate, setSilentNoUpdate] = useState(true);
+  const [defaultUseWorkers, setDefaultUseWorkers] = useState(true);
+  const [defaultTrackTasks, setDefaultTrackTasks] = useState(true);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const serverSettingsKey = serverSettings
-    ? `${serverSettings.maxAutonomousRunsPerHour}:${serverSettings.silentNoUpdateEnabled}`
+    ? `${serverSettings.maxAutonomousRunsPerHour}:${serverSettings.silentNoUpdateEnabled}:${serverSettings.defaultUseWorkerAgents}:${serverSettings.defaultTrackTasksAndQuestions}`
     : null;
   if (serverSettings && serverSettingsKey !== null && syncedSettingsKey !== serverSettingsKey) {
     setSyncedSettingsKey(serverSettingsKey);
     setMaxRunsInput(String(serverSettings.maxAutonomousRunsPerHour));
     setSilentNoUpdate(serverSettings.silentNoUpdateEnabled);
+    setDefaultUseWorkers(serverSettings.defaultUseWorkerAgents);
+    setDefaultTrackTasks(serverSettings.defaultTrackTasksAndQuestions);
   }
+
+  const updateExecutionControl = async (
+    field: "useWorkerAgents" | "trackTasksAndQuestions",
+    mode: BotExecutionControlMode,
+  ) => {
+    if (!canUpdateBot || saving) return;
+    setSaving(true);
+    setErrorMessage(null);
+    const value = executionControlValueFromMode(mode);
+    const result = await updateBot({
+      environmentId: props.environmentId,
+      input:
+        field === "useWorkerAgents"
+          ? { botId: props.bot.id, useWorkerAgents: value }
+          : { botId: props.bot.id, trackTasksAndQuestions: value },
+    });
+    setSaving(false);
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      const failure = squashAtomCommandFailure(result);
+      setErrorMessage(
+        failure instanceof Error ? failure.message : gt`Failed to update bot execution settings.`,
+      );
+    }
+  };
+
+  const botWorkersMode = executionControlModeFromValue(props.bot.useWorkerAgents);
+  const botTrackTasksMode = executionControlModeFromValue(props.bot.trackTasksAndQuestions);
+  const modeLabel = (mode: BotExecutionControlMode, fallback: boolean) =>
+    mode === "on"
+      ? gt`On`
+      : mode === "off"
+        ? gt`Off`
+        : fallback
+          ? gt`Default (On)`
+          : gt`Default (Off)`;
 
   const toggleProject = async (projectId: ProjectId) => {
     if (!canUpdateBot || saving) return;
@@ -105,6 +150,8 @@ export function BotSettingsSection(props: {
       input: {
         maxAutonomousRunsPerHour: parsed,
         silentNoUpdateEnabled: silentNoUpdate,
+        defaultUseWorkerAgents: defaultUseWorkers,
+        defaultTrackTasksAndQuestions: defaultTrackTasks,
       },
     });
     setSaving(false);
@@ -216,6 +263,58 @@ export function BotSettingsSection(props: {
         )}
       </ListSection>
 
+      <ListSection
+        title={gt`Execution mode`}
+        footer={gt`Tap to cycle Default, On, or Off. Security approvals and blocking prompts always stay active.`}
+      >
+        <Pressable
+          accessibilityRole="button"
+          disabled={!canUpdateBot || saving}
+          onPress={() =>
+            void updateExecutionControl(
+              "useWorkerAgents",
+              cycleExecutionControlMode(botWorkersMode),
+            )
+          }
+          className="min-h-11 flex-row items-center justify-between gap-3 px-4 py-3 active:opacity-70"
+        >
+          <View className="min-w-0 flex-1">
+            <Text className="text-base font-t3-medium text-foreground">
+              {gt`Use worker agents`}
+            </Text>
+            <Text textRole="caption" className="text-foreground-muted">
+              {gt`When off, blocks mncode delegation and handoffs so this bot replies directly.`}
+            </Text>
+          </View>
+          <Text textRole="footnote" className="shrink-0 font-t3-medium text-primary">
+            {modeLabel(botWorkersMode, serverSettings?.defaultUseWorkerAgents ?? true)}
+          </Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          disabled={!canUpdateBot || saving}
+          onPress={() =>
+            void updateExecutionControl(
+              "trackTasksAndQuestions",
+              cycleExecutionControlMode(botTrackTasksMode),
+            )
+          }
+          className="min-h-11 flex-row items-center justify-between gap-3 border-t border-border px-4 py-3 active:opacity-70"
+        >
+          <View className="min-w-0 flex-1">
+            <Text className="text-base font-t3-medium text-foreground">
+              {gt`Track tasks and questions`}
+            </Text>
+            <Text textRole="caption" className="text-foreground-muted">
+              {gt`When off, skips completed-run inbox tracking and asks for inline replies.`}
+            </Text>
+          </View>
+          <Text textRole="footnote" className="shrink-0 font-t3-medium text-primary">
+            {modeLabel(botTrackTasksMode, serverSettings?.defaultTrackTasksAndQuestions ?? true)}
+          </Text>
+        </Pressable>
+      </ListSection>
+
       <BotAutonomyMobileSection
         key={`${props.bot.id}:${props.bot.updatedAt}`}
         environmentId={props.environmentId}
@@ -236,6 +335,7 @@ export function BotSettingsSection(props: {
               onChangeText={setMaxRunsInput}
               editable={canUpdateSettings && !saving}
               keyboardType="number-pad"
+              style={{ fontVariant: ["tabular-nums"] }}
               className="rounded-xl border border-border bg-screen px-3.5 py-2.5 text-base text-foreground"
             />
           </View>
@@ -252,6 +352,36 @@ export function BotSettingsSection(props: {
               value={silentNoUpdate}
               disabled={!canUpdateSettings || saving}
               onValueChange={setSilentNoUpdate}
+            />
+          </View>
+          <View className="flex-row items-center justify-between gap-3">
+            <View className="min-w-0 flex-1">
+              <Text className="text-base font-t3-medium text-foreground">
+                {gt`Use worker agents by default`}
+              </Text>
+              <Text textRole="caption" className="text-foreground-muted">
+                {gt`Inherited by bots set to Default.`}
+              </Text>
+            </View>
+            <ThemedSwitch
+              value={defaultUseWorkers}
+              disabled={!canUpdateSettings || saving}
+              onValueChange={setDefaultUseWorkers}
+            />
+          </View>
+          <View className="flex-row items-center justify-between gap-3">
+            <View className="min-w-0 flex-1">
+              <Text className="text-base font-t3-medium text-foreground">
+                {gt`Track tasks and questions by default`}
+              </Text>
+              <Text textRole="caption" className="text-foreground-muted">
+                {gt`Inherited by bots set to Default.`}
+              </Text>
+            </View>
+            <ThemedSwitch
+              value={defaultTrackTasks}
+              disabled={!canUpdateSettings || saving}
+              onValueChange={setDefaultTrackTasks}
             />
           </View>
           <Button

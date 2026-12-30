@@ -191,13 +191,15 @@ const SKETCH_ROWS = [
 ] as const;
 const SKETCH_LINES = ["project", "title", "details"] as const;
 const SKETCH_LINE_WIDTHS = [40, 80, 60] as const;
+const sketchFrame = { borderRadius: 12, padding: 8 };
+const sketchRow = { borderRadius: Math.max(0, sketchFrame.borderRadius - sketchFrame.padding) };
 
 function HeightSketch(props: { readonly sameHeight: boolean }) {
   // Fit each thread drops a thread's empty lines; Same height keeps them as blank space.
   return (
-    <View className="gap-1 rounded-xl bg-screen p-2">
+    <View className="gap-1 bg-screen" style={sketchFrame}>
       {SKETCH_ROWS.map(({ key, lines }) => (
-        <View key={key} className="gap-1 rounded-md bg-subtle px-2 py-[7px]">
+        <View key={key} className="gap-1 bg-subtle px-2 py-[7px]" style={sketchRow}>
           {SKETCH_LINES.map((name, line) =>
             lines[line] || props.sameHeight ? (
               <View

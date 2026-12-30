@@ -454,13 +454,15 @@ function BotEditorDialogForm({
               <Label>
                 <T>Assigned projects</T>
               </Label>
-              <span className="text-xs text-muted-foreground">
-                {gt`${{ count: assignedProjectIds.length }} selected`}
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {assignedProjectIds.length === 0
+                  ? gt`Optional. Starts without a project.`
+                  : gt`${{ count: assignedProjectIds.length }} selected`}
               </span>
             </div>
             {envProjects.length === 0 ? (
               <p className="rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground">
-                <T>No projects in this environment yet.</T>
+                <T>No projects yet. This bot will start without a project.</T>
               </p>
             ) : (
               <div className="max-h-40 space-y-1 overflow-y-auto rounded-lg border p-2">

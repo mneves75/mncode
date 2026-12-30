@@ -496,6 +496,7 @@ function ThreadMovedRow(props: {
   return (
     <TimelineSystemDivider
       icon={MonitorUpIcon}
+      centerDetail
       // A read-only view has no environment of its own to name as the destination.
       label={fromLabel !== null && !showDestination ? gt`Thread moved from` : gt`Thread moved`}
       detail={
@@ -1642,6 +1643,7 @@ const UserMessageBody = memo(function UserMessageBody(props: {
       extensions={USER_MESSAGE_MARKDOWN}
       renderContextReference={secrets.length ? renderReference : props.renderContextReference}
       headingLevelOffset={MESSAGE_HEADING_LEVEL}
+      onRunShellCommand={ctx.onRunShellCommand}
     />
   );
 });

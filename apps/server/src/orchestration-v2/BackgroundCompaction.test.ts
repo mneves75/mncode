@@ -1,4 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as Layer from "effect/Layer";
+import { runMncodeMigrations } from "../persistence/MncodeMigrations.ts";
 import {
   EventId,
   MessageId,
@@ -627,5 +630,55 @@ describe("BackgroundCompactionService", () => {
       yield* sendUsage(70_020);
       expect(counts).toEqual({ runReads: 2, threadReads: 4, sessionGets: 4, prepares: 1 });
     }).pipe(Effect.provide(BackgroundCompactionService.layer), Effect.scoped),
+  );
+
+  it.effect(
+    "persists skipped and ready rows in SQLite and cleans stale preparing rows on restart",
+    () =>
+      Effect.gen(function* () {
+        yield* runMncodeMigrations();
+        const store = yield* BackgroundCompactionService.BackgroundCompactionStateStore;
+        const staleId = ProviderThreadId.make("pt-stale");
+        const skippedId = ProviderThreadId.make("pt-skipped");
+        const sessionId = ProviderSessionId.make("ps-sql");
+        const attemptId = RunAttemptId.make("att-sql");
+
+        yield* store.upsert({
+          providerThreadId: staleId,
+          appThreadId: threadId,
+          providerSessionId: sessionId,
+          providerInstanceId: "claudeAgent",
+          sourceNativeThreadId: "native-stale",
+          state: "preparing",
+          usedTokensAtCut: 1000,
+        });
+        yield* store.upsert({
+          providerThreadId: skippedId,
+          appThreadId: threadId,
+          providerSessionId: sessionId,
+          providerInstanceId: "claudeAgent",
+          sourceNativeThreadId: "native-skipped",
+          state: "skipped",
+          usedTokensAtCut: 2000,
+          skipReason: "no-cut",
+          skipAttemptId: attemptId,
+          skipInputTokens: 70_000,
+        });
+
+        const hydrated = yield* store.hydrateAndCleanOnStartup;
+        expect(hydrated).toHaveLength(1);
+        expect(hydrated[0]?.providerThreadId).toBe(skippedId);
+        expect(hydrated[0]?.skipReason).toBe("no-cut");
+        expect(hydrated[0]?.skipInputTokens).toBe(70_000);
+
+        yield* store.deleteByProviderThreadId(skippedId);
+        expect(yield* store.hydrateAndCleanOnStartup).toEqual([]);
+      }).pipe(
+        Effect.provide(
+          BackgroundCompactionService.BackgroundCompactionStateStore.layerSql.pipe(
+            Layer.provideMerge(NodeSqliteClient.layer({ filename: ":memory:" })),
+          ),
+        ),
+      ),
   );
 });

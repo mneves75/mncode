@@ -4,6 +4,8 @@ import * as Effect from "effect/Effect";
 import * as AgentProfileService from "../../../agentProfiles/AgentProfileService.ts";
 import * as AttentionProjectionService from "../../../attention/AttentionProjectionService.ts";
 import * as ThreadContinuityService from "../../../continuity/ThreadContinuityService.ts";
+import * as BotMemoryService from "../../../bots/BotMemoryService.ts";
+import { resolveBotOrigin } from "../../botOrigin.ts";
 import * as McpApprovalService from "../../../mcpGovernance/McpApprovalService.ts";
 import * as McpAuditStore from "../../../mcpGovernance/McpAuditStore.ts";
 import * as AgentMemoryService from "../../../memory/AgentMemoryService.ts";
@@ -24,6 +26,23 @@ const toMcpFailure = (error: { readonly _tag?: string; readonly message?: string
         : "orchestration_error",
     message: error.message ?? "Control plane operation failed.",
   });
+
+const internalMemory = Effect.fn("controlPlane.internalMemory")(function* (
+  scope: McpInvocationContext.McpInvocationScope,
+) {
+  const bots = yield* BotMemoryService.BotMemoryService;
+  if (bots.hasRelembraBots && scope.thread) {
+    const { threadLink, origin } = yield* resolveBotOrigin(scope.thread.threadId);
+    if (threadLink ? bots.relembraFor(threadLink.botId) !== null : origin !== "human_thread") {
+      return yield* new OrchestratorMcpFailure({
+        code: "invalid_request",
+        message:
+          "Internal memory is unavailable for this thread. Use Relembra from a linked bot thread.",
+      });
+    }
+  }
+  return yield* AgentMemoryService.AgentMemoryService;
+});
 
 export const layer = McpToolAccess.toLayer(ControlPlaneToolkit, {
   mn_tree_usage: McpToolAccess.reads((input) =>
@@ -76,7 +95,7 @@ export const layer = McpToolAccess.toLayer(ControlPlaneToolkit, {
   memory_find: McpToolAccess.reads((input) =>
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;
-      const memory = yield* AgentMemoryService.AgentMemoryService;
+      const memory = yield* internalMemory(scope);
       // Derive visibility strictly from authenticated identity; unprofiled callers see shared notes only.
       const effectiveProfileId = scope.thread?.agentProfileId ?? null;
       return yield* memory
@@ -98,7 +117,7 @@ export const layer = McpToolAccess.toLayer(ControlPlaneToolkit, {
   memory_note: McpToolAccess.writes((input) =>
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;
-      const memory = yield* AgentMemoryService.AgentMemoryService;
+      const memory = yield* internalMemory(scope);
       // MCP callers are always untrusted; server binds profile/thread provenance.
       return yield* memory
         .writeEntry({
@@ -121,7 +140,7 @@ export const layer = McpToolAccess.toLayer(ControlPlaneToolkit, {
   memory_retract: McpToolAccess.writes((input) =>
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;
-      const memory = yield* AgentMemoryService.AgentMemoryService;
+      const memory = yield* internalMemory(scope);
       return yield* memory
         .retractEntry(input.entryId, {
           forbidOwnerRetract: true,
@@ -134,7 +153,7 @@ export const layer = McpToolAccess.toLayer(ControlPlaneToolkit, {
   memory_restore: McpToolAccess.writes((input) =>
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;
-      const memory = yield* AgentMemoryService.AgentMemoryService;
+      const memory = yield* internalMemory(scope);
       return yield* memory
         .restoreEntry(input.entryId, {
           forbidOwnerRestore: true,

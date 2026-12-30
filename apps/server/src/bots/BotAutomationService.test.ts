@@ -16,6 +16,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ServerConfig from "../config.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
+import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import { runMncodeMigrations } from "../persistence/MncodeMigrations.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
@@ -34,7 +35,12 @@ const makeTestLayer = (stateDir: string) => {
   const hooks: {
     beforeDispatch: Effect.Effect<void>;
     onSubscribeChanges: Effect.Effect<void>;
-  } = { beforeDispatch: Effect.void, onSubscribeChanges: Effect.void };
+    beforeReopenUnsentDelivery: Effect.Effect<void>;
+  } = {
+    beforeDispatch: Effect.void,
+    onSubscribeChanges: Effect.void,
+    beforeReopenUnsentDelivery: Effect.void,
+  };
   const rejectedCommandIds = new Set<string>();
   const acceptedReceipts = new Map<
     string,
@@ -158,7 +164,19 @@ const makeTestLayer = (stateDir: string) => {
     }),
   ).pipe(Layer.provide(BotStore.layer));
 
-  const base = Layer.mergeAll(botStoreLayer, BotAutomationStore.layer, BotMemoryService.layer).pipe(
+  const botAutomationStoreLayer = Layer.effect(
+    BotAutomationStore.BotAutomationStore,
+    Effect.gen(function* () {
+      const store = yield* BotAutomationStore.BotAutomationStore;
+      return BotAutomationStore.BotAutomationStore.of({
+        ...store,
+        reopenUnsentDelivery: (input) =>
+          hooks.beforeReopenUnsentDelivery.pipe(Effect.andThen(store.reopenUnsentDelivery(input))),
+      });
+    }),
+  ).pipe(Layer.provide(BotAutomationStore.layer));
+
+  const base = Layer.mergeAll(botStoreLayer, botAutomationStoreLayer, BotMemoryService.layer).pipe(
     Layer.provideMerge(Layer.mergeAll(sqlite, configLayer, NodeCrypto.layer, NodeServices.layer)),
   );
 
@@ -457,6 +475,77 @@ describe("BotAutomationService (Phase 0 vertical slice)", () => {
       ).pipe(Effect.provide(NodeServices.layer)),
   );
 
+  it.effect(
+    "does not reopen a conflict delivery for a concurrent retry that read a stale transient error",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const dir = yield* fs.makeTempDirectoryScoped({ prefix: "bot-auto-r201-" });
+          const { layer, dispatchedMessages, hooks } = makeTestLayer(dir);
+
+          yield* Effect.gen(function* () {
+            yield* runMncodeMigrations();
+            const sql = yield* SqlClient.SqlClient;
+            const botService = yield* BotService.BotService;
+            const botStore = yield* BotStore.BotStore;
+            const automation = yield* BotAutomationService.BotAutomationService;
+            const bot = yield* botService.create({
+              name: "Ops Assistant",
+              handle: "ops",
+              rolePrompt: "Assist with ops.",
+              assignedProjectIds: [ProjectId.make("proj-1")],
+            });
+            const send = automation.sendDelivery({
+              botHandleOrId: "ops",
+              idempotencyKey: "req-r201",
+              message: "Check deployment",
+            });
+
+            const first = yield* send;
+            assert.equal(dispatchedMessages.length, 1);
+            const storedBot = yield* botStore.getBot(bot.id);
+            assert.isNotNull(storedBot);
+            yield* botStore.upsertBot({
+              ...storedBot!,
+              mainThreadId: ThreadId.make("thread-auto-replaced"),
+            });
+            yield* sql`
+              UPDATE bot_automation_deliveries
+              SET status = 'failed', thread_id = NULL, run_id = NULL, error_message = 'transient'
+              WHERE id = ${first.delivery.id}
+            `;
+
+            const staleCallerEntered = yield* Deferred.make<void>();
+            const conflictPersisted = yield* Deferred.make<void>();
+            let reopenCalls = 0;
+            hooks.beforeReopenUnsentDelivery = Effect.suspend(() => {
+              reopenCalls += 1;
+              return reopenCalls === 1
+                ? Effect.andThen(
+                    Deferred.succeed(staleCallerEntered, undefined),
+                    Deferred.await(conflictPersisted),
+                  )
+                : Effect.void;
+            });
+
+            const staleCaller = yield* Effect.forkChild(send);
+            yield* Deferred.await(staleCallerEntered);
+
+            const conflictErr = yield* Effect.flip(send);
+            assert.equal(conflictErr.code, "conflict");
+            yield* Deferred.succeed(conflictPersisted, undefined);
+
+            const staleResult = yield* Fiber.join(staleCaller);
+            assert.isTrue(staleResult.deduplicated);
+            assert.equal(staleResult.delivery.status, "failed");
+            assert.include(staleResult.delivery.errorMessage ?? "", "different conversation");
+            assert.equal(dispatchedMessages.length, 1);
+          }).pipe(Effect.provide(layer));
+        }),
+      ).pipe(Effect.provide(NodeServices.layer)),
+  );
+
   it.effect("wakes a concurrent waiting caller immediately when dispatch fails", () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -616,4 +705,167 @@ describe("BotAutomationService (Phase 0 vertical slice)", () => {
     });
     assert.equal(picked?.handle, "deploy-bot");
   });
+
+  it.effect(
+    "settles a replayed delivery from the persisted run outcome when the terminal cache misses",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const dir = yield* fs.makeTempDirectoryScoped({ prefix: "bot-auto-replay-run-" });
+          const { layer, dispatchedMessages } = makeTestLayer(dir);
+          const persistedStatuses = new Map<string, "completed" | "failed">([
+            ["run-auto-1", "completed"],
+          ]);
+          const projectionLayer = Layer.succeed(
+            ProjectionStore.ProjectionStoreV2,
+            ProjectionStore.ProjectionStoreV2.of({
+              getRun: (_threadId: ThreadId, runId: string) => {
+                const status = persistedStatuses.get(runId);
+                return Effect.succeed(
+                  status === undefined ? undefined : ({ id: runId, status } as never),
+                );
+              },
+            } as unknown as ProjectionStore.ProjectionStoreV2["Service"]),
+          );
+
+          yield* Effect.gen(function* () {
+            yield* runMncodeMigrations();
+            const botService = yield* BotService.BotService;
+            const automation = yield* BotAutomationService.BotAutomationService;
+            yield* botService.create({
+              name: "Ops Assistant",
+              handle: "ops",
+              rolePrompt: "Assist with ops.",
+              assignedProjectIds: [ProjectId.make("proj-1")],
+            });
+
+            // Never call recordRunTerminal (simulating restart or LRU eviction).
+            const completed = yield* automation.sendDelivery({
+              botHandleOrId: "ops",
+              idempotencyKey: "req-replay-completed",
+              message: "Check health",
+              source: "cli",
+              threadMode: "main",
+            });
+            assert.isFalse(completed.deduplicated);
+            assert.equal(completed.delivery.status, "completed");
+            assert.isNotNull(completed.delivery.completedAt);
+            assert.equal(dispatchedMessages.length, 1);
+
+            const replay = yield* automation.sendDelivery({
+              botHandleOrId: "ops",
+              idempotencyKey: "req-replay-completed",
+              message: "Check health",
+              source: "cli",
+              threadMode: "main",
+            });
+            assert.isTrue(replay.deduplicated);
+            assert.equal(replay.delivery.status, "completed");
+            assert.equal(dispatchedMessages.length, 1);
+
+            persistedStatuses.set("run-auto-2", "failed");
+            const failed = yield* automation.sendDelivery({
+              botHandleOrId: "ops",
+              idempotencyKey: "req-replay-failed",
+              message: "Check failing run",
+              source: "cli",
+              threadMode: "main",
+            });
+            assert.isFalse(failed.deduplicated);
+            assert.equal(failed.delivery.status, "failed");
+            assert.equal(failed.delivery.errorMessage, "Run failed.");
+            assert.isNotNull(failed.delivery.completedAt);
+          }).pipe(Effect.provide(layer.pipe(Layer.provideMerge(projectionLayer))));
+        }),
+      ).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect(
+    "preserves the first terminal settlement when recordRunTerminal races the persisted fallback",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const dir = yield* fs.makeTempDirectoryScoped({ prefix: "bot-auto-concurrent-settle-" });
+          const { layer } = makeTestLayer(dir);
+          const enteredGetRun = yield* Deferred.make<void>();
+          const releaseGetRun = yield* Deferred.make<void>();
+          const projectionLayer = Layer.succeed(
+            ProjectionStore.ProjectionStoreV2,
+            ProjectionStore.ProjectionStoreV2.of({
+              getRun: (_threadId: ThreadId, runId: string) =>
+                Deferred.succeed(enteredGetRun, undefined).pipe(
+                  Effect.andThen(Deferred.await(releaseGetRun)),
+                  Effect.as({ id: runId, status: "failed" } as never),
+                ),
+            } as unknown as ProjectionStore.ProjectionStoreV2["Service"]),
+          );
+
+          yield* Effect.gen(function* () {
+            yield* runMncodeMigrations();
+            const botService = yield* BotService.BotService;
+            const botStore = yield* BotStore.BotStore;
+            const automation = yield* BotAutomationService.BotAutomationService;
+            const automationStore = yield* BotAutomationStore.BotAutomationStore;
+            const bot = yield* botService.create({
+              name: "Ops Assistant",
+              handle: "ops",
+              rolePrompt: "Assist with ops.",
+              assignedProjectIds: [ProjectId.make("proj-1")],
+            });
+            const mainThread = yield* botService.ensureMainThread({ botId: bot.id });
+
+            const sending = yield* Effect.forkChild(
+              automation.sendDelivery({
+                botHandleOrId: "ops",
+                idempotencyKey: "req-concurrent-settle",
+                message: "Concurrent check",
+                source: "cli",
+                threadMode: "main",
+              }),
+            );
+            yield* Deferred.await(enteredGetRun);
+
+            const settledCount = yield* automation.recordRunTerminal({
+              threadId: mainThread.threadId,
+              runId: "run-auto-1" as never,
+              status: "completed",
+              summary: "Authoritative summary",
+            });
+            assert.equal(settledCount, 1);
+
+            const deliveries = yield* automationStore.findDeliveriesByThreadRun({
+              threadId: mainThread.threadId,
+              runId: "run-auto-1" as never,
+            });
+            const authoritativeDelivery = deliveries[0]!;
+            assert.equal(authoritativeDelivery.status, "completed");
+            assert.equal(authoritativeDelivery.receiptSummary, "Authoritative summary");
+            assert.isNotNull(authoritativeDelivery.completedAt);
+
+            yield* Deferred.succeed(releaseGetRun, undefined);
+            const result = yield* Fiber.join(sending);
+            assert.equal(result.delivery.status, "completed");
+            assert.equal(result.delivery.receiptSummary, "Authoritative summary");
+            assert.isNull(result.delivery.errorMessage);
+            assert.equal(result.delivery.completedAt, authoritativeDelivery.completedAt);
+
+            const secondSettle = yield* automation.recordRunTerminal({
+              threadId: mainThread.threadId,
+              runId: "run-auto-1" as never,
+              status: "failed",
+              summary: "Late competing failure",
+            });
+            assert.equal(secondSettle, 0);
+            const unchanged = yield* automation.getDelivery(result.delivery.id);
+            assert.equal(unchanged.status, "completed");
+            assert.equal(unchanged.receiptSummary, "Authoritative summary");
+            assert.isNull(unchanged.errorMessage);
+            assert.equal(unchanged.completedAt, authoritativeDelivery.completedAt);
+            assert.isNotNull(yield* botStore.getBot(bot.id));
+          }).pipe(Effect.provide(layer.pipe(Layer.provideMerge(projectionLayer))));
+        }),
+      ).pipe(Effect.provide(NodeServices.layer)),
+  );
 });

@@ -104,6 +104,7 @@ import { AssistantMarkdown } from "./AssistantMarkdown.tsx";
 import { ForkButton } from "./ForkButton.tsx";
 import { GuestBubbleTint, GuestMessageName } from "./guestMessageStyle.tsx";
 import { MessageMarkdown, useThreadLinkPress } from "./MessageMarkdown.tsx";
+import { ReadAloudButton } from "./ReadAloudButton.tsx";
 import { useLinkedThreadReach } from "./ThreadAgentsScreen.tsx";
 import { useThreadInspectorPreviewOpener } from "./threadInspectorContext.ts";
 import {
@@ -144,6 +145,7 @@ export interface TimelineActions {
   readonly canQuote: boolean;
   readonly canQuoteBase: boolean;
   readonly onQuote: (citation: AssistantCitation) => void;
+  readonly onRunShellCommand?: ((command: string) => void) | undefined;
   readonly copyWorkRow: (
     request: Omit<WorkRowCopyRequest, "fetchTurnItem">,
     onCopied?: (rowId: string) => void,
@@ -516,7 +518,7 @@ function UserMessageBubbleContent(props: {
   /** Inherited history (a side chat's parent) resolves its links in the thread it was sent in. */
   readonly reply: OrchestrationV2ProjectedTurnItem | undefined;
 }) {
-  const { workspaceRoot, threadRef } = useActions();
+  const { workspaceRoot, threadRef, onRunShellCommand } = useActions();
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   const theme = useTheme();
   const bubbleImages = props.bubbleAttachments.filter(isImageAttachment);
@@ -596,6 +598,7 @@ function UserMessageBubbleContent(props: {
           text={props.markdown}
           variant="userBubble"
           reply={props.reply}
+          onRunShellCommand={onRunShellCommand}
         />
       ) : props.text.length > 0 ? (
         <Text fontSize={16} lineHeight={22} color={theme.userBubbleForeground}>
@@ -972,7 +975,7 @@ const AssistantMessage = memo(function AssistantMessage(props: {
 }) {
   const theme = useTheme();
   const m = useMessages();
-  const { threadRef, workspaceRoot, canQuote, onQuote } = useActions();
+  const { threadRef, workspaceRoot, canQuote, onQuote, onRunShellCommand } = useActions();
   const { message } = props.entry;
   const embedWidth = useTimelineEmbedWidth();
   const views = useState(() => new Map<string, NativeView>())[0];
@@ -998,6 +1001,7 @@ const AssistantMessage = memo(function AssistantMessage(props: {
           streaming={message.streaming}
           mediaSizes={message.mediaSizes}
           onCite={onCite}
+          onRunShellCommand={onRunShellCommand}
           reply={message.projectedItem}
         />
       ) : null}
@@ -1025,6 +1029,7 @@ const AssistantMessage = memo(function AssistantMessage(props: {
       {props.showMeta ? (
         <View layout={ASSISTANT_META_LAYOUT}>
           <CopyButton text={text} size={30} />
+          {hasText ? <ReadAloudButton environmentId={threadRef.environmentId} text={text} /> : null}
           {canQuote && hasText ? (
             <Pressable
               onPress={() =>
@@ -1383,7 +1388,7 @@ function WorkRowDetail(props: {
 }) {
   const { row } = props;
   const m = useMessages();
-  const { threadRef, workspaceRoot } = useActions();
+  const { threadRef, workspaceRoot, onRunShellCommand } = useActions();
   const theme = useTheme();
   const answer = row.workEntry.questionAnswer;
   if (answer) {
@@ -1439,6 +1444,7 @@ function WorkRowDetail(props: {
             workspaceRoot={workspaceRoot}
             text={text}
             streaming={reasoning.streaming}
+            onRunShellCommand={onRunShellCommand}
           />
         ) : null}
         {status ? <DetailText text={status} /> : null}
@@ -1782,7 +1788,7 @@ const WorkRow = memo(function WorkRow(props: {
             <Text
               fontSize={14}
               color={tone ?? theme.muted}
-              numberOfLines={expanded ? 0 : 1}
+              numberOfLines={expanded || notifiedThreadId !== undefined ? 0 : 1}
               layout={FLEX_ONE}
             >
               {label}
@@ -1844,7 +1850,7 @@ const WorkRow = memo(function WorkRow(props: {
 function ProposedPlan(props: { readonly planId: string; readonly markdown: string }) {
   const theme = useTheme();
   const m = useMessages();
-  const { threadRef, workspaceRoot, canQuote, onQuote } = useActions();
+  const { threadRef, workspaceRoot, canQuote, onQuote, onRunShellCommand } = useActions();
   const onCite = useCiteSelection(MessageId.make(props.planId));
   const canWrite = useAtomValue(
     projectEnvironment.writeFile.permissionAtom(threadRef.environmentId),
@@ -1917,6 +1923,7 @@ function ProposedPlan(props: { readonly planId: string; readonly markdown: strin
           threadRef={threadRef}
           workspaceRoot={workspaceRoot}
           onCite={onCite}
+          onRunShellCommand={onRunShellCommand}
           text={stripDisplayedPlanMarkdown(props.markdown)}
         />
         <View layout={{ flexDirection: "row" }}>
@@ -2171,7 +2178,7 @@ function TimelineEntryContent(props: { readonly row: TimelineRow }) {
 
 function SentMessageEntry(props: { readonly itemId: string; readonly text: string }) {
   const theme = useTheme();
-  const { threadRef, workspaceRoot, canQuote, onQuote } = useActions();
+  const { threadRef, workspaceRoot, canQuote, onQuote, onRunShellCommand } = useActions();
   const m = useMessages();
   const onCite = useCiteSelection(MessageId.make(props.itemId));
   const hasText = props.text.trim().length > 0;
@@ -2181,6 +2188,7 @@ function SentMessageEntry(props: { readonly itemId: string; readonly text: strin
         threadRef={threadRef}
         workspaceRoot={workspaceRoot}
         onCite={onCite}
+        onRunShellCommand={onRunShellCommand}
         text={props.text}
       />
       {hasText ? (

@@ -72,6 +72,14 @@ Labeling a same-repo PR `relay:preview` deploys stage `pr-<number>` (cleaned up 
 
 ## Mobile releases
 
+### mncode for iOS
+
+The Mobile EAS Production workflow runs only in `pingdotgg/t3code`. Merging this fork does not submit an iOS build. Check the signing team's App Store Connect app record for the exact production bundle ID before archiving. Registering an identifier alone does not create that record.
+
+Use the fork's signing configuration from the [mobile setup guide](../../apps/mobile/README.md). Set `T3CODE_MOBILE_VERSION` for the iOS build and choose a new build number for the app and its extensions. Verify the version and build number on the paired device. For distribution, validate the signed archive, upload it once, wait for processing, test it in TestFlight and select the same build for App Review. Update the [site and mobile update notice](#mncode-site) only after the release is available.
+
+### Upstream automation
+
 - **iOS TestFlight / App Store:** Merges to `main` publish compatible OTAs and build TestFlight prereleases (`testflight` profile at `3.0.0`). To cut an App Store build, dispatch **Mobile EAS Production** (`mode=build`, `profile=production`, `platform=ios`, explicit version). Before shipping `3.0.0` to the App Store, advance `build.testflight.env.T3CODE_MOBILE_VERSION` in `apps/mobile/eas.json` to the next unreleased major.
 - **Android APK mirror:** `.github/workflows/mobile-android-apk.yml` polls Google Play Alpha hourly and mirrors new Play-signed universal APKs to `android-beta-<build-number>` prereleases (`GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`). Nightlies attach the latest internal-testing APK when available.
 

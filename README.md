@@ -1,7 +1,7 @@
 <h1 align="center">mncode</h1>
 
 <p align="center">
-  <strong>mncode</strong> (<code>v0.1.18-pr.16076.108</code>) is an unofficial fork of the MIT-licensed
+  <strong>mncode</strong> (<code>v0.1.18-pr.16076.118</code>) is an unofficial fork of the MIT-licensed
   <a href="https://github.com/pingdotgg/t3code">T3 Code</a> source code that adds the
   <strong>Agent Control Plane</strong>, <strong>Bots</strong>, <strong>OpenConnect</strong>
   (100% Cloudflare-native open-source relay &amp; Passkey/OAuth auth with zero Clerk),
@@ -21,7 +21,7 @@
   <a href="./TRADEMARK.md">Trademarks</a>
 </p>
 
-Everything else builds on the MIT-licensed T3 Code architecture: the same threads, projects, Git worktrees, remote environments, and coding-agent providers (Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, GitHub Copilot, and any [ACP](./docs/user/providers-acp.md) agent) across **web**, **desktop (Electron)**, and **mobile (iOS &amp; Android)**.
+Everything else builds on the MIT-licensed T3 Code architecture: the same threads, projects, Git worktrees, remote environments, and coding-agent providers (Claude Code, Codex, Cursor, OpenCode, OpenKodo, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, GitHub Copilot, and any [ACP](./docs/user/providers-acp.md) agent) across **web**, **desktop (Electron)**, and **mobile (iOS &amp; Android)**.
 
 ## What mncode adds
 
@@ -57,6 +57,7 @@ Persistent, workspace-aware agents integrated into mncode's server, web, desktop
 
 ### Local-first inference &amp; in-app MLX fine-tuning
 
+- [Temporary model for one prompt](docs/user/composer.md#use-a-specialist-for-one-prompt). Start a message with `[auto-model gpt-6.3-astra]` and the task. Compatible Codex and Claude sessions can switch after the same command fails twice. Other providers can ask a specialist through delegation.
 - **Inference registry &amp; gateway** (`Settings → Inference`): supports `llama.cpp`, LM Studio, Ollama, TensorFold, and Apple Silicon **MLX (`mlx_lm.server`)** with per-server queues, queue position badges, TTFT &amp; decode tok/s stats, prompt cache health, probe freshness, vision checks, bounded retries (never retrying cancellations), loop/hang watchdog, fallback servers while primary is down, one-step `"Use a local model"` setup, `"Find server"` repair, and cross-machine server sharing.
 - **In-app MLX fine-tuning &amp; closed-loop evals** (`Settings → Training`): durable SQLite thread curation, 9-category secret/PII redaction (always-on key/token/credential passes plus configurable env/path/email/entropy passes and custom literal terms) with pre-export audit preview, SFT &amp; DPO dataset extraction, `mlx_lm.lora` / `mlx_lm.fuse` orchestration with exclusive GPU/Inference drain lock, live loss/tok-sec charts, one-click adapter serving into the Inference Gateway, and offline coding + held-out perplexity evals.
 

@@ -369,6 +369,23 @@ const codexAdditionalContext = () =>
     .join("");
 
 it.layer(layerAdvertisedTools)("AgentContextBudget", (it) => {
+  it.effect("legacy tool names preserve schemas and visibility without aliasing new tools", () =>
+    Effect.gen(function* () {
+      const { tools } = yield* McpServer.McpServer;
+      const byName = new Map(tools.map((entry) => [entry.tool.name, entry]));
+      const aliases = tools.filter(({ tool }) => tool.name.startsWith("t3_"));
+      expect(aliases.length).toBe(byName.has("mn_widget_set") ? 68 : 65);
+      expect(byName.has("t3_continuity_status")).toBe(false);
+      for (const { tool, annotations } of aliases) {
+        const canonical = byName.get(`mn_${tool.name.slice(3)}`);
+        expect(annotations, tool.name).toBe(canonical?.annotations);
+        expect(tool.inputSchema, tool.name).toEqual(canonical?.tool.inputSchema);
+        expect(tool.outputSchema, tool.name).toEqual(canonical?.tool.outputSchema);
+        expect(tool.annotations, tool.name).toEqual(canonical?.tool.annotations);
+      }
+    }),
+  );
+
   // Claude Code loads these tools up front instead of behind ToolSearch, outside this budget.
   it.effect(
     "only mn_background_wait, request_secret, and send_to_user ask Claude Code to load them up front",

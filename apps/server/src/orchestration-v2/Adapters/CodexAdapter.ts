@@ -1,4 +1,10 @@
 import * as CodexSampleUsage from "../../usage/CodexSampleUsage.ts";
+import {
+  KEEP_CACHE,
+  KEEP_CACHE_NOTICE,
+  stepModelNotice,
+  TurnModelRouter,
+} from "../TurnModelRouting.ts";
 import * as DocumentText from "../../provider/DocumentText.ts";
 import { brokenRuntimeError } from "../../provider/providerCompatibility.ts";
 import {
@@ -44,7 +50,11 @@ import {
   activeCodexUsageLimit,
   type CodexRateLimitSnapshot,
 } from "../../provider/codexUsageLimits.ts";
-import { mcpServerVariableRecord, type ResolvedMcpServer } from "@t3tools/contracts/agentTools";
+import {
+  canonicalMcpToolName,
+  mcpServerVariableRecord,
+  type ResolvedMcpServer,
+} from "@t3tools/contracts/agentTools";
 import {
   ThreadId,
   type TurnItemId,
@@ -455,6 +465,7 @@ const CODEX_THREAD_IN_USE_MESSAGE =
   "This conversation is open in another Codex client, such as the Codex app, the Codex CLI, or an IDE extension. Codex lets one client write to a conversation at a time. Quit that client, then send your message again.";
 
 const isCodexAppServerRequestError = Schema.is(CodexErrors.CodexAppServerRequestError);
+const isStepModelApplied = Schema.is(Schema.Struct({ status: Schema.Literal("applied") }));
 
 // Codex holds a per-thread writer lock for as long as a thread stays loaded in
 // any app-server sharing the same CODEX_HOME, and reports a conflict this way.
@@ -1634,6 +1645,8 @@ function failureResetAt(
 }
 
 interface ActiveCodexTurnContext extends CodexSteerState {
+  readonly router?: TurnModelRouter;
+  modelUpdateRequested?: true;
   promptPending?: boolean;
   modelOutputSinceLateInterrupt?: true;
   hookStopReason?: string;
@@ -2028,6 +2041,7 @@ function codexThreadRuntimeParams(input: {
   readonly backgroundCompaction: boolean;
   readonly lateBackgroundCompaction: boolean;
   readonly mcpToolRefresh: boolean;
+  readonly stepModelSwitching: boolean;
 }): {
   readonly cwd?: string;
   readonly model?: string;
@@ -2074,6 +2088,7 @@ function codexThreadRuntimeParams(input: {
     ...(input.modelSelection === undefined ? {} : { model: input.modelSelection.model }),
     config: {
       ...CODEX_THREAD_CONFIG,
+      ...(input.stepModelSwitching ? { "features.step_model_switching": true } : {}),
       ...governanceConfig,
       ...(input.mcpToolRefresh ? CODEX_MCP_TOOL_REFRESH_CONFIG : {}),
       ...(!input.backgroundCompaction
@@ -2834,6 +2849,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
         let supportsRestartSteerReceipts = false;
         let supportsCompactionThreshold = false;
         let supportsMcpToolRefresh = false;
+        let stepModelSwitching = false;
         // Older Codex drops client developer messages during compaction but only resends additionalContext
         // when it changes. Restore after turn/completed: items injected mid-turn make the turn sample again.
         const restoreAdditionalContext = Effect.fn("CodexAdapter.restoreAdditionalContext")(
@@ -2925,6 +2941,9 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             const version = userAgent && /\/(\S+)/u.exec(userAgent)?.[1];
             const parsedVersion = version ? parseSemver(version) : null;
             if (parsedVersion) {
+              stepModelSwitching =
+                !adapterOptions.linkedToInferenceServer &&
+                (parsedVersion.major > 0 || parsedVersion.minor >= 180);
               compactionKeepsAdditionalContext =
                 parsedVersion.major > 0 || parsedVersion.minor >= 171;
               supportsRestartSteerReceipts = parsedVersion.major > 0 || parsedVersion.minor >= 166;
@@ -3710,6 +3729,17 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             nativeTurnId: input.nativeTurnId,
           });
           const context: ActiveCodexTurnContext = {
+            ...(input.turnInput.temporaryModel &&
+            stepModelSwitching &&
+            input.hasPrompt &&
+            !input.turnInput.resume
+              ? {
+                  router: new TurnModelRouter(
+                    input.turnInput.modelSelection.model,
+                    input.turnInput.temporaryModel,
+                  ),
+                }
+              : {}),
             ...(input.waitForNativeStart ? { nativeStartReady: yield* Deferred.make<void>() } : {}),
             ...(input.hasPrompt ? { promptPending: true } : {}),
             input: input.turnInput,
@@ -6677,6 +6707,12 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               DateTime.formatIso(yield* DateTime.now),
             );
             context.latestContextUsage = tokenUsage;
+            if (context.router) {
+              yield* Effect.logDebug("orchestration-v2.codex-step-usage", {
+                turnId: payload.turnId,
+                ...tokenUsage,
+              });
+            }
             yield* emitProviderEvent({
               type: "provider_turn.updated",
               driver: CODEX_PROVIDER,
@@ -7302,6 +7338,61 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           }).pipe(Effect.orDie, turnTerminalizationPermit.withPermits(1)),
         );
 
+        const requestStepModel = Effect.fn("CodexAdapter.requestStepModel")(function* (
+          context: ActiveCodexTurnContext,
+          threadId: string,
+          model: string,
+        ) {
+          const turnId = context.nativeTurnId;
+          const models = yield* adapterOptions.models ?? Effect.succeed([]);
+          if (
+            (yield* Ref.get(activeTurns)).get(turnId) !== context ||
+            (yield* Ref.get(interruptingNativeTurns)).has(turnId) ||
+            context.providerThread.nativeThreadRef?.nativeId !== threadId ||
+            !context.router?.wants(model)
+          )
+            return;
+          const noticeId = `step-model:${turnId}:${model}`;
+          if (
+            models.length &&
+            model !== context.router.base &&
+            !models.some((entry) => entry.slug === model)
+          ) {
+            context.router.stop();
+            return yield* emitSystemNotice(
+              context,
+              noticeId,
+              "Model unavailable",
+              `The provider does not list ${model}.`,
+              "warning",
+            );
+          }
+          // Acknowledgement covers future requests. It cannot attribute a response to the new model.
+          context.modelUpdateRequested = true;
+          const reply = yield* client.raw
+            .request("turn/settings/update", { threadId, turnId, model })
+            .pipe(
+              Effect.timeout("10 seconds"),
+              Effect.orElseSucceed(() => undefined),
+            );
+          const accepted = isStepModelApplied(reply);
+          if (!accepted) context.router.stop();
+          if ((yield* Ref.get(activeTurns)).get(turnId) === context) {
+            yield* emitSystemNotice(
+              context,
+              noticeId,
+              "Temporary model",
+              stepModelNotice(model, accepted),
+              accepted ? undefined : "warning",
+            );
+          }
+          yield* Effect.logInfo("orchestration-v2.codex-step-model-request", {
+            turnId,
+            model,
+            accepted,
+          });
+        });
+
         yield* client.handleServerNotification("item/completed", (payload) =>
           Effect.gen(function* () {
             if (payload.item.type === "contextCompaction")
@@ -7394,6 +7485,33 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               );
               const artifacts = yield* buildCommandExecutionArtifacts(context, payload.item);
               const item = payload.item;
+              if (
+                context.router &&
+                context.subagent === null &&
+                !settled &&
+                !settledUnknown &&
+                !userStopped &&
+                item.source !== "userShell" &&
+                item.exitCode != null &&
+                (item.status === "completed" || item.status === "failed")
+              ) {
+                const next = context.router.observe(
+                  { id: item.id, command: item.command, failed: item.exitCode !== 0 },
+                  context.latestContextUsage?.cachedInputTokens,
+                );
+                // The notification reader must return before it can read the RPC response.
+                if (next === KEEP_CACHE) {
+                  yield* emitSystemNotice(
+                    context,
+                    `step-model:${payload.turnId}:cache`,
+                    "Temporary model",
+                    KEEP_CACHE_NOTICE,
+                  );
+                } else if (next)
+                  yield* requestStepModel(context, payload.threadId, next).pipe(
+                    Effect.forkIn(scope, { startImmediately: true }),
+                  );
+              }
               // Untracking can let an update close this dispatch fiber. Hand the wake to
               // the server queue before accepting an interruption.
               yield* Effect.gen(function* () {
@@ -7910,8 +8028,12 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 ? payload.elicitationId
                 : `mcp-elicitation:${payload.serverName}`;
             const described = describeMcpElicitation(payload);
-            const tool = persistableCodexMcpTool(payload);
             const server = payload.serverName;
+            const requestedTool = persistableCodexMcpTool(payload);
+            const tool =
+              requestedTool !== undefined && CODEX_T3_MCP_SERVERS.has(server)
+                ? canonicalMcpToolName(requestedTool)
+                : requestedTool;
             const projectApproval: CodexMcpToolApproval | undefined =
               ownRequest === undefined &&
               loadedConfig.get(payload.threadId)?.hasT3Mcp === true &&
@@ -8824,7 +8946,8 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 nativeThreadId != null &&
                 (goalsByNativeThread.get(nativeThreadId)?.status === "active" ||
                   (activation !== undefined && !activation.stopped));
-              const executedModel = reportedTurnModel(nativeThreadId ?? "", input.nativeTurnId);
+              const reportedModel = reportedTurnModel(nativeThreadId ?? "", input.nativeTurnId);
+              const executedModel = input.context.modelUpdateRequested ? undefined : reportedModel;
               const completedTurn: OrchestrationV2ProviderTurn = {
                 id: input.context.providerTurnId,
                 providerThreadId: input.context.providerThread.id,
@@ -9722,6 +9845,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                   backgroundCompaction: asyncCompaction,
                   lateBackgroundCompaction: supportsCompactionThreshold,
                   mcpToolRefresh: supportsMcpToolRefresh,
+                  stepModelSwitching,
                   threadId: turnInput.threadId,
                   mcpSession: yield* readThreadMcpSession(
                     turnInput.threadId,
@@ -10210,6 +10334,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                         backgroundCompaction,
                         lateBackgroundCompaction: supportsCompactionThreshold,
                         mcpToolRefresh: supportsMcpToolRefresh,
+                        stepModelSwitching,
                         threadId: providerThread.appThreadId,
                         mcpSession,
                         mcpServerNames,
@@ -10322,6 +10447,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
         });
 
         const runtime: ProviderAdapter.ProviderAdapterSessionRuntime = {
+          supportsTurnModelRouting: () => stepModelSwitching,
           instanceId: adapterOptions.instanceId,
           driver: CODEX_PROVIDER,
           providerSessionId: input.providerSessionId,
@@ -10424,6 +10550,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                         backgroundCompaction,
                         lateBackgroundCompaction: supportsCompactionThreshold,
                         mcpToolRefresh: supportsMcpToolRefresh,
+                        stepModelSwitching,
                         threadId: threadInput.threadId,
                         mcpSession,
                         mcpServerNames,
@@ -10490,6 +10617,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                   backgroundCompaction: asyncCompaction,
                   lateBackgroundCompaction: supportsCompactionThreshold,
                   mcpToolRefresh: supportsMcpToolRefresh,
+                  stepModelSwitching,
                   threadId: appThreadId,
                   mcpSession: yield* readThreadMcpSession(
                     appThreadId,
@@ -10869,6 +10997,9 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             modelSelection,
           }) {
             const threadId = providerThread.nativeThreadRef?.nativeId;
+            for (const turn of (yield* Ref.get(activeTurns)).values()) {
+              if (turn.providerThread.id === providerThread.id) turn.router?.stop();
+            }
             if (threadId != null) yield* applyServiceTier(threadId, modelSelection);
           }),
           isThreadArchived: (providerThread) =>
@@ -11891,6 +12022,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                     backgroundCompaction: asyncCompaction,
                     lateBackgroundCompaction: supportsCompactionThreshold,
                     mcpToolRefresh: supportsMcpToolRefresh,
+                    stepModelSwitching,
                     threadId: threadInput.providerThread.appThreadId,
                     mcpSession: yield* readThreadMcpSession(
                       threadInput.providerThread.appThreadId,
@@ -11959,6 +12091,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                   backgroundCompaction: forkBackgroundCompaction,
                   lateBackgroundCompaction: supportsCompactionThreshold,
                   mcpToolRefresh: supportsMcpToolRefresh,
+                  stepModelSwitching,
                   threadId: threadInput.targetThreadId,
                   mcpSession,
                   mcpServerNames,

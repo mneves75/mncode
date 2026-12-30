@@ -19,6 +19,7 @@ import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/provi
 import type { ServerProvider } from "@t3tools/contracts/server";
 import type { ThreadLinkedPullRequest } from "@t3tools/contracts/threadPullRequest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { EXACT_PHRASE_GAP } from "@t3tools/shared/paletteSearch";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -443,6 +444,27 @@ it.layer(layerTest)("ThreadSearch", (it) => {
       );
       assert.lengthOf((yield* search.search({ query: "needle", limit: 1 })).matches, 1);
       assert.deepEqual((yield* search.search({ query: "ne%le" })).matches, []);
+    }),
+  );
+
+  it.effect("finds an exact phrase at the widest formatting the matcher accepts", () =>
+    Effect.gen(function* () {
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const search = yield* ThreadSearch.ThreadSearch;
+      const project = ProjectId.make("project:search-formatted-phrase");
+      const threadId = ThreadId.make("thread:search-formatted-phrase");
+      yield* createProject(project);
+      yield* projections.apply(thread(threadId, project));
+      const gap = "** ".padEnd(EXACT_PHRASE_GAP, "*");
+      yield* projections.apply(
+        message(threadId, "formatted-phrase", "assistant", `run${gap}the${gap}app`),
+      );
+
+      const result = yield* search.search({ query: '"run the app"' });
+      assert.deepEqual(
+        result.matches.map((match) => match.threadId),
+        [threadId],
+      );
     }),
   );
 
@@ -2443,6 +2465,93 @@ it.layer(layerTest)("ThreadSearch web URL and Markdown link destinations", (it) 
         for (const match of mcpHits.matches) {
           assert.notProperty(match, "findQuery");
         }
+      }),
+  );
+
+  it.effect(
+    "filters searchThreads and messageHits by status across active, settled, archived, and all",
+    () =>
+      Effect.gen(function* () {
+        const projections = yield* ProjectionStore.ProjectionStoreV2;
+        const search = yield* ThreadSearch.ThreadSearch;
+        const project = ProjectId.make("project:status-filter");
+        const activeId = ThreadId.make("thread:status-active");
+        const settledId = ThreadId.make("thread:status-settled");
+        const archivedId = ThreadId.make("thread:status-archived");
+
+        yield* createProject(project);
+        yield* Effect.forEach(
+          [
+            thread(activeId, project, { title: "Quartz active chat" }),
+            message(activeId, "st-act-1", "user", "unique quartzsignal active"),
+            thread(settledId, project, { title: "Quartz settled chat", settledAt: at(10) }),
+            message(settledId, "st-set-1", "user", "unique quartzsignal settled"),
+            thread(archivedId, project, {
+              title: "Quartz archived chat",
+              archivedAt: at(11),
+            }),
+            message(archivedId, "st-arc-1", "user", "unique quartzsignal archived"),
+          ],
+          projections.apply,
+          { discard: true },
+        );
+
+        const activeOnly = yield* search.searchThreads({
+          query: "quartzsignal",
+          allProjects: true,
+          includeArchived: true,
+          status: "active",
+        });
+        assert.deepEqual(
+          activeOnly.matches.map((match) => [match.threadId, match.status]),
+          [[activeId, "active"]],
+        );
+
+        const settledOnly = yield* search.searchThreads({
+          query: "quartzsignal",
+          allProjects: true,
+          includeArchived: true,
+          status: "settled",
+        });
+        assert.deepEqual(
+          settledOnly.matches.map((match) => [match.threadId, match.status]),
+          [[settledId, "settled"]],
+        );
+
+        const archivedOnly = yield* search.searchThreads({
+          query: "quartzsignal",
+          allProjects: true,
+          status: "archived",
+        });
+        assert.deepEqual(
+          archivedOnly.matches.map((match) => [match.threadId, match.status, match.archived]),
+          [[archivedId, "archived", true]],
+        );
+
+        const allStatuses = yield* search.searchThreads({
+          query: "quartzsignal",
+          allProjects: true,
+          includeArchived: true,
+          status: "all",
+        });
+        assert.deepEqual(
+          new Map(allStatuses.matches.map((match) => [match.threadId, match.status])),
+          new Map<ThreadId, "active" | "settled" | "archived">([
+            [activeId, "active"],
+            [settledId, "settled"],
+            [archivedId, "archived"],
+          ]),
+        );
+
+        const archivedTitles = yield* search.searchThreads({
+          query: "Quartz archived",
+          allProjects: true,
+          status: "archived",
+        });
+        assert.deepEqual(
+          archivedTitles.matches.map((match) => [match.threadId, match.source, match.status]),
+          [[archivedId, "title", "archived"]],
+        );
       }),
   );
 });

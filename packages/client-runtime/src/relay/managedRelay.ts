@@ -19,6 +19,10 @@ import {
   RelayJwtSubjectTokenType,
   type RelayAgentActivitySnapshotResponse,
   type RelayLiveActivityRegistrationRequest,
+  type RelayPushDismissRequest,
+  type RelayPushDismissalsResponse,
+  RelayDismissNotificationEndpoint,
+  RelayListNotificationDismissalsEndpoint,
   RelayMobileRegistrationScope,
   type RelayOkResponse,
   type RelayPublicClientId,
@@ -109,6 +113,8 @@ export const ManagedRelayRequestAction = Schema.Literals([
   "unregister relay mobile device",
   "register relay live activity",
   "read relay agent activity snapshot",
+  "dismiss relay notification",
+  "list relay notification dismissals",
   "list relay host requests",
   "approve relay host request",
   "reject relay host request",
@@ -128,6 +134,8 @@ export const ManagedRelayRequestActivity = Schema.Literals([
   "Relay mobile device unregistration",
   "Relay Live Activity registration",
   "Relay agent activity snapshot",
+  "Relay notification dismissal",
+  "Relay notification dismissal listing",
   "Relay host request listing",
   "Relay host request approval",
   "Relay host request rejection",
@@ -147,6 +155,8 @@ const REQUEST_TIMED_OUT_TEXT: Record<ManagedRelayRequestActivity, string> = {
   "Relay mobile device unregistration": msg("Relay mobile device unregistration timed out."),
   "Relay Live Activity registration": msg("Relay Live Activity registration timed out."),
   "Relay agent activity snapshot": msg("Relay agent activity snapshot timed out."),
+  "Relay notification dismissal": msg("Relay notification dismissal timed out."),
+  "Relay notification dismissal listing": msg("Relay notification dismissal listing timed out."),
   "Relay host request listing": msg("Loading machine requests timed out."),
   "Relay host request approval": msg("Adding the machine timed out."),
   "Relay host request rejection": msg("Rejecting the machine timed out."),
@@ -235,6 +245,14 @@ const REQUEST_FAILED_TEXT: Record<
   "read relay agent activity snapshot": {
     failed: msg("Could not read relay agent activity snapshot."),
     failedWithDetail: msg("Could not read relay agent activity snapshot:"),
+  },
+  "dismiss relay notification": {
+    failed: msg("Could not dismiss relay notification."),
+    failedWithDetail: msg("Could not dismiss relay notification:"),
+  },
+  "list relay notification dismissals": {
+    failed: msg("Could not load relay notification dismissals."),
+    failedWithDetail: msg("Could not load relay notification dismissals:"),
   },
   "list relay host requests": {
     failed: msg("Could not load machine requests."),
@@ -399,9 +417,11 @@ export class ManagedRelayClient extends Context.Service<
       readonly clerkToken: string;
       readonly payload: RelayEnvironmentLinkRequest;
     }) => Effect.Effect<RelayEnvironmentLinkResponse, ManagedRelayClientError>;
+    /** With `linkedAt`, `ok` is false when that link is gone. One made since then stays. */
     readonly unlinkEnvironment: (input: {
       readonly clerkToken: string;
       readonly environmentId: RelayClientEnvironmentRecord["environmentId"];
+      readonly linkedAt?: string;
     }) => Effect.Effect<RelayOkResponse, ManagedRelayClientError>;
     /** Pending and approved requests addressed to the signed-in account. */
     readonly listHostRequests: (input: {
@@ -443,6 +463,13 @@ export class ManagedRelayClient extends Context.Service<
     readonly getAgentActivitySnapshot: (input: {
       readonly clerkToken: string;
     }) => Effect.Effect<RelayAgentActivitySnapshotResponse, ManagedRelayClientError>;
+    readonly dismissNotification: (input: {
+      readonly clerkToken: string;
+      readonly payload: RelayPushDismissRequest;
+    }) => Effect.Effect<RelayOkResponse, ManagedRelayClientError>;
+    readonly listNotificationDismissals: (input: {
+      readonly clerkToken: string;
+    }) => Effect.Effect<RelayPushDismissalsResponse, ManagedRelayClientError>;
     readonly resetTokenCache: Effect.Effect<void>;
   }
 >()("@t3tools/client-runtime/relay/managedRelay/ManagedRelayClient") {}
@@ -584,6 +611,10 @@ function disabledManagedRelayClient(relayUrl: string): ManagedRelayClient["Servi
     unregisterDevice: unavailable("clientRuntime.managedRelay.unregisterDevice"),
     registerLiveActivity: unavailable("clientRuntime.managedRelay.registerLiveActivity"),
     getAgentActivitySnapshot: unavailable("clientRuntime.managedRelay.getAgentActivitySnapshot"),
+    dismissNotification: unavailable("clientRuntime.managedRelay.dismissNotification"),
+    listNotificationDismissals: unavailable(
+      "clientRuntime.managedRelay.listNotificationDismissals",
+    ),
     resetTokenCache: Effect.void.pipe(
       Effect.withSpan("clientRuntime.managedRelay.resetTokenCache"),
     ),
@@ -654,6 +685,14 @@ export const make = Effect.fn("ManagedRelayClient.make")(function* (
     registerLiveActivity: (): DpopProofTarget => ({
       method: RelayRegisterLiveActivityEndpoint.method,
       url: urlBuilder.mobile.registerLiveActivity(),
+    }),
+    dismissNotification: (): DpopProofTarget => ({
+      method: RelayDismissNotificationEndpoint.method,
+      url: urlBuilder.mobile.dismissNotification(),
+    }),
+    listNotificationDismissals: (): DpopProofTarget => ({
+      method: RelayListNotificationDismissalsEndpoint.method,
+      url: urlBuilder.mobile.listNotificationDismissals(),
     }),
   };
 
@@ -1008,6 +1047,7 @@ export const make = Effect.fn("ManagedRelayClient.make")(function* (
           .unlinkEnvironment({
             headers: bearerHeaders(input.clerkToken),
             params: { environmentId: input.environmentId },
+            query: input.linkedAt === undefined ? {} : { linkedAt: input.linkedAt },
           })
           .pipe(
             Effect.mapError(relayRequestError("unlink relay environment")),
@@ -1204,6 +1244,49 @@ export const make = Effect.fn("ManagedRelayClient.make")(function* (
         );
       },
       Effect.withSpan("clientRuntime.managedRelay.registerLiveActivity"),
+      withRelayClientTracing,
+    ),
+    dismissNotification: Effect.fnUntraced(
+      function* (input) {
+        return yield* mobileRegistrationRequest(
+          {
+            clerkToken: input.clerkToken,
+            target: dpopProofTargets.dismissNotification(),
+          },
+          (authorization) =>
+            client.mobile
+              .dismissNotification({
+                headers: dpopHeaders(authorization),
+                payload: input.payload,
+              })
+              .pipe(
+                Effect.mapError(relayRequestError("dismiss relay notification")),
+                timeoutRelayRequest("Relay notification dismissal"),
+              ),
+        );
+      },
+      Effect.withSpan("clientRuntime.managedRelay.dismissNotification"),
+      withRelayClientTracing,
+    ),
+    listNotificationDismissals: Effect.fnUntraced(
+      function* (input) {
+        return yield* mobileRegistrationRequest(
+          {
+            clerkToken: input.clerkToken,
+            target: dpopProofTargets.listNotificationDismissals(),
+          },
+          (authorization) =>
+            client.mobile
+              .listNotificationDismissals({
+                headers: dpopHeaders(authorization),
+              })
+              .pipe(
+                Effect.mapError(relayRequestError("list relay notification dismissals")),
+                timeoutRelayRequest("Relay notification dismissal listing"),
+              ),
+        );
+      },
+      Effect.withSpan("clientRuntime.managedRelay.listNotificationDismissals"),
       withRelayClientTracing,
     ),
     resetTokenCache: Effect.acquireUseRelease(

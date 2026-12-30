@@ -2,10 +2,73 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [0.1.18-pr.16076.118] - 2026-12-30
+
+- **Reliable Pi branch naming and text generation fallback:** Pi text generation reuses its compatible version from provider snapshots (re-probing if invalidated to `null`), skips redundant version-check calls (`PI_SKIP_VERSION_CHECK=1`), waits up to 10s by default for `pi --version` (respecting `T3CODE_PI_PROBE_TIMEOUT_MS`), and reports distinct timeout, non-zero exit, and parse errors. Server text generation now falls back when an installed selected provider is in `error` state while preserving explicit provider selection under `local` and `none` policies. Deduplicated `TEXT_GENERATION_FALLBACK_DRIVERS`.
+- **Atomic bot delivery conflict protection and instant failure wakeup:** bot delivery retries now map `OrchestratorCommandIdConflictError` cleanly to `conflict`, exclude both restart and conflict errors atomically inside SQLite `reopenUnsentDelivery`, and wake concurrent `wait: true` callers immediately when dispatch fails.
+- **First desktop and CLI binaries including `.116` and `.117`:** ships the OpenConnect relay v2 hardening, multi-channel bots/rooms/worktree workers, headless packaging (`deploy/docker`, `deploy/systemd`), and prompt suggestions from `.116`/`.117` in signed macOS arm64 and Linux x64 artifacts.
+
+## [0.1.18-pr.16076.117] - 2026-12-30
+
+- **Always-on server & appliance packaging:** run mncode headlessly with `deploy/docker` (loopback-bound by default, secret-safe `.dockerignore`) and `deploy/systemd`, alongside `mn bot` CLI parity and SQLite-backed background compaction state (`Mncode019`).
+- **Multi-channel bots, rooms & worktree workers:** bidirectional Telegram, WhatsApp, Slack, and Discord adapters with raw-body signature verification and replay protection, allowlisted multi-bot rooms, worktree workers that interrupt active runs on cancellation and reject option-like git refs, pre-LLM routine `gateScript` (`full-access` guarded via MCP), and escalation timers (`Mncode018`).
+- **E2EE mobile notifications & iOS/Nitro polish:** sealed push notifications decrypted inside `ReactNitroNotificationService` with Keychain App Group sharing, cross-device dismissal watermarks, sticky approval dock, iOS biometric app lock (fail-closed on Android with Keystore push-key storage and legacy plaintext cleanup), bot App Intents, unified bot feed with promoted Bots tab, and a 5-step mobile polish pass (`44pt` touch targets, single horizontal tab/channel strips, rounded input wells, and inline mutation error feedback across `pt-BR` and English).
+- **OpenConnect relay v2 & production security hardening:** `SpliceRelayDO`, `ConnectorHostDO`, 350 ms presence timeout with D1 fallback (`0004_environment_presence_cache.sql`), per-IP/per-account rate limiting (`429` + `Retry-After`) and pre-DO WebSocket/env-route validation across `/v2/uplink`, `/v1/connector/uplink`, and `/v1/environments/:id/*`, redacted structured security audit logs (`openconnect.security`, `head_sampling_rate: 1`), bounded PEM key caches, 80-bit recovery codes with checked full session revocation, per-user pending host-request caps, `/v1/splice` internal header stripping, safe URI decoding (including passkey delete), and `nosniff` + HTTPS HSTS headers.
+
+## [0.1.18-pr.16076.116] - 2026-12-29
+
+- **Synced with T3 Code** (233 changes, through `5469e9c19c3`): includes the simplified mobile Environments list and per-machine page, pinned-thread reordering with Boring sidebar, restored **New thread on branch**, BetterOffice `0.8.0` Markdown export updates, and chat/terminal/performance fixes while keeping OpenConnect (zero Clerk), `MncodeMigrations`, Liquid Glass `AppIcon`, `AuthProvidersManageScope`, and search status filters.
+- **Prompt suggestions for all providers.** Providers without native next-prompt predictions now fall back to your configured background writing / title generation model (`textGenerationModelSelection`) when **Suggest next prompt** is enabled. Codex, Claude Code, and Pi (including OpenKodo when running those harnesses) keep using session predictions, OpenKodo on the OpenCode harness falls back to the configured writing model, and ACP providers keep using native suggestions when emitted.
+- **OpenConnect relay workflow & Relembra stdin hardening.** Updated `.github/workflows/deploy-relay.yml` to target `main` and fail fast on missing/unreadable config, and ignored harmless `EPIPE` errors when fast-exiting Relembra subcommands close stdin.
+- **iOS interaction polish (PR #50).** Rapid taps during pairing or approval send one response per pending request, buttons keep their size while loading, the Undo notice stays available while the pointer or focus is on it, and collapsed notice details leave the accessibility tree immediately.
+
+## [0.1.18-pr.16076.115] - 2026-12-29
+
+- **Terminal Play button across all clients and shells:** runnable shell code blocks now show **Run in terminal** on web, desktop, mobile, and mobile-nitro across POSIX shells (`sh`, `bash`, `zsh`, `fish`, `dash`, `ash`, `ksh`, `csh`, `tcsh`), modern shells (`nu`, `nushell`, `elvish`, `xonsh`, `ion`, `osh`, `ysh`, `oil`), Windows shells (`powershell`, `pwsh`, `ps1`, `posh`, `cmd`, `bat`, `batch`, `dos`, `dosbatch`, `winbatch`), session transcripts (`console`, `terminal`, `term`, `cli`, `shellsession`, `bash-session`, `zsh-session`), and prompted plain-text blocks (`$ `, `❯ `, `PS ...> `, `C:\...> `), with translations in all 11 locales.
+- **Multiline, bracketed paste & continuation support:** strips shell prompts and continuation markers (`> `, `>> `, `More? `) on prompted transcripts while preserving genuine unprompted redirections and escaped trailing spaces, uses chunk-safe bracketed paste when the terminal enables DECSET 2004, and keeps CommonMark heredoc indentation intact on mobile-nitro without promoting list-nested or blockquoted fences.
+- **Safer execution & streaming guards:** rejects control characters (including literal TAB, ESC/ANSI sequences, bare CR, bidi overrides, zero-width controls, and U+2028/U+2029), incomplete dangling continuations (`\`, `` ` ``, `^`), comment-only blocks, and suppresses Play while messages or reasoning traces are still streaming on web, mobile, and mobile-nitro.
+
+## [0.1.18-pr.16076.114] - 2026-12-29
+
+- **OpenKodo provider:** adds first-party OpenKodo support (`driverKind: "openkodo"`) across web, desktop, mobile, and mobile-nitro, including its own brand icon, filtered active chat models, encrypted `ok_live_...` API key storage with base-URL rebind protection, `ok_live_` telemetry scrubbing, and direct API key setup in **Add provider**. See the [OpenKodo setup guide](docs/user/providers-openkodo.md).
+- **Selectable agent harnesses:** run OpenKodo models through **Pi** (default), **OpenCode**, **Claude Code**, or **Codex**, with automatic model slug prefixing, per-harness reasoning effort mapping, and capability-based model filtering for Anthropic and Responses endpoints.
+- **Usage limits & background writing:** displays live **5 hours**, **7 days**, and monthly **Plan** usage bars in **Usage → Limits** from `/api/plugin/usage` with a link to `openkodo.ai/dashboard`, and adds an **OpenKodo** preset (`https://api.openkodo.ai/v1`) to **Text generators**.
+
+## [0.1.18-pr.16076.113] - 2026-12-29
+
+- **Scheduled tasks reliability & auto-pause:** spent or skipped one-time tasks (including failed dispatches, expired usage-limit recovery, refused workspace-preparation retries, and skipped gate scripts) now disable themselves instead of staying active with no next run; archiving a thread pauses its enabled schedules safely (ignoring delayed pause effects after unarchive) and refuses re-enable until unarchived or retargeted; startup self-heals stranded legacy rows.
+- **Clearer scheduled task errors & titles across web, mobile, and mobile-nitro:** failure-fatigue pauses preserve the underlying last error and clear stale errors on re-enable, raw thread-UUID and `[auto-disabled]` strings are formatted cleanly across all clients, archived/unlisted thread links resolve real titles instead of falling back to `"Open thread"`, and desktop cards show a full-title tooltip with wrapped error text on its own line.
+- **Atomic bot delivery settlement & replay correlation:** replayed `mn bot send` deliveries settle immediately from persisted terminal run state when the in-memory terminal cache misses (e.g., after restart), terminal delivery updates are atomic (first writer wins without overwriting summaries or timestamps), and `--id` CLI help reflects retry limits accurately.
+
+## [0.1.18-pr.16076.112] - 2026-12-29
+
+- **T3 tool names work again.** Older skills can call the 68 historical `t3_*` names. Both spellings use the current mncode contracts, permissions and approvals.
+- **Optional Relembra memory for bots.** Select bot IDs on the server to keep each bot's notes and checkpoints separate by project. A compatible Relembra binary can resume work without a Git checkout. Scheduled runs can read. Saving requires a user-started turn.
+- **Organize existing work.** The repository skill `organizar-mncode` checks projects, conversations and routines before proposing changes. It reuses existing schedules and checks for changes before applying an approved plan.
+
+## [0.1.18-pr.16076.111] - 2026-12-29
+
+- **A specialist for one prompt.** Start a message with `[auto-model model-id]` to request a temporary switch after two failures of the same command. Compatible Codex and Claude sessions check cache usage before switching and request the original model again when the command passes. Other providers can consult a specialist through delegation. See the [composer guide](docs/user/composer.md#use-a-specialist-for-one-prompt).
+
+## [0.1.18-pr.16076.110] - 2026-12-29
+
+- **Search by thread status across all surfaces:** filter searches by **All**, **Active**, **Settled**, or **Archived** in the web/desktop Sidebar and Command Palette, `apps/mobile` Home, navigation sidebar, and Command Palette, `apps/mobile-nitro` Home and Command Palette, and the `mn_thread_search` MCP tool (`status` filter).
+- **Browse without typing and clear status cues:** switching to Active, Settled, or Archived works even with an empty query (without triggering infinite older-settled pagination or mixing in pending tasks), keeps the status selector accessible above recent search history, badges Settled and Archived results in All mode, resets cleanly on Escape or `>` command mode, and translates all new copy across all 11 locales.
+- **Safer archived results & legacy-server fallback:** archived rows stay out of multi-select and bulk actions, archived snapshot browsing excludes subagents, remote delegates, side chats, workflow steps, and moved copies, mobile palettes rank full archived snapshots before slicing and preserve branch/PR/issue and server hits, and older servers without `archivedThreadSearch` keep title/metadata matching with clear loading, partial-failure, and title-only notices.
+
+## [0.1.18-pr.16076.109] - 2026-12-29
+
+- **Project-less Scratch bots:** bots can now be created and run without assigned projects, using explicit project pinning when provided and safe Scratch auto-assignment otherwise.
+- **Granular execution controls:** workspace defaults and per-bot overrides for `Use worker agents` and `Track tasks & questions` with clean reset back to `Default` inheritance, MCP enforcement in `bot_create`, `bot_spawn_thread`, `bot_handoff_create`, and `delegate_task`, quiet-reply normalization, and budget-protected `<bot_execution_policy>` injection in long identities (security approvals and blocking prompts remain active).
+- **Cross-surface UX & polish (Web, Desktop, Mobile, Mobile-Nitro):** elevated static amber `Needs you` / `Approval` / `Input` states across thread rows, offscreen `Needs you` jump pill on Web and `apps/mobile` (`mobile-nitro` keeps approvals and user input pinned above the composer outside the scrolling list), shared Issue → "Send to bot" helper limited to compatible active bots so issues never silently route to another project, 5-step UI/layout/mobile/animation polish, and translations across all 11 locales.
+
 ## [0.1.18-pr.16076.108] - 2026-12-28
 
-- **Reliable Pi branch naming and text generation fallback:** Pi text generation now reuses its cached compatible version from provider snapshots, skips unnecessary version-check calls, waits up to 10s by default for `pi --version` (respecting `T3CODE_PI_PROBE_TIMEOUT_MS`), and reports distinct timeout/exit/parse errors. Server text generation now also falls back when an installed selected provider is in `error` state instead of failing immediately, while preserving explicit cloud provider behavior under the `local` fallback policy.
-- **Bot message delivery retries (PR #44):** a bot message that never reached its destination can now be sent again reliably, repeated launches answer with their existing thread, and a dropped sender still delivers.
+- **From T3 Code** (134 changes, through `1a55a745089`): `vite-plus` 1.12.0 and `react-native-screens` 5.0.0-t3.65 upgrades, restoring branch or commit when continuing cleaned-up threads, preserving agent-chosen fork names, keeping a custom text generator selection when turning off a provider, single-line `t3 serve` already-running message, keeping voice notes with drafts across composer changes, silencing Usage limits warnings for agents with usage disabled, Wayland URL handler activation on Linux, starting mobile-nitro project threads in the project folder, and i18n/UI/reliability fixes.
+- **Bot delivery retry & disconnect reliability (PR #44):** `mn bot send` resends only to existing conversations, rejects payload mismatches unconditionally, keeps in-flight deliveries alive when the caller disconnects, and exits non-zero on `failed` deliveries.
+- **macOS LaunchAgent auto-restart after in-place `.app` updates (PR #47):** launchd-supervised macOS `.app` servers detect executable replacement on disk and shut down cleanly so launchd reloads the updated binary without macOS TCC errors.
+- **Sandboxed endpoint discovery:** `DirectEndpoints` skips `networkInterfaces()` on loopback hosts and tolerates restricted sandboxes (such as systemd `RestrictAddressFamilies` without `AF_NETLINK`).
+- **Fork safeguards preserved:** OpenConnect with zero Clerk, zero telemetry by default, Bitbucket Data Center `providers:manage` enforcement, Bun AOT flags, and `MncodeMigrations`.
 
 ## [0.1.18-pr.16076.107] - 2026-12-28
 

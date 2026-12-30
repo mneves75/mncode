@@ -284,6 +284,27 @@ describe("AttentionProjectionService", () => {
             'failed',
             '[auto-disabled] Auto-disabled after 10 consecutive failures',
             10
+          ),
+          (
+            'sched:2',
+            'Hourly Sync',
+            'Sync',
+            0,
+            '{"type":"interval","everyMs":3600000}',
+            'proj:1',
+            ${rootId},
+            '{"type":"root"}',
+            '{"instanceId":"codex","model":"gpt-5.4"}',
+            'full-access',
+            'default',
+            'user',
+            'ui',
+            '2026-11-28T09:00:00.000Z',
+            '2026-11-28T10:05:30.000Z',
+            '2026-11-28T10:05:30.000Z',
+            'failed',
+            'Paused after 10 consecutive failures. Last error: stream disconnected',
+            10
           )
         `;
 
@@ -294,7 +315,7 @@ describe("AttentionProjectionService", () => {
         );
         const items = yield* attention.listAttentionItems();
 
-        assert.strictEqual(items.length, 5);
+        assert.strictEqual(items.length, 6);
         assert.deepStrictEqual(
           items.map((item) => item.kind),
           [
@@ -302,8 +323,15 @@ describe("AttentionProjectionService", () => {
             "pending_mcp_approval",
             "stretch_paused",
             "schedule_auto_disabled",
+            "schedule_auto_disabled",
             "failed_subagent",
           ],
+        );
+        const scheduleItems = items.filter((item) => item.kind === "schedule_auto_disabled");
+        assert.strictEqual(scheduleItems[0]?.detail, "Paused after 10 consecutive failures.");
+        assert.strictEqual(
+          scheduleItems[1]?.detail,
+          "Paused after 10 consecutive failures. Last error: stream disconnected",
         );
 
         for (const item of items) {

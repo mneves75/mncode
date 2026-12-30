@@ -44,6 +44,7 @@ import * as Statement from "effect/sql/Statement";
 import * as Quiescence from "@t3tools/shared/Quiescence";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
+import { withTurnStartLease } from "../workspace/workspaceLease.ts";
 import * as DelegatedTaskQuestionReactor from "./DelegatedTaskQuestionReactor.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EffectWorker from "./EffectWorker.ts";
@@ -53,6 +54,10 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
+import {
+  makeScriptedProviderAdapter,
+  type ScriptedStartedTurn,
+} from "../../testkit/McpToolkitSupport.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 
@@ -122,6 +127,60 @@ const liveSessionAdapter: typeof adapter = {
     ),
 };
 const layerLiveSessionTest = makeTestLayer(undefined, liveSessionAdapter);
+
+it.effect("routes a direct mobile prompt on a fresh thread without pending history", () => {
+  const turns: ScriptedStartedTurn[] = [];
+  const scripted = makeScriptedProviderAdapter({
+    ...modelSelection,
+    driver: adapter.driver,
+    capabilities: CodexProviderCapabilities,
+    cwd: "/workspace",
+    turns,
+  });
+  const layer = makeTestLayer(undefined, {
+    ...scripted,
+    openSession: (input) =>
+      scripted.openSession(input).pipe(
+        Effect.map((session) => ({
+          ...session,
+          supportsTurnModelRouting: () => true,
+        })),
+      ),
+  });
+  return Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const threadId = ThreadId.make("thread:temporary-model");
+    const actor = { createdBy: "user", creationSource: "mobile" } as const;
+    yield* orchestrator.dispatch({
+      type: "thread.create",
+      commandId: CommandId.make("create-routing"),
+      threadId,
+      projectId: ProjectId.make("project:routing"),
+      title: "Repair",
+      modelSelection,
+      runtimeMode: "auto",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+      ...actor,
+    });
+    yield* orchestrator.dispatch({
+      type: "message.dispatch",
+      commandId: CommandId.make("send-routing"),
+      threadId,
+      messageId: MessageId.make("message:routing"),
+      text: "[auto-model expert] Repair",
+      attachments: [],
+      dispatchMode: { type: "start_immediately" },
+      ...actor,
+    });
+    yield* (yield* EffectWorker.OrchestrationEffectWorkerV2).drain();
+    assert.lengthOf(turns, 1);
+    assert.equal(turns[0]?.turn.temporaryModel, "expert");
+    assert.equal(turns[0]?.turn.message.text.split("\n").at(-1), "Repair");
+    assert.deepEqual(turns[0]?.turn.modelSelection, modelSelection);
+  }).pipe(Effect.provide(layer));
+});
 
 it.effect.each(
   (["provider.switch", "thread.model-selection.set"] as const).flatMap((type) =>
@@ -4756,7 +4815,18 @@ it.effect.each<{
                     strength: "strong" as const,
                   },
                 };
-              }),
+                // A slow copy must not cost the start its idle session, nor keep other turns on the
+                // checkout from starting.
+              }).pipe(
+                Effect.tap(() => TestClock.adjust("5 minutes")),
+                Effect.tap(() =>
+                  withTurnStartLease("/repo", Effect.succeed("checkout free")).pipe(
+                    Effect.timeoutOption("3 seconds"),
+                    TestClock.withLive,
+                    Effect.map((lease) => providerCalls.push(Option.getOrNull(lease))),
+                  ),
+                ),
+              ),
             startTurn: (turn) =>
               Effect.sync(() => {
                 providerCalls.push({
@@ -4772,6 +4842,13 @@ it.effect.each<{
       const projections = yield* ProjectionStore.ProjectionStoreV2;
       const sql = yield* SqlClient.SqlClient;
       const { threadId, run } = yield* forkSourceThread();
+      yield* sql`INSERT INTO projection_projects (
+          project_id, title, has_custom_title, workspace_root, default_thread_env_mode, auto_pull,
+          scripts_json, tracked_folders_json, created_at, updated_at
+        ) VALUES (
+          'project:fork-source', 'Fork source', 0, '/repo', 'local', 0,
+          '[]', '[]', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z'
+        )`;
       yield* sql`INSERT INTO orchestration_v2_projection_provider_turns
       (provider_turn_id, thread_id, provider_thread_id, node_id, ordinal, status, payload_json)
       SELECT 'before-source', thread_id, provider_thread_id, node_id, 1, status,
@@ -4849,6 +4926,7 @@ it.effect.each<{
           forkedFromTurnId: "provider-turn:fork-source",
           sourceTurnIds: ["before-source", "provider-turn:fork-source"],
         },
+        "checkout free",
         { startedText: "What changed?", nativeThreadId: "native:forked" },
       ]);
     }).pipe(Effect.provide(layer));

@@ -1,6 +1,7 @@
 import {
   BotInboxItemId,
   CommandId,
+  EnvironmentId,
   MessageId,
   RuntimeRequestId,
   type RunId,
@@ -8,6 +9,7 @@ import {
 } from "@t3tools/contracts/baseSchemas";
 import {
   BotOperationError,
+  resolveBotExecutionControls,
   type BotHandoff,
   type BotHandoffCancelInput,
   type BotInboxDismissInput,
@@ -26,6 +28,7 @@ import {
 } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -36,13 +39,16 @@ import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as EventStore from "../orchestration-v2/EventStore.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import { userFacingDispatchErrorMessage } from "../orchestration-v2/UserFacingErrors.ts";
+import * as LocalPushDispatcher from "../relay/LocalPushDispatcher.ts";
 import { BOT_MAX_SMART_ROUTES_PER_HOUR } from "@t3tools/contracts/botAutomation";
 import * as BotAutomationService from "./BotAutomationService.ts";
+import * as BotAutomationStore from "./BotAutomationStore.ts";
 import { selectSmartRouteTarget, shouldSendPushNotification } from "./BotAutomationPolicy.ts";
 import * as BotHandoffService from "./BotHandoffService.ts";
 import * as BotMemoryService from "./BotMemoryService.ts";
@@ -55,6 +61,8 @@ import {
   transitionBotInboxItem,
 } from "./BotStateMachines.ts";
 import * as BotStore from "./BotStore.ts";
+import * as BotWorkService from "./BotWorkService.ts";
+import * as ChannelOutboundService from "./channels/ChannelOutboundService.ts";
 
 export const BOT_ROUTER_CURSOR_KEY = "orchestration-v2-events";
 const MAX_CACHED_THREADS = 512;
@@ -272,6 +280,75 @@ const make = Effect.gen(function* () {
   const eventSinkOpt = yield* Effect.serviceOption(EventSink.EventSinkV2);
   const automationServiceOpt = yield* Effect.serviceOption(
     BotAutomationService.BotAutomationService,
+  );
+  const automationStoreOpt = yield* Effect.serviceOption(BotAutomationStore.BotAutomationStore);
+  const channelOutboundOpt = yield* Effect.serviceOption(
+    ChannelOutboundService.ChannelOutboundService,
+  );
+  const botWorkOpt = yield* Effect.serviceOption(BotWorkService.BotWorkService);
+  const localPushOpt = yield* Effect.serviceOption(LocalPushDispatcher.LocalPushDispatcher);
+  const serverEnvOpt = yield* Effect.serviceOption(ServerEnvironment.ServerEnvironmentIdentity);
+  const routerScope = yield* Effect.scope;
+  const pendingEscalations = new Map<BotInboxItemId, Fiber.Fiber<void>>();
+
+  const cancelEscalation = (itemId: BotInboxItemId) =>
+    Effect.suspend(() => {
+      const existing = pendingEscalations.get(itemId);
+      if (existing === undefined) return Effect.void;
+      pendingEscalations.delete(itemId);
+      return Fiber.interrupt(existing);
+    });
+
+  const scheduleRoutineEscalation = Effect.fn("BotEventRouter.scheduleRoutineEscalation")(
+    function* (input: {
+      readonly item: BotInboxItem;
+      readonly botHandle: string;
+      readonly delaySeconds: number;
+    }) {
+      if (input.delaySeconds <= 0) return;
+      yield* cancelEscalation(input.item.id);
+      const fiber = yield* Effect.sleep(Duration.seconds(input.delaySeconds)).pipe(
+        Effect.andThen(
+          Effect.gen(function* () {
+            pendingEscalations.delete(input.item.id);
+            const fresh = yield* store
+              .getInboxItem(input.item.id)
+              .pipe(Effect.orElseSucceed(() => null));
+            if (fresh === null || fresh.status !== "pending") return;
+            yield* Effect.logWarning("Bot routine inbox item escalated after timeout", {
+              botId: fresh.botId,
+              itemId: fresh.id,
+              delaySeconds: input.delaySeconds,
+            });
+            if (Option.isSome(localPushOpt) && localPushOpt.value.isConfigured) {
+              const envId = Option.isSome(serverEnvOpt)
+                ? yield* serverEnvOpt.value.getEnvironmentId
+                : EnvironmentId.make("local");
+              const updatedAt = DateTime.formatIso(yield* DateTime.now);
+              yield* localPushOpt.value.dispatch({
+                environmentId: envId,
+                threadId: fresh.threadId,
+                projectTitle: "mncode",
+                threadTitle: `@${input.botHandle}`,
+                phase:
+                  fresh.kind === "permission_approval"
+                    ? "waiting_for_approval"
+                    : "waiting_for_input",
+                headline: `Escalated: ${fresh.title}`,
+                ...(fresh.summary !== null ? { detail: fresh.summary } : {}),
+                modelTitle: "bot",
+                updatedAt,
+                deepLink: `mncode://threads/${fresh.threadId}`,
+                botId: fresh.botId,
+                botHandle: input.botHandle,
+              });
+            }
+          }),
+        ),
+        Effect.forkIn(routerScope),
+      );
+      pendingEscalations.set(input.item.id, fiber);
+    },
   );
   const smartRouteHistoryByRoot = new Map<ThreadId, Array<number>>();
   // A run's end settles a handoff, then sends its result on. A cancel must not land between the two.
@@ -492,6 +569,12 @@ const make = Effect.gen(function* () {
         sourceBot.allowSmartRouting !== true ||
         (sourceBot.smartRouteParticipants?.length ?? 0) === 0
       ) {
+        return false;
+      }
+      const routingSettings = yield* store
+        .getGlobalSettings()
+        .pipe(Effect.orElseSucceed(() => null));
+      if (!resolveBotExecutionControls(sourceBot, routingSettings).useWorkerAgents) {
         return false;
       }
       const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
@@ -803,6 +886,47 @@ const make = Effect.gen(function* () {
         resolvedAt: mappedStatus === "pending" ? null : nowIso,
       };
       yield* store.upsertInboxItem(item).pipe(Effect.mapError(mapStoreError));
+      if (mappedStatus === "pending") {
+        if (Option.isSome(botWorkOpt)) {
+          yield* botWorkOpt.value
+            .reconcileThreadStatus({
+              workerThreadId: event.threadId,
+              status: "waiting_approval",
+            })
+            .pipe(Effect.ignore);
+        }
+        if (Option.isSome(channelOutboundOpt)) {
+          yield* channelOutboundOpt.value
+            .deliverInboxPrompt({ botId: bot.id, threadId: event.threadId, item })
+            .pipe(Effect.ignore);
+        }
+        if (link.kind === "routine" && Option.isSome(automationStoreOpt)) {
+          const scheduleLinks = yield* store
+            .listScheduleLinks(bot.id)
+            .pipe(Effect.orElseSucceed(() => []));
+          if (scheduleLinks.length > 0) {
+            const metaById = yield* automationStoreOpt.value
+              .listRoutineMetadata(scheduleLinks.map((l) => l.scheduledTaskId))
+              .pipe(Effect.orElseSucceed(() => new Map()));
+            let minDelay: number | null = null;
+            for (const meta of metaById.values()) {
+              const sec = meta.escalateAfterSeconds;
+              if (typeof sec === "number" && sec > 0) {
+                minDelay = minDelay === null ? sec : Math.min(minDelay, sec);
+              }
+            }
+            if (minDelay !== null) {
+              yield* scheduleRoutineEscalation({
+                item,
+                botHandle: bot.handle,
+                delaySeconds: minDelay,
+              });
+            }
+          }
+        }
+      } else {
+        yield* cancelEscalation(item.id);
+      }
       yield* advanceCursor(true);
       return { handled: true, suppressedSilent: false };
     }
@@ -921,40 +1045,45 @@ const make = Effect.gen(function* () {
       }
 
       // Suppress noisy inbox item when archived, silent, or part of an unsettled multi-hop handoff chain.
+      const executionControls = resolveBotExecutionControls(bot, settings);
       const suppressForUnsettledHandoff =
         run.status === "completed" && matchingHandoff !== undefined && handoffRootSettled === false;
+      const suppressCompletedTracking =
+        run.status === "completed" && !executionControls.trackTasksAndQuestions;
 
       if (bot.archivedAt === null && !suppressedSilent && !suppressForUnsettledHandoff) {
-        const inboxId = BotInboxItemId.make(`bi_run_${bot.id}_${run.id}`);
-        const existingItem = yield* store
-          .getInboxItem(inboxId)
-          .pipe(Effect.mapError(mapStoreError));
-        if (existingItem === null) {
-          const safeSummary =
-            latestReply.length > 0 ? redactBotSummaryText(latestReply).slice(0, 300) : null;
-          yield* store
-            .upsertInboxItem({
-              id: inboxId,
-              botId: bot.id,
-              kind: run.status === "completed" ? "run_completed" : "run_failed",
-              status: "pending",
-              threadId: event.threadId,
-              projectId: null,
-              runtimeRequestId: null,
-              runId: run.id,
-              turnItemId: null,
-              handoffId: matchingHandoff?.id ?? null,
-              title:
-                run.status === "completed"
-                  ? `${bot.name} finished a run`
-                  : `${bot.name} encountered a run error`,
-              summary: safeSummary,
-              payloadJson: null,
-              createdAt: nowIso,
-              updatedAt: nowIso,
-              resolvedAt: null,
-            })
+        if (!suppressCompletedTracking) {
+          const inboxId = BotInboxItemId.make(`bi_run_${bot.id}_${run.id}`);
+          const existingItem = yield* store
+            .getInboxItem(inboxId)
             .pipe(Effect.mapError(mapStoreError));
+          if (existingItem === null) {
+            const safeSummary =
+              latestReply.length > 0 ? redactBotSummaryText(latestReply).slice(0, 300) : null;
+            yield* store
+              .upsertInboxItem({
+                id: inboxId,
+                botId: bot.id,
+                kind: run.status === "completed" ? "run_completed" : "run_failed",
+                status: "pending",
+                threadId: event.threadId,
+                projectId: null,
+                runtimeRequestId: null,
+                runId: run.id,
+                turnItemId: null,
+                handoffId: matchingHandoff?.id ?? null,
+                title:
+                  run.status === "completed"
+                    ? `${bot.name} finished a run`
+                    : `${bot.name} encountered a run error`,
+                summary: safeSummary,
+                payloadJson: null,
+                createdAt: nowIso,
+                updatedAt: nowIso,
+                resolvedAt: null,
+              })
+              .pipe(Effect.mapError(mapStoreError));
+          }
         }
 
         // Persist redacted outcome into recent-activity.md (best-effort).
@@ -972,6 +1101,24 @@ const make = Effect.gen(function* () {
       }
 
       boundedSetAdd(processedTerminalRuns, terminalKey, MAX_PROCESSED_TERMINAL_RUNS);
+      if (Option.isSome(botWorkOpt)) {
+        yield* botWorkOpt.value
+          .reconcileThreadStatus({
+            workerThreadId: event.threadId,
+            status: deliveryStatus,
+            summary: latestReply || null,
+          })
+          .pipe(Effect.ignore);
+      }
+      if (!suppressedSilent && latestReply.length > 0 && Option.isSome(channelOutboundOpt)) {
+        yield* channelOutboundOpt.value
+          .deliverThreadReply({
+            botId: bot.id,
+            threadId: event.threadId,
+            text: latestReply,
+          })
+          .pipe(Effect.ignore);
+      }
       if (Option.isSome(automationServiceOpt)) {
         yield* automationServiceOpt.value
           .recordRunTerminal({
@@ -1129,6 +1276,7 @@ const make = Effect.gen(function* () {
       updatedAt: nowIso,
       resolvedAt: nowIso,
     };
+    yield* cancelEscalation(existing.id);
     return yield* store.upsertInboxItem(updated).pipe(Effect.mapError(mapStoreError));
   });
 
@@ -1162,6 +1310,7 @@ const make = Effect.gen(function* () {
       updatedAt: nowIso,
       resolvedAt: nowIso,
     };
+    yield* cancelEscalation(existing.id);
     return yield* store.upsertInboxItem(updated).pipe(Effect.mapError(mapStoreError));
   });
 

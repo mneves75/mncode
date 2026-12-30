@@ -60,4 +60,174 @@ describe("commandPaletteItems & hardwareKeyboardCommands & triageTarget", () => 
     unregister();
     expect(dispatchHardwareKeyboardCommand("cycleHost")).toBe(false);
   });
+
+  it("filters by status, browses on empty query, and retains archived message hits", () => {
+    const statusItems: CommandPaletteItem[] = [
+      { key: "settings", kind: "action", title: "Open settings", searchTerms: [], run: noop },
+      {
+        key: "active:1",
+        kind: "thread",
+        status: "active",
+        title: "Alpha active",
+        searchTerms: [],
+        run: noop,
+      },
+      {
+        key: "settled:1",
+        kind: "thread",
+        status: "settled",
+        title: "Alpha settled",
+        searchTerms: [],
+        run: noop,
+      },
+    ];
+    const archivedTitle = {
+      key: "archived:title",
+      kind: "thread" as const,
+      status: "archived" as const,
+      archived: true,
+      title: "Alpha archived",
+      searchTerms: [],
+      run: noop,
+    };
+    const archivedMessage = {
+      key: "archived:msg",
+      kind: "thread" as const,
+      status: "archived" as const,
+      archived: true,
+      fromMessages: true,
+      title: "Older chat",
+      searchTerms: [],
+      run: noop,
+    };
+
+    expect(
+      filterCommandPaletteItems(
+        statusItems,
+        "",
+        [],
+        0,
+        undefined,
+        null,
+        [],
+        20,
+        undefined,
+        "active",
+      ).map((entry) => entry.key),
+    ).toEqual(["active:1"]);
+    expect(
+      filterCommandPaletteItems(
+        statusItems,
+        "",
+        [],
+        0,
+        undefined,
+        null,
+        [],
+        20,
+        undefined,
+        "settled",
+      ).map((entry) => entry.key),
+    ).toEqual(["settled:1"]);
+    expect(
+      filterCommandPaletteItems(
+        statusItems,
+        "alpha",
+        [],
+        0,
+        undefined,
+        null,
+        [archivedTitle, archivedMessage],
+        20,
+        undefined,
+        "archived",
+      ).map((entry) => entry.key),
+    ).toEqual(["archived:title", "archived:msg"]);
+    const archivedBranch = {
+      key: "archived:branch",
+      kind: "thread" as const,
+      status: "archived" as const,
+      archived: true,
+      title: "Release prep",
+      threadSearch: { title: "Release prep", branch: "feat/search-status", activityAt: 0 },
+      searchTerms: [],
+      run: noop,
+    };
+    const archivedServer = {
+      key: "archived:server",
+      kind: "thread" as const,
+      status: "archived" as const,
+      archived: true,
+      serverMatched: true,
+      title: "Opaque title",
+      searchTerms: [],
+      run: noop,
+    };
+    const branchResults = filterCommandPaletteItems(
+      statusItems,
+      "search-status",
+      [],
+      0,
+      undefined,
+      null,
+      [archivedBranch, archivedServer, archivedTitle],
+      20,
+      undefined,
+      "archived",
+    );
+    expect(branchResults.map((entry) => entry.key)).toEqual(["archived:branch", "archived:server"]);
+    expect(branchResults[0]?.matchHint?.field).toBe("branch");
+
+    const manyArchived = Array.from({ length: 201 }, (_, index) => ({
+      key: `archived:${index}`,
+      kind: "thread" as const,
+      status: "archived" as const,
+      archived: true,
+      title: index === 200 ? "Needle unique oldest" : `Archived row ${index}`,
+      threadSearch: {
+        title: index === 200 ? "Needle unique oldest" : `Archived row ${index}`,
+        activityAt: 201 - index,
+      },
+      searchTerms: [],
+      run: noop,
+    }));
+    const remainder = {
+      item: {
+        key: "showMoreResults",
+        kind: "action" as const,
+        title: "Show more results",
+        searchTerms: [],
+        run: noop,
+      },
+      threadsCut: false,
+    };
+    expect(
+      filterCommandPaletteItems(
+        statusItems,
+        "needle unique",
+        [],
+        201,
+        undefined,
+        null,
+        manyArchived,
+        20,
+        remainder,
+        "archived",
+      ).map((entry) => entry.key),
+    ).toEqual(["archived:200"]);
+    expect(
+      filterCommandPaletteItems(
+        statusItems,
+        "zzznomatch",
+        [],
+        201,
+        undefined,
+        null,
+        manyArchived,
+        20,
+        remainder,
+        "archived",
+      ).map((entry) => entry.key),
+    ).toEqual([]);
+  });
 });
