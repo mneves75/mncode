@@ -2,6 +2,7 @@
 // Launches a packaged desktop app against a seeded T3 home, opens a thread, and checks its
 // messages render. Release jobs run it so a build whose backend or bundle cannot start fails
 // before it is published.
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -16,6 +17,7 @@ const FIXTURE_DB = NodePath.join(import.meta.dirname, "fixtures/desktop-launch/s
 const THREAD_TITLE = "Release launch check";
 const THREAD_MESSAGE = "The release opens and shows this thread.";
 const STEP_TIMEOUT_MS = 60_000;
+const isMac = HostProcess.Platform.defaultValue() === "darwin";
 
 const { values } = NodeUtil.parseArgs({
   options: {
@@ -80,12 +82,13 @@ try {
       ...(values.app ? [NodePath.resolve(values.app)] : []),
       // Linux CI runners do not allow the Chromium sandbox's user namespaces.
       "--no-sandbox",
+      // An unattended Mac cannot answer a login keychain prompt for the fixture.
+      ...(isMac ? ["--use-mock-keychain"] : []),
       "--remote-debugging-port=0",
     ],
     {
       stdio: ["ignore", "inherit", "pipe"],
-      // HOME stays real: on macOS a fake HOME has no login keychain, and safeStorage blocks the
-      // main process on a keychain dialog. macOS keeps its Electron profile in the runner's HOME.
+      // macOS keeps its Electron profile in the runner's HOME, including the instance lock.
       env: {
         ...process.env,
         XDG_CONFIG_HOME: NodePath.join(home, ".config"),
@@ -110,7 +113,13 @@ try {
     const thread = page.locator("li[data-thread-item]", { hasText: THREAD_TITLE });
     await thread.waitFor({ timeout: STEP_TIMEOUT_MS });
     step = "opening the thread";
-    await thread.click();
+    if (isMac) {
+      // On a locked Mac the compositor can stop producing frames. Activate the visible
+      // row by keyboard so Playwright needn't wait for two frames before a click.
+      await thread.locator("[data-sidebar-row]").press("Enter", { timeout: STEP_TIMEOUT_MS });
+    } else {
+      await thread.click();
+    }
     await page.getByText(THREAD_MESSAGE).waitFor({ timeout: STEP_TIMEOUT_MS });
   } catch (error) {
     try {

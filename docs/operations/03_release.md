@@ -35,7 +35,7 @@ Unified release workflow: `.github/workflows/release.yml`. Beta is a product lab
 - Pass `-R mneves75/mncode` to every `gh` command. In this checkout `gh` defaults to the upstream repository.
 - Installed apps show the release body's bullets as what is new, so keep bullets to what users notice and write the rest as plain paragraphs.
 - Notarize the DMG and the Mac CLI archive before publishing. Installed apps are offered whatever release is marked Latest.
-- `scripts/smoke-desktop-app.ts` exits with 130 on a Mac where mncode is open, because both use one instance lock. Run it on another Mac.
+- Run `scripts/smoke-desktop-app.ts` on a Mac where the desktop app is closed. They share an instance lock, so an open app can cause exit 130. On macOS the test opens the fixture thread with Enter because a locked display can stop producing frames. It uses a mock keychain and must still show the seeded message.
 - Build the Linux program on the Mac, but pack it with `build-cli-archive.ts --platform linux` on Linux x64. An `ubuntu:24.04` amd64 container works. On macOS the packing stops with `spawn ldd ENOENT`.
 - If the build stops after signing, keep the signed `mncode.app` from the build stage. `electron-builder --prepackaged <path>/mncode.app` makes the DMG, ZIP and `latest-mac.yml` from it, with the same settings as `createBuildConfig` in `scripts/build-desktop-artifact.ts`, without building or signing the app again. Set `DEBUG=electron-builder` to see progress, because this step is silent and can take half an hour on a busy Mac.
 - Keep the release scripts and output out of `/private/tmp`. A restart clears it.
