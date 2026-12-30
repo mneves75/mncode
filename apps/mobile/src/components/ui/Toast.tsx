@@ -251,7 +251,12 @@ function ToastExpansion(props: { readonly expanded: boolean; readonly children: 
   }));
   if (!mounted) return null;
   return (
-    <Animated.View style={[{ overflow: "hidden" }, clipStyle]}>
+    <Animated.View
+      pointerEvents={expanded ? "auto" : "none"}
+      accessibilityElementsHidden={!expanded}
+      importantForAccessibility={expanded ? "auto" : "no-hide-descendants"}
+      style={[{ overflow: "hidden" }, clipStyle]}
+    >
       {/* Absolute, so it lays out at its natural height inside the shorter clip. */}
       <View
         className={cn(

@@ -2,6 +2,10 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## Unreleased
+
+- **iOS**. Rapid taps during pairing or approval send one response per pending request. Buttons keep their size while loading. The Undo notice stays available while the pointer or focus is on it, and collapsed notice details leave the accessibility tree immediately.
+
 ## [0.1.18-pr.16076.115] - 2026-12-29
 
 - **Terminal Play button across all clients and shells:** runnable shell code blocks now show **Run in terminal** on web, desktop, mobile, and mobile-nitro across POSIX shells (`sh`, `bash`, `zsh`, `fish`, `dash`, `ash`, `ksh`, `csh`, `tcsh`), modern shells (`nu`, `nushell`, `elvish`, `xonsh`, `ion`, `osh`, `ysh`, `oil`), Windows shells (`powershell`, `pwsh`, `ps1`, `posh`, `cmd`, `bat`, `batch`, `dos`, `dosbatch`, `winbatch`), session transcripts (`console`, `terminal`, `term`, `cli`, `shellsession`, `bash-session`, `zsh-session`), and prompted plain-text blocks (`$ `, `❯ `, `PS ...> `, `C:\...> `), with translations in all 11 locales.

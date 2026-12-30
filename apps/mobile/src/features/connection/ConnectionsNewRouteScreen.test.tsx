@@ -22,6 +22,7 @@ const { Children, harness } = vi.hoisted(() => ({
 }));
 
 vi.mock("react-native", () => ({
+  AppState: { currentState: "active", addEventListener: () => ({ remove: vi.fn() }) },
   ActivityIndicator: () => null,
   View: Children,
   Pressable: Children,
@@ -87,11 +88,12 @@ vi.mock("../settings/components/SettingsScreen", () => ({
     actions,
   }: {
     children?: ReactNode;
-    actions?: ReadonlyArray<{ disabled?: boolean; onPress?: () => void }>;
+    actions?: ReadonlyArray<{ loading?: boolean; disabled?: boolean; onPress?: () => void }>;
   }) => (
     <>
       <button
         aria-label="submit"
+        aria-busy={Boolean(actions?.[0]?.loading)}
         disabled={actions?.[0]?.disabled}
         onClick={actions?.[0]?.onPress}
       />
@@ -134,7 +136,7 @@ vi.mock("../../state/use-remote-environment-registry", () => ({
 
 import { ConnectionsNewRouteScreen } from "./ConnectionsNewRouteScreen";
 
-it("splits a pasted pairing link and preserves the code during address edits", () => {
+it("preserves pairing edits and submits once per attempt, including retry", async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.stubGlobal("__DEV__", false);
   harness.pendingConnectionError = null;
@@ -166,7 +168,33 @@ it("splits a pasted pairing link and preserves the code during address edits", (
       expect(address.value).toBe(value);
       expect(code.value).toBe("replacement-code");
     }
+
+    vi.useFakeTimers();
+    const attempt = Promise.withResolvers<{ ok: boolean; error: string }>();
+    harness.connectPress
+      .mockReturnValueOnce(attempt.promise)
+      .mockResolvedValue({ ok: true, error: null });
+    const submit = container.querySelector<HTMLButtonElement>('button[aria-label="submit"]')!;
+    act(() => {
+      submit.click();
+      submit.click();
+    });
+    expect(harness.connectPress).toHaveBeenCalledTimes(1);
+    expect(submit.disabled).toBe(true);
+    expect(submit.getAttribute("aria-busy")).toBe("false");
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(submit.getAttribute("aria-busy")).toBe("true");
+    await act(async () => attempt.resolve({ ok: false, error: "Pairing failed" }));
+    expect(container.textContent).toContain("Pairing failed");
+    expect(submit.disabled).toBe(false);
+    await act(async () => submit.click());
+    expect(harness.connectPress).toHaveBeenCalledTimes(2);
+    expect(harness.leaveSettingsPage).toHaveBeenCalledTimes(1);
+    expect(harness.haptics.mock.calls).toEqual([["error"], ["success"]]);
   } finally {
+    vi.useRealTimers();
     act(() => root.unmount());
   }
 });
