@@ -543,7 +543,7 @@ const routed = Effect.fn("McpToolAccess.routed")(function* <Tools extends Record
             failure.code = code;
             if (
               code === "orchestration_error" &&
-              (name === "t3_thread_read" || name === "t3_thread_send" || name === "html_preview")
+              (name === "mn_thread_read" || name === "mn_thread_send" || name === "html_preview")
             ) {
               failure.stage = ToolFailures.orchestrationStage(error);
             }

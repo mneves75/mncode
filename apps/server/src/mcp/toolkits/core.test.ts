@@ -419,7 +419,7 @@ it.effect("reports the route and shape of failed thread reads without the suppli
       const server = yield* McpServer.McpServer;
       const read = (args: Record<string, string>) =>
         server
-          .callTool({ name: "t3_thread_read", arguments: args })
+          .callTool({ name: "mn_thread_read", arguments: args })
           .pipe(
             Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
             Effect.provideService(McpSchema.McpServerClient, client),

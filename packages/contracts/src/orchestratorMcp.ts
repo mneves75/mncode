@@ -543,7 +543,7 @@ export type OrchestratorMcpThreadListItem = typeof OrchestratorMcpThreadListItem
 /**
  * A listed thread. Clients outside a thread (the CLI, linked environments on other versions) get
  * every `OrchestratorMcpThreadListItem` field. An agent's rows leave out most unset and default ones,
- * a `projectId` the list already names, and `latestRunId`, which `t3_thread_read` returns. They
+ * a `projectId` the list already names, and `latestRunId`, which `mn_thread_read` returns. They
  * always have `settledAt` and `snoozedUntil`, null when it is neither, so not the matching booleans.
  */
 export const OrchestratorMcpThreadListRow = OrchestratorMcpThreadListItem.mapFields(
@@ -721,7 +721,7 @@ export const OrchestratorMcpThreadReadItem = OrchestratorMcpThreadTimelineItem.m
 export type OrchestratorMcpThreadReadItem = typeof OrchestratorMcpThreadReadItem.Type;
 
 /**
- * What `t3_thread_read` returns. Clients outside a thread (the CLI, linked environments on other
+ * What `mn_thread_read` returns. Clients outside a thread (the CLI, linked environments on other
  * versions) get every `OrchestratorMcpThreadReadResult` field. An agent's items are short, and its
  * later pages only identify the thread.
  */
@@ -769,7 +769,7 @@ export const orchestratorMcpQueueSendNext = (
   },
 ) =>
   delivery === "queued"
-    ? `Not delivered yet: the thread is mid-turn and will finish that turn without seeing this. If the turn is waiting for it, or it changes or informs what the turn is doing (a go-ahead, a release, an answer, a contract, a correction), call \`t3_queue\` with ${JSON.stringify({ action: "promote_to_steer", ...promote })} now. Leave it queued only if it is separate, later work. Omit \`mode\` on your next message, so a running turn sees it, unless that one is later work too.`
+    ? `Not delivered yet: the thread is mid-turn and will finish that turn without seeing this. If the turn is waiting for it, or it changes or informs what the turn is doing (a go-ahead, a release, an answer, a contract, a correction), call \`mn_queue\` with ${JSON.stringify({ action: "promote_to_steer", ...promote })} now. Leave it queued only if it is separate, later work. Omit \`mode\` on your next message, so a running turn sees it, unless that one is later work too.`
     : "The thread was idle, so this started at once and `queue` had no effect. Omit `mode` on your next message, unless it is later work: `queue` hides it from a running turn until that turn ends.";
 
 export const OrchestratorMcpThreadSendResult = Schema.Struct({
@@ -831,7 +831,7 @@ export const orchestratorMcpOutsideLaunchNext = (run: {
   readonly threadId: ThreadId;
   readonly runId: RunId;
 }) =>
-  `Nothing wakes this client when the run ends, even with \`notifyOnCompletion\`. If you owe its result, keep your turn: call \`t3_thread_wait\` with ${JSON.stringify({ ...run, untilDelegatedWorkSettled: true })}, again while \`timedOut\` is true, even if \`status\` is \`completed\` (its delegated work is still open). It is done only when \`timedOut\` is false. If waits keep timing out, call \`t3_thread_read\` on this thread and any \`childThreadId\` in its \`pendingBackgroundTasks\`: a positive \`pendingRequestCount\` or a task with \`needsUserAction\` needs the user; a \`waiting\` status alone does not. Stop sooner only for that or a limit the user set, and say where it stands. Do not wait if the user only wanted it started, someone else follows it, or you already wait on it.`;
+  `Nothing wakes this client when the run ends, even with \`notifyOnCompletion\`. If you owe its result, keep your turn: call \`mn_thread_wait\` with ${JSON.stringify({ ...run, untilDelegatedWorkSettled: true })}, again while \`timedOut\` is true, even if \`status\` is \`completed\` (its delegated work is still open). It is done only when \`timedOut\` is false. If waits keep timing out, call \`mn_thread_read\` on this thread and any \`childThreadId\` in its \`pendingBackgroundTasks\`: a positive \`pendingRequestCount\` or a task with \`needsUserAction\` needs the user; a \`waiting\` status alone does not. Stop sooner only for that or a limit the user set, and say where it stands. Do not wait if the user only wanted it started, someone else follows it, or you already wait on it.`;
 
 export const OrchestratorMcpThreadInterruptInput = Schema.Struct({
   environmentId: OrchestratorMcpEnvironmentTarget,

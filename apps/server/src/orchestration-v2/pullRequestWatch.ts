@@ -750,7 +750,7 @@ export const PULL_REQUEST_ENDED_CLOSING =
 
 /** Sent only on an indefinite snooze: a timed one brings the thread back by itself. */
 export const SNOOZED_WAKE_NOTE =
-  "This thread is snoozed with no end time, and this wake does not end the snooze, so the user will not see your reply. If what they are waiting for happened, you changed something, or you need them, call t3_thread_organize with action unsnooze before you reply. Otherwise leave it snoozed, and do not snooze it again.";
+  "This thread is snoozed with no end time, and this wake does not end the snooze, so the user will not see your reply. If what they are waiting for happened, you changed something, or you need them, call mn_thread_organize with action unsnooze before you reply. Otherwise leave it snoozed, and do not snooze it again.";
 
 export interface PullRequestWatchWake {
   readonly text: string;

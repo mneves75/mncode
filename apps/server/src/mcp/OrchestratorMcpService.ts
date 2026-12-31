@@ -2613,7 +2613,7 @@ const make = Effect.gen(function* () {
     );
   });
 
-  type TaskRead = "task_status" | "delegate_task" | "t3_thread_read";
+  type TaskRead = "task_status" | "delegate_task" | "mn_thread_read";
 
   const acknowledgeTask = Effect.fn("OrchestratorMcpService.acknowledgeTask")(function* (
     scope: McpThreadInvocationScope,
@@ -2632,7 +2632,7 @@ const make = Effect.gen(function* () {
         scope,
         requestKey: yield* requestKey(undefined),
         operation:
-          source === "t3_thread_read" ? "thread-read-acknowledge" : "task-status-acknowledge",
+          source === "mn_thread_read" ? "thread-read-acknowledge" : "task-status-acknowledge",
       }),
       parentThreadId: scope.thread.threadId,
       taskId,
@@ -5357,7 +5357,7 @@ const make = Effect.gen(function* () {
               target: { ...target, ...resultRecords },
             })
           ) {
-            yield* readTask(scope as McpThreadInvocationScope, task.id, "t3_thread_read").pipe(
+            yield* readTask(scope as McpThreadInvocationScope, task.id, "mn_thread_read").pipe(
               Effect.mapError((error) => ToolFailures.atStage(error, "acknowledge")),
             );
           }

@@ -483,7 +483,7 @@ export const make = Effect.gen(function* () {
         const fields = projected.properties;
         if (
           event === "mcp.tool.invoked" &&
-          fields.tool === "t3_thread_read" &&
+          fields.tool === "mn_thread_read" &&
           fields.batchSize === 1
         ) {
           const index = current.findLastIndex(

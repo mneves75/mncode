@@ -1002,10 +1002,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
     reportLeftEnd,
     restoreReady,
   ]);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases the viewport's follow for find that a cold thread learns of only once its data loads, after it opened
-  useEffect(() => {
-    if (findOpen && !restoringThreadPosition) attachedViewport?.navigate({ releasesFollow: true });
-  }, [attachedViewport, findOpen, restoringThreadPosition]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the message or command a thread opened at in place as LegendList's rows resize
   useLayoutEffect(() => {
     const list = listRef.current;

@@ -122,7 +122,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
   it.effect("batches thread reads by route, provider and result only at Full", () =>
     Effect.gen(function* () {
       const read = {
-        tool: "t3_thread_read",
+        tool: "mn_thread_read",
         callerProvider: "codex",
         delivery: "local",
         outcome: "ok",

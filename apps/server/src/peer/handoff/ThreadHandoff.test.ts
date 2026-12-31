@@ -1072,7 +1072,7 @@ it.live.each([
       expect(firstTurn?.text).toContain("USER_CORRECTION");
       expect(firstTurn?.text).toContain('scheduled task "scheduled-task:nightly" sent this prompt');
       expect(firstTurn?.text).toContain(
-        'the agent in T3 thread "thread:laptop-reviewer" on another environment "environment-laptop" sent this message, not the user. You are running on "Box"',
+        'the agent in mncode thread "thread:laptop-reviewer" on another environment "environment-laptop" sent this message, not the user. You are running on "Box"',
       );
     }),
   ).pipe(Effect.provide(layerTestHost)),
@@ -2519,8 +2519,8 @@ it.live(
               Effect.map(PeerLinks.PeerLinks, (real) =>
                 PeerLinks.PeerLinks.of({
                   ...real,
-                  list: Effect.succeed([
-                    {
+                  summary: () =>
+                    Effect.succeedSome({
                       environmentId: box.environmentId,
                       label: box.label,
                       urls: [server.url],
@@ -2530,8 +2530,7 @@ it.live(
                       lastReachedAt: null,
                       lastError: null,
                       status: "reachable",
-                    },
-                  ]),
+                    }),
                   resolve: () => Effect.succeed(resolvedBoxLink),
                 }),
               ),

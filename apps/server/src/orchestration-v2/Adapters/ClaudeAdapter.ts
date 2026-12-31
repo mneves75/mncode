@@ -3502,7 +3502,6 @@ const readClaudeAppendSystemPromptFile = Effect.fnUntraced(function* (input: {
 
 export const CLAUDE_T3_MCP_TOOL_WILDCARD = "mcp__mncode__*";
 
-const CLAUDE_BACKGROUND_WAIT_TOOL = "mcp__t3-code__t3_background_wait";
 const decodeBackgroundWait = Schema.decodeUnknownOption(
   Schema.Struct({ taskIds: Schema.Array(Schema.String), waiting: Schema.optional(Schema.Boolean) }),
 );
@@ -3544,6 +3543,12 @@ export const CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = [
 
 // The name this adapter registers mncode's MCP server under, and so the one Claude gives for it.
 const CLAUDE_T3_MCP_SERVER = "mncode";
+
+const CLAUDE_BACKGROUND_WAIT_TOOLS: ReadonlySet<string> = new Set(
+  mcpToolNamesWithAliases("mn_background_wait").map(
+    (name) => `mcp__${CLAUDE_T3_MCP_SERVER}__${name}`,
+  ),
+);
 
 // request_secret can wait an hour; exceed Claude's default 60 s timeout.
 export const CLAUDE_T3_MCP_TOOL_TIMEOUT_MS = 65 * 60 * 1_000;
@@ -8361,7 +8366,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           if (message.type !== "assistant") return false;
           let opened = false;
           for (const tool of claudeToolUseBlocksFromAssistantMessage(message)) {
-            if (tool.name !== CLAUDE_BACKGROUND_WAIT_TOOL) continue;
+            if (!CLAUDE_BACKGROUND_WAIT_TOOLS.has(tool.name)) continue;
             const input = decodeBackgroundWait(tool.input);
             if (Option.isSome(input) && input.value.waiting !== false) {
               waits.set(tool.id, backgroundWaitKey(input.value.taskIds));

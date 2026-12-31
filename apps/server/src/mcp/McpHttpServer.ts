@@ -1469,7 +1469,7 @@ const withToolAnalytics =
             outcome.errorCode = `orchestration_error_${route}_${failure.stage}`;
           }
           // Count a forwarded read once, at the caller. Keep inbound failures for diagnosis.
-          const read = tool === "t3_thread_read";
+          const read = tool === "mn_thread_read";
           const inbound = scope?.client?.linked === true;
           if (!handoff && outcome.outcome === "ok" && (!read || inbound)) return;
           const providers = Option.isSome(registry) ? yield* registry.value.getProviders : [];

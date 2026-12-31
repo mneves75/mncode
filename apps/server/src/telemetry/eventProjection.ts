@@ -373,7 +373,7 @@ export function projectEvent(
   const spec = Object.hasOwn(EVENTS, event) ? EVENTS[event] : undefined;
   if (spec === undefined || (spec.fullOnly && tier !== "full")) return undefined;
   // Minimal keeps individual failures only. A queued Full count cannot survive a downgrade.
-  const threadRead = event === "mcp.tool.invoked" && properties.tool === "t3_thread_read";
+  const threadRead = event === "mcp.tool.invoked" && properties.tool === "mn_thread_read";
   if (
     threadRead &&
     tier === "minimal" &&

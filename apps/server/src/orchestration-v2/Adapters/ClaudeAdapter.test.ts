@@ -10706,7 +10706,7 @@ describe("ClaudeAdapter background tasks, wakes, ScheduleWakeup, Monitor, Stop &
   const backgroundWaitCall = (taskIds: ReadonlyArray<string>) =>
     F.assistantToolUse({
       id: "toolu-background-wait-call",
-      name: "mcp__t3-code__t3_background_wait",
+      name: "mcp__mncode__mn_background_wait",
       input: { taskIds },
     });
 
