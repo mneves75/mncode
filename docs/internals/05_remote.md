@@ -1,4 +1,4 @@
-# Remote architecture
+# Remote environments
 
 Each connection joins a client to one environment over HTTP and WebSocket. Direct access, Tailscale,
 SSH, and T3 Connect change how the client reaches the server; they do not introduce a different
@@ -22,9 +22,14 @@ execution model.
 
 ## Peer links
 
-A [peer link](../../apps/server/src/peer/PeerLinks.ts) lets one environment's agents work in another
-by signing in to the target's `/mcp` as an ordinary OAuth client (`t3code-peer-link`). The receiving
-side lists and revokes it in Sharing & access like any other session, and owns its expiry/renewal.
+- [Peer calls](../../apps/server/src/peer/PeerLinks.ts) intersect `T3-Mode-Limit` with the target's grant.
+  Namespace retry keys by caller because callers share one target session.
+- Below Full access, preserve [linkOrigin](../../apps/server/src/mcp/linkOrigin.ts) through forks,
+  children and spawns. Only same-origin threads may be changed. No project, settings, schedule
+  or link changes. Skip setup and layout commands. Refuse launches requiring a layout.
+  Even Full access needs [layout approval](04_environment-auth.md#non-standard-principals).
+- Keep thread relay read-only. Only Full access can mint client pairing on the target.
+  Enforce it there. Keep pairing human-triggered and check every delegated scope for new links.
 
 - **Automatic retries keep their destination.** If a launch reply is lost, the child may already be
   running. A retry with the same request ID must honor the recorded destination even if the load or
@@ -50,34 +55,9 @@ side lists and revokes it in Sharing & access like any other session, and owns i
   [`PeerThreadRelay`](../../apps/server/src/peer/PeerThreadRelay.ts) proxies the same stream format
   read-only so there is no second transcript schema to maintain.
 
-## Hosted web is a client
-
-The hosted web app stores its connection catalog in the browser and connects directly to each
-environment without proxying traffic. A [hosted pairing URL](../../apps/web/src/hostedPairing.ts)
-puts the backend target in the query and the pairing secret in the URL fragment so the secret never
-reaches the hosted origin, then strips it from history.
-
-## Desktop previews tunnel loopback
-
-A desktop webview for a remote environment keeps `localhost` URLs and tunnels loopback connections
-through `/api/preview/tunnel` on the environment's own origin:
-
-- **Fixed SOCKS5 proxy, not PAC.** Chromium ignores PAC scripts for loopback hosts. Use a fixed
-  proxy that routes only loopback through the tunnel (excluding link-local addresses) and never
-  falls back directly—a failed or disabled tunnel must error rather than silently load the
-  reviewer's own localhost.
-- **Media tickets and local-owner check.** Desktop main holds no environment credentials, so the
-  renderer supplies a media ticket per connection (also tracking route switches). Because Chromium
-  cannot authenticate to SOCKS5 and a forwarded port is a plain local port, on Linux and macOS both
-  listeners serve only connections the system attributes to the current OS user (`/proc/net/tcp`
-  on Linux, `lsof` on macOS), and a connection whose owner cannot be read is refused. On Windows
-  the listeners do not check the owner.
-
-## Access and process ownership are separate
-
-- Tailscale supplies an endpoint for normal pairing; auth remains the environment's responsibility.
-- [SSH cleanup](../../packages/ssh/src/tunnel.ts) stops a remote server only if the launcher started
-  it; a server discovered already running must survive client disconnect.
-- Remote servers outlive client releases. Clients negotiate features via advertised capabilities
-  rather than assuming version parity. Process replacement uses the
-  [update protocol](./07_server-updates.md).
+- Hosted pairing keeps the secret in the fragment and strips it from history.
+- Chromium ignores PAC for loopback. Remote previews need fixed SOCKS5, renderer-issued media
+  tickets per connection and no direct fallback. Tunnel loopback only, never link-local.
+  Both listeners must verify the local OS user on Linux and macOS. Windows lacks that check.
+- [SSH cleanup](../../packages/ssh/src/tunnel.ts) stops only servers it launched.
+  Negotiate capabilities across versions. See [updates](07_server-updates.md).

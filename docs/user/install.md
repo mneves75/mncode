@@ -1,10 +1,6 @@
 # Install T3 Code
 
-T3 Code runs coding agents on your computer (or server) and lets you control them from the desktop app, web app, or mobile app. Install T3 Code on the machine where your agents will run first.
-
-## Requirements
-
-You need at least one installed, authenticated coding agent (provider) before starting a thread. You can launch T3 Code first and set up providers from the [Welcome page](./welcome-page.md) or **Settings → Providers**.
+[Download the desktop app](https://t3.codes/download) or install the CLI below on the computer with your code. For local use, choose **Skip for now** at T3 Connect sign-in. On the Welcome page choose **Set up** for one [provider](#providers), install it if needed and sign in. Choose **Start**, open a folder and select [New thread](./thread-sidebar.md#start-a-thread).
 
 ## Command line
 
@@ -38,7 +34,7 @@ If `mn` reports a server is already running, connect with `mn pair` or pass a se
 
 There is no standalone `mn` binary for Intel Macs—use the desktop app, or build a server from source with `vp` ([development runbook](https://github.com/pingdotgg/t3code/blob/main/docs/operations/00_development.md#first-checkout)):
 
-```bash
+```sh
 git clone https://github.com/pingdotgg/t3code
 cd t3code && vp i && vp run build:desktop
 node apps/server/dist/bin.mjs
@@ -105,30 +101,14 @@ Open **Settings → Providers**, select the environment, and enable the provider
 
 ### Provider check timeouts
 
-If a working CLI times out during T3 Code's readiness check, increase its probe deadline (in milliseconds) in the server's environment (or systemd override / `service.env`) and restart:
+If a working CLI times out, set `T3CODE_CODEX_PROBE_TIMEOUT_MS=60000` on the server or in [`service.env`](./background-service.md#configure-the-service-environment) and restart. Replace `CODEX` with `CLAUDE`, `CURSOR` (Grok Build), `ANTIGRAVITY`, `KIRO`, `FX`, `PI`, `MUSE`, `OPENCODE`, `COPILOT` or `ACP_REGISTRY`.
 
 ```bash
 T3CODE_CODEX_PROBE_TIMEOUT_MS=60000 T3CODE_CLAUDE_PROBE_TIMEOUT_MS=60000 mn serve
 ```
 
-| Provider       | Environment variable                   |
-| -------------- | -------------------------------------- |
-| Codex          | `T3CODE_CODEX_PROBE_TIMEOUT_MS`        |
-| Claude         | `T3CODE_CLAUDE_PROBE_TIMEOUT_MS`       |
-| Grok Build     | `T3CODE_CURSOR_PROBE_TIMEOUT_MS`       |
-| Antigravity    | `T3CODE_ANTIGRAVITY_PROBE_TIMEOUT_MS`  |
-| Kiro           | `T3CODE_KIRO_PROBE_TIMEOUT_MS`         |
-| fx             | `T3CODE_FX_PROBE_TIMEOUT_MS`           |
-| Pi             | `T3CODE_PI_PROBE_TIMEOUT_MS`           |
-| Muse Code      | `T3CODE_MUSE_PROBE_TIMEOUT_MS`         |
-| OpenCode       | `T3CODE_OPENCODE_PROBE_TIMEOUT_MS`     |
-| GitHub Copilot | `T3CODE_COPILOT_PROBE_TIMEOUT_MS`      |
-| ACP Registry   | `T3CODE_ACP_REGISTRY_PROBE_TIMEOUT_MS` |
+## Import projects and conversations
 
-## Next steps
+Open **Settings → Projects → Import projects and their threads** on the right environment, or **Settings → About → Welcome page → Open**. Choose **Review all** for Claude Code, Codex and Pi sessions active in the last 30 days. Enable Pi under **Add more agents** first. For your home, Downloads or temp directory, add the folder as a project first.
 
-- [User guide index](./README.md): overview of how T3 Code works.
-- [Working with threads](./thread-sidebar.md): start tasks and organize parallel work.
-- [Permission modes](./permission-modes.md): control when agents ask before acting.
-- [Remote access](./remote-access.md): connect from another device.
-- [Updating T3 Code](./updating.md): keep apps, servers, and providers up to date.
+Repeat for more than 100 conversations or 4 GiB per project. Import skips duplicates and inactive sessions older than 30 days. It also skips sessions over 4 GiB, 100,000 records or 32 MiB of retained history. Imported threads keep the first prompt and recent messages (200 total), omitting attachments and tool activity. For an old T3 database, see [V1 recovery](./updating.md#recover-v1-threads).

@@ -42,9 +42,11 @@ function revealThreadFindMatch(
     readonly listRef: RefObject<LegendListRef | null>;
     readonly readInputs: () => RevealInputs;
     readonly onSettled: (shown: boolean) => void;
+    /** The reveal moved the list; a match already in view scrolls nothing. */
+    readonly onJump: () => void;
   },
 ): void {
-  const { state, listRef, readInputs, onSettled } = context;
+  const { state, listRef, readInputs, onSettled, onJump } = context;
   const {
     matchKey,
     rowIndex,
@@ -119,6 +121,7 @@ function revealThreadFindMatch(
 
         state.positionedEntries = entries;
         state.settledMatch = matchKey;
+        onJump();
         revealAgain();
         onSettled(true);
       });
@@ -176,6 +179,7 @@ function revealThreadFindMatch(
   if (historyLoading) state.pagingPosition = { key: matchKey, entries, top: rect.top - delta };
   if (Math.abs(delta) >= 1 && typeof scroll === "number") {
     list?.scrollToOffset({ offset: scroll + delta, animated: false });
+    onJump();
     requestAnimationFrame(() => {
       if (!stillCurrent()) return;
       if (
@@ -202,6 +206,7 @@ export function useThreadFindNavigation({
   historyControls,
   deferredTurnKey = null,
   onSettled,
+  onJump,
 }: {
   container: HTMLElement | null;
   query: string;
@@ -224,6 +229,7 @@ export function useThreadFindNavigation({
   deferredTurnKey?: string | null;
   /** The list scrolled to the match's row, or `false` when no more history can bring that row. */
   onSettled: (shown: boolean) => void;
+  onJump: () => void;
 }) {
   const matchKey = match ? `${navigationId}:${query}:${match.entryId}:${match.occurrence}` : null;
   const historyLoading = historyControls?.loading ?? false;
@@ -308,6 +314,7 @@ export function useThreadFindNavigation({
       listRef,
       readInputs,
       onSettled,
+      onJump,
     }),
   );
 

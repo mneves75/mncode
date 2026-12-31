@@ -1,10 +1,10 @@
 # Outside agents
 
-Connect external agents (Claude Code or Codex in your terminal, ChatGPT, or any OAuth-capable MCP client) to your T3 Code environment over MCP to read projects/threads, launch and message threads, and monitor events.
+To let another app control T3 Code, run **Use T3 Code in another app (MCP)** from the command palette. For the reverse direction see [MCP servers and skills](./tools.md).
 
-## Quick setup
+**Access covers the environment.** A project ID selects a target without restricting access to it. Don't authorize a client that should only see one project.
 
-Open the command palette (`Cmd/Ctrl+K`) and run **Use T3 Code in another app (MCP)** (or open **Settings → Sharing & access**), pick your app, and follow the prompts.
+Enable [T3 Connect](./remote-access.md) for cloud assistants. Copy **MCP URL** in **Settings → Sharing & access** or run `t3 mcp url` on the host. OAuth needs HTTPS or localhost.
 
 - Cloud assistants (like ChatGPT or Claude) require **T3 Connect** enabled on the environment.
 - To also reach other machines through the same connection, [link them](./remote-access.md#link-another-environment).
@@ -38,6 +38,7 @@ The first time an outside agent connects, approve its sign-in page (via your T3 
 Tools that act as a running T3 thread (`delegate_task`, `create_threads`, `request_secret`, `html_render`, `preview_*`, `device_*`, `mn_worktree_handoff`) only work for agents running **inside** T3 Code.
 
 - Use `mn_thread_launch` + `mn_thread_wait` / `mn_thread_read` to run and follow work.
+- mncode can't wake an outside agent when a run ends. The launch reply tells the agent how to wait for the run and any work it delegated. If you only want the thread started, or want the agent to stop waiting after a set time, say so.
 - If a launch reply is lost, call `mn_thread_list` from the same session with the original `clientRequestId`, project and environment. Use `allProjects: true` for Scratch. An empty list can mean the launch is still in flight. Retrying `mn_thread_launch` can start work if the first request never arrived.
 - Pass `projectId` or `threadId` explicitly (or `allProjects: true` on `mn_thread_list`).
 - **MCP Events (`io.modelcontextprotocol/events`)**: Bots can poll, stream, or subscribe via HTTPS webhooks (up to 1-hour leases; latest 1,000 milestones buffered in memory) for turn, approval, guest, PR watch, and workflow events. For local webhook testing, set `T3CODE_MCP_WEBHOOK_ALLOWED_HOSTS=localhost,127.0.0.1` on the server.

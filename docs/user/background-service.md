@@ -1,7 +1,5 @@
 # Running T3 Code in the background
 
-Run T3 Code as a background user service on Linux, macOS, or Windows so your host stays reachable without keeping a terminal open.
-
 ## Manage the service
 
 Install the `mn` CLI first ([Command line](./install.md#command-line)), then run these commands on the host machine:
@@ -44,7 +42,7 @@ T3CODE_HOST=127.0.0.1
 - `PATH`, `T3CODE_HOME`, `T3_BOOT_SERVICE_UNIT`, and `T3_SERVICE_LAUNCHER_CONTEXT` cannot be overridden here.
 - Run `mn service restart` after editing (and `chmod 600 ~/.t3/service.env` if it holds secrets).
 
-## Platform support
+If an agent is missing, set **Settings → Providers → Command** to its absolute path on the host. After restarting, check `t3 service status` and refresh the provider.
 
 - **Linux**: Requires systemd user services with lingering enabled so T3 Code starts at boot and survives logout.
 - **macOS**: Starts at login, stops at logout. Keep the Mac logged in and awake for unattended access. If agents can't read Desktop/Documents/Downloads, grant Full Disk Access to the `mn` path in `~/Library/LaunchAgents/com.t3tools.t3code.service.plist`. That path stays the same across updates, so the grant carries over; a service installed by an older version moves to it on its next update and needs the grant once more.
@@ -111,7 +109,7 @@ For T3 Connect issues, see [T3 Connect troubleshooting](./t3-connect-troubleshoo
 
 ## Reclaim database space
 
-T3 Code automatically prunes old internal history while keeping conversations. To keep large databases small, turn on **Settings → Labs → Delete old tool calls** on each machine. Once its database passes 1 GiB, T3 Code then permanently deletes tool calls, their output and reasoning that nobody has needed for a while:
+**Settings → Labs → Delete old tool calls** permanently removes older tool details and reasoning above 1 GiB, including inactive subagent output after two days and ordinary thread output after 30. Compaction can shorten older calls after two days. Messages remain. Turn this off on each host to stop deletion. Lost details stay lost and long outputs can still be truncated.
 
 - **Subagents:** after 2 days without activity. The parent thread keeps the prompt and the answer.
 - **Other threads:** after 30 days without activity.

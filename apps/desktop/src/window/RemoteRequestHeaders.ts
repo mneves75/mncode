@@ -78,25 +78,28 @@ function shouldPreserveOriginHeader(policy: MainWindowRequestHeaderPolicy, url: 
   if (policy.devServerOrigin !== undefined && toHttpOrigin(url) === policy.devServerOrigin) {
     return true;
   }
-  return isLoopbackHostname(hostname);
+  return isLoopbackHostname(normalizeHostname(url.hostname));
 }
 
 /**
  * Strips Electron's synthetic `Origin` (`t3code://app`) and `Sec-Fetch-*` headers on outbound
  * main-window requests so origin-checking reverse proxies treat Desktop like native T3 clients.
+ * Requests to the configured OpenConnect relay keep both.
  */
-export function stripDesktopOriginHeaders(
+export function rewriteMainWindowRequestHeaders(
   policy: MainWindowRequestHeaderPolicy,
   details: MainWindowRequestHeaderDetails,
 ): Record<string, string> | undefined {
   if (details.webContentsId !== policy.mainWebContentsId) return undefined;
   if (isSubframe(details)) return undefined;
+
+  const parsedUrl = URL.parse(details.url);
+  if (parsedUrl === null) return undefined;
+
   if (!hasExactDesktopOriginHeader(details.requestHeaders, policy.desktopOrigin)) {
     return undefined;
   }
-
-  const parsedUrl = URL.parse(details.url);
-  if (parsedUrl === null || shouldPreserveOriginHeader(policy, parsedUrl)) {
+  if (shouldPreserveOriginHeader(policy, parsedUrl)) {
     return undefined;
   }
 
@@ -116,7 +119,7 @@ export function installMainWindowRemoteRequestHeaderPolicy(
   session.webRequest.onBeforeSendHeaders(
     { urls: REMOTE_REQUEST_URL_PATTERNS },
     (details, callback) => {
-      const requestHeaders = stripDesktopOriginHeaders(policy, details);
+      const requestHeaders = rewriteMainWindowRequestHeaders(policy, details);
       callback(requestHeaders === undefined ? {} : { requestHeaders });
     },
   );

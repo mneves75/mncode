@@ -570,6 +570,7 @@ export function useCommandPaletteThreadItems(input: {
     },
     leadingMessageValue: leadFor(order, threadSearchQuery),
     now,
+    holdSearchOrder: messageSearch.holdOrder,
     hasLegacyArchivedSearch,
     archivedSearchFailure: partialArchivedFailure
       ? archivedSnapshots.error !== null

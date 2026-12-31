@@ -1,7 +1,5 @@
 # Custom frontends on desktop
 
-Try an agent’s UI changes in your everyday T3 Code window, or use a build of your own fork. Switching frontends reloads the window. Your servers and running agents keep working, and the desktop app keeps its connections and preferences. Save any unsent work first.
-
 > **Only use code you trust.** A custom frontend runs with your desktop permissions. It can read conversations, access connected environments and run commands. That includes changes made later by agents and other contributors. Use custom frontends at your own risk. See the [limits on T3 Tools’ liability](https://t3.codes/terms-of-service#liability).
 
 ## Watch your agent’s edits live
@@ -67,11 +65,13 @@ conflicts you resolved before I reload.
 5. Rebuild the way the user runs their fork. For a build folder, run `vp build` in `apps/web`, or restart `vp build --watch`. The window reloads when the new `index.html` lands. For `vp run dev:web`, restart Vite. The window reconnects on its own.
 6. Report the new tag, the conflicts you resolved and anything left for the user to check.
 
-## Use your existing T3 Connect sign-in
+1. Use a compatible checkout, ideally the release tag matching **About T3 Code**. Follow the [development guide](https://github.com/pingdotgg/t3code/blob/main/docs/operations/00_development.md#first-checkout) and run `vp i`.
+2. For live edits, run `vp run dev:web` from that checkout and copy the **Local** URL. For built files, run `vp build --watch` in `apps/web` and use the absolute path to `apps/web/dist`.
+3. Choose **View → Use Custom Frontend…** (Alt shows the menu on Windows and Linux). Paste the URL or folder, then choose **Trust and Use**. This choice persists.
 
-The desktop app keeps your sign-in when you switch frontends. If your frontend has no T3 Connect settings, it uses the public settings bundled with the desktop app. This works with both `vp run dev:web` and a build folder. You can leave `.env` alone.
+Keep `index.html` at the build root, desktop hash routing and the desktop bridge. Leave `VITE_HTTP_URL` and `VITE_WS_URL` unset. Rebuild against a matching tag after desktop updates.
 
-If your fork configures its own deployment, supply the full set of Clerk and relay settings, and use a desktop build configured for that deployment too. The installed app only allows sign-in scripts from its own Clerk deployment. T3 Code keeps the two deployments separate. Older frontends need a rebuild from a version that supports desktop defaults.
+The frontend inherits the desktop app’s T3 Connect settings by default. For another deployment, set the Clerk publishable key, JWT template and relay URL together. Use a desktop build configured for that deployment or it will block the Clerk sign-in scripts.
 
 ## Connect over Tailscale or a LAN
 
@@ -81,8 +81,8 @@ Paste the server’s root URL, without a path, pairing code or query string. Com
 
 ## Switch back or recover
 
-**View → Restore Bundled Frontend** clears your saved choice. The desktop app owns this menu, so you can use it even if the custom page is blank or stuck.
+At startup, T3 Code silently opens the bundled frontend if the saved server is offline. Starting the server later won't switch the app back. T3 Code also falls back if a saved folder is missing or resolves to a different path.
 
-If the current build disappears, the window reloads when `index.html` returns. You can also choose **Try again** after fixing a failed load. Both the load error page and the app’s crash screen offer **Use bundled frontend** to switch back.
+Check **View** for the saved URL or path and **Saved frontend unavailable**. Start the server or verify the folder, then reselect it under **View → Use Custom Frontend…** and choose **Trust and Use**. For the same server, you can also restart T3 Code once it's online.
 
-If the development server stops, the window keeps the last page it loaded. T3 Code reloads it when the same checkout's server is back. Restarting Vite therefore doesn't drop you back to the bundled frontend. If the saved source is missing or its identity changes at startup, the app also opens with the bundled frontend. The **View** menu still shows the saved source. Once it’s available, reopen **Use Custom Frontend…** and confirm the prefilled value, or restart T3 Code.
+**View → Restore Bundled Frontend** clears your saved choice even if the custom page is blank or stuck.

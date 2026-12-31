@@ -640,6 +640,8 @@ export function filterCommandPaletteGroups(
       /** Threads were left out already, whatever `threadLimit` cuts here. */
       readonly threadsCut: boolean;
     };
+    /** After interaction, only phrases already shown above the other results can stay there. */
+    heldPhraseValues?: ReadonlySet<string> | undefined;
     /** The value of the message item that leads; see `leadFor`. */
     leadingMessageValue?: string | null;
     now?: number;
@@ -830,6 +832,7 @@ export function filterCommandPaletteGroups(
   const phraseItems = messageItems.filter(
     (item) =>
       item.threadContentMatch?.query === currentQuery &&
+      (input.heldPhraseValues === undefined || input.heldPhraseValues.has(item.value)) &&
       isMessagePhraseMatch(item.threadContentMatch.quality),
   );
   const phraseValues = new Set(phraseItems.map((item) => item.value));

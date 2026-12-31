@@ -1,31 +1,14 @@
 # MCP servers and skills
 
-T3 Code can add MCP servers to the agent sessions on an environment and hide skills from its
-agents. Add, edit and remove servers in **Settings → Tools**, or ask an agent to add one: it asks you
-for any key in a private card. Either way, a value marked **Secret** goes to T3 Code's secret store,
-never into settings.json. You can also edit the environment's `<t3-home>/userdata/settings.json`
-(`~/.t3/userdata/settings.json` by default) yourself. T3 Code reads the file as soon as it's saved.
-Agent sessions get the change when they next start.
+In **Settings → Tools**, select the environment and **All projects**. Choose **Add server** for a new configuration or **Found in your agents → Add** to copy an existing one. Both apply to the whole environment. For [one project](#per-project), ask an agent to add the server there.
 
-The mobile app lists each server once for all your environments. Tap one to sign in, change it, or add
-it to more environments. A server's saved secrets stay on the environment that has them, so adding it
-to another one asks for them again.
+Mark credentials **Secret**. Supply keys and sign in again on each host. To connect another app to T3 Code see [Outside agents](./outside-agents.md).
 
-**Found in your agents** lists the servers Claude, Codex, Grok Build, Kiro,
-GitHub Copilot, Antigravity and fx load from their own config files on that environment. **Add** copies one
-into T3 Code's list, so every agent gets it. `${NAME}` references come along; keys and other values
-written into the agent's config don't, so the form asks for them again. T3 Code never changes those
-files. A server that signs in with OAuth needs signing in again in T3 Code.
-
-If the file isn't valid JSON or holds a value T3 Code can't read, T3 Code runs on default settings
-until the file is fixed. The server log says what it couldn't read.
+Command servers normally start on demand. Enable **Start with every session** for file watchers or ports. Codex picks up changes on the next message after background work finishes. For stale tools or startup failures run **Restart agent session** in the command palette.
 
 ## MCP servers
 
-Servers go under `mcpServers`, keyed by name. A name starts with a lowercase letter and uses only
-lowercase letters, digits, `-` and `_`, up to 48 characters. Otherwise the JSON from a server's docs
-works as written. Never put a key or token in this file. Name an environment variable instead, as
-`${NAME}`, `${NAME:-default}` or `${env:NAME}`:
+To edit `~/.t3/userdata/settings.json` on the host, use lowercase names starting with a letter, up to 48 letters, digits, underscores or hyphens. Names `t3-code` and `t3-code-direct` are reserved. Use variable references for secrets. Invalid JSON can reset behavior to defaults until fixed.
 
 ```json
 {
@@ -89,8 +72,11 @@ when it starts. If a connected server exits, the next call starts a new process.
 fails, open the command palette and select **Restart agent session**, or start a new thread.
 
 A server stops soon after the agent that used it disconnects, or after about ten minutes if mncode
-can't tell, and starts again on the next call. Changing or switching off a server stops it in open sessions too;
-restart the agent session to use a changed one.
+can't tell, and starts again on the next call. Changing or switching off a server stops it in open sessions too.
+Codex picks up changes to servers in **Settings → Tools** on your next message in the same thread.
+If the thread has background work, Codex waits until the first new message after that work finishes.
+For other agents, select **Restart agent session** if the change hasn't taken effect.
+
 An OpenCode 2 server set by URL starts command servers itself, with every session, and Codex starts
 them itself when an administrator manages its settings.
 
@@ -121,9 +107,7 @@ can still use it.
 
 ## Per project
 
-Ask an agent to add a server for one project only, or to switch one off there. Select the project
-in **Settings → Tools** to see the servers it adds, edit or remove one, or sign in to or out of it. In the
-file, `projectSettingsOverrides`, keyed by project id, changes these for one project:
+Select a project in **Settings → Tools** to edit, remove or sign in to its existing servers. To add a server manually, use the project ID under `projectSettingsOverrides` in `settings.json`.
 
 ```json
 {
