@@ -21,7 +21,7 @@ public final class T3E2eeCryptoModule: Module {
     Function("randomBytes") { (length: Int) -> String in
       var data = Data(count: max(0, length))
       let status = data.withUnsafeMutableBytes { ptr in
-        SecRandomCopyBytes(kSecRandomDefault, data.count, ptr.baseAddress!)
+        SecRandomCopyBytes(kSecRandomDefault, ptr.count, ptr.baseAddress!)
       }
       guard status == errSecSuccess else { throw T3E2eeCryptoError.invalidInput("randomBytes") }
       return data.base64EncodedString()
