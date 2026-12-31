@@ -155,7 +155,7 @@ export function classifyReachability(
   ) {
     return fail(
       "edge_unreachable",
-      `The T3 Code server could not reach Cloudflare on TCP port ${TUNNEL_EDGE_PORT} (${facts.edgeErrors.join(", ")}).`,
+      `The mncode server could not reach Cloudflare on TCP port ${TUNNEL_EDGE_PORT} (${facts.edgeErrors.join(", ")}).`,
       exitNode
         ? `tailscale set --exit-node=   (or allow outbound ${TUNNEL_EDGE_PORT} on that network)`
         : `Allow outbound TCP and UDP port ${TUNNEL_EDGE_PORT}, or turn off the VPN or firewall that blocks it.`,

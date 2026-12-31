@@ -1717,7 +1717,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
       } satisfies AttemptOutcome;
     }
     if (establishment._tag === "TimedOut") {
-      // A learned direct route needs T3 Connect only to sign in, before its socket opens.
+      // A learned direct route needs OpenConnect only to sign in, before its socket opens.
       const waitedOnConnect =
         preparing === undefined
           ? setupProgress.preparedTarget?._tag === "RelayConnectionTarget"

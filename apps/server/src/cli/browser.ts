@@ -158,7 +158,7 @@ const fontAvailable = Effect.gen(function* () {
 
 const FONT_PACKAGES = ["fontconfig", "fonts-liberation"];
 const SANDBOX_UNVERIFIED =
-  "Could not verify Chrome's sandbox. Try opening a browser tab as the T3 server user.";
+  "Could not verify Chrome's sandbox. Try opening a browser tab as the mncode server user.";
 
 // A profile on disk (even one loaded in a guest) doesn't prove the host permits Chrome's sandbox.
 const checkSandbox = Effect.fn("browserSetup.checkSandbox")(function* (

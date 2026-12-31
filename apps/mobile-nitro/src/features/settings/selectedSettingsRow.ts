@@ -98,6 +98,7 @@ const SETTINGS_ROUTE_ROW_ID: Readonly<
   OverflowPullRequests: "overflow-pullRequests",
   OverflowIssues: "overflow-issues",
   OverflowUsage: "overflow-usage",
+  OverflowBots: "overflow-bots",
 };
 
 /** Non-Settings routes opened inside `SettingsTab` when their primary tab is in overflow. */

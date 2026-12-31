@@ -2350,6 +2350,7 @@ it.live("upload refuses 3xx redirects from a linked peer", () =>
       yield* createThread(
         {
           links: Context.get(linking, PeerLinks.PeerLinks),
+          sql: Context.get(core, SqlClient.SqlClient),
           sink: Context.get(core, EventSink.EventSinkV2),
           orchestrator: Context.get(core, Orchestrator.OrchestratorV2),
           threads: Context.get(core, ThreadManagement.ThreadManagementService),
@@ -2550,6 +2551,7 @@ it.live(
         yield* createThread(
           {
             links: Context.get(linking, PeerLinks.PeerLinks),
+            sql: Context.get(core, SqlClient.SqlClient),
             sink: Context.get(core, EventSink.EventSinkV2),
             orchestrator,
             threads: Context.get(core, ThreadManagement.ThreadManagementService),

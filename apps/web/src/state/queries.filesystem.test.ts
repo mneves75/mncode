@@ -1,4 +1,3 @@
-import * as Atom from "effect/reactivity/Atom";
 import { AuthFilesystemReadScope, type AuthSessionState } from "@t3tools/contracts/auth";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { VcsListRefsResult, VcsRef } from "@t3tools/contracts/git";

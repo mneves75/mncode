@@ -47,9 +47,9 @@ If the error gives a `t3 service restart` command, run it on the host including 
 - mncode's mobile app is not in the App Store or Google Play. Install a new version from the computer you build it on.
 - When a newer version is out, the thread list shows **Update available**, which opens the [install steps](https://mneves75.github.io/mncode/#acesso-remoto). Dismissing it hides that version; **Settings → About** keeps the link.
 
-   ```sh
-   mkdir -m 700 ~/t3-backup && cp ~/.t3/userdata/statev2.sqlite* ~/t3-backup/
-   ```
+  ```sh
+  mkdir -m 700 ~/t3-backup && cp ~/.t3/userdata/statev2.sqlite* ~/t3-backup/
+  ```
 
 - **Version mismatch**: Update whichever side (app or server) the connection notice names.
 - **Failed update**: Retry once; confirm you updated the host machine (not just the client) and that only one server owns the T3 home directory.
@@ -60,10 +60,10 @@ If the error gives a `t3 service restart` command, run it on the host including 
 - **macOS app did not reopen after an update**: Older versions renamed the app when its label or track changed. Open mncode from `/Applications` and re-pin it to the Dock.
 - **Desktop won't start?** If the recovery window reports an incompatible migration history, use the build that last wrote to the database or install a compatible update. Select **Update** if available or **Copy details** for a bug report.
 
-   ```powershell
-   New-Item -ItemType Directory "$HOME\t3-backup" -ErrorAction Stop | Out-Null
-   Copy-Item "$HOME\.t3\userdata\statev2.sqlite*" "$HOME\t3-backup\" -ErrorAction Stop
-   ```
+  ```powershell
+  New-Item -ItemType Directory "$HOME\t3-backup" -ErrorAction Stop | Out-Null
+  Copy-Item "$HOME\.t3\userdata\statev2.sqlite*" "$HOME\t3-backup\" -ErrorAction Stop
+  ```
 
 4. Run the host's update command, typically `t3 update --yes --base-dir ~/.t3`. Use `"$HOME\.t3"` in PowerShell. Keep the correct home and add `--channel nightly` for Nightly. Follow database progress in `userdata/logs/boot-service.log`.
 5. Check `t3 service status --base-dir <home>`. If stopped, disabled or missing, run `t3 service install --base-dir <home>` with the updated CLI. Reconnect SSH once running.
@@ -80,7 +80,7 @@ If a migrated transcript is missing, inspect your backup read-only without point
 sqlite3 -readonly /path/to/recovery-copy/state.sqlite
 ```
 
-```sql
+````sql
 -- List legacy threads
 .headers on
 .mode tabs
@@ -143,3 +143,4 @@ Then follow these steps in order:
      ```
    Replace `~/.t3` / `$HOME\.t3` with your `<T3 home>` so an outside shell's `T3CODE_HOME` cannot redirect the update. Pass `--channel nightly` if this host tracks Nightly, or pass an exact release (`mn update <version> --yes --base-dir <T3 home>`).
 6. **Check and repair the service**: With the updated `mn` CLI and the same `--base-dir`, check `mn service status --base-dir <T3 home>`. If the service is stopped, disabled, or missing (including on Windows after disabling the Task Scheduler task), run `mn service install --base-dir <T3 home>`. Once the service is running again, you can reconnect the T3 Code SSH environments from step 1.
+````

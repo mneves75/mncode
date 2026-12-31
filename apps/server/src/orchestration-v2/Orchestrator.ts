@@ -9741,7 +9741,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         });
         return;
       }
-      if (!explicitLimitResume(recovery, projection.runs)) {
+      if (recovery != null && !explicitLimitResume(recovery, projection.runs)) {
         // A parent may close between scheduling the retry and dispatching it.
         let owner = projection.thread;
         const visited = new Set<ThreadId>();

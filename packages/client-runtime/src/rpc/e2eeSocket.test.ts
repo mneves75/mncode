@@ -577,11 +577,13 @@ describe("createOpenConnectE2eeWebSocketConstructor", () => {
         const resolver = yield* ConnectionResolver.ConnectionResolver.pipe(
           Effect.provide(resolverLayer),
         );
-        const prepared: PreparedConnection = yield* resolver.prepare({
+        const socket = yield* resolver.prepare({
           target,
           profile: Option.none(),
           enabled: true,
         } satisfies ConnectionCatalogEntry);
+        if ("withHeaders" in socket) throw new Error("Expected a relay socket on a ticket");
+        const prepared: PreparedConnection = socket;
         expect(prepared.e2ee).toEqual({
           environmentPublicKey: hostKeys.publicKeyPem.trim(),
           clientDpopThumbprint: "jkt-resolver",

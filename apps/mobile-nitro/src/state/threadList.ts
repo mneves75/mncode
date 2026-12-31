@@ -359,7 +359,8 @@ export function useThreadSearch(
     return () => clearTimeout(timer);
   }, [settleDelayMs, shownKey]);
   const isHeld = heldQuery === visible.query;
-  const isSettled = isHeld || (shownKey !== null && settledKey === shownKey);
+  const isSettled =
+    isHeld || (shownKey !== null && (settledKey === shownKey || visible.query === expandedQuery));
   return {
     matches: visible.matches,
     archivedMatches: visible.archivedMatches ?? NO_MATCHES,
@@ -367,7 +368,7 @@ export function useThreadSearch(
     query: visible.query,
     isPending,
     // Rows on screen stay put while the rest arrive below them.
-    isSettled: isHeld || (shownKey !== null && (settledKey === shownKey || visible.query === expandedQuery)),
+    isSettled,
     holdOrder: shownKey === null || isHeld ? undefined : () => setHeldQuery(visible.query),
     failed,
     hasMore: shownKey !== null && shownKey === searchKey && result.hasMore,

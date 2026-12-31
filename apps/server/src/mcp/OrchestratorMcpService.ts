@@ -3753,7 +3753,7 @@ const make = Effect.gen(function* () {
         const scanWorkspaceBounded = (
           instanceId: ServerProvider["instanceId"],
           targetCwd: string,
-          options?: { readonly fresh?: boolean; readonly modelsOnly?: boolean },
+          options?: { readonly fresh?: boolean; readonly modelLookup?: "list" | "recheck" },
         ) =>
           scanWorkspace(instanceId, targetCwd, options).pipe(
             Effect.timeoutOption(CAPABILITIES_WORKSPACE_SCAN_TIMEOUT),
@@ -4190,7 +4190,9 @@ const make = Effect.gen(function* () {
             const afterSequence = yield* threadManagement.getThreadEventSequence(
               scope.thread.threadId,
             );
-            const initial = yield* readTask(scope, taskId, undefined, false, false).pipe(Effect.result);
+            const initial = yield* readTask(scope, taskId, undefined, false, false).pipe(
+              Effect.result,
+            );
             if (initial._tag === "Success" && isTerminalTaskStatus(initial.success.status)) {
               yield* releaseRemoteLease;
               return;

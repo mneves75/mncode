@@ -4640,6 +4640,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     archivedMatchByKey={archivedSearchMatchByKey}
                     searchQuery={threadSearchQuery}
                     searchMatchQuery={threadSearch.query}
+                    onInteract={threadSearch.holdOrder}
                     onHighlight={highlightHoveredSearchResult}
                     onSelect={selectThreadSearchResult}
                     onContextMenu={handleSearchResultContextMenu}

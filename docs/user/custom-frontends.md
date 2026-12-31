@@ -65,9 +65,9 @@ conflicts you resolved before I reload.
 5. Rebuild the way the user runs their fork. For a build folder, run `vp build` in `apps/web`, or restart `vp build --watch`. The window reloads when the new `index.html` lands. For `vp run dev:web`, restart Vite. The window reconnects on its own.
 6. Report the new tag, the conflicts you resolved and anything left for the user to check.
 
-1. Use a compatible checkout, ideally the release tag matching **About T3 Code**. Follow the [development guide](https://github.com/pingdotgg/t3code/blob/main/docs/operations/00_development.md#first-checkout) and run `vp i`.
-2. For live edits, run `vp run dev:web` from that checkout and copy the **Local** URL. For built files, run `vp build --watch` in `apps/web` and use the absolute path to `apps/web/dist`.
-3. Choose **View → Use Custom Frontend…** (Alt shows the menu on Windows and Linux). Paste the URL or folder, then choose **Trust and Use**. This choice persists.
+7. Use a compatible checkout, ideally the release tag matching **About T3 Code**. Follow the [development guide](https://github.com/pingdotgg/t3code/blob/main/docs/operations/00_development.md#first-checkout) and run `vp i`.
+8. For live edits, run `vp run dev:web` from that checkout and copy the **Local** URL. For built files, run `vp build --watch` in `apps/web` and use the absolute path to `apps/web/dist`.
+9. Choose **View → Use Custom Frontend…** (Alt shows the menu on Windows and Linux). Paste the URL or folder, then choose **Trust and Use**. This choice persists.
 
 Keep `index.html` at the build root, desktop hash routing and the desktop bridge. Leave `VITE_HTTP_URL` and `VITE_WS_URL` unset. Rebuild against a matching tag after desktop updates.
 

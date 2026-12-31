@@ -183,7 +183,9 @@ export function limitRecoveryCommand(
     return {
       type: "thread.metadata.update",
       commandId: CommandId.make(
-        upgradeAutoSnooze ? `limit-arm-resume:${identity}` : `${LIMIT_RECOVERY_ARM_ID_PREFIX}${identity}`,
+        upgradeAutoSnooze
+          ? `limit-arm-resume:${identity}`
+          : `${LIMIT_RECOVERY_ARM_ID_PREFIX}${identity}`,
       ),
       threadId: thread.id,
       limitRecovery: {

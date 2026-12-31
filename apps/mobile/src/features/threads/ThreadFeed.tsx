@@ -11,7 +11,7 @@ import {
   secretRequestPrivacyNote,
 } from "@t3tools/client-runtime/secret-request";
 import { CollapsibleUserMessageBody } from "./CollapsibleUserMessageBody";
-import { T, msg, part, plural, useGT, useLocale, useMessages } from "gt-react-native";
+import { T, msg, useGT, useLocale, useMessages } from "gt-react-native";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import { readAloudController } from "../read-aloud/playback";
@@ -288,11 +288,6 @@ import {
   resolveMarkdownLinkPresentation,
 } from "../../lib/markdownLinks";
 import {
-  type ThreadFeedDisplay,
-  type ThreadFeedEntry,
-  type ThreadFeedLatestRun,
-  type WorkRowCopyCoordinator,
-  type WorkRowCopyRequest,
   createThreadFeedCache,
   createWorkRowCopyCoordinator,
   deriveThreadFeedPresentation,

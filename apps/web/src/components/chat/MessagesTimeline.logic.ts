@@ -819,10 +819,6 @@ export function timelineRowSpanIndices(
   return Array.from({ length: last - first + 1 }, (_, i) => first + i);
 }
 
-function workGroupId(timelineEntryId: string): string {
-  return `work-group:${timelineEntryId}`;
-}
-
 function expandedWorkGroupRow(
   groupId: string,
   createdAt: string,

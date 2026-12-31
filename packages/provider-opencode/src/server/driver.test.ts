@@ -87,17 +87,17 @@ const layer = Layer.mergeAll(
 const create = (
   config: Partial<OpenCodeSettings>,
   http: HttpClient.HttpClient,
-  environment: ResolvedProviderInstanceEnvironment = [],
+  // Isolate from the host's ~/.local/share/opencode/auth.json so local-binary tests never hit Go usage HTTP.
+  environment: ResolvedProviderInstanceEnvironment = [
+    { name: "OPENCODE_AUTH_CONTENT", sensitive: true, value: "{}" },
+    { name: "OPENCODE_API_KEY", sensitive: true, value: "" },
+  ],
 ) =>
   OpenCodeDriver.create({
     instanceId: ProviderInstanceId.make("opencode-test"),
     displayName: undefined,
-    // Isolate from the host's ~/.local/share/opencode/auth.json so local-binary tests never hit Go usage HTTP.
-    environment: [
-      { name: "OPENCODE_AUTH_CONTENT", sensitive: true, value: "{}" },
-      { name: "OPENCODE_API_KEY", sensitive: true, value: "" },
-    ],
-    enabled,
+    environment,
+    enabled: true,
     usageAccess: Effect.succeed(true),
     config: { ...OpenCodeDriver.defaultConfig(), ...config },
   }).pipe(Effect.provideService(HttpClient.HttpClient, http));

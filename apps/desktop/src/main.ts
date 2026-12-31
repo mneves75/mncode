@@ -326,7 +326,6 @@ const layerDesktopRuntime = layerDesktopInstanceLinks.pipe(
   Layer.flatMap((instanceLinksContext) =>
     layerDesktopApplicationRuntime.pipe(
       Layer.provideMerge(Layer.succeedContext(instanceLinksContext)),
-      Layer.provide(DesktopPreReadyPlatform.layerWaylandOutputWatch),
     ),
   ),
   Layer.provideMerge(DesktopPreReadyPlatform.layer),

@@ -9684,7 +9684,6 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           assert.deepEqual(candidate, {
             id: sqlShell.id,
             projectId: sqlShell.projectId,
-            lineage: sqlShell.lineage,
             providerInstanceId: sqlShell.providerInstanceId,
             modelSelection: original.modelSelection,
             lineage: {

@@ -255,28 +255,6 @@ const FETCHED_OBJECTS_BIG_FILE_THRESHOLD = "5m";
 const FETCHED_OBJECTS_PACK_LIMIT = 50;
 const FETCHED_OBJECTS_LOOSE_LIMIT = 6_700;
 
-// The background fetch's `reference-transaction` hook. Its directories come from the environment, so
-// the file never changes: macOS scans every script it has not seen before it lets it run.
-const STATUS_FETCH_HOOK = [
-  "#!/bin/sh",
-  'test "$1" = prepared || exit 0',
-  "read -r _ || exit 0",
-  "cat >/dev/null",
-  "from=${T3CODE_FETCHED_OBJECTS:?} to=${T3CODE_REPOSITORY_OBJECTS:?}",
-  ': > "$from/refs-moved" || exit 1',
-  'cd "$from" || exit 1',
-  // A pack's index goes last: Git reads a pack as soon as it sees the index. A link or
-  // copy, not a rename: Git for Windows may still hold the file open.
-  "for f in pack/pack-*.pack pack/pack-*.rev pack/pack-*.promisor [0-9a-f][0-9a-f]/* pack/pack-*.idx; do",
-  '  test -f "$f" || continue',
-  '  test -e "$to/$f" && continue',
-  '  t="$to/${f%/*}/tmp_t3code_${f##*/}"',
-  '  mkdir -p "$to/${f%/*}" || exit 1',
-  '  ln "$f" "$to/$f" 2>/dev/null || { cp "$f" "$t" && mv "$t" "$to/$f"; } || exit 1',
-  "done",
-  "",
-].join("\n");
-
 const STATUS_UPSTREAM_REFRESH_FAILURE_BASE_COOLDOWN = Duration.seconds(30);
 const STATUS_UPSTREAM_REFRESH_FAILURE_MAX_COOLDOWN = Duration.minutes(15);
 const STATUS_UPSTREAM_REFRESH_CACHE_CAPACITY = 2_048;

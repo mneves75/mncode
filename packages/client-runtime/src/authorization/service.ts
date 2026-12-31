@@ -452,7 +452,7 @@ const makeWithOptions = Effect.fn("RemoteEnvironmentAuthorization.make")(functio
     }
   });
 
-  // The host refused nothing, so direct addresses go on with the saved token. T3 Connect asks the
+  // The host refused nothing, so direct addresses go on with the saved token. OpenConnect asks the
   // relay for a new one, which can name another tunnel.
   const markTunnelFailed = (token: TokenStore.RemoteDpopAccessToken) =>
     tokenLock.withPermits(1)(

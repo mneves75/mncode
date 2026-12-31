@@ -167,27 +167,9 @@ const RepositorySection = memo(function RepositorySection(props: {
           >
             {detail}
           </span>
-          {summary?.isRepository ? (
-            <span className="ml-auto flex shrink-0 items-baseline gap-2 ps-2 font-mono tabular-nums">
-              {summary.pullRequest ? (
-                <span className="font-sans font-normal text-muted-foreground">
-                  #{summary.pullRequest.number}
-                </span>
-              ) : null}
-              {summary.changedFiles > 0 ? (
-                <span
-                  role="group"
-                  aria-label={gt`${{ additions: summary.insertions }} additions, ${{ deletions: summary.deletions }} deletions`}
-                  className="inline-flex items-baseline gap-2"
-                >
-                  <span aria-hidden="true" className="text-diff-addition-foreground">
-                    +{formatDiffTotal(summary.insertions)}
-                  </span>
-                  <span aria-hidden="true" className="text-diff-deletion-foreground">
-                    -{formatDiffTotal(summary.deletions)}
-                  </span>
-                </span>
-              ) : null}
+          {summary?.isRepository && summary.pullRequest ? (
+            <span className="ms-auto shrink-0 font-normal text-muted-foreground">
+              #{summary.pullRequest.number}
             </span>
           ) : null}
         </span>

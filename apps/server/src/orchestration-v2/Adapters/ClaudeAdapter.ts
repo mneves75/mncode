@@ -206,11 +206,7 @@ import {
 } from "@t3tools/contracts/chatAttachment";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
-  isCompactionCommandMessage,
-  parseGoalCommand,
-  OrchestrationV2ProviderGoal,
   TOOL_STOPPED_AWAITING_APPROVAL,
-  isDelegatedAppThread,
   type OrchestrationV2AppThread,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2ExecutionNode,
