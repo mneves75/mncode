@@ -21,11 +21,7 @@ Project skills load from `.gemini/skills`, `.agents/skills` then `.agent/skills`
 
 Supported Gemini models take video directly. Audio requires a compatible runtime and up to 20 MiB per file. Images, documents and audio share 50 MiB per message. Other files pass by path.
 
-- **Project skills**: Loaded in priority order from `.gemini/skills`, `.agents/skills`, then `.agent/skills`.
 - **Global skills**: Loaded from `~/.gemini/config/skills`, `~/.gemini/antigravity-cli/skills` and `~/.agents/skills`. To load only some of the skills in `~/.agents/skills`, list that folder with `exclude` or `include_only` in `~/.gemini/config/skills.json`.
-- **Global rules**: `~/.gemini/AGENTS.md`, `~/.gemini/GEMINI.md` and the rule files in `~/.gemini/config/rules` apply to every Antigravity thread.
-- **Global MCP servers**: Servers in `~/.gemini/config/mcp_config.json` are available in Antigravity threads. A new session gives its profile MCP servers up to 10 seconds to finish starting before the first turn. While that file lists servers, Antigravity does not write titles or commit messages, so T3 Code uses another provider for them when one is ready.
-- **Attachments**: Images go directly to the model; PDFs and text files load as documents; videos and other files pass a saved file path (supported videos go natively to Gemini models). Audio goes directly when your Antigravity version accepts audio input and the file is AAC, FLAC, MP3, M4A or MP4 audio, OGG, WAV, or WebM. Each audio file can be up to 20 MiB, and images, audio, and documents in one message share a 50 MiB limit. Audio that does not meet these limits passes a saved file path.
 
 For native `/goal`, **Stop** interrupts work. Tell Antigravity to drop the goal before starting another task.
 

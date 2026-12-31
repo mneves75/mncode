@@ -16,23 +16,13 @@ curl -fsSL https://t3.codes/install.sh | sh
 irm https://t3.codes/install.ps1 | iex
 ```
 
-Set `T3CODE_CHANNEL=nightly` for nightly builds or `T3CODE_VERSION=<ver>` to pin a version. On macOS and Linux, if the desktop app already set up a newer `t3`, the script keeps it unless you set one of these. To try once without installing, run `npx t3@latest` (requires Node.js; always runs the latest stable release).
+Set `T3CODE_CHANNEL=nightly` for nightly builds or `T3CODE_VERSION=<ver>` to pin a version. On macOS and Linux, if the desktop app already set up a newer `mn`, the script keeps it unless you set one of these. To try once without installing, run `npx t3@latest` (requires Node.js; always runs the latest stable release).
 
-| Task                          | Command                                                                 |
-| ----------------------------- | ----------------------------------------------------------------------- |
-| Start server and open web app | `mn` (or `mn ./my-project`)                                             |
-| Start server without browser  | `mn serve`                                                              |
-| Set up remote access          | `mn up` ([Remote access](./remote-access.md))                           |
-| Run in the background         | `mn service install` ([Background service](./background-service.md))    |
-| Update                        | `mn update`                                                             |
-| Reclaim database space        | `mn doctor` ([Details](./background-service.md#reclaim-database-space)) |
-| Uninstall                     | `mn uninstall`                                                          |
-
-If `mn` reports a server is already running, connect with `mn pair` or pass a separate `--base-dir`. Run `mn --help` for all commands.
+Run `mn` to open the web app, `mn serve` for a headless server or [`mn up`](./remote-access.md) for remote access. If a server already owns this data directory, use `mn pair` to connect. See the [CLI reference](./cli.md).
 
 ### Intel Macs
 
-There is no standalone `mn` binary for Intel Macs—use the desktop app, or build a server from source with `vp` ([development runbook](https://github.com/pingdotgg/t3code/blob/main/docs/operations/00_development.md#first-checkout)):
+Use the [desktop app](https://t3.codes/download). There is no standalone `mn` binary for Intel Macs. To run a server from source, [set up Node and Vite+](https://github.com/mneves75/mncode/blob/main/docs/operations/00_development.md#first-checkout), then run:
 
 ```sh
 git clone https://github.com/pingdotgg/t3code
@@ -61,7 +51,7 @@ If you haven't added the Extras bucket, run `scoop bucket add extras` before ins
 
 ### The `mn` command
 
-The desktop app bundles `mn` and sets it up on first launch (manage anytime under **Settings → About → mn command**). Use **Add to PATH** if needed, then open a new terminal.
+The desktop app bundles `mn` and sets it up on first launch (manage anytime under **Settings → About → t3 command**). Use **Add to PATH** if needed, then open a new terminal.
 
 - **Open a folder in the running desktop app**: Run `mn app` (or `mn app ../my-project`) from a terminal, or drag folders from your file manager onto the desktop sidebar.
 
@@ -78,7 +68,7 @@ Install from the [App Store](https://apps.apple.com/us/app/t3-code-remote-claude
 
 ## Providers
 
-Open **Settings → Providers**, select the environment, and enable the providers you use. Installation and sign-in always happen on the **environment's machine**. The mobile app lists each account once for all your environments: tap one, then an environment, to turn it on, sign in, or change its settings and environment variables. **Add provider** adds another account or provider to the environments you choose. If Codex, Claude or Antigravity is missing on an environment, you can install it there as you sign in. The same page updates a provider that is behind, or shows the command to run when mncode can't update that installation.
+In **Settings → Providers**, select the machine running your agents. Choose **Add provider** for another account. If the service can't find a working CLI, set **Command** to its absolute path on that machine.
 
 | Provider           | Install and authenticate                                                                                                                | Guide                                     |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
@@ -95,17 +85,11 @@ Open **Settings → Providers**, select the environment, and enable the provider
 | **GitHub Copilot** | Install the [Copilot CLI](./providers-copilot.md) (`npm install -g @github/copilot`), then sign in from the Welcome page or Settings.   | [GitHub Copilot](./providers-copilot.md)  |
 | **ACP Registry**   | Add other agents in **Settings → Providers → Add provider → More agents**.                                                              | [ACP](./providers-acp.md)                 |
 
-- **Command**: If a CLI isn't on the server's `PATH` (common with version managers), set **Command** in the provider's settings.
-- **Updates**: Select an outdated provider and click **Update** (supports Homebrew, mise `latest`, npm/pnpm/Yarn/Bun/Volta/Vite+, or the CLI's own updater; update Nix, Chocolatey, or pinned mise installs manually).
 - **Multiple instances**: Add extra provider instances for separate accounts, API keys, or custom endpoints (mark secret env vars as sensitive). To spread new threads and auto-switch on usage limits across several accounts, see [Rotate accounts and auto-switch on usage limits](./composer.md#rotate-accounts-and-auto-switch-on-usage-limits).
 
 ### Provider check timeouts
 
 If a working CLI times out, set `T3CODE_CODEX_PROBE_TIMEOUT_MS=60000` on the server or in [`service.env`](./background-service.md#configure-the-service-environment) and restart. Replace `CODEX` with `CLAUDE`, `CURSOR` (Grok Build), `ANTIGRAVITY`, `KIRO`, `FX`, `PI`, `MUSE`, `OPENCODE`, `COPILOT` or `ACP_REGISTRY`.
-
-```bash
-T3CODE_CODEX_PROBE_TIMEOUT_MS=60000 T3CODE_CLAUDE_PROBE_TIMEOUT_MS=60000 mn serve
-```
 
 ## Import projects and conversations
 

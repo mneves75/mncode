@@ -34,7 +34,7 @@ T3 Code has 3 key app surfaces: **web**, **desktop**, and **mobile**.
 
 I like ambitious ideas, simple systems, and software that feels obvious. Do not preserve complexity just because it already exists. Do not introduce machinery because it looks architecturally impressive. Understand the real constraint, then fight for the smallest model that makes the correct behavior unsurprising.
 
-Channel both "measure twice, cut once" and "yagni". Fight scope creep. Honor the dev's intent in both a minimal and realistic fashion.
+Channel both "measure twice, cut once" and "yagni". Fight scope creep. Try to honor the dev's intent in both a minimal and realistic fashion.
 
 The rest of this document is meant to help you navigate the codebase and make changes effectively. Think of these instructions less as "hard rules", more as "good defaults". The developer's preferences should be able to override anything here.
 
@@ -71,26 +71,12 @@ Use your judgment on defaults. If the developer's request conflicts with a rule 
 
 The most common defect here is fixing only the path you tested.
 
-- **Entry points.** Chat view, Settings, command palette, and keybindings. Fixing one is not fixing the feature.
-- **Clients.** Web, desktop (Electron shell/IPC), `apps/mobile` (React Native, shipping today) and `apps/mobile-nitro` (Nitro UI, the future mobile client). Every feature or user-visible change ships on all of them in the same PR; a follow-up, "deferred" or "separate PR" is never a reason to skip one, only the reasons in [18_client-parity.md](docs/internals/18_client-parity.md) are (platform-bound work, or a client that lacks the changed feature, never for a new feature). Core-command keyboard shortcuts belong on both mobile clients (iPad hardware keyboards).
-- **Shared logic.** Non-rendering logic goes in `packages/client-runtime`, never a new copy in an app, even if only one client uses it today. Before fixing such logic in one app, search the other apps and `client-runtime` for a copy and fix every copy, or replace them with the shared version.
-- **Providers.** Every provider adapter needs a decision, even if the decision is "not supported here".
-- **Agents.** Capabilities a user triggers are service methods reachable by MCP tools and scheduled tasks, not inline handler code. A new field on a user command reaches the matching MCP tool's input too.
-- **Contracts.** Wire changes go in `packages/contracts` so server, web, mobile, and desktop follow.
-- **Reverse states.** Every way in needs a way out and a way to see it (snooze/unsnooze, close/reopen). A one-way door is a bug.
-- **Connection modes.** Local, remote/relay, and tunnel; multi-device and multi-environment.
-- **Languages.** Translate user-facing copy in `apps/{web,mobile}/src/i18n/translations` (`vp run i18n:generate` / `vp run i18n:check`) and `apps/marketing/src/i18n`. See [14_i18n.md](docs/internals/14_i18n.md).
-- **Docs.** Check whether the change makes existing guidance inaccurate. Follow [Documentation](#documentation).
-
-## Dev servers and test data
-
-See [00_development.md](docs/operations/00_development.md) for setup, ports, seeding (`vp run migrate-dev-db`), and [reusable dev auth](docs/operations/00_development.md#reusable-dev-credential). Agent-specific rules:
-
-- **Worktree setup:** Wait while `.t3/setup-running` names a live PID; do not run `vp i` concurrently. If no `.t3/setup-*` marker exists, run `vp i` yourself.
-- **Process lifecycle:** Start dev servers, Metro, and builds from your own shell so they exit with your session—never detach with `systemd-run`, `nohup`, `setsid`, or `tmux` unless asked. Stop background tasks with your harness's own stop (`vp` does not forward SIGTERM to child Vite/server processes).
-- **Sharing (`vp run dev --share`):** Wait for `pairingUrl:` and hand the full URL to the user. Never wire `tailscale serve` by hand, open the URL yourself, or consume the user's one-time pairing link. Mint another with `node apps/server/src/bin.ts pair` if needed.
-- **Test data:** Always copy in (never symlink) and refresh `statev2.sqlite`, not `state.sqlite`. Bring `secrets` / `settings.json` only if the flow under test needs them.
-- **Extra checkouts:** Put `git worktree add` next to this worktree, not in `/tmp`, and remove it when done.
+- Ship user-visible changes together on web, desktop (Electron wraps web), `apps/mobile` and `apps/mobile-nitro`. Follow [client parity](docs/internals/18_client-parity.md). Only platform-specific work or a missing existing feature excuses an omission. Never defer a client on a new feature. Core shortcuts include iPad hardware keyboards on both mobile clients.
+- Check chat, Settings, command palette and keybindings. Every way in needs a way out and a way to see it (snooze, find snoozed threads, unsnooze). Check local, remote, relay and tunnel use across devices and environments.
+- Decide support for each [provider adapter](docs/internals/03_providers.md). Gate behavior on capabilities and keep accounts separate by provider instance.
+- Put non-rendering client logic in `packages/client-runtime` even for one client. Search the runtime and every app for copies and fix them together.
+- Add each command field to both the wire schema in `packages/contracts` and the matching MCP input. Expose user commands through a shared service reachable by MCP and scheduled tasks.
+- [Translate UI changes](docs/internals/14_i18n.md). Run `vp run i18n:generate` in each affected app (`apps/web`, `apps/desktop`, or `apps/mobile` for both mobile clients). Translate the catalogs and run `vp run i18n:check` at the root. Marketing uses `apps/marketing/src/i18n`.
 
 ## Team workflows
 
@@ -98,81 +84,7 @@ For requested multi-model work in mncode, see [mncode-team](.agents/skills/mncod
 
 With [delegation balancing](docs/user/remote-access.md#balance-delegated-tasks) enabled, omitting the environment can send work to a linked machine. A linked child uses that machine's project root or starts an isolated checkout from its default branch. Verify the base commit before relying on its results.
 
-## Verifying
-
-- Before you push, run `vp run check:changed`. **Do not run repo-wide checks** (`vp run -r test`) unless asked—CI owns the full suite.
-- Iterate with `vp test run <files>` (add `-t "<name>"` for large files) and `vp run check <paths>` (format, lint, type errors and the Effect rules in one pass; without paths it checks the whole workspace, which takes about a minute and 12 GB of RAM). Plain `vp lint` and `vp check` fail with an unknown `effecttsgo` plugin: only this script loads the Effect build of Oxlint. Run `node -e` snippets from the owning package (`effect` does not resolve from repo root).
-- Proof of a fix is not automatically a permanent test: commit a new test only when it clears the keep bar in [15_testing.md](docs/internals/15_testing.md) (zero new tests is valid, and almost never add a new standalone test file for a single bug fix). Follow [15_testing.md](docs/internals/15_testing.md) for draining async work (no sleeps/polling), web browser tests (`await using screen = await render(...)`), and real-app [Scenarios](docs/internals/15_testing.md#scenarios) (`vp run scenarios:prove`).
-- Give user-visible frontend changes one integrated pass in a real client: `test-t3-app` for web, `test-t3-mobile` for mobile (primary agent only; subagents do not launch dev servers). Inspect the rendered result and walk the flow as a user using the feature—checking layout, visual hierarchy, and ergonomics—and fix anything rough until you are satisfied before handing back. Use the free `Replay (dev)` provider unless the change depends on a real provider (then pick its cheapest model, e.g. Haiku or Luna). On mobile, run `vp run mobile:install <ios|android> [device-id]` before Metro rather than rebuilding from scratch.
-
 Local `mn_thread_read` overviews target 16,000 bytes. For omitted text, request the specific `itemId` and pass each `nextTextOffset` back as `textOffset` until null. Single-item reads and linked peers target 30,000 bytes. Preserve the peer allowance so remote delegation can retrieve aligned 20,000-character chunks.
-
-## Evals
-
-`evals/` checks how real models behave with T3 Code's model-facing text: agent instructions, MCP tool descriptions and schemas, and generated titles. Before changing that text, read [evals/README.md](evals/README.md) and run the evals it names. When fixing a model behavior bug, add a case that fails before the fix.
-
-## Pull requests
-
-- Never make a PR unless the developer explicitly asks you to do so.
-- `origin` is not always GitHub. Check `git remote get-url origin` before your first forge command and use that forge's CLI and skill. See [Forge mirror](docs/operations/00_development.md#forge-mirror-optional).
-- Conventional commit titles, plain language: `fix(web): new threads no longer spike CPU`.
-- Body: the problem in a sentence or two, then how you fixed it. In Verification, list your proof (including ephemeral repro output or captures); `Tests kept: none` is normal when a fix does not clear the keep bar. End with the model and harness that did the work.
-- UI changes need before/after images; motion or timing needs a short video. Upload PR evidence to GitHub—never commit PR-only screenshots or assets.
-- One request is one PR. Split only when asked. Outside contributions follow [CONTRIBUTING.md](CONTRIBUTING.md#one-problem).
-- When babysitting: call `watch_pull_request` and end your turn. Do not poll or sleep. Verify each bot finding against the source, fix real ones, dismiss false positives with a written reason. Stay quiet when nothing is new; stop when bots are green on the latest commit.
-
-## Documentation
-
-Most code changes do not need an internal documentation change. Agents can read the code.
-
-- `docs/internals/` is for architectural decisions and their reasons, constraints that span components, and implementation traps that are hard to discover from the source. Before adding a paragraph, ask what a maintainer would get wrong without it. If reading the relevant code answers the question, leave it out.
-- Do not document every feature, enumerate fields, methods, constants, timeouts, or migration numbers, narrate control flow, maintain file catalogs, or append PR summaries. Anything that can drift will drift; types, tests, and code already record the implementation. The glossary defines shared vocabulary; it is not a feature index.
-- A local reason the code can't show goes in a short nearby code comment. Use an internal doc when the reasoning crosses boundaries or needs context the code cannot carry well. Link to the relevant source instead of copying it.
-- When a documented decision or constraint changes, rewrite or remove the affected text. Do not append another account of the new behavior. A new internal page needs a distinct, durable reason to exist.
-- `docs/user/` helps users accomplish tasks in the shipped product's voice, without implementation details or contributor tooling. Focus on what a feature does, how to start, and anything unintuitive—not descriptions of buttons, layouts, or UI tweaks.
-- `docs/operations/` holds maintainer setup, release, and debugging runbooks. Keep end-user server instructions in `docs/user/`.
-
-## Releases
-
-Every mncode release also updates the public site, <https://mneves75.github.io/mncode/>, and its Novidades / What's new, in both languages. The release is not done until the live site shows it. See [mncode site](docs/operations/03_release.md#mncode-site).
-
-## Plans and work artifacts
-
-- Do not commit implementation plans, research notes, or agent scratch files (keep temporary material outside the worktree).
-- Track active maintainer work in its GitHub issue or project item; external proposals belong in Ideas discussions. A merged PR is the implementation record.
-
-## Where code lives
-
-- `apps/server` - WebSocket, event-sourced orchestration (`Orchestrator` → `EventSink` → `EffectWorker`), providers, checkpointing, mncode Agent Control Plane (`apps/server/src/controlPlane/`, `mcpGovernance/`, `memory/`, `stretchBudgets/`, `attention/`, `agentProfiles/`, `mcp/toolkits/controlPlane/`), and mncode Bots (`apps/server/src/bots/` including `Mncode017`–`Mncode019` automation/channel/room/work/compaction tables, `apps/server/src/bots/http.ts`, `apps/server/src/cli/bot.ts` for `mn bot`, and `apps/server/src/mcp/toolkits/bots/`), plus headless packaging under `deploy/docker/` and `deploy/systemd/`. Fork-only SQLite migrations MUST live in `mncode_migrations` (`apps/server/src/persistence/MncodeMigrations.ts`; take the next ID after its last entry), never in `effect_sql_migrations` (keeps upstream IDs `122+` collision-free). Read [02_effect-services.md](docs/internals/02_effect-services.md) and `.repos/effect/LLMS.md`.
-- `apps/web` - React/Vite UI. `apps/desktop` wraps it; `apps/mobile` is React Native; `apps/mobile-nitro` is the Nitro UI mobile client that will supersede it (including Bots parity under `src/features/bots/` and `src/state/bots.ts`); `apps/marketing` is the site.
-- `packages/contracts` - Effect/Schema wire contracts plus small derived helpers. No heavy runtime logic.
-- `packages/shared` - shared runtime utils, subpath exports, no barrel (including `src/productIdentity.ts` for neutral `app.mncode*` platform IDs and `MNCODE_*` → `T3CODE_*` env aliases; any workspace import in `apps/desktop/src/boot.ts` must stay bundled via `alwaysBundle` in `apps/desktop/vite.config.ts` because packaged `app.asar` omits workspace deps).
-- `packages/client-runtime` - client connection and domain state shared by web and mobile (including `@t3tools/client-runtime/state/bots` and OpenConnect `t3-rpc-v2` blind-E2EE client transport in `src/rpc/e2eeSocket.ts`).
-- `infra/openconnect` - 100% Cloudflare-native open-source relay & auth Worker (`AuthCore`, `UserVaultDO`, Hibernatable WS `EnvironmentEdgeDO`, `SpliceRelayDO`, `ConnectorHostDO`, D1 index `migrations/d1/0001_global_index.sql` through `0004_environment_presence_cache.sql`), replacing Clerk across web, desktop, and mobile.
-- `.repos/` - vendored read-only references. Never edit or import from them (`vpr sync:repos` updates them; if sparse-checked-out, read via `git show origin/main:.repos/<path>`).
-
-### Internal docs by area
-
-Read the matching doc before changing code in that area; code review enforces them.
-
-| Area                                       | Read first                                                                                                                                                                                        |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Architecture & orchestration               | [00_glossary.md](docs/internals/00_glossary.md), [01_architecture.md](docs/internals/01_architecture.md)                                                                                          |
-| Server Effect services & errors            | [02_effect-services.md](docs/internals/02_effect-services.md)                                                                                                                                     |
-| Providers & ACP                            | [03_providers.md](docs/internals/03_providers.md)                                                                                                                                                 |
-| Auth, MCP, guest links, assets, security   | [04_environment-auth.md](docs/internals/04_environment-auth.md), [SECURITY.md](SECURITY.md)                                                                                                       |
-| Remote routes, peer links, previews        | [05_remote.md](docs/internals/05_remote.md)                                                                                                                                                       |
-| T3 Connect & relay                         | [06_t3-connect.md](docs/internals/06_t3-connect.md)                                                                                                                                               |
-| Server updates & crash recovery            | [07_server-updates.md](docs/internals/07_server-updates.md)                                                                                                                                       |
-| Telemetry & analytics                      | [08_product-analytics.md](docs/internals/08_product-analytics.md)                                                                                                                                 |
-| Client connection & sync runtime           | [09_connection-runtime.md](docs/internals/09_connection-runtime.md)                                                                                                                               |
-| Web UI primitives, styles & React Compiler | [10_web-ui.md](docs/internals/10_web-ui.md)                                                                                                                                                       |
-| Mobile layout, navigation & dev lifecycle  | [11_mobile-layout.md](docs/internals/11_mobile-layout.md), [12_mobile-navigation.md](docs/internals/12_mobile-navigation.md), [13_mobile-development.md](docs/internals/13_mobile-development.md) |
-| Translations & UI copy                     | [14_i18n.md](docs/internals/14_i18n.md)                                                                                                                                                           |
-| Writing & reviewing tests                  | [15_testing.md](docs/internals/15_testing.md)                                                                                                                                                     |
-| Wire budgets, server metrics & perf        | [16_performance-regressions.md](docs/internals/16_performance-regressions.md)                                                                                                                     |
-| Repo & package scripts                     | [17_scripts.md](docs/internals/17_scripts.md)                                                                                                                                                     |
-| Client parity across web and mobile        | [18_client-parity.md](docs/internals/18_client-parity.md)                                                                                                                                         |
 
 ## Taste
 
@@ -205,3 +117,40 @@ Correct outdated guidance in place. Most changes need no new docs.
 
 - Keep `docs/internals/` for durable decisions, cross-component constraints and traps the code can't explain. Link to source. Skip field lists, control flow, file catalogs and PR summaries. Comment only on a constraint the code cannot show (1–4 lines).
 - `docs/user/` helps users accomplish tasks. Maintainer runbooks belong in `docs/operations/`. Track work in issues or project items. Keep plans, research and scratch files outside the worktree.
+
+## Releases
+
+Every mncode release also updates the public site, <https://mneves75.github.io/mncode/>, and its Novidades / What's new, in both languages. The release is not done until the live site shows it. See [mncode site](docs/operations/03_release.md#mncode-site).
+
+## Where code lives
+
+- `apps/server` - WebSocket, event-sourced orchestration (`Orchestrator` → `EventSink` → `EffectWorker`), providers, checkpointing, mncode Agent Control Plane (`apps/server/src/controlPlane/`, `mcpGovernance/`, `memory/`, `stretchBudgets/`, `attention/`, `agentProfiles/`, `mcp/toolkits/controlPlane/`), and mncode Bots (`apps/server/src/bots/` including `Mncode017`–`Mncode019` automation/channel/room/work/compaction tables, `apps/server/src/bots/http.ts`, `apps/server/src/cli/bot.ts` for `mn bot`, and `apps/server/src/mcp/toolkits/bots/`), plus headless packaging under `deploy/docker/` and `deploy/systemd/`. Fork-only SQLite migrations MUST live in `mncode_migrations` (`apps/server/src/persistence/MncodeMigrations.ts`; take the next ID after its last entry), never in `effect_sql_migrations` (keeps upstream IDs `122+` collision-free). Read [02_effect-services.md](docs/internals/02_effect-services.md) and `.repos/effect/LLMS.md`.
+- `apps/web` - React/Vite UI. `apps/desktop` wraps it; `apps/mobile` is React Native; `apps/mobile-nitro` is the Nitro UI mobile client that will supersede it (including Bots parity under `src/features/bots/` and `src/state/bots.ts`); `apps/marketing` is the site.
+- `packages/contracts` - Effect/Schema wire contracts plus small derived helpers. No heavy runtime logic.
+- `packages/shared` - shared runtime utils, subpath exports, no barrel (including `src/productIdentity.ts` for neutral `app.mncode*` platform IDs and `MNCODE_*` → `T3CODE_*` env aliases; any workspace import in `apps/desktop/src/boot.ts` must stay bundled via `alwaysBundle` in `apps/desktop/vite.config.ts` because packaged `app.asar` omits workspace deps).
+- `packages/client-runtime` - client connection and domain state shared by web and mobile (including `@t3tools/client-runtime/state/bots` and OpenConnect `t3-rpc-v2` blind-E2EE client transport in `src/rpc/e2eeSocket.ts`).
+- `infra/openconnect` - 100% Cloudflare-native open-source relay & auth Worker (`AuthCore`, `UserVaultDO`, Hibernatable WS `EnvironmentEdgeDO`, `SpliceRelayDO`, `ConnectorHostDO`, D1 index `migrations/d1/0001_global_index.sql` through `0004_environment_presence_cache.sql`), replacing Clerk across web, desktop, and mobile.
+- `.repos/` - vendored read-only references. Never edit or import from them (`vpr sync:repos` updates them; if sparse-checked-out, read via `git show origin/main:.repos/<path>`).
+
+### Internal docs by area
+
+Read the matching doc before changing code in that area; code review enforces them.
+
+| Area                                       | Read first                                                                                  |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| Architecture & orchestration               | [01_architecture.md](docs/internals/01_architecture.md)                                     |
+| Server Effect services & errors            | [02_effect-services.md](docs/internals/02_effect-services.md)                               |
+| Providers & ACP                            | [03_providers.md](docs/internals/03_providers.md)                                           |
+| Auth, MCP, guest links, assets, security   | [04_environment-auth.md](docs/internals/04_environment-auth.md), [SECURITY.md](SECURITY.md) |
+| Remote routes, peer links, previews        | [05_remote.md](docs/internals/05_remote.md)                                                 |
+| T3 Connect & relay                         | [06_t3-connect.md](docs/internals/06_t3-connect.md)                                         |
+| Server updates & crash recovery            | [07_server-updates.md](docs/internals/07_server-updates.md)                                 |
+| Telemetry & analytics                      | [08_product-analytics.md](docs/internals/08_product-analytics.md)                           |
+| Client connection & sync runtime           | [09_connection-runtime.md](docs/internals/09_connection-runtime.md)                         |
+| Web UI primitives, styles & React Compiler | [10_web-ui.md](docs/internals/10_web-ui.md)                                                 |
+| Mobile layout, navigation & development    | [11_mobile-layout.md](docs/internals/11_mobile-layout.md)                                   |
+| Translations & UI copy                     | [14_i18n.md](docs/internals/14_i18n.md)                                                     |
+| Writing & reviewing tests                  | [15_testing.md](docs/internals/15_testing.md)                                               |
+| Wire budgets, server metrics & perf        | [16_performance-regressions.md](docs/internals/16_performance-regressions.md)               |
+| Repo & package scripts                     | [17_scripts.md](docs/internals/17_scripts.md)                                               |
+| Client parity across web and mobile        | [18_client-parity.md](docs/internals/18_client-parity.md)                                   |

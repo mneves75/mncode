@@ -1,7 +1,5 @@
 # Testing
 
-Rules for writing tests, and for asking for them in review.
-
 For restart checks, match each `provider-runtime.continue` effect’s `sourceRunId` to the run’s `restartContinuationOfRunId` in the same thread. Count missing matches separately. A successful effect can still lead to a failed run. For network discovery, supply the cloud metadata result in service fixtures so the runner’s network cannot change the scenario.
 
 ## What to test
