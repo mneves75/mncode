@@ -2,6 +2,10 @@
 
 All notable changes to **mncode** are documented in this file.
 
+## [Unreleased]
+
+- **mncode 2.6.7 for iPhone and iPad:** brings the iOS app level with `.121`. It adds shell code blocks you can run from a chat, the OpenKodo provider, a page per machine in Environments and clearer errors when an action fails. It keeps the steadier buttons and Undo notice from PR #50.
+
 ## [0.1.18-pr.16076.121] - 2026-12-30
 
 - **[Balance delegated tasks](docs/user/remote-access.md#balance-delegated-tasks)** across linked machines that already have the same repository. Choose `auto` for one delegation or enable balancing under pressure in Maintenance. Specify the current machine to keep work on your local checkout.
