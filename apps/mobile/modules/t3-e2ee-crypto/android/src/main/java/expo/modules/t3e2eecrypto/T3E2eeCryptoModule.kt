@@ -38,6 +38,7 @@ class T3E2eeCryptoModule : Module() {
   }
 
   private fun decode(b64: String): ByteArray = Base64.decode(b64, Base64.NO_WRAP)
+
   private fun encode(bytes: ByteArray): String = Base64.encodeToString(bytes, Base64.NO_WRAP)
 
   private fun fixed32(value: BigInteger): ByteArray {
@@ -50,8 +51,11 @@ class T3E2eeCryptoModule : Module() {
   }
 
   private fun toEcPrivateKey(raw: ByteArray): ECPrivateKey =
-    KeyFactory.getInstance("EC").generatePrivate(ECPrivateKeySpec(BigInteger(1, raw), p256Spec)) as ECPrivateKey
+    KeyFactory
+      .getInstance("EC")
+      .generatePrivate(ECPrivateKeySpec(BigInteger(1, raw), p256Spec)) as ECPrivateKey
 
+  @Suppress("LongMethod") // A flat list of the module's functions.
   override fun definition() = ModuleDefinition {
     Name("T3E2eeCrypto")
 
@@ -81,7 +85,10 @@ class T3E2eeCryptoModule : Module() {
       require(point.size == 65 && point[0] == 0x04.toByte()) { "Invalid P-256 public key" }
       val pub = KeyFactory.getInstance("EC").generatePublic(
         ECPublicKeySpec(
-          ECPoint(BigInteger(1, point.copyOfRange(1, 33)), BigInteger(1, point.copyOfRange(33, 65))),
+          ECPoint(
+            BigInteger(1, point.copyOfRange(1, 33)),
+            BigInteger(1, point.copyOfRange(33, 65)),
+          ),
           p256Spec,
         ),
       )
@@ -118,22 +125,41 @@ class T3E2eeCryptoModule : Module() {
       encode(out)
     }
 
-    Function("aes256GcmEncrypt") { keyB64: String, nonceB64: String, aadB64: String, plaintextB64: String ->
+    Function("aes256GcmEncrypt") {
+        keyB64: String,
+        nonceB64: String,
+        aadB64: String,
+        plaintextB64: String
+      ->
       val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-      cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(decode(keyB64), "AES"), GCMParameterSpec(128, decode(nonceB64)))
+      cipher.init(
+        Cipher.ENCRYPT_MODE,
+        SecretKeySpec(decode(keyB64), "AES"),
+        GCMParameterSpec(128, decode(nonceB64))
+      )
       cipher.updateAAD(decode(aadB64))
       encode(cipher.doFinal(decode(plaintextB64)))
     }
 
-    Function("aes256GcmDecrypt") { keyB64: String, nonceB64: String, aadB64: String, ciphertextB64: String ->
+    Function("aes256GcmDecrypt") {
+        keyB64: String,
+        nonceB64: String,
+        aadB64: String,
+        ciphertextB64: String
+      ->
       val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-      cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(decode(keyB64), "AES"), GCMParameterSpec(128, decode(nonceB64)))
+      cipher.init(
+        Cipher.DECRYPT_MODE,
+        SecretKeySpec(decode(keyB64), "AES"),
+        GCMParameterSpec(128, decode(nonceB64))
+      )
       cipher.updateAAD(decode(aadB64))
       encode(cipher.doFinal(decode(ciphertextB64)))
     }
 
     Function("verifyEd25519Spki") { spkiB64: String, sigB64: String, messageB64: String ->
-      val pub = KeyFactory.getInstance("Ed25519").generatePublic(X509EncodedKeySpec(decode(spkiB64)))
+      val pub =
+        KeyFactory.getInstance("Ed25519").generatePublic(X509EncodedKeySpec(decode(spkiB64)))
       val verifier = Signature.getInstance("Ed25519")
       verifier.initVerify(pub)
       verifier.update(decode(messageB64))
