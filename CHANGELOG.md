@@ -9,7 +9,7 @@ All notable changes to **mncode** are documented in this file.
 Includes everything T3 Code changed up to `48bdf819261`.
 
 - **Large repositories:** saving a checkpoint no longer spends seconds checking ignored files, and moving a thread to another machine packs many small files faster.
-- **Long chats:** very long replies use less server memory while they stream. Finding text again in the same thread, showing tool updates and opening the model picker take less work.
+- **Long chats:** very long replies take less work for the server while they stream. Finding text again in the same thread, showing tool updates and opening the model picker take less work.
 - **Skills during a turn:** stop the current turn to send a queued skill right away.
 - **Command palette:** copy the highlighted thread without opening it. Search results stay in place once you touch them.
 - **Find in a chat:** the list holds still while a reply streams, offers **Scroll to end**, and follows the reply again when you close Find.
