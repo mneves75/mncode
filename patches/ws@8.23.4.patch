@@ -121,7 +121,7 @@ index cb56144..1b42d8d 100644
 +  let availOut;
 +
 +  do {
-+    const chunk = Buffer.allocUnsafe(zlib.Z_DEFAULT_CHUNK);
++    const chunk = Buffer.allocUnsafeSlow(zlib.Z_DEFAULT_CHUNK);
 +
 +    stream._handle.writeSync(
 +      zlib.Z_SYNC_FLUSH,
@@ -141,8 +141,8 @@ index cb56144..1b42d8d 100644
 +    totalLength += chunk.length - availOut;
 +  } while (availOut === 0);
 +
-+  // Copied so that a queued small frame does not retain a whole chunk.
-+  return { data: Buffer.concat(chunks, totalLength), ended: availIn > 0 };
++  // Copied outside Buffer's shared pool: a small slice would keep a whole 64 KiB pool alive.
++  return { data: bufferUtil.concatSlow(chunks, totalLength), ended: availIn > 0 };
 +}
 +
  /**
