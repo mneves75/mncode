@@ -17,6 +17,7 @@ Includes everything T3 Code changed up to `48bdf819261`.
 - **Phones and tablets:** add, edit and remove your own themes, stop a thread's dev server from the terminal menu, and reconnect over the local network while the internet is down. Several crashes on iPhone, iPad and Android are fixed.
 - **Usage limits:** threads that wait for a limit to reset no longer get stuck or retry when they should not.
 - **Antigravity:** its threads share one process, so several open at once use less memory.
+- **Connections:** a malformed compressed message can no longer crash the server, and one over the size limit stops using CPU right away.
 - **mncode 2.6.8 for iPhone and iPad** carries the same changes.
 - **mncode 2.6.7 for iPhone and iPad:** brings the iOS app level with `.121`. It adds shell code blocks you can run from a chat, the OpenKodo provider, a page per machine in Environments and clearer errors when an action fails. It keeps the steadier buttons and Undo notice from PR #50.
 
