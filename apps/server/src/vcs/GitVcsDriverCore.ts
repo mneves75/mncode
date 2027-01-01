@@ -122,6 +122,7 @@ function filterPrivateCheckpointRefs(stdout: string): string {
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000;
+const GIT_TIMEOUT_DETAIL = "Git command timed out.";
 /** T3's record of the branch, named as on the host, that a branch was cut from. */
 const branchBaseConfigKey = (branch: string) => `branch.${branch}.t3-merge-base`;
 /**
@@ -2232,7 +2233,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
             () =>
               new GitCommandError({
                 ...gitCommandContext(commandInput),
-                detail: "Git command timed out.",
+                detail: GIT_TIMEOUT_DETAIL,
               }),
           ),
         ),
@@ -3055,6 +3056,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     // from another Git process's. So the download goes to a directory only this fetch writes to,
     // named like Git's own quarantine so `git gc` prunes one a crash left. Refs must not point at
     // objects the repository does not hold yet.
+    let keepPrivateObjects = false;
     const isolatedFetch = Effect.acquireUseRelease(
       fileSystem.makeTempDirectory({ directory: objectsPath, prefix: "tmp_objdir-t3code-" }),
       Effect.fnUntraced(function* (privateObjects) {
@@ -3123,31 +3125,44 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
                   Effect.map((exitCode) => Option.isSome(exitCode) && exitCode.value === 0),
                   Effect.catchCause(() => Effect.succeed(false)),
                 );
-        if (hook !== null && (yield* hookStarts(hook))) {
+        // The stamp holds ctime: a mode that was changed and put back leaves no other trace.
+        const hookState = (hook: string) =>
+          Effect.tryPromise({
+            try: async () => (await indexFileStamp(hook)).key,
+            catch: () => null,
+          }).pipe(Effect.orElseSucceed(() => null));
+        const hookBefore = hook === null ? null : yield* hookState(hook);
+        if (hook !== null && hookBefore !== null && (yield* hookStarts(hook))) {
           yield* executeGit(
             "GitVcsDriver.fetchRemoteForStatus",
             fetchCwd,
             ["-c", `core.hooksPath=${path.dirname(hook)}`, ...fetchArgs("--quiet")],
             options(privateObjects),
           ).pipe(
-            // Keeps what a failed fetch finished downloading, so the next poll need not again.
-            Effect.ensuring(
-              adoptPrivateObjects(privateObjects, objectsPath).pipe(
-                Effect.catchCause((cause) =>
-                  Effect.logWarning("Could not adopt a background Git fetch's objects", cause),
-                ),
-              ),
-            ),
-            // A fetch may have moved some refs before returning an error.
-            Effect.onExit((exit) =>
-              Exit.isFailure(exit)
-                ? invalidateRefs
-                : fileSystem.exists(refsMoved).pipe(
-                    // Without its hook Git moves refs and leaves no mark.
-                    Effect.zipWith(fileSystem.exists(hook), (moved, kept) => moved || !kept),
-                    Effect.orElseSucceed(() => true),
-                    Effect.flatMap((moved) => (moved ? invalidateRefs : Effect.void)),
-                  ),
+            Effect.onExit(
+              Effect.fnUntraced(function* (exit) {
+                // If the hook changed meanwhile, Git may have moved refs without running it.
+                const hookSkipped = (yield* hookState(hook)) !== hookBefore;
+                const refsMayHaveMoved =
+                  hookSkipped ||
+                  // A fetch may have moved some refs before returning an error.
+                  Exit.isFailure(exit) ||
+                  (yield* fileSystem.exists(refsMoved).pipe(Effect.orElseSucceed(() => true)));
+                // Keeps what a failed fetch finished downloading, so the next poll need not again.
+                yield* adoptPrivateObjects(privateObjects, objectsPath).pipe(
+                  Effect.tapCause((cause) => {
+                    // Moved refs may need these objects, and nothing else holds them.
+                    keepPrivateObjects = hookSkipped;
+                    return Effect.logWarning(
+                      "Could not adopt a background Git fetch's objects",
+                      { privateObjects, kept: hookSkipped },
+                      cause,
+                    );
+                  }),
+                  (adopt) => (hookSkipped ? adopt : Effect.ignoreCause(adopt)),
+                  Effect.ensuring(refsMayHaveMoved ? invalidateRefs : Effect.void),
+                );
+              }),
             ),
           );
           return sshEnv;
@@ -3177,16 +3192,12 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         return sshEnv;
       }),
       (privateObjects) =>
-        fileSystem
-          .remove(privateObjects, { recursive: true, force: true })
-          .pipe(
-            Effect.catchCause((cause) =>
-              Effect.logWarning(
-                "Could not remove a background Git fetch's object directory",
-                cause,
-              ),
-            ),
+        fileSystem.remove(privateObjects, { recursive: true, force: true }).pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("Could not remove a background Git fetch's object directory", cause),
           ),
+          Effect.when(Effect.sync(() => !keepPrivateObjects)),
+        ),
     ).pipe(
       // A background poll must not start the repository's hooks (e.g. reference-transaction).
       Effect.provideService(GitVcsDriver.RepositoryHooks, { _tag: "none" }),
@@ -5693,7 +5704,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         refreshedIndexKeys.delete(resolvedIndexPath);
       }
     };
-    const [[statusResult, numstatResult, skippedRefresh, read], [hasPrimaryRemote, defaultBranch]] =
+    const [[statusResult, numstatResult, read], [hasPrimaryRemote, defaultBranch]] =
       yield* withPrivateLfs((env) =>
         Effect.all(
           [
@@ -5738,7 +5749,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
                       }),
                     ),
                   );
-                  return [status, numstat, skippedRefresh, { args, config }] as const;
+                  return [status, numstat, { args, config }] as const;
                 }),
               ),
             ),
@@ -5931,10 +5942,10 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     }
     const fileStatMap = new Map<string, { insertions: number; deletions: number }>();
     for (const entry of numstatEntries.files) {
-      // A skipped index refresh can leave a touched-but-unchanged binary file stat-dirty,
-      // making `diff-index --numstat` emit `-\t-` (0/0) for a path `git status` proved clean.
+      // An index refresh that was skipped or not saved can leave a touched-but-unchanged binary
+      // file stat-dirty, making `diff-index --numstat` emit `-\t-` (0/0) for a path `git status`
+      // proved clean.
       if (
-        skippedRefresh &&
         entry.additions === 0 &&
         entry.deletions === 0 &&
         !changedFilesWithoutNumstat.has(entry.path)
@@ -6520,6 +6531,31 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
   ];
   const diffCached = [...commitDiff, "--cached"];
 
+  const readContextPatch = (
+    operation: string,
+    cwd: string,
+    revisions: readonly string[],
+    maxOutputBytes: number,
+    env?: NodeJS.ProcessEnv,
+  ) => {
+    const patch = (algorithm: string, timeoutMs?: number) =>
+      runGitStdoutWithOptions(
+        operation,
+        cwd,
+        [...commitDiff, "--no-color", "--submodule=short", "--patch", algorithm, ...revisions],
+        { env, timeoutMs, maxOutputBytes, appendTruncationMarker: true, stopAtOutputLimit: true },
+      );
+    // Minimal diffs fit more context in the prompt, but can take over 20 seconds on large reorders.
+    // Use the command timeout so waiting for a Git process slot doesn't spend the budget.
+    return patch("--minimal", 2_000).pipe(
+      Effect.catchIf(
+        (error) => error.detail === GIT_TIMEOUT_DETAIL,
+        () => patch("--diff-algorithm=myers"),
+      ),
+      Effect.map(collapseBinaryFormatPatches),
+    );
+  };
+
   const prepareCommitContext: GitVcsDriver.GitVcsDriver["Service"]["prepareCommitContext"] =
     Effect.fn("prepareCommitContext")(function* (cwd, filePaths, options) {
       return yield* Effect.scoped(
@@ -6608,16 +6644,13 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
           // A user-supplied message needs change detection, but no patch for generation.
           if (options?.includePatch === false) return { stagedSummary, stagedPatch: "" };
 
-          const stagedPatch = yield* runGitStdoutWithOptions(
+          const stagedPatch = yield* readContextPatch(
             "GitVcsDriver.prepareCommitContext.stagedPatch",
             cwd,
-            [...diffCached, "--no-color", "--submodule=short", "--patch", "--minimal"],
-            {
-              env,
-              maxOutputBytes: PREPARED_COMMIT_PATCH_MAX_OUTPUT_BYTES,
-              appendTruncationMarker: true,
-            },
-          ).pipe(Effect.map(collapseBinaryFormatPatches));
+            ["--cached"],
+            PREPARED_COMMIT_PATCH_MAX_OUTPUT_BYTES,
+            env,
+          );
 
           return {
             stagedSummary,
@@ -7671,23 +7704,12 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
             appendTruncationMarker: true,
           },
         ),
-        runGitStdoutWithOptions(
+        readContextPatch(
           "GitVcsDriver.readRangeContext.diffPatch",
           cwd,
-          [
-            ...commitDiff,
-            "--no-color",
-            "--submodule=short",
-            "--patch",
-            "--minimal",
-            "--end-of-options",
-            diffRange,
-          ],
-          {
-            maxOutputBytes: RANGE_DIFF_PATCH_MAX_OUTPUT_BYTES,
-            appendTruncationMarker: true,
-          },
-        ).pipe(Effect.map(collapseBinaryFormatPatches)),
+          ["--end-of-options", diffRange],
+          RANGE_DIFF_PATCH_MAX_OUTPUT_BYTES,
+        ),
       ],
       { concurrency: "unbounded" },
     );
@@ -8636,7 +8658,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       }
       return yield* reviewCommitError(cwd, "Could not resolve the current branch commit.");
     }
-    const { mergeBase } = yield* resolveReviewMergeBase(
+    const { baseRef, mergeBase } = yield* resolveReviewMergeBase(
       cwd,
       repository.currentBranch,
       input.baseRef,
@@ -8652,7 +8674,8 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         "--encoding=UTF-8",
         "--format=%H%x00%s%x00%cI",
         `--max-count=${REVIEW_BRANCH_COMMIT_LIMIT + 1}`,
-        `${mergeBase}..HEAD`,
+        baseRef === null ? "HEAD" : `${mergeBase}..HEAD`,
+        "--",
       ],
       {
         maxOutputBytes: REVIEW_BRANCH_COMMIT_MAX_OUTPUT_BYTES,
@@ -12389,6 +12412,8 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     const scopedArgs = [
       "fetch",
       "--quiet",
+      // Only this ref's commit is needed, and Git exits non-zero for a submodule it cannot fetch.
+      "--no-recurse-submodules",
       "--no-tags",
       "--",
       input.remoteName,
@@ -13432,6 +13457,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     }),
     listLocalBranchNames,
     listWorktreePaths,
+    readBranchWorktree,
     findWorktreePath,
   });
 });

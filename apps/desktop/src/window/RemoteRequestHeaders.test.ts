@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 
 import {
-  stripDesktopOriginHeaders,
+  rewriteMainWindowRequestHeaders,
   type MainWindowRequestHeaderPolicy,
 } from "./RemoteRequestHeaders.ts";
 
@@ -16,7 +16,7 @@ describe("RemoteRequestHeaders", () => {
   it.each(["https://remote.example.com/.well-known/t3/environment"])(
     "strips Origin and Sec-Fetch-* on outbound main-window %s requests",
     (url) => {
-      const headers = stripDesktopOriginHeaders(packagedPolicy, {
+      const headers = rewriteMainWindowRequestHeaders(packagedPolicy, {
         url,
         webContentsId: 42,
         frame: { parent: null },
@@ -39,7 +39,7 @@ describe("RemoteRequestHeaders", () => {
   );
 
   it("strips lowercase origin headers and allows null frames (WebSocket upgrades and workers)", () => {
-    const headers = stripDesktopOriginHeaders(packagedPolicy, {
+    const headers = rewriteMainWindowRequestHeaders(packagedPolicy, {
       url: "wss://remote.example.com/ws",
       webContentsId: 42,
       frame: null,
@@ -60,13 +60,15 @@ describe("RemoteRequestHeaders", () => {
       "https://relay.t3.codes/oauth/token",
       "https://RELAY.T3.CODES./oauth/token",
     ]) {
-      const headers = stripDesktopOriginHeaders(packagedPolicy, {
+      const headers = rewriteMainWindowRequestHeaders(packagedPolicy, {
         url,
         webContentsId: 42,
         frame: { parent: null },
         requestHeaders: {
           Origin: "t3code://app",
           "Sec-Fetch-Site": "cross-site",
+          "User-Agent":
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) T3Code/0.1.18 Chrome/146.0.0.0 Electron/44.0.0 Safari/537.36",
         },
       });
       assert.isUndefined(headers);
@@ -75,7 +77,7 @@ describe("RemoteRequestHeaders", () => {
 
   it("never touches sandboxed iframes (Origin: null), subframes, or other webContents", () => {
     assert.isUndefined(
-      stripDesktopOriginHeaders(packagedPolicy, {
+      rewriteMainWindowRequestHeaders(packagedPolicy, {
         url: "https://remote.example.com/api/test",
         webContentsId: 42,
         frame: { parent: null },
@@ -87,7 +89,7 @@ describe("RemoteRequestHeaders", () => {
     );
 
     assert.isUndefined(
-      stripDesktopOriginHeaders(packagedPolicy, {
+      rewriteMainWindowRequestHeaders(packagedPolicy, {
         url: "https://remote.example.com/api/test",
         webContentsId: 42,
         frame: { parent: {} },
@@ -99,7 +101,7 @@ describe("RemoteRequestHeaders", () => {
     );
 
     assert.isUndefined(
-      stripDesktopOriginHeaders(packagedPolicy, {
+      rewriteMainWindowRequestHeaders(packagedPolicy, {
         url: "https://remote.example.com/api/test",
         webContentsId: 99,
         frame: { parent: null },
@@ -111,7 +113,7 @@ describe("RemoteRequestHeaders", () => {
     );
 
     assert.isUndefined(
-      stripDesktopOriginHeaders(packagedPolicy, {
+      rewriteMainWindowRequestHeaders(packagedPolicy, {
         url: "https://remote.example.com/api/test",
         webContentsId: undefined,
         frame: null,
@@ -123,7 +125,7 @@ describe("RemoteRequestHeaders", () => {
     );
 
     assert.isUndefined(
-      stripDesktopOriginHeaders(packagedPolicy, {
+      rewriteMainWindowRequestHeaders(packagedPolicy, {
         url: "https://remote.example.com/api/test",
         webContentsId: 42,
         frame: { parent: null },

@@ -4,6 +4,21 @@ All notable changes to **mncode** are documented in this file.
 
 ## [Unreleased]
 
+## [0.1.18-pr.16076.122] - 2026-12-31
+
+Includes everything T3 Code changed up to `48bdf819261`.
+
+- **Large repositories:** saving a checkpoint no longer spends seconds checking ignored files, and moving a thread to another machine packs many small files faster.
+- **Long chats:** very long replies take less work for the server while they stream. Finding text again in the same thread, showing tool updates and opening the model picker take less work.
+- **Skills during a turn:** stop the current turn to send a queued skill right away.
+- **Command palette:** copy the highlighted thread without opening it. Search results stay in place once you touch them.
+- **Find in a chat:** the list holds still while a reply streams, offers **Scroll to end**, and follows the reply again when you close Find.
+- **Settings:** click the version to open its release on GitHub. Some options moved out of Labs to the pages they belong to, such as fast worktree checkout under Worktrees.
+- **Phones and tablets:** add, edit and remove your own themes, stop a thread's dev server from the terminal menu, and reconnect over the local network while the internet is down. Several crashes on iPhone, iPad and Android are fixed.
+- **Usage limits:** threads that wait for a limit to reset no longer get stuck or retry when they should not.
+- **Antigravity:** its threads share one process, so several open at once use less memory.
+- **Connections:** a malformed compressed message can no longer crash the server, small ones no longer hold far more memory than their size, and one over the size limit stops using CPU right away.
+- **mncode 2.6.8 for iPhone and iPad** carries the same changes.
 - **mncode 2.6.7 for iPhone and iPad:** brings the iOS app level with `.121`. It adds shell code blocks you can run from a chat, the OpenKodo provider, a page per machine in Environments and clearer errors when an action fails. It keeps the steadier buttons and Undo notice from PR #50.
 
 ## [0.1.18-pr.16076.121] - 2026-12-30

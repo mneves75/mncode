@@ -95,7 +95,9 @@ function agentDeviceQuickStart(
     `  ${run("alert accept")}`,
     `  ${run("settings appearance dark")}  # also text-size, permission grant <name>`,
     `  ${run("screenshot /tmp/shot.png")}  # ${device.platform === "ios" ? "iOS saves 1x points; add --pixel-density <n> (3 on most iPhones) for device resolution, " : ""}or call device_screenshot to look`,
-    `  ${run("record start --scope device /tmp/run.mp4")}  # then record stop`,
+    // agent-device forgets the path given to `record start`, and saves the telemetry in its current
+    // folder whatever path `record stop` names.
+    `  ${run("record start --scope device /tmp/run.mp4")}  # then, from that folder, record stop /tmp/run.mp4; it also saves a telemetry JSON in the current folder`,
     `  ${run("install <app> <path-to-.app-or-.apk>")}`,
     `Prefer snapshot refs over coordinates. Run ${executable} help <command> for flags and ${executable} help workflow for guides.`,
     getResolvedAgentRuleText("8.1", agentRules) ??

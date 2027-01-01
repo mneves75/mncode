@@ -759,7 +759,7 @@ function layoutThreadGroupSection(input: {
   if (groups.size === 0) return { threads, outlines: null, headings, ends, activeIds };
   const loadedGroups =
     input.loaded === undefined || input.loaded === threads ? null : threadGroups(input.loaded);
-  const outlines = threadGroupRows(threads, input.groupIcons);
+  const outlines = threadGroupRows(threads);
   const shown: EnvironmentThreadShell[] = [];
   const collapsedIds = new Set<string>();
   for (const thread of threads) {
@@ -1496,7 +1496,8 @@ export function buildThreadListItems(input: {
           thread,
           variant: isSlim ? "slim" : "card",
           snoozed: !isArchived && snoozedThreads.has(thread),
-          pinned: !isArchived && pinnedThreads.has(thread),
+          // A pinned group brings its unpinned members into Pinned.
+          pinned: !isArchived && pinnedThreads.has(thread) && thread.pinnedAt != null,
           settled: !isArchived && settledThreads.has(thread),
           archived: isArchived,
           wokeAt: isSlim ? null : resolveThreadListWokeAt(thread, { now }),

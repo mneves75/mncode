@@ -5,6 +5,7 @@ import { PiSettings } from "../settings.ts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
@@ -19,7 +20,7 @@ import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/sel
 import { piUsageReader, type PiUsageReaderEnv } from "./usage.ts";
 import { PiMaintenanceResolver } from "./maintenance.ts";
 import { makePiGatewaySource } from "./gateway.ts";
-import type { PiAdapterDriverEnv } from "./adapter.ts";
+import type { PiAdapterDriverEnv, PiExtensionFreeModels } from "./adapter.ts";
 import { PiProviderCapabilities } from "./capabilities.ts";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
 import {
@@ -131,14 +132,18 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
       ),
     );
 
+    const extensionFreeModels = yield* Ref.make<PiExtensionFreeModels>({
+      listed: undefined,
+      rejected: new Set(),
+    });
     const orchestrationAdapter = yield* makeLazyProviderAdapter({
       instanceId,
       driver: DRIVER_KIND,
       getCapabilities: () => Effect.succeed(PiProviderCapabilities),
       planSelectionTransition: () => Effect.succeed(turnScopedSelectionTransition()),
       loadModule: () => import("./adapter.ts"),
-      create: ({ PiAdapterDriver }) =>
-        PiAdapterDriver.create({
+      create: ({ createPiAdapter }) =>
+        createPiAdapter({
           instanceId,
           displayName,
           accentColor,
@@ -146,6 +151,7 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
           enabled,
           config: effectiveConfig,
           inferenceServerId,
+          extensionFreeModels,
         }),
     });
     const gatewaySource = yield* makePiGatewaySource(instanceId, host.paths.providerStatusCacheDir);
@@ -161,6 +167,7 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
             probeCwd,
             host.compatibility,
             gatewaySource,
+            (listed) => Ref.set(extensionFreeModels, { listed, rejected: new Set<string>() }),
           ),
         ),
         Effect.map(stampIdentity),

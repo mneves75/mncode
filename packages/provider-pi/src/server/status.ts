@@ -247,6 +247,7 @@ const discoverPiViaRpc = Effect.fn("PiProviderStatus.discoverPiViaRpc")(function
   launchArgs: ReadonlyArray<string>,
   cwd: string | undefined,
   gatewaySource: PiGatewaySource,
+  onExtensionFreeModels: (slugs: ReadonlySet<string>) => Effect.Effect<void> = () => Effect.void,
 ) {
   const timeoutMs = resolveProviderProbeTimeoutMs("pi", PI_RPC_DISCOVERY_TIMEOUT_MS, environment);
   // Models of a managed server are listed only while Pi holds a credential for its provider.
@@ -260,6 +261,8 @@ const discoverPiViaRpc = Effect.fn("PiProviderStatus.discoverPiViaRpc")(function
     cwd,
     gateway,
   ).pipe(
+    // Before the fallback below: a probe that crashed says nothing about which models load.
+    Effect.tap(onExtensionFreeModels),
     // Pi exits before answering when launch args name a provider only an extension registers.
     Effect.catchIf(
       (error) =>
@@ -472,6 +475,7 @@ export const checkPiProviderStatus = Effect.fn("checkPiProviderStatus")(function
   cwd?: string,
   compatibility: ProviderCompatibilityLookup = noCompatibilityPolicy,
   gatewaySource: PiGatewaySource = unmanagedPiGatewaySource,
+  onExtensionFreeModels?: (slugs: ReadonlySet<string>) => Effect.Effect<void>,
 ): Effect.fn.Return<ServerProviderDraft, never, ChildProcessSpawner.ChildProcessSpawner> {
   const checkedAt = DateTime.formatIso(yield* DateTime.now);
   const fallbackModels = piModelsFromSettings(piSettings.customModels);
@@ -616,6 +620,7 @@ export const checkPiProviderStatus = Effect.fn("checkPiProviderStatus")(function
     resolvedLaunchArgs.args,
     cwd,
     gatewaySource,
+    onExtensionFreeModels,
   ).pipe(
     Effect.timeoutOption(
       resolveProviderProbeTimeoutMs("pi", PI_RPC_DISCOVERY_TIMEOUT_MS, environment),

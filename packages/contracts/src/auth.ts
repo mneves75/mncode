@@ -235,6 +235,10 @@ export const AuthTokenExchangeRequest = Schema.Struct({
   subject_token_type: Schema.Literals([AuthEnvironmentBootstrapTokenType, AuthAccessTokenType]),
   requested_token_type: Schema.Literal(AuthAccessTokenType),
   scope: Schema.optionalKey(TrimmedNonEmptyString),
+  /** The account sign-in a OpenConnect session comes from. Only that sign-in can renew it. */
+  account_session: Schema.optionalKey(TrimmedNonEmptyString),
+  /** Proves that sign-in is still live, to renew the session while OpenConnect is out. */
+  account_token: Schema.optionalKey(TrimmedNonEmptyString),
   client_label: Schema.optionalKey(TrimmedNonEmptyString),
   client_device_type: Schema.optionalKey(AuthClientMetadataDeviceType),
   client_os: Schema.optionalKey(TrimmedNonEmptyString),

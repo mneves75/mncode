@@ -1,6 +1,9 @@
-import * as Atom from "effect/reactivity/Atom";
 import { AuthFilesystemReadScope, type AuthSessionState } from "@t3tools/contracts/auth";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { VcsListRefsResult, VcsRef } from "@t3tools/contracts/git";
+import * as Cause from "effect/Cause";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { beforeEach, expect, it, vi } from "vite-plus/test";
 
 const state = vi.hoisted(() => ({
@@ -18,6 +21,7 @@ const state = vi.hoisted(() => ({
     matches: [{ path: "src/index.ts", lineNumber: 3, lineContent: "a match", matchRanges: [] }],
     truncated: false,
   },
+  listRefs: vi.fn(),
 }));
 
 vi.mock("gt-react", async (importOriginal) => {
@@ -52,7 +56,10 @@ vi.mock("./projects", () => ({
     return state.contentAtom;
   },
 }));
-vi.mock("../rpc/atomRegistry", () => ({ appAtomRegistry: {} }));
+vi.mock("../rpc/atomRegistry", async () => {
+  const AtomRegistry = await import("effect/reactivity/AtomRegistry");
+  return { appAtomRegistry: AtomRegistry.make() };
+});
 vi.mock("./orchestration", () => ({ orchestrationEnvironment: {} }));
 vi.mock("./threads", () => ({
   useEnvironmentThread: vi.fn(),
@@ -62,7 +69,11 @@ vi.mock("./threads", () => ({
     anyEnvironmentHidingAtom: Atom.make(false),
   },
 }));
-vi.mock("./vcs", () => ({ vcsEnvironment: {} }));
+vi.mock("./vcs", () => ({
+  vcsEnvironment: {
+    listRefs: (target: unknown) => state.listRefs(target),
+  },
+}));
 vi.mock("./query", () => ({
   useEnvironmentQuery: (atom: unknown) => ({
     data:
@@ -86,7 +97,8 @@ vi.mock("./query", () => ({
   }),
 }));
 
-import { useComposerPathSearch, useProjectContentSearch } from "./queries";
+import { appAtomRegistry } from "../rpc/atomRegistry";
+import { readInitialBranchRefs, useComposerPathSearch, useProjectContentSearch } from "./queries";
 
 const target = {
   environmentId: EnvironmentId.make("test-environment"),
@@ -102,6 +114,7 @@ beforeEach(() => {
   state.searchRequests.mockClear();
   state.contentRequests.mockClear();
   state.contentError = null;
+  state.listRefs.mockReset();
 });
 
 const contentTarget = {
@@ -178,4 +191,25 @@ it("fails closed after a session check fails, even with a cached grant and match
     isPending: false,
   });
   expect(state.contentRequests).not.toHaveBeenCalled();
+});
+
+it("waits out a failed attempt when a first send reads the project's branches", async () => {
+  const main: VcsRef = { name: "main", current: true, isDefault: true, worktreePath: null };
+  const page = Atom.make<AsyncResult.AsyncResult<VcsListRefsResult, Error>>(
+    AsyncResult.failure<VcsListRefsResult, Error>(Cause.fail(new Error("Git is busy."))),
+  );
+  state.listRefs.mockReturnValue(page);
+
+  const refs = readInitialBranchRefs(target.environmentId, target.cwd);
+  appAtomRegistry.set(
+    page,
+    AsyncResult.success<VcsListRefsResult, Error>({
+      refs: [main],
+      isRepo: true,
+      hasPrimaryRemote: true,
+      nextCursor: null,
+      totalCount: 1,
+    }),
+  );
+  await expect(refs).resolves.toEqual([main]);
 });

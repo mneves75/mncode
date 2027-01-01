@@ -2,6 +2,7 @@ import {
   type CloudAccountSource,
   createCloudAccountService,
   ManagedRelay,
+  type ManagedRelaySessionInput,
   setManagedRelaySession,
 } from "@t3tools/client-runtime/relay";
 import {
@@ -25,10 +26,12 @@ export function deactivateManagedRelayAuthentication(): void {
 export function activateManagedRelayAuthentication(
   accountId: string,
   readAccessToken: () => Promise<string | null>,
+  readSignIn?: ManagedRelaySessionInput["readSignIn"],
 ): void {
   setManagedRelaySession(appAtomRegistry, {
     accountId,
     readClerkToken: readAccessToken,
+    ...(readSignIn ? { readSignIn } : {}),
   });
 }
 

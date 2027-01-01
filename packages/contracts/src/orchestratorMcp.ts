@@ -45,6 +45,7 @@ import {
   OrchestrationV2CreationSource,
   OrchestrationV2DelegatedFrom,
   OrchestrationV2FileOperation,
+  OrchestrationV2LinkedSender,
   OrchestrationV2RunStatus,
   OrchestrationV2ThreadShell,
   OrchestrationV2TurnItemStatus,
@@ -60,7 +61,10 @@ import { ModelSelection } from "./modelSelection.ts";
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 
 const OrchestratorMcpPrompt = TrimmedNonEmptyString.check(Schema.isMaxLength(120_000));
-const OrchestratorMcpTitle = TrimmedNonEmptyString.check(Schema.isMaxLength(512));
+export const ORCHESTRATOR_MCP_TITLE_MAX_LENGTH = 512;
+const OrchestratorMcpTitle = TrimmedNonEmptyString.check(
+  Schema.isMaxLength(ORCHESTRATOR_MCP_TITLE_MAX_LENGTH),
+);
 export const OrchestratorMcpClientRequestId = TrimmedNonEmptyString.check(Schema.isMaxLength(256))
   .check(
     Schema.makeFilter((value) =>
@@ -483,6 +487,8 @@ export const OrchestratorMcpThreadBackgroundTask = Schema.Struct({
   description: Schema.optional(TrimmedNonEmptyString),
   /** The agent waits on this command or monitor. Other kinds always hold the thread. */
   awaited: Schema.optional(Schema.Literal(true)),
+  /** Ends only after a person acts outside the thread, such as a sign-in. No pending request shows it. */
+  needsUserAction: Schema.optional(Schema.Literal(true)),
   childThreadId: Schema.optional(ThreadId),
 });
 export type OrchestratorMcpThreadBackgroundTask = typeof OrchestratorMcpThreadBackgroundTask.Type;
@@ -537,7 +543,7 @@ export type OrchestratorMcpThreadListItem = typeof OrchestratorMcpThreadListItem
 /**
  * A listed thread. Clients outside a thread (the CLI, linked environments on other versions) get
  * every `OrchestratorMcpThreadListItem` field. An agent's rows leave out most unset and default ones,
- * a `projectId` the list already names, and `latestRunId`, which `t3_thread_read` returns. They
+ * a `projectId` the list already names, and `latestRunId`, which `mn_thread_read` returns. They
  * always have `settledAt` and `snoozedUntil`, null when it is neither, so not the matching booleans.
  */
 export const OrchestratorMcpThreadListRow = OrchestratorMcpThreadListItem.mapFields(
@@ -595,6 +601,8 @@ export const OrchestratorMcpThreadDetail = Schema.Struct({
   status: OrchestratorMcpThreadStatus,
   latestRunId: Schema.NullOr(RunId),
   lastErrorClass: OrchestrationV2ThreadShell.fields.lastErrorClass,
+  /** The latest run's failure code. Only for clients outside a thread, and missing from older peers. */
+  lastErrorCode: OrchestrationV2ThreadShell.fields.lastErrorCode,
   usageLimitResetAt: OrchestrationV2ThreadShell.fields.usageLimitResetAt,
   activeRunId: Schema.NullOr(RunId),
   providerInstanceId: ProviderInstanceId,
@@ -713,7 +721,7 @@ export const OrchestratorMcpThreadReadItem = OrchestratorMcpThreadTimelineItem.m
 export type OrchestratorMcpThreadReadItem = typeof OrchestratorMcpThreadReadItem.Type;
 
 /**
- * What `t3_thread_read` returns. Clients outside a thread (the CLI, linked environments on other
+ * What `mn_thread_read` returns. Clients outside a thread (the CLI, linked environments on other
  * versions) get every `OrchestratorMcpThreadReadResult` field. An agent's items are short, and its
  * later pages only identify the thread.
  */
@@ -761,7 +769,7 @@ export const orchestratorMcpQueueSendNext = (
   },
 ) =>
   delivery === "queued"
-    ? `Not delivered yet: the thread is mid-turn and will finish that turn without seeing this. If the turn is waiting for it, or it changes or informs what the turn is doing (a go-ahead, a release, an answer, a contract, a correction), call \`t3_queue\` with ${JSON.stringify({ action: "promote_to_steer", ...promote })} now. Leave it queued only if it is separate, later work. Omit \`mode\` on your next message, so a running turn sees it, unless that one is later work too.`
+    ? `Not delivered yet: the thread is mid-turn and will finish that turn without seeing this. If the turn is waiting for it, or it changes or informs what the turn is doing (a go-ahead, a release, an answer, a contract, a correction), call \`mn_queue\` with ${JSON.stringify({ action: "promote_to_steer", ...promote })} now. Leave it queued only if it is separate, later work. Omit \`mode\` on your next message, so a running turn sees it, unless that one is later work too.`
     : "The thread was idle, so this started at once and `queue` had no effect. Omit `mode` on your next message, unless it is later work: `queue` hides it from a running turn until that turn ends.";
 
 export const OrchestratorMcpThreadSendResult = Schema.Struct({
@@ -813,6 +821,17 @@ export const OrchestratorMcpThreadWaitResult = Schema.Struct({
   output: Schema.optional(Schema.Json),
 });
 export type OrchestratorMcpThreadWaitResult = typeof OrchestratorMcpThreadWaitResult.Type;
+
+/**
+ * `next` for a run launched by a client outside a thread, which no completion message can reach.
+ * The wait is spelled out because agents drop `untilDelegatedWorkSettled` and miss delegated work.
+ */
+export const orchestratorMcpOutsideLaunchNext = (run: {
+  readonly environmentId?: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly runId: RunId;
+}) =>
+  `Nothing wakes this client when the run ends, even with \`notifyOnCompletion\`. If you owe its result, keep your turn: call \`mn_thread_wait\` with ${JSON.stringify({ ...run, untilDelegatedWorkSettled: true })}, again while \`timedOut\` is true, even if \`status\` is \`completed\` (its delegated work is still open). It is done only when \`timedOut\` is false. If waits keep timing out, call \`mn_thread_read\` on this thread and any \`childThreadId\` in its \`pendingBackgroundTasks\`: a positive \`pendingRequestCount\` or a task with \`needsUserAction\` needs the user; a \`waiting\` status alone does not. Stop sooner only for that or a limit the user set, and say where it stands. Do not wait if the user only wanted it started, someone else follows it, or you already wait on it.`;
 
 export const OrchestratorMcpThreadInterruptInput = Schema.Struct({
   environmentId: OrchestratorMcpEnvironmentTarget,
@@ -894,12 +913,24 @@ export const OrchestratorMcpProviderCapability = Schema.Struct({
 });
 export type OrchestratorMcpProviderCapability = typeof OrchestratorMcpProviderCapability.Type;
 
+/** `senderThreadId` names a thread in the receiving environment, `linkedSender` one elsewhere. */
+export const OrchestratorMcpImportedSender = Schema.Struct({
+  createdBy: OrchestrationV2Actor,
+  creationSource: OrchestrationV2CreationSource,
+  scheduledTaskId: Schema.optional(ScheduledTaskId),
+  senderThreadId: Schema.optional(ThreadId),
+  linkedSender: Schema.optional(OrchestrationV2LinkedSender),
+});
+export type OrchestratorMcpImportedSender = typeof OrchestratorMcpImportedSender.Type;
+
 /** One message of a conversation moved here from another environment. */
 export const OrchestratorMcpImportedMessage = Schema.Struct({
   role: Schema.Literals(["user", "assistant"]),
   text: Schema.String.check(Schema.isMaxLength(200_000)),
   createdAt: IsoDateTime,
   context: Schema.optional(OrchestrationMessageContext),
+  /** Who sent a prompt the user did not type. An older receiver drops it and keeps the message. */
+  sender: Schema.optional(OrchestratorMcpImportedSender),
 });
 export type OrchestratorMcpImportedMessage = typeof OrchestratorMcpImportedMessage.Type;
 
@@ -923,7 +954,7 @@ export const OrchestratorMcpThreadImportInput = Schema.Struct({
   /** A No project move carries its folder as a pending tar upload instead of a project. */
   projectId: Schema.optional(ProjectId),
   scratch: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(256))),
-  title: TrimmedNonEmptyString.check(Schema.isMaxLength(512)),
+  title: OrchestratorMcpTitle,
   modelSelection: ModelSelection,
   runtimeMode: Schema.optional(RuntimeMode),
   interactionMode: Schema.optional(ProviderInteractionMode),

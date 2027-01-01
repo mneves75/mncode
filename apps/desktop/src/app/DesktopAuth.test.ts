@@ -32,9 +32,11 @@ import * as ElectronShell from "../electron/ElectronShell.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import * as IpcChannels from "../ipc/channels.ts";
 import * as DesktopAuth from "./DesktopAuth.ts";
+import * as DesktopConfig from "./DesktopConfig.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import * as DesktopInstanceLinks from "./DesktopInstanceLinks.ts";
 import * as DesktopPreReadyFileSystem from "./DesktopPreReadyFileSystem.ts";
+import * as DesktopPreReadyPlatform from "./DesktopPreReadyPlatform.ts";
 import * as DesktopWebLinks from "./DesktopWebLinks.ts";
 
 const testRootDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-desktop-auth-"));
@@ -121,6 +123,21 @@ const layerDesktopInstanceLinks = (
         Layer.succeed(DesktopEnvironment.DesktopEnvironment, environment),
         Layer.succeed(ElectronApp.ElectronApp, electronApp),
         Layer.succeed(ElectronShell.ElectronShell, shell),
+        Layer.succeed(DesktopPreReadyPlatform.DesktopPreReadyElectronOptions, {
+          get linux() {
+            events.push("configureAfterSingleInstanceLock");
+            return null;
+          },
+          linuxPasswordStoreCommandLine: null,
+          completeForwardedLaunch: Effect.sync(() => {
+            events.push("completeForwardedLaunch");
+          }),
+        }),
+        Layer.succeed(HostProcess.HomeDirectory, testRootDir),
+        DesktopConfig.layerTest({
+          XDG_DATA_HOME: NodePath.join(testRootDir, "xdg-data"),
+          T3CODE_HOME: NodePath.join(testRootDir, "t3-home"),
+        }),
         fileSystemLayer,
       ),
     ),
@@ -269,6 +286,7 @@ describe("DesktopInstanceLinks", () => {
       assert.deepEqual(events, [
         `setPath:userData:${userData}`,
         "requestSingleInstanceLock",
+        "configureAfterSingleInstanceLock",
         "on:second-instance",
         "on:open-url",
       ]);
@@ -388,6 +406,7 @@ describe("DesktopInstanceLinks", () => {
         assert.deepEqual(events, [
           "setPath:userData:/tmp/app-data/t3code-v2",
           "requestSingleInstanceLock",
+          "completeForwardedLaunch",
           "quit",
         ]);
       }),
