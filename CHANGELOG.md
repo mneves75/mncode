@@ -4,6 +4,12 @@ All notable changes to **mncode** are documented in this file.
 
 ## [Unreleased]
 
+## [0.1.18-pr.16076.123] - 2027-01-01
+
+- **Long chats:** very long replies no longer keep earlier copies of the reply in memory while they stream. On a development build of the web app with a 131,072-character reply arriving in 1,024 blocks, live memory fell from `279.8 MiB` to `151.8 MiB` while open (`278.8 → 150.9 MiB` closed) and physical footprint dropped about `71–76 MiB`; shorter replies save far less (`~0.3 MiB` at 8,000 characters, `~4.6 MiB` at 32,000).
+
+No database migrations compared to `.122`; rolling back to `.122` keeps your existing database intact.
+
 ## [0.1.18-pr.16076.122] - 2026-12-31
 
 Includes everything T3 Code changed up to `48bdf819261`.
