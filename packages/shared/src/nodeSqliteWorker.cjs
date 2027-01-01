@@ -1,10 +1,46 @@
 // oxlint-disable unicorn/require-post-message-target-origin -- worker_threads parentPort.postMessage takes no targetOrigin.
 "use strict";
 
+// Keep in step with workerSource in nodeSqliteClient.ts. nodeSqliteWorker.test.ts checks it.
+
 const { parentPort, workerData } = require("node:worker_threads");
 const { DatabaseSync } = require("node:sqlite");
 
 const NOT_WAL = "ERR_SQLITE_NOT_WAL";
+const READER_CACHE_KIB = 16 * 1024;
+const connectionSettings = [
+  "analysis_limit",
+  "automatic_index",
+  "busy_timeout",
+  "cache_size",
+  "cache_spill",
+  "case_sensitive_like",
+  "cell_size_check",
+  "checkpoint_fullfsync",
+  "foreign_keys",
+  "fullfsync",
+  "ignore_check_constraints",
+  "journal_size_limit",
+  "legacy_alter_table",
+  "locking_mode",
+  "max_page_count",
+  "mmap_size",
+  "query_only",
+  "read_uncommitted",
+  "recursive_triggers",
+  "reverse_unordered_selects",
+  "secure_delete",
+  "synchronous",
+  "temp_store",
+  "threads",
+  "trusted_schema",
+  "wal_autocheckpoint",
+  "writable_schema",
+];
+const settingPragma = new RegExp(
+  `^\\s*PRAGMA\\s+((?:\\w+\\s*\\.\\s*)?(?:${connectionSettings.join("|")}))\\s*[=(]`,
+  "i",
+);
 const incrementalVacuum = /^\s*PRAGMA\s+incremental_vacuum\s*\(\s*[1-9]\d{0,3}\s*\)/i;
 
 if (workerData.threadPriorityModule) {
@@ -32,6 +68,8 @@ try {
     allowExtension: workerData.allowExtension,
   });
   next.exec("PRAGMA busy_timeout = 5000;");
+  if (workerData.readOnly) next.exec(`PRAGMA cache_size = -${READER_CACHE_KIB};`);
+  for (const setting of workerData.settings) next.prepare(setting).all();
   // Reads the header, so a file that is not a database fails here rather than on first use.
   const mode = String(next.prepare("PRAGMA journal_mode").get().journal_mode).toLowerCase();
   // Without WAL a reader's shared lock blocks the writer's commits, so refuse.
@@ -46,7 +84,21 @@ try {
   parentPort.postMessage({ type: "unavailable", ...describe(error) });
 }
 
+// Reported as each one succeeds, because a later statement in its batch can still fail.
+const reportSetting = (entry, sql) => {
+  entry.setting ??= settingPragma.exec(sql)?.[1].toLowerCase() ?? "";
+  if (entry.setting === "") return;
+  // SQLite silently ignores this one inside a transaction, so report the value in effect.
+  const applied = entry.setting.endsWith("foreign_keys")
+    ? "PRAGMA foreign_keys = " + db.prepare("PRAGMA foreign_keys").get().foreign_keys
+    : sql;
+  parentPort.postMessage({ type: "setting", name: entry.setting, sql: applied });
+};
+
 const statements = new Map();
+// Why the open transaction's BEGIN failed. Its other statements may already be queued behind that
+// failure, and running them would commit each one on its own.
+let refused;
 const prepare = (sql, cached) => {
   if (!cached) return { statement: db.prepare(sql) };
   const entry = statements.get(sql) ?? { statement: db.prepare(sql) };
@@ -66,6 +118,16 @@ parentPort.on("message", (request) => {
     parentPort.close();
     return;
   }
+  if (request.type === "end") {
+    try {
+      db.exec(request.sql);
+    } catch {
+      try {
+        db.exec("ROLLBACK");
+      } catch {}
+    }
+    return;
+  }
   const { id, values, raw, safeIntegers, received, savepoints, batch } = request;
   let sql = request.sql;
   let operation = "open";
@@ -77,6 +139,20 @@ parentPort.on("message", (request) => {
     if (request.atomic) {
       db.exec("BEGIN IMMEDIATE");
       atomic = true;
+    }
+    if (sql === "ROLLBACK") refused = undefined;
+    if (request.begin !== undefined) {
+      try {
+        db.exec(request.begin);
+      } catch (error) {
+        refused = error;
+      }
+    }
+    if (refused !== undefined) {
+      // Its savepoints were never made, so there is nothing to roll back to.
+      if (!/^ROLLBACK TO /.test(sql)) throw refused;
+      parentPort.postMessage({ id, rows: [] });
+      return;
     }
     for (const savepoint of savepoints) db.exec(savepoint);
     const canceled = () => workerData.readOnly && Atomics.load(received, 1);
@@ -95,6 +171,7 @@ parentPort.on("message", (request) => {
         // A discarded result is read as BigInt: see the same line in the in-process client.
         statement.setReadBigInts(!raw || safeIntegers);
         const result = statement.run(...query.params);
+        reportSetting(entry, sql);
         if (raw) rows = result;
         counts?.push(0);
         continue;
@@ -131,6 +208,7 @@ parentPort.on("message", (request) => {
         count++;
         bytes += rowBytes;
       }
+      reportSetting(entry, sql);
       counts?.push(count);
     }
     if (pendingBatch) Atomics.wait(received, 0, 0);
@@ -162,6 +240,10 @@ parentPort.on("message", (request) => {
     }
     // A failed iterator can report its previous SQLite error when the statement is reused.
     statements.delete(sql);
-    parentPort.postMessage({ id, error: { operation, ...describe(error) } });
+    parentPort.postMessage({
+      id,
+      error: { operation, ...describe(error) },
+      refused: refused !== undefined,
+    });
   }
 });
