@@ -291,10 +291,7 @@ function scanMarkdownBlocks(text: string, base: StreamBlockCheckpoint | null): S
         if (finishedBlocks === null) {
           finishedBlocks = base ? [...base.finishedBlocks] : [];
         }
-        const block = source.slice(blockStart, lineStart);
-        // A V8 slice can pin its entire parent. When extending a checkpoint, detach the
-        // new block so the finished prefix doesn't retain every version of the reply.
-        finishedBlocks.push(base === null ? block : ` ${block}`.slice(1));
+        finishedBlocks.push(source.slice(blockStart, lineStart));
         blockStart = lineStart;
         checkpointStart = lineStart;
         keysSinceCheckpoint.length = 0;
