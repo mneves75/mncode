@@ -2217,7 +2217,7 @@ describe("ClaudeAdapter approvals, permissions, settings restrictions & plan mod
         return `${asks ? "asks" : "done"}: ${[...notices.values()].join(", ")}`;
       });
 
-      const send = "mcp__t3-code__send_to_user";
+      const send = "mcp__mncode__send_to_user";
       for (const [next, expected] of [
         // Telling the user about the block is not a way past it.
         [call(send, { message: "Blocked." }), "asks: warning"],
