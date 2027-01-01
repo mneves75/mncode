@@ -1835,7 +1835,7 @@ describe("sidebar thread group collapse", () => {
     await userEvent.click(heading("snoozed"));
     await expect.element(heading("snoozed")).toHaveAttribute("aria-expanded", "false");
     await userEvent.click(screen.getByText("active-1", { exact: true }), { button: "right" });
-    await expect.element(page.getByText("Delete (1)", { exact: true })).toBeVisible();
+    await expect.element(page.getByText("Delete (1)…", { exact: true })).toBeVisible();
     await userEvent.keyboard("{Escape}");
   });
 });

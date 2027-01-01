@@ -443,7 +443,9 @@ describe("DesktopLifecycle", () => {
       sendSignal("SIGTERM");
       yield* Deferred.await(main.backendStopStarted);
 
-      yield* TestClock.adjust("9999 millis");
+      yield* TestClock.adjust(
+        Duration.subtract(DesktopLifecycle.SHUTDOWN_STALL_THRESHOLD, Duration.millis(1)),
+      );
       sendSignal("SIGTERM");
       assert.deepEqual(main.events, ["destroy"]);
 

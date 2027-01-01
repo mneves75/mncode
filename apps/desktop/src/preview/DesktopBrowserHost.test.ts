@@ -411,7 +411,7 @@ describe("DesktopBrowserHost", () => {
         "Page.setDownloadBehavior",
         "Fetch.disable",
       ]);
-      const item = { setSavePath: vi.fn() } as unknown as Electron.DownloadItem;
+      const item = { setSavePath: vi.fn(), once: vi.fn() } as unknown as Electron.DownloadItem;
       expect(host.placeDownload(debuggee.tab.webContents, item)).toBe(false);
     }),
   );
@@ -437,7 +437,7 @@ describe("DesktopBrowserHost", () => {
         debuggee.release();
         yield* settle;
 
-        const item = { setSavePath: vi.fn() } as unknown as Electron.DownloadItem;
+        const item = { setSavePath: vi.fn(), once: vi.fn() } as unknown as Electron.DownloadItem;
         debuggee.emit("Page.downloadWillBegin", { guid: "released-guid" });
         expect(host.placeDownload(debuggee.tab.webContents, item)).toBe(false);
       }),
@@ -464,7 +464,7 @@ describe("DesktopBrowserHost", () => {
         }),
       );
       yield* settle;
-      const item = { setSavePath: vi.fn() } as unknown as Electron.DownloadItem;
+      const item = { setSavePath: vi.fn(), once: vi.fn() } as unknown as Electron.DownloadItem;
 
       yield* Fiber.interrupt(first);
       debuggee.emit("Page.downloadWillBegin", { guid: "guid-1" });
