@@ -153,6 +153,10 @@ interface ScanResult {
   readonly checkpoint: StreamBlockCheckpoint | null;
 }
 
+// A V8 slice keeps the whole string it was cut from alive. Renderers hold a block for as long as
+// it is on screen or cached, so without a copy each one would retain its own version of the reply.
+const detached = (slice: string) => ` ${slice}`.slice(1);
+
 function scanMarkdownBlocks(text: string, base: StreamBlockCheckpoint | null): ScanResult | null {
   const startOffset = base?.prefix.length ?? 0;
   const source = startOffset === 0 ? text : text.slice(startOffset);
@@ -292,9 +296,7 @@ function scanMarkdownBlocks(text: string, base: StreamBlockCheckpoint | null): S
           finishedBlocks = base ? [...base.finishedBlocks] : [];
         }
         const block = source.slice(blockStart, lineStart);
-        // A V8 slice can pin its entire parent. When extending a checkpoint, detach the
-        // new block so the finished prefix doesn't retain every version of the reply.
-        finishedBlocks.push(base === null ? block : ` ${block}`.slice(1));
+        finishedBlocks.push(base === null ? block : detached(block));
         blockStart = lineStart;
         checkpointStart = lineStart;
         keysSinceCheckpoint.length = 0;
@@ -369,7 +371,7 @@ function scanMarkdownBlocks(text: string, base: StreamBlockCheckpoint | null): S
   mayHaveHtmlId ||= paragraphHasId && hasHtmlId(source.slice(paragraphStart));
   // Raw HTML can supply its own ids, which renumber the slugs the headings were given.
   if (mayHaveHtmlId && (getClonedHeadingKeys()?.size ?? base?.headingKeys.size)) return null;
-  const tail = blockStart === 0 ? source : source.slice(blockStart);
+  const tail = startOffset + blockStart === 0 ? text : detached(source.slice(blockStart));
 
   if (checkpointStart > 0 && finishedBlocks !== null) {
     const clonedHeadingKeys = getClonedHeadingKeys();
