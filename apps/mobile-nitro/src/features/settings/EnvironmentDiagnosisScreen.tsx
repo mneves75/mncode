@@ -59,6 +59,26 @@ function Diagnosis({ presentation }: { readonly presentation: EnvironmentPresent
       <Text fontSize={20} fontWeight="bold" color={theme.foreground} numberOfLines={0}>
         {diagnosis.headline}
       </Text>
+      {diagnosis.beforeDisconnectSummary !== null ? (
+        <View
+          layout={{
+            borderWidth: 1,
+            paddingLeft: 12,
+            paddingRight: 12,
+            paddingTop: 8,
+            paddingBottom: 8,
+          }}
+          style={{
+            background: theme.warningBackground,
+            borderColor: theme.warningBorder,
+            cornerRadius: 10,
+          }}
+        >
+          <Text fontSize={13} color={theme.warningForeground} numberOfLines={0}>
+            {diagnosis.beforeDisconnectSummary}
+          </Text>
+        </View>
+      ) : null}
       <GroupedSection separated>
         {diagnosis.hops.map(({ hop, label, result }) => (
           <StatusRow

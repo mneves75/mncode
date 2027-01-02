@@ -1720,6 +1720,7 @@ export default function ChatView(props: ChatViewProps) {
     activeEnvironmentUnavailable,
     activeEnvironmentUnavailableState,
     activeThreadEnvironmentId: activeThread?.environmentId ?? null,
+    activeThreadRunning: activeLatestRun?.status === "running",
     serverConfig,
     hasMultipleRegisteredEnvironments: environments.length > 1,
     automaticEnvironment,

@@ -7,15 +7,19 @@ import {
   connectionRoutes,
   hasRelayRoute,
   presentConnectionDiagnosis,
+  summarizeLastKnownHost,
 } from "@t3tools/client-runtime/connection";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
 
 import { APP_VERSION } from "~/branding";
 import { environmentCatalog } from "~/connection/catalog";
 import { type EnvironmentPresentation, useRelayEnvironmentDiscovery } from "~/state/environments";
+import { environmentHostPressureAtom } from "~/state/presentation";
+import { environmentThreadShells } from "~/state/threads";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { useDeadlinePassed } from "../../hooks/useDeadline";
 import { useNowSecond } from "../../hooks/useNowSecond";
@@ -23,6 +27,13 @@ import { cn } from "../../lib/utils";
 import { useRetryAuthLoad } from "../auth/authLoadFailure";
 import { Button } from "../ui/button";
 import { stackedThreadToast, toastManager } from "../ui/toast";
+
+const NO_HOST_PRESSURE_ATOM = Atom.make<null>(null).pipe(
+  Atom.withLabel("connection-diagnosis:no-host-pressure"),
+);
+const NO_THREADS_ATOM = Atom.make<ReadonlyArray<never>>([]).pipe(
+  Atom.withLabel("connection-diagnosis:no-threads"),
+);
 
 /**
  * What failed on the way to an environment, or null while it is connected, off,
@@ -40,31 +51,49 @@ export function useConnectionDiagnosis(environment: EnvironmentPresentation) {
   const routes = connectionRoutes(environment.entry);
   const relayOnly = routes.length === 1 && hasRelayRoute(environment.entry);
   const phase = environment.connection.phase;
-  const diagnosis =
-    environment.entry.enabled && phase !== "connected" && phase !== "unsupported"
-      ? presentConnectionDiagnosis(
-          {
-            hostLabel: environment.label,
-            state,
-            via: relayOnly ? "relay" : "direct",
-            // With a direct route as well, the relay's health says nothing about the route in use.
-            relayStatus: relayOnly ? Option.getOrNull(relayStatus ?? Option.none()) : null,
-            clientVersion: APP_VERSION,
-            serverVersion: environment.serverConfig?.environment.serverVersion,
-          },
-          m,
-        )
-      : null;
+  const disconnected =
+    environment.entry.enabled && phase !== "connected" && phase !== "unsupported";
+  const hostPressure = useAtomValue(
+    disconnected ? environmentHostPressureAtom : NO_HOST_PRESSURE_ATOM,
+    (pressures) => (pressures === null ? null : (pressures.get(environmentId) ?? null)),
+  );
+  const threads = useAtomValue(
+    disconnected ? environmentThreadShells.environmentThreadsAtom(environmentId) : NO_THREADS_ATOM,
+  );
+  const lastKnownHost = disconnected ? summarizeLastKnownHost({ hostPressure, threads }) : null;
+  const diagnosis = disconnected
+    ? presentConnectionDiagnosis(
+        {
+          hostLabel: environment.label,
+          state,
+          via: relayOnly ? "relay" : "direct",
+          // With a direct route as well, the relay's health says nothing about the route in use.
+          relayStatus: relayOnly ? Option.getOrNull(relayStatus ?? Option.none()) : null,
+          clientVersion: APP_VERSION,
+          serverVersion: environment.serverConfig?.environment.serverVersion,
+          lastKnownHost,
+        },
+        m,
+      )
+    : null;
   return { diagnosis, state, relayOnly };
 }
 
-/** The failure headline alone, for banners outside Settings. */
+/** The failure headline and optional before-disconnect forensics, for banners outside Settings. */
 export function ConnectionDiagnosisHeadline({
   environment,
 }: {
   readonly environment: EnvironmentPresentation;
 }) {
-  return useConnectionDiagnosis(environment).diagnosis?.headline ?? null;
+  const diagnosis = useConnectionDiagnosis(environment).diagnosis;
+  if (diagnosis === null) return null;
+  if (diagnosis.beforeDisconnectSummary === null) return diagnosis.headline;
+  return (
+    <>
+      <span>{diagnosis.headline}</span>
+      <span className="block text-warning-foreground">{diagnosis.beforeDisconnectSummary}</span>
+    </>
+  );
 }
 
 const HOP_MARK = { ok: "✓", failed: "✕", unchecked: "–" } as const;
@@ -168,6 +197,11 @@ export function ConnectionDiagnosisPanel({
   });
   return (
     <div className="mt-2 grid gap-3 border-t border-border/50 pt-2 text-xs">
+      {diagnosis.beforeDisconnectSummary !== null ? (
+        <p className="rounded-md border border-warning/30 bg-warning/10 px-2.5 py-1.5 text-warning-foreground">
+          {diagnosis.beforeDisconnectSummary}
+        </p>
+      ) : null}
       <ol className="grid gap-0.5">
         {diagnosis.hops.map((hop) => (
           <li

@@ -44,6 +44,33 @@ export const HostPressureSevereSince = Schema.Struct({
 });
 export type HostPressureSevereSince = typeof HostPressureSevereSince.Type;
 
+export const HostPressureCgroupMemory = Schema.Struct({
+  /** Held memory in the agents slice excluding reclaimable page cache, coarsely rounded. */
+  currentBytes: NonNegativeInt,
+  /** MemoryHigh throttle limit, or null when unbounded. */
+  highBytes: Schema.NullOr(NonNegativeInt),
+  /** MemoryMax OOM limit, or null when unbounded. */
+  maxBytes: Schema.NullOr(NonNegativeInt),
+  /** True when the agents slice's `memory.events` `high` throttle counter recently increased. */
+  throttling: Schema.Boolean,
+});
+export type HostPressureCgroupMemory = typeof HostPressureCgroupMemory.Type;
+
+export const HostPressureStalledProcess = Schema.Struct({
+  pid: PositiveInt,
+  /** Matches `ResourceTelemetryProcess.identity.startTimeMs` so `server.signalProcess` validates identity. */
+  startTimeMs: NonNegativeInt,
+  /** Attributed agent scope thread when known. */
+  threadId: Schema.NullOr(ThreadId),
+  /** Sanitized executable basename only (never raw CLI arguments). */
+  command: TrimmedNonEmptyString,
+  /** Resident memory coarsely rounded. */
+  rssBytes: NonNegativeInt,
+  /** Quantized idle duration in minutes to avoid per-tick wire churn. */
+  stalledMinutes: PositiveInt,
+});
+export type HostPressureStalledProcess = typeof HostPressureStalledProcess.Type;
+
 /** Whether work on the machine is stalling, by cause. Busy is not stalling. */
 export const HostPressure = Schema.Struct({
   memory: HostPressureLevel,
@@ -66,6 +93,10 @@ export const HostPressure = Schema.Struct({
       }),
     ),
   ),
+  /** Linux agents slice cgroup memory state while under memory pressure or `memory.high` throttling. */
+  cgroupMemory: Schema.optionalKey(Schema.NullOr(HostPressureCgroupMemory)),
+  /** High-RSS backend descendants with flat CPU delta during memory pressure or throttling. */
+  stalledProcesses: Schema.optionalKey(Schema.Array(HostPressureStalledProcess)),
   /** Older servers omit it. */
   severeSince: Schema.optionalKey(HostPressureSevereSince),
 });
@@ -93,19 +124,26 @@ export function severeHostPressureKinds(pressure: HostPressure): ReadonlyArray<H
   return HOST_PRESSURE_KINDS.filter((kind) => pressure[kind] === "severe");
 }
 
-/** macOS only measures agent memory. Linux ranks by the higher pressure, memory on a tie. */
+/** macOS only measures agent memory. Linux ranks by the higher pressure, memory on a tie or cgroup throttle. */
 export function hostPressureRanking(
-  pressure: Pick<HostPressure, "cpu" | "memory" | "macOSMemory">,
+  pressure: Pick<HostPressure, "cpu" | "memory" | "macOSMemory" | "cgroupMemory">,
 ): "memory" | "cpu" {
-  if (pressure.macOSMemory) return "memory";
+  if (pressure.macOSMemory || pressure.cgroupMemory?.throttling === true) return "memory";
   return HOST_PRESSURE_RANK[pressure.cpu] > HOST_PRESSURE_RANK[pressure.memory] ? "cpu" : "memory";
 }
 
-/** macOS warns before critical pressure can suspend the whole app. */
+/** macOS warns before critical pressure can suspend the whole app; Linux also warns on throttled stalled RSS. */
 export function hostPressureWarningKinds(pressure: HostPressure): ReadonlyArray<HostPressureKind> {
   const severe = severeHostPressureKinds(pressure);
   if (pressure.macOSMemory === null) return severe.filter((kind) => kind !== "memory");
-  return pressure.macOSMemory && pressure.memory === "elevated" ? ["memory", ...severe] : severe;
+  if (
+    pressure.memory === "elevated" &&
+    (pressure.macOSMemory ||
+      (pressure.cgroupMemory?.throttling === true && (pressure.stalledProcesses?.length ?? 0) > 0))
+  ) {
+    return ["memory", ...severe];
+  }
+  return severe;
 }
 
 /** The thread's agent when it is among the heaviest during a warning. */

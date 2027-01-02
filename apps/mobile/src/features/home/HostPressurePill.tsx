@@ -3,6 +3,7 @@ import { useNavigation } from "@react-navigation/native";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   canHideHostPressureUntilClear,
+  formatStalledProcessSummary,
   type HostPressureHide,
   hideHostPressure,
   hostPressureExplanation,
@@ -20,6 +21,7 @@ import {
   type HostPressure,
   type HostPressureAgent,
   type HostPressureKind,
+  type HostPressureStalledProcess,
 } from "@t3tools/contracts/resourceTelemetry";
 import { formatBytes } from "@t3tools/shared/formatBytes";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -35,6 +37,7 @@ import { useQuietThreadShell, useServerConfigs } from "../../state/entities";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { environmentPresentations } from "../../state/presentation";
+import { serverEnvironment } from "../../state/server";
 import { useCanMoveThreads } from "../../state/threadHandoff";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { hostPressureAgentUsage } from "./hostPressureAgentUsage";
@@ -223,6 +226,7 @@ function SingleMachineDetails(props: {
         </View>
       ))}
       <AgentRows entry={props.entry} onOpenThread={props.onOpenThread} />
+      <StalledProcessRows environmentId={props.entry.environmentId} pressure={pressure} />
     </>
   );
 }
@@ -268,6 +272,7 @@ function MachinesDetails(props: {
             </AppText>
           ) : null}
           <AgentRows entry={entry} onOpenThread={props.onOpenThread} />
+          <StalledProcessRows environmentId={entry.environmentId} pressure={entry.pressure} />
         </View>
       ))}
     </>
@@ -389,6 +394,104 @@ function HostPressureAgentRow(props: {
         >
           <AppText textRole="footnote" className="font-t3-medium text-danger-foreground">
             {stopping ? gt`Stopping...` : gt`Force stop`}
+          </AppText>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+function StalledProcessRows(props: {
+  readonly environmentId: EnvironmentId;
+  readonly pressure: HostPressure;
+}) {
+  const gt = useGT();
+  const processes = props.pressure.stalledProcesses;
+  if (processes === undefined || processes.length === 0) return null;
+  return (
+    <View className="gap-1 border-t border-border pt-2">
+      <AppText textRole="caption" className="font-t3-medium text-foreground-muted">
+        {gt`Stalled processes`}
+      </AppText>
+      {processes.map((proc) => (
+        <StalledProcessRow
+          key={`${proc.pid}:${proc.startTimeMs}`}
+          environmentId={props.environmentId}
+          process={proc}
+        />
+      ))}
+    </View>
+  );
+}
+
+function StalledProcessRow(props: {
+  readonly environmentId: EnvironmentId;
+  readonly process: HostPressureStalledProcess;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const permitted = useAtomValue(
+    serverEnvironment.signalProcess.permissionAtom(props.environmentId),
+  );
+  const signalProcess = useAtomCommand(serverEnvironment.signalProcess, { reportFailure: false });
+  const [stopping, setStopping] = useState(false);
+
+  const stop = async () => {
+    setStopping(true);
+    const result = await signalProcess({
+      environmentId: props.environmentId,
+      input: {
+        pid: props.process.pid,
+        startTimeMs: props.process.startTimeMs,
+        signal: "SIGINT",
+      },
+    });
+    setStopping(false);
+    if (result._tag === "Failure") {
+      if (!isAtomCommandInterrupted(result)) {
+        Dialog.alert(gt`Could not stop process`);
+      }
+      return;
+    }
+    if (!result.value.signaled) {
+      Dialog.alert(
+        result.value.message._tag === "Some"
+          ? result.value.message.value
+          : gt`Could not stop process`,
+      );
+    }
+  };
+
+  return (
+    <View className="flex-row flex-wrap items-center justify-end gap-x-3">
+      <AppText
+        textRole="footnote"
+        numberOfLines={1}
+        className="min-w-16 flex-1 font-mono text-foreground"
+      >
+        {props.process.command}
+      </AppText>
+      <AppText textRole="footnote" className="text-foreground-muted tabular-nums">
+        {m(formatStalledProcessSummary(props.process, formatBytes))}
+      </AppText>
+      {permitted ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={gt`Stop process ${{ command: props.process.command }}`}
+          disabled={stopping}
+          onPress={() => {
+            Dialog.confirm({
+              title: gt`Stop stalled process?`,
+              message: gt`Send SIGINT to ${{ command: props.process.command }} (PID ${{ pid: props.process.pid }}).`,
+              confirmText: gt`Stop process`,
+              destructive: true,
+              onConfirm: () => void stop(),
+            });
+          }}
+          className={`min-h-[44px] justify-center active:opacity-70 ${stopping ? "opacity-50" : ""}`}
+        >
+          <AppText textRole="footnote" className="font-t3-medium text-danger-foreground">
+            {stopping ? gt`Stopping...` : gt`Stop process`}
           </AppText>
         </Pressable>
       ) : null}

@@ -3,6 +3,7 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { hostReportsMoveBlockers, threadCanMoveNow } from "@t3tools/client-runtime/state/peerLinks";
 import {
   canHideHostPressureUntilClear,
+  formatStalledProcessSummary,
   type HostPressureHide,
   HostPressureDismissals,
   hideHostPressure,
@@ -12,6 +13,7 @@ import {
   macOSMemoryMessage,
   shownHostPressureKinds,
 } from "@t3tools/client-runtime/host-pressure-dismissals";
+import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   HOST_PRESSURE_KINDS,
@@ -19,18 +21,21 @@ import {
   type HostPressure,
   type HostPressureAgent,
   type HostPressureKind,
+  type HostPressureStalledProcess,
 } from "@t3tools/contracts/resourceTelemetry";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages, plural, part } from "gt-react";
 import { CalendarClockIcon, CircleCheckIcon, ClockIcon, TriangleAlertIcon } from "lucide-react";
-import { memo, useId } from "react";
+import { memo, useId, useState } from "react";
 
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { formatBytes } from "../../lib/formatBytes";
 import { useQuietThreadShell, useServerConfigs } from "../../state/entities";
 import { environmentHostPressureAtom, environmentPresentations } from "../../state/presentation";
+import { serverEnvironment } from "../../state/server";
 import { canMoveThreadsAtom, openThreadHandoffDialog } from "../../state/threadHandoff";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { textDirection } from "../../textDirection";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { useForceStopThread } from "../chat/useForceStopThread";
@@ -38,6 +43,7 @@ import { Button, InlineButton } from "../ui/button";
 import { Popover, PopoverClose, PopoverPopup, PopoverTitle, PopoverTrigger } from "../ui/popover";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { SidebarMenuButton, SidebarMenuItem } from "../ui/sidebar";
+import { toastManager } from "../ui/toast";
 
 type GT = ReturnType<typeof useGT>;
 type Strained = {
@@ -112,6 +118,7 @@ export const SidebarHostPressureWarning = memo(function SidebarHostPressureWarni
                 machineName={only.label}
               />
               <AgentList environmentId={only.environmentId} pressure={only.pressure} />
+              <StalledProcessList environmentId={only.environmentId} pressure={only.pressure} />
             </>
           )}
           <div
@@ -194,6 +201,7 @@ function MachinesDetails(props: { readonly strained: ReadonlyArray<Strained> }) 
             </p>
           ) : null}
           <AgentList environmentId={entry.environmentId} pressure={entry.pressure} />
+          <StalledProcessList environmentId={entry.environmentId} pressure={entry.pressure} />
         </section>
       ))}
     </>
@@ -297,6 +305,87 @@ function HostPressureAgentRow(props: {
           onClick={() => void forceStop.forceStopThread(threadId)}
         >
           {forceStop.stoppingThreadId === threadId ? <T>Force stopping...</T> : <T>Force stop</T>}
+        </InlineButton>
+      ) : null}
+    </li>
+  );
+}
+
+function StalledProcessList(props: {
+  readonly environmentId: EnvironmentId;
+  readonly pressure: HostPressure;
+}) {
+  const processes = props.pressure.stalledProcesses;
+  if (processes === undefined || processes.length === 0) return null;
+  return (
+    <div className="mt-2 border-t border-border/50 pt-2">
+      <p className="text-2xs font-medium text-muted-foreground">
+        <T>Stalled processes</T>
+      </p>
+      <ul className="mt-1 flex flex-col gap-1">
+        {processes.map((proc) => (
+          <StalledProcessRow
+            key={`${proc.pid}:${proc.startTimeMs}`}
+            environmentId={props.environmentId}
+            process={proc}
+          />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function StalledProcessRow(props: {
+  readonly environmentId: EnvironmentId;
+  readonly process: HostPressureStalledProcess;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const canSignal = useAtomValue(
+    serverEnvironment.signalProcess.permissionAtom(props.environmentId),
+  );
+  const signalProcess = useAtomCommand(serverEnvironment.signalProcess, { reportFailure: false });
+  const [stopping, setStopping] = useState(false);
+
+  const stop = async () => {
+    setStopping(true);
+    const result = await signalProcess({
+      environmentId: props.environmentId,
+      input: {
+        pid: props.process.pid,
+        startTimeMs: props.process.startTimeMs,
+        signal: "SIGINT",
+      },
+    });
+    setStopping(false);
+    if (result._tag === "Failure") {
+      if (!isAtomCommandInterrupted(result)) {
+        toastManager.add({ type: "error", title: gt`Could not stop process` });
+      }
+      return;
+    }
+    if (!result.value.signaled) {
+      toastManager.add({
+        type: "error",
+        title: gt`Could not stop process`,
+        ...(result.value.message._tag === "Some"
+          ? { description: result.value.message.value }
+          : {}),
+      });
+    }
+  };
+
+  return (
+    <li className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-0.5 text-xs">
+      <span dir="auto" className="min-w-18 flex-1 truncate font-mono">
+        {props.process.command}
+      </span>
+      <span className="shrink-0 text-muted-foreground tabular-nums">
+        {m(formatStalledProcessSummary(props.process, formatBytes))}
+      </span>
+      {canSignal ? (
+        <InlineButton tone="muted" disabled={stopping} onClick={() => void stop()}>
+          {stopping ? <T>Stopping...</T> : <T>Stop process</T>}
         </InlineButton>
       ) : null}
     </li>

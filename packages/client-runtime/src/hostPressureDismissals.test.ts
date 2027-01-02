@@ -7,7 +7,12 @@ import {
 } from "@t3tools/contracts/resourceTelemetry";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { hideHostPressure, shownHostPressureKinds } from "./hostPressureDismissals.ts";
+import {
+  formatStalledProcessSummary,
+  hideHostPressure,
+  hostPressureExplanation,
+  shownHostPressureKinds,
+} from "./hostPressureDismissals.ts";
 
 const studio = EnvironmentId.make("studio");
 const HOUR = 60 * 60 * 1000;
@@ -56,5 +61,38 @@ describe("host pressure dismissals", () => {
       severeSince: { cpu: 1_000, disk: 6_000 },
     });
     expect(shownHostPressureKinds(hidden, alsoFull, 7_000)).toEqual(["disk"]);
+  });
+
+  it("explains cgroup throttling and formats stalled process summaries", () => {
+    const throttled = {
+      ...CALM_HOST_PRESSURE,
+      memory: "elevated" as const,
+      cgroupMemory: {
+        currentBytes: 1_600 * 1024 * 1024,
+        highBytes: 1_536 * 1024 * 1024,
+        maxBytes: 2_048 * 1024 * 1024,
+        throttling: true,
+      },
+      stalledProcesses: [
+        {
+          pid: 4812,
+          startTimeMs: 1_000,
+          threadId: null,
+          command: "vitest",
+          rssBytes: 1_200 * 1024 * 1024,
+          stalledMinutes: 10,
+        },
+      ],
+    };
+    expect(shownHostPressureKinds([], { environmentId: studio, pressure: throttled }, 0)).toEqual([
+      "memory",
+    ]);
+    const fmt = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`;
+    const explanation = hostPressureExplanation("memory", throttled, fmt);
+    expect(typeof explanation === "string" ? explanation : JSON.stringify(explanation)).toContain(
+      "throttling tasks",
+    );
+    const summary = formatStalledProcessSummary(throttled.stalledProcesses[0]!, fmt);
+    expect(typeof summary === "string" ? summary : JSON.stringify(summary)).toContain("4812");
   });
 });

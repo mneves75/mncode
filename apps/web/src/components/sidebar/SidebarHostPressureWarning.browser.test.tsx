@@ -22,6 +22,12 @@ const state = vi.hoisted(() => ({
   hostPressureAtom: Symbol("hostPressureAtom"),
   shell: null as object | null,
   openHandoff: vi.fn(),
+  signalPermissionAtom: Symbol("signalPermissionAtom"),
+  canSignalProcess: true,
+  signalProcess: vi.fn(async () => ({
+    _tag: "Success" as const,
+    value: { pid: 4812, signal: "SIGINT", signaled: true, message: { _tag: "None" as const } },
+  })),
 }));
 vi.mock("../../state/presentation", () => ({
   environmentPresentations: { presentationsAtom: state.presentationsAtom },
@@ -43,6 +49,9 @@ vi.mock("@effect/atom-react", async (importOriginal) => {
       if (atom === state.hostPressureAtom) {
         return new Map([...state.configs].map(([id, config]) => [id, config.hostPressure]));
       }
+      if (atom === state.signalPermissionAtom) {
+        return state.canSignalProcess;
+      }
       return (actual.useAtomValue as (...args: ReadonlyArray<unknown>) => unknown)(atom, ...rest);
     },
   };
@@ -62,6 +71,22 @@ vi.mock("../chat/useForceStopThread", () => ({
     stoppingThreadId: null,
     forceStopThread: async () => {},
   }),
+}));
+vi.mock("../../state/server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../state/server")>();
+  return {
+    ...actual,
+    serverEnvironment: {
+      ...actual.serverEnvironment,
+      signalProcess: {
+        ...actual.serverEnvironment.signalProcess,
+        permissionAtom: () => state.signalPermissionAtom,
+      },
+    },
+  };
+});
+vi.mock("../../state/use-atom-command", () => ({
+  useAtomCommand: () => state.signalProcess,
 }));
 
 function setup(machines: Record<string, Partial<HostPressure>>, disconnected: string[] = []) {
@@ -167,5 +192,40 @@ describe("SidebarHostPressureWarning", () => {
     await expect
       .element(page.getByRole("button", { name: "Move", exact: true }))
       .not.toBeInTheDocument();
+  });
+
+  it("shows cgroup throttling details and stops a stalled process when permitted", async () => {
+    state.canSignalProcess = true;
+    state.signalProcess.mockClear();
+    setup({
+      cups: {
+        memory: "elevated",
+        cgroupMemory: {
+          currentBytes: 1_536 * 1024 * 1024,
+          highBytes: 1_536 * 1024 * 1024,
+          maxBytes: 2_048 * 1024 * 1024,
+          throttling: true,
+        },
+        stalledProcesses: [
+          {
+            pid: 4812,
+            startTimeMs: 500,
+            threadId: ThreadId.make("cups-thread"),
+            command: "vitest",
+            rssBytes: 1_200 * 1024 * 1024,
+            stalledMinutes: 10,
+          },
+        ],
+      },
+    });
+    await using screen = await render(<SidebarProvider>{warning}</SidebarProvider>);
+    await screen.getByRole("button", { name: "cups is low on memory" }).click();
+    await expect.element(page.getByText(/throttling tasks/i)).toBeVisible();
+    await expect.element(page.getByText("vitest")).toBeVisible();
+    await page.getByRole("button", { name: "Stop process", exact: true }).click();
+    expect(state.signalProcess).toHaveBeenCalledWith({
+      environmentId: "cups",
+      input: { pid: 4812, startTimeMs: 500, signal: "SIGINT" },
+    });
   });
 });

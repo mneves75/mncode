@@ -136,6 +136,7 @@ const unlimitedCgroup = {
 const linuxHost = (
   files: Record<string, ReadonlyArray<string>>,
   probes: ReturnType<typeof makeHostProbes> = makeHostProbes(),
+  monitor?: Partial<NativeTelemetryClient.NativeTelemetryClient["Service"]>,
 ) => {
   const reads = new Map<string, number>();
   return HostResources.layer.pipe(
@@ -161,7 +162,7 @@ const linuxHost = (
         }),
         Layer.succeed(HostProcess.Platform, "linux"),
         probes.layer,
-        NativeTelemetryClient.layerTest(),
+        NativeTelemetryClient.layerTest(monitor),
         layerConfig,
         Layer.succeed(
           ChildProcessSpawner.ChildProcessSpawner,
@@ -741,6 +742,7 @@ describe("HostResources pressure on Linux", () => {
   const pressured = (
     overrides: Record<string, ReadonlyArray<string>>,
     probes: ReturnType<typeof makeHostProbes> = makeHostProbes(),
+    monitor?: Partial<NativeTelemetryClient.NativeTelemetryClient["Service"]>,
   ) =>
     linuxHost(
       {
@@ -753,6 +755,7 @@ describe("HostResources pressure on Linux", () => {
         ...overrides,
       },
       probes,
+      monitor,
     ).pipe(
       Layer.provide(
         Layer.succeed(AgentScope.AgentScope, {
@@ -870,6 +873,130 @@ describe("HostResources pressure on Linux", () => {
           "/sys/fs/cgroup/agents/memory.pressure": ["full avg10=60.00\n"],
           [`/sys/fs/cgroup${scope}/memory.current`]: [`${700 * MiB}\n`],
           [`/sys/fs/cgroup${scope}/memory.stat`]: [`anon ${640 * MiB}\nactive_file ${2 * GiB}\n`],
+        }),
+      ),
+    ),
+  );
+
+  it.effect("reports cgroup memory throttling and stalled high-RSS descendants", () => {
+    let call = 0;
+    const sampleNow = Effect.sync(() => {
+      call += 1;
+      const elapsed = (call - 1) * 6_000;
+      return {
+        generation: 0,
+        snapshot: {
+          version: 3 as const,
+          type: "snapshot" as const,
+          sequence: call,
+          sampledAtUnixMs: 1_000_000 + elapsed,
+          collectionDurationMicros: 100,
+          scannedProcessCount: 3,
+          retainedProcessCount: 3,
+          inaccessibleProcessCount: 0,
+          processes: [
+            {
+              pid: process.pid,
+              ppid: 1,
+              startTimeMs: 1,
+              runTimeMs: 12 * 60_000 + elapsed,
+              name: "node",
+              command: "mncode-server",
+              status: "Running",
+              cpuPercent: 1,
+              cpuTimeMs: 10_000,
+              residentBytes: 2 * GiB,
+              virtualBytes: 4 * GiB,
+              ioReadBytes: 0,
+              ioWriteBytes: 0,
+              ioSemantics: "storage" as const,
+            },
+            {
+              pid: 4812,
+              ppid: process.pid,
+              startTimeMs: 500,
+              runTimeMs: 11 * 60_000 + elapsed,
+              name: "vitest",
+              command: "vitest --secret=xyz",
+              status: "Sleeping",
+              cpuPercent: 0,
+              cpuTimeMs: 5_000 + (call === 1 ? 0 : 20),
+              residentBytes: 1_200 * MiB,
+              virtualBytes: 2 * GiB,
+              ioReadBytes: 0,
+              ioWriteBytes: 0,
+              ioSemantics: "storage" as const,
+            },
+            {
+              pid: 4999,
+              ppid: process.pid,
+              startTimeMs: 600,
+              runTimeMs: 11 * 60_000 + elapsed,
+              name: "rustc",
+              command: "rustc",
+              status: "Running",
+              cpuPercent: 95,
+              cpuTimeMs: 5_000 + (call - 1) * 5_500,
+              residentBytes: 1_400 * MiB,
+              virtualBytes: 2 * GiB,
+              ioReadBytes: 0,
+              ioWriteBytes: 0,
+              ioSemantics: "storage" as const,
+            },
+          ],
+        },
+      };
+    });
+    return Effect.gen(function* () {
+      const hostResources = yield* HostResources.HostResources;
+      const samples = yield* Stream.take(hostResources.pressure, 3).pipe(
+        Stream.runCollect,
+        Effect.forkScoped,
+      );
+      yield* TestClock.adjust("15 seconds");
+      const [, second, third] = yield* Fiber.join(samples);
+      expect(second?.memory).toBe("elevated");
+      expect(second?.cgroupMemory?.throttling).toBe(true);
+      expect(third?.stalledProcesses).toHaveLength(1);
+      expect(third?.stalledProcesses?.[0]).toMatchObject({
+        pid: 4812,
+        startTimeMs: 500,
+        threadId: "thread-1",
+        command: "vitest",
+      });
+      expect(hostPressureWarningKinds(third!)).toEqual(["memory"]);
+    }).pipe(
+      Effect.provide(
+        pressured(
+          {
+            "/proc/meminfo": ["MemTotal: 16000000 kB\nMemAvailable: 8000000 kB\n"],
+            "/proc/pressure/cpu": ["some avg10=0.00 avg60=0.00\nfull avg10=0.00 avg60=0.00\n"],
+            "/sys/fs/cgroup/agents/memory.pressure": ["full avg10=8.00\n"],
+            "/sys/fs/cgroup/agents/memory.events": ["high 10\n", "high 14\n", "high 18\n"],
+            "/sys/fs/cgroup/agents/memory.high": [`${1536 * MiB}\n`],
+            "/sys/fs/cgroup/agents/memory.max": [`${2048 * MiB}\n`],
+            "/sys/fs/cgroup/agents/memory.current": [`${1540 * MiB}\n`],
+            "/sys/fs/cgroup/agents/memory.stat": ["inactive_file 0\n"],
+            [`/sys/fs/cgroup${scope}/cgroup.procs`]: ["4812\n4999\n"],
+          },
+          makeHostProbes(),
+          { sampleNow },
+        ),
+      ),
+    );
+  });
+
+  it.effect("omits cgroupMemory and stalledProcesses when the host is calm", () =>
+    Effect.gen(function* () {
+      const pressure = yield* readPressure;
+      expect(pressure.memory).toBe("none");
+      expect(pressure.cgroupMemory).toBeUndefined();
+      expect(pressure.stalledProcesses).toBeUndefined();
+    }).pipe(
+      Effect.provide(
+        pressured({
+          "/proc/pressure/cpu": ["some avg10=0.00 avg60=0.00\nfull avg10=0.00 avg60=0.00\n"],
+          "/sys/fs/cgroup/agents/memory.events": ["high 1\n"],
         }),
       ),
     ),

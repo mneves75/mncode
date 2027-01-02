@@ -1,6 +1,7 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   type HostPressure,
+  type HostPressureStalledProcess,
   HostPressureKind,
   hostPressureWarningKinds,
 } from "@t3tools/contracts/resourceTelemetry";
@@ -47,6 +48,12 @@ export function hostPressureExplanation(
 ) {
   switch (kind) {
     case "memory":
+      if (pressure?.cgroupMemory?.throttling === true) {
+        const limit = pressure.cgroupMemory.highBytes ?? pressure.cgroupMemory.maxBytes;
+        return limit !== null
+          ? msg`The agent memory limit (${{ current: formatBytes(pressure.cgroupMemory.currentBytes) }} / ${{ limit: formatBytes(limit) }}) is throttling tasks. Stopping a stalled process or the largest agent relieves pressure without restarting the host.`
+          : msg`The agent memory limit (${{ current: formatBytes(pressure.cgroupMemory.currentBytes) }}) is throttling tasks. Stopping a stalled process or the largest agent relieves pressure without restarting the host.`;
+      }
       if (pressure?.macOSMemory) return macOSMemoryMessage(pressure.macOSMemory, formatBytes);
       return msg(
         "Agents keep waiting while the system frees up memory, so they may stop responding. Stopping the largest agent helps the rest.",
@@ -69,6 +76,13 @@ export function macOSMemoryMessage(
   return memory.agentBytes === null
     ? msg("macOS can include local agents and their tools in mncode’s memory total.")
     : msg`Local agents and their tools use about ${{ usage: formatBytes(memory.agentBytes) }}. macOS can include this in mncode’s memory total.`;
+}
+
+export function formatStalledProcessSummary(
+  proc: HostPressureStalledProcess,
+  formatBytes: (bytes: number) => string,
+) {
+  return msg`PID ${{ pid: proc.pid }} · ${{ rss: formatBytes(proc.rssBytes) }} · idle ${{ minutes: proc.stalledMinutes }}m`;
 }
 
 /** One machine's warning of one kind, hidden on this device. */

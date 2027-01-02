@@ -7,11 +7,13 @@ import {
   connectionRoutes,
   hasRelayRoute,
   presentConnectionDiagnosis,
+  summarizeLastKnownHost,
   type EnvironmentPresentation,
 } from "@t3tools/client-runtime/connection";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import Constants from "expo-constants";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { View } from "react-native";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 
@@ -20,8 +22,12 @@ import { Button } from "../../components/ui/Button";
 import { environmentCatalog } from "../../connection/catalog";
 import { cn } from "../../lib/cn";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
+import { environmentThreadShells } from "../../state/threads";
 
 const HOP_MARK = { ok: "✓", failed: "✕", unchecked: "–" } as const;
+const NO_THREADS_ATOM = Atom.make<ReadonlyArray<never>>([]).pipe(
+  Atom.withLabel("mobile-connection-diagnosis:no-threads"),
+);
 
 /** Same model as the web Settings row; null while connected, off, or not failed. */
 export function useConnectionDiagnosis(
@@ -33,11 +39,22 @@ export function useConnectionDiagnosis(
     useAtomValue(environmentCatalog.stateAtom(environmentId)),
     () => AVAILABLE_CONNECTION_STATE,
   );
-  if (presentation === null || !presentation.entry.enabled) return { diagnosis: null, state };
-  const phase = presentation.connection.phase;
-  if (phase === "connected" || phase === "unsupported") return { diagnosis: null, state };
+  const phase = presentation?.connection.phase;
+  const disconnected =
+    presentation !== null &&
+    presentation.entry.enabled &&
+    phase !== "connected" &&
+    phase !== "unsupported";
+  const threads = useAtomValue(
+    disconnected ? environmentThreadShells.environmentThreadsAtom(environmentId) : NO_THREADS_ATOM,
+  );
+  if (!disconnected) return { diagnosis: null, state };
   const relayOnly =
     connectionRoutes(presentation.entry).length === 1 && hasRelayRoute(presentation.entry);
+  const lastKnownHost = summarizeLastKnownHost({
+    hostPressure: presentation.serverConfig?.hostPressure,
+    threads,
+  });
   const diagnosis = presentConnectionDiagnosis(
     {
       hostLabel: presentation.entry.target.label,
@@ -45,6 +62,7 @@ export function useConnectionDiagnosis(
       via: relayOnly ? "relay" : "direct",
       clientVersion: Constants.expoConfig?.version,
       serverVersion: presentation.serverConfig?.environment.serverVersion,
+      lastKnownHost,
     },
     messages,
   );
@@ -60,6 +78,13 @@ export function ConnectionDiagnosisDetails(props: {
   const { moreInfoUrl } = diagnosis;
   return (
     <View className="gap-3">
+      {diagnosis.beforeDisconnectSummary !== null ? (
+        <View className="rounded-lg border border-warning-border bg-warning-background px-3 py-2">
+          <Text className="text-sm text-warning-foreground">
+            {diagnosis.beforeDisconnectSummary}
+          </Text>
+        </View>
+      ) : null}
       <View className="gap-0.5">
         {diagnosis.hops.map((hop) => (
           <Text

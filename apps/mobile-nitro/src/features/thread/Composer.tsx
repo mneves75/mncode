@@ -2164,6 +2164,16 @@ export const Composer = memo(function Composer(props: {
           {advisory.message}
         </Text>
       ) : null}
+      {!connected && controls?.busy === true && !draftRunsLocally ? (
+        <ComposerNotice
+          icon="exclamationmark.triangle"
+          text={m(
+            msg(
+              "The previous turn may still be running on the host. Wait to reconnect before sending another request.",
+            ),
+          )}
+        />
+      ) : null}
       {modelUnavailable ? (
         <Pressable
           onPress={() => openModelPicker(props.threadRef)}

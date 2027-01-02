@@ -2,6 +2,7 @@ import {
   AVAILABLE_CONNECTION_STATE,
   connectionErrorText,
   type ConnectionDiagnosis,
+  type ConnectionDiagnosisLastKnownHost,
   connectionRoutes,
   connectionStatusText,
   type EnvironmentConnectionPresentation,
@@ -58,6 +59,7 @@ export function connectionDiagnosis(
   presentation: EnvironmentPresentation | null,
   state: SupervisorConnectionState,
   resolve: MessageResolver,
+  lastKnownHost?: ConnectionDiagnosisLastKnownHost | null,
 ): ConnectionDiagnosis | null {
   if (presentation === null || !presentation.entry.enabled) return null;
   const phase = presentation.connection.phase;
@@ -71,6 +73,7 @@ export function connectionDiagnosis(
       via: relayOnly ? "relay" : "direct",
       clientVersion: t3Platform().appVersion(),
       serverVersion: presentation.serverConfig?.environment.serverVersion,
+      lastKnownHost,
     },
     resolve,
   );

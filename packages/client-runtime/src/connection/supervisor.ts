@@ -870,17 +870,22 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
   );
 
   // Thread lists compare `confirmedResumes` with the count they saw last, so every later state
-  // keeps it.
+  // keeps it. Disconnect diagnosis keeps `lastConnectedAt` across retry transitions.
   let confirmedResumes = 0;
+  let lastConnectedAt: number | null = null;
   // These and `reportProgress` are untraced: they run per event inside the attempt's span, and
   // a traced call captures a stack each time.
   const setState = (next: SupervisorConnectionState) => {
     const validated = assertValidSupervisorConnectionState(next);
-    return setIfChanged(
-      state,
-      confirmedResumes === 0 ? validated : { ...validated, confirmedResumes },
-      sameConnectionState,
-    );
+    const enriched =
+      confirmedResumes === 0 && lastConnectedAt === null
+        ? validated
+        : {
+            ...validated,
+            ...(confirmedResumes === 0 ? {} : { confirmedResumes }),
+            ...(lastConnectedAt === null ? {} : { lastConnectedAt }),
+          };
+    return setIfChanged(state, enriched, sameConnectionState);
   };
   const clearLeaseAndSetState = Effect.fn("EnvironmentSupervisor.clearLeaseAndSetState")(function* (
     next: SupervisorConnectionState,
@@ -1841,7 +1846,9 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
         })),
       ),
     ).pipe(Effect.exit);
-    const connectedForMs = (yield* Clock.currentTimeMillis) - connectedAt;
+    const disconnectedAt = yield* Clock.currentTimeMillis;
+    lastConnectedAt = disconnectedAt;
+    const connectedForMs = disconnectedAt - connectedAt;
     const stable = connectedForMs >= BACKOFF_RESET_AFTER_MS;
     if (Exit.isSuccess(connectedExit)) {
       return {
