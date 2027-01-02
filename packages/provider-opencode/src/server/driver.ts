@@ -215,6 +215,12 @@ function selectOpenCodeRuntimeAdapter(input: {
     }),
     planSelectionTransition: (transition) =>
       Effect.flatMap(hot, (adapter) => adapter.planSelectionTransition(transition)),
+    // Restart recovery asks this unprompted, so it must not let mise install OpenCode.
+    readSteers: (steers) =>
+      Effect.flatMap(
+        pick(input.probe.get),
+        (adapter) => adapter.readSteers?.(steers) ?? Effect.succeed([]),
+      ),
     openSession: (session) =>
       Effect.flatMap(pick(input.resolve), (adapter) => adapter.openSession(session)),
   };
@@ -369,6 +375,7 @@ export const makeOpenCodeOrchestrationAdapter = Effect.fn("makeOpenCodeOrchestra
       driver: DRIVER_KIND,
       getCapabilities: () => Effect.succeed(OpenCode2ProviderCapabilities),
       planSelectionTransition: () => Effect.succeed(turnScopedSelectionTransition()),
+      hasReadSteers: true,
       loadModule: () => import("./v2/adapter.ts"),
       create: ({ make }) =>
         make(input.instanceId, fullAccessOpenCode2Server).pipe(

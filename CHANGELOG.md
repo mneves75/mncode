@@ -4,6 +4,20 @@ All notable changes to **mncode** are documented in this file.
 
 ## [Unreleased]
 
+## [0.1.18-pr.16076.124] - 2027-01-02
+
+Includes everything T3 Code changed up to `3730b85e12ff` (487 upstream commits).
+
+- **Captains (Labs):** captains can coordinate your other threads across projects and linked machines, take over entire thread groups in one step, and report outcomes back using mncode's `mn_*` tools (`mn_captain_thread`, `mn_thread_delegation_claims`, `mn_thread_captain_claim`).
+- **Faster threads and startup:** desktop shows saved threads while the local server starts, Find in Thread answers about four times faster in long threads, daily usage totals load without retaining every request, thread lists omit old settled delegated tasks, and disk writes drop during tool-heavy turns.
+- **Projects and delegation:** agents can delegate a task to another project on the same machine, new projects default to the Add project folder, and font previews show the real font name, characters, and custom sample text.
+- **Git and worktrees:** checkpoint refs resolve faster without spawning Git for loose SHA-1 refs, switching branches or pulling keeps ignored local files intact, and storage cleanup removes detached worktrees whose commit is on no branch.
+- **Grok Build (Cursor) and Antigravity:** Grok Build agents can ask structured questions, accept image/file attachments when steering, and stay warm for 8 minutes; usage views hide untouched Claude and GPT limits under Antigravity.
+- **Server updates:** updates can download compact patches when only part of the server bundle changed.
+- **mncode 2.6.9 for iPhone and iPad:** carries the same sync, theme and PR review guide fixes, faster launch links, and updated mobile interactions.
+
+This version includes database migration `193_FewerTurnItemIndexes` (from upstream `3730b85e12ff`); rolling back to `.123` requires a database backup taken before upgrading.
+
 ## [0.1.18-pr.16076.123] - 2027-01-01
 
 - **Long chats:** very long replies no longer keep earlier copies of the reply in memory while they stream. On a development build of the web app with a 131,072-character reply arriving in 1,024 blocks, live memory fell from `279.8 MiB` to `151.8 MiB` while open (`278.8 → 150.9 MiB` closed) and physical footprint dropped about `71–76 MiB`; shorter replies save far less (`~0.3 MiB` at 8,000 characters, `~4.6 MiB` at 32,000).

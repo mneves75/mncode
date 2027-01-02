@@ -50,6 +50,11 @@ import {
   scoreThreadSearch,
 } from "@t3tools/shared/paletteSearch";
 import { scriptNumber } from "@t3tools/shared/scriptNumber";
+import {
+  MESSAGE_USER_TOOL_NAME,
+  SEND_TO_USER_TOOL_NAME,
+  sentMessageFromToolItem,
+} from "@t3tools/shared/toolOutput";
 import { threadSearchPullRequests } from "@t3tools/shared/threadPullRequests";
 import {
   type PlainSearchTextWithHttpLinks,
@@ -174,6 +179,20 @@ const SearchRow = Schema.Struct({
   text: Schema.String,
   textIsPlain: Schema.Number,
   messageCreatedAt: Schema.NullOr(IsoDateTime),
+});
+
+const CaptainMessagesRequest = Schema.Struct({
+  projectIds: Schema.NullOr(TokenList),
+  excludedThreadIds: TokenList,
+  archived: Schema.optionalKey(Schema.Boolean),
+  settled: Schema.optionalKey(Schema.Literals(["active", "settled"])),
+});
+const CaptainMessageRow = Schema.Struct({
+  itemId: Schema.String,
+  threadId: ThreadId,
+  projectId: ProjectId,
+  call: Schema.fromJsonString(Schema.Tuple([Schema.NullOr(Schema.String), Schema.Unknown])),
+  sentAt: IsoDateTime,
 });
 
 const ThreadOpensRow = Schema.Struct({
@@ -713,6 +732,16 @@ const reachableMessageCondition = (sql: SqlClient.SqlClient) => sql`
   -- Answers to an agent's question show inside its question card, where
   -- neither find nor a jump can reach them.
   AND messages.message_id NOT LIKE 'async-answer:%'
+  -- What a captain writes is hidden from the user, so a hit there would show text they never
+  -- saw. captainMessagesQuery reads what it sent them.
+  AND NOT (
+    messages.role = 'assistant'
+    AND EXISTS (
+      SELECT 1 FROM orchestration_v2_projection_threads AS captain
+      WHERE captain.thread_id = messages.thread_id
+        AND messages.created_at >= json_extract(captain.payload_json, '$.captain.promotedAt')
+    )
+  )
   -- Nor can they reach a rolled-back turn, or a message of a stopped turn
   -- that no shown item carries, such as a queued prompt that never ran.
   AND NOT EXISTS (
@@ -1028,6 +1057,59 @@ export const messageHitsQuery = (
     LIMIT ${hitLimit}
   `;
 };
+
+// How many of the newest messages captains sent a search reads. They sit in tool items, outside
+// the message indexes, and only captains have them.
+const CAPTAIN_MESSAGE_LIMIT = 1000;
+
+/** What captains told the user. The item index passes over every other item without its payload. */
+const captainMessagesQuery = (
+  sql: SqlClient.SqlClient,
+  { projectIds, excludedThreadIds, archived, settled }: typeof CaptainMessagesRequest.Encoded,
+) => sql`
+  SELECT
+    item.turn_item_id AS "itemId",
+    item.thread_id AS "threadId",
+    threads.project_id AS "projectId",
+    json_extract(item.payload_json, '$.toolName', '$.output') AS call,
+    item.updated_at AS "sentAt"
+  FROM orchestration_v2_projection_threads AS threads
+  CROSS JOIN projection_projects AS projects
+    ON projects.project_id = threads.project_id
+  CROSS JOIN orchestration_v2_projection_turn_items AS item
+    ON item.thread_id = threads.thread_id
+  LEFT JOIN orchestration_v2_projection_runs AS runs
+    ON runs.run_id = item.run_id
+  WHERE ${archived === true ? searchableArchivedThreadCondition(sql, "threads") : searchableThreadCondition(sql, "threads")}
+    ${
+      archived === true || settled === undefined
+        ? sql``
+        : settled === "settled"
+          ? sql`AND (CASE WHEN json_valid(threads.payload_json) THEN json_extract(threads.payload_json, '$.settledOverride') END) = 'settled'`
+          : sql`AND COALESCE(CASE WHEN json_valid(threads.payload_json) THEN json_extract(threads.payload_json, '$.settledOverride') END, 'active') <> 'settled'`
+    }
+    AND (
+      json_type(threads.payload_json, '$.captain') = 'object'
+      OR json_type(threads.payload_json, '$.captainEndedAt') = 'text'
+    )
+    AND projects.deleted_at IS NULL
+    ${projectIds === null ? sql`` : sql`AND threads.project_id IN (SELECT value FROM json_each(${projectIds}))`}
+    AND threads.thread_id NOT IN (SELECT value FROM json_each(${excludedThreadIds}))
+    -- Spelled as the partial index's predicate, so it serves this read.
+    AND item.inline_work_output >= 0
+    AND item.inline_work_output = 1
+    AND item.type = 'dynamic_tool'
+    AND item.status = 'completed'
+    AND runs.status IS NOT 'rolled_back'
+    -- Other tools' output must not use up the limit. OpenCode sends through "execute".
+    AND (
+      json_extract(item.payload_json, '$.toolName') LIKE ${`%${MESSAGE_USER_TOOL_NAME}%`}
+      OR json_extract(item.payload_json, '$.toolName') LIKE ${`%${SEND_TO_USER_TOOL_NAME}%`}
+      OR json_extract(item.payload_json, '$.toolName') = 'execute'
+    )
+  ORDER BY item.updated_at DESC
+  LIMIT ${CAPTAIN_MESSAGE_LIMIT}
+`;
 
 const LatestUserMessageRow = Schema.Struct({
   threadId: ThreadId,
@@ -1349,6 +1431,12 @@ export const make = Effect.gen(function* () {
     Request: WordsApartRequest,
     Result: Schema.Struct({ thread_id: ThreadId }),
     execute: (request) => wordsApartThreadsQuery(sql, request),
+  });
+
+  const captainMessages = SqlSchema.findAll({
+    Request: CaptainMessagesRequest,
+    Result: CaptainMessageRow,
+    execute: (request) => captainMessagesQuery(sql, request),
   });
 
   const threadOpens = SqlSchema.findAll({
@@ -1836,6 +1924,55 @@ export const make = Effect.gen(function* () {
     const own = yield* collectHits({ ...scope, excludedThreadIds, subagents: false });
     const best = new Map<ThreadId, MessageHit | CommandHit>(own.best);
     let { hasMore } = own;
+    {
+      const captainBest = new Map<ThreadId, MessageHit>(own.best);
+      const sent = yield* read(
+        captainMessages({
+          projectIds: input.projectIds,
+          excludedThreadIds,
+          archived: scope.archived,
+          ...(scope.settled === undefined ? {} : { settled: scope.settled }),
+        }),
+      );
+      const matchMessage = messageMatcher(input.query);
+      for (const captainRow of sent) {
+        const [toolName, output] = captainRow.call;
+        const rawText = sentMessageFromToolItem({ toolName, output });
+        if (rawText === undefined) continue;
+        const readable = plainSearchText(rawText);
+        const text = readable.includes("/hooks/") ? withoutWebhookUrlToken(readable) : readable;
+        const match = matchMessage(text);
+        if (match === null) continue;
+        const row: typeof SearchRow.Type = {
+          rowid: 0,
+          messageId: MessageId.make(captainRow.itemId),
+          threadId: captainRow.threadId,
+          subagentThreadId: null,
+          projectId: captainRow.projectId,
+          source: "assistant",
+          text,
+          textIsPlain: 0,
+          messageCreatedAt: captainRow.sentAt,
+        };
+        const current = captainBest.get(captainRow.threadId);
+        if (current === undefined) {
+          captainBest.set(captainRow.threadId, { row, text, ...match, hits: 1 });
+        } else if (match.quality > current.quality) {
+          captainBest.set(captainRow.threadId, { row, text, ...match, hits: 1 });
+        } else if (match.quality === current.quality) {
+          const hits = current.hits + 1;
+          const currentIsUser = current.row.source === "user";
+          const isPreferred =
+            !currentIsUser &&
+            (current.row.messageCreatedAt ?? "").localeCompare(captainRow.sentAt) < 0;
+          captainBest.set(
+            captainRow.threadId,
+            isPreferred ? { row, text, ...match, hits } : { ...current, hits },
+          );
+        }
+      }
+      for (const [threadId, hit] of captainBest) best.set(threadId, hit);
+    }
     // Opening a thread shows its own messages, so subagents only add the threads those miss.
     if (input.includeSubagents === true && best.size <= limit) {
       const below = yield* collectHits({

@@ -10,6 +10,7 @@ import type {
 import type { ProjectId, SecretRef } from "@t3tools/contracts/baseSchemas";
 import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import type { HostPressureKind } from "@t3tools/contracts/resourceTelemetry";
 import type { ServerSettings } from "@t3tools/contracts/settings";
 import { UsageDay } from "@t3tools/contracts/usage";
 import { mcpServerStartsEagerly } from "@t3tools/shared/agentTools";
@@ -314,6 +315,40 @@ const requireProject = Effect.fn("EnvironmentToolkit.requireProject")(function* 
   if (Option.isNone(project)) return yield* invalid("The project was not found.");
 });
 
+const GB = 1e9;
+const gigabytes = (bytes: number) => Math.round((bytes / GB) * 10) / 10;
+
+const withUnknown = <Level extends string>(
+  pressure: Readonly<Record<HostPressureKind, Level>>,
+  unmeasured: ReadonlyArray<HostPressureKind>,
+) => {
+  const level = (kind: HostPressureKind) =>
+    unmeasured.includes(kind) ? ("unknown" as const) : pressure[kind];
+  return { memory: level("memory"), cpu: level("cpu"), io: level("io"), disk: level("disk") };
+};
+
+const machine = Effect.gen(function* () {
+  const { client } = yield* McpInvocationContext.McpInvocationContext;
+  const linked = client?.linked === true;
+  const hostResources = yield* HostResources.HostResources;
+  const [snapshot, pressure] = yield* Effect.all([hostResources.read, hostResources.readPressure], {
+    concurrency: "unbounded",
+  });
+  return {
+    pressure: withUnknown(pressure, linked ? [] : pressure.unmeasured),
+    ...(linked ? { unmeasuredPressure: pressure.unmeasured } : {}),
+    cpuCount: snapshot.cpuCount,
+    cpuUsedPercent:
+      snapshot.cpuUtilization === null ? null : Math.round(snapshot.cpuUtilization * 100),
+    memoryAvailableGb: gigabytes(snapshot.availableMemoryBytes),
+    memoryTotalGb: gigabytes(snapshot.totalMemoryBytes),
+    diskFreeGb:
+      snapshot.diskFreeBytes === undefined || snapshot.diskFreeBytes === null
+        ? null
+        : gigabytes(snapshot.diskFreeBytes),
+  };
+});
+
 const access = Effect.gen(function* () {
   const context = yield* readCaller();
   const environment = yield* Environment.ServerEnvironment;
@@ -326,19 +361,29 @@ const access = Effect.gen(function* () {
   return { ...context, descriptor, settings: yield* Settings.ServerSettingsService };
 });
 export const layer = McpToolAccess.toLayer(EnvironmentToolkit, {
-  mn_environment_read: McpToolAccess.reads(() =>
-    Effect.gen(function* () {
-      const { descriptor, settings } = yield* access;
-      const current = yield* settings.getSettings.pipe(Effect.mapError(unavailable));
-      return {
-        environmentId: descriptor.environmentId,
-        label: descriptor.label,
-        serverVersion: descriptor.serverVersion,
-        platform: descriptor.platform,
-        preferences: preferences(current),
-        machine: yield* HostResources.readMachine(yield* HostResources.HostResources),
-      };
-    }),
+  mn_environment_read: McpToolAccess.afterForwarding(
+    McpToolAccess.reads(() =>
+      Effect.gen(function* () {
+        const { descriptor, settings } = yield* access;
+        const current = yield* settings.getSettings.pipe(Effect.mapError(unavailable));
+        return {
+          environmentId: descriptor.environmentId,
+          label: descriptor.label,
+          serverVersion: descriptor.serverVersion,
+          platform: descriptor.platform,
+          preferences: preferences(current),
+          machine: yield* machine,
+        };
+      }),
+    ),
+    (_params, _environmentId, result) => {
+      if (result.machine === undefined) return Effect.succeed(result);
+      const { unmeasuredPressure = [], ...machine } = result.machine;
+      return Effect.succeed({
+        ...result,
+        machine: { ...machine, pressure: withUnknown(machine.pressure, unmeasuredPressure) },
+      });
+    },
   ),
   mn_environment_preferences_update: McpToolAccess.writesEnvironment((patch, check) =>
     Effect.gen(function* () {

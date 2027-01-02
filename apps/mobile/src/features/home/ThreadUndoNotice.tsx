@@ -22,6 +22,7 @@ import { HostPressurePill, type OpenThread } from "./HostPressurePill";
 import {
   dismissThreadUndoNotice,
   readThreadUndoNotice,
+  registerUndoNoticeList,
   useThreadUndoNotice,
 } from "./thread-undo-notice";
 
@@ -78,6 +79,9 @@ export function ThreadUndoNotice(props: {
     },
     [visibleNotice],
   );
+  const showsNotice = visibleNotice !== null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells screens beside the list that the module-level notice already shows here
+  useEffect(() => (showsNotice ? registerUndoNoticeList() : undefined), [showsNotice]);
   if (!props.visible) return null;
   const foldedResting =
     rootMetrics?.hasHinge &&
@@ -150,7 +154,11 @@ export function ThreadUndoNotice(props: {
           ? gt`Settled thread`
           : notice.action === "Snoozed"
             ? gt`Snoozed thread`
-            : gt`Unpinned thread`;
+            : notice.action === "MovedToCaptain"
+              ? gt`Moved to captain`
+              : notice.action === "RemovedFromCaptain"
+                ? gt`Removed from captain`
+                : gt`Unpinned thread`;
   return (
     <View
       key={hasSelectionBar ? "selection-bar" : instance.key}

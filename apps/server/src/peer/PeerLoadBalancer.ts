@@ -33,7 +33,12 @@ export interface Route {
   readonly projectId: ProjectId;
 }
 
-type Machine = Effect.Success<ReturnType<typeof HostResources.readMachine>>;
+type Machine = Omit<Effect.Success<ReturnType<typeof HostResources.readMachine>>, "pressure"> & {
+  readonly pressure: Record<
+    "cpu" | "memory" | "io" | "disk",
+    "none" | "elevated" | "severe" | "unknown"
+  >;
+};
 
 function score(machine: Machine) {
   const levels = Object.values(machine.pressure);
@@ -41,7 +46,9 @@ function score(machine: Machine) {
   // Memory below 4 GB adds up to one full CPU load. Pressure always takes precedence.
   const cpu = (machine.cpuUsedPercent ?? 100) / 100;
   const memory = Math.max(0, 1 - machine.memoryAvailableGb / 4);
-  return (levels.includes("elevated") ? 3 : 0) + cpu + memory;
+  return (
+    (levels.includes("elevated") ? 3 : 0) + (levels.includes("unknown") ? 1 : 0) + cpu + memory
+  );
 }
 
 export const make = Effect.fn("PeerLoadBalancer.make")(function* (

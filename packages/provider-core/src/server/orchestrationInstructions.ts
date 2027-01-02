@@ -97,8 +97,9 @@ export function buildOrchestrationInstructions(
 
 function buildLeanOrchestrationInstructions(
   agentRules: AgentRulesSettings = DEFAULT_AGENT_RULES_SETTINGS,
+  nativeSubagents = true,
 ): string {
-  const sections = t3CodeOrchestrationSections(true, agentRules).filter(
+  const sections = t3CodeOrchestrationSections(nativeSubagents, agentRules).filter(
     (section) => !section.startsWith("### Visuals"),
   );
   return sections.length === 0 ? "" : `\n\n${sections.join("\n\n")}\n`;
@@ -331,8 +332,9 @@ const orchestrationInstructions = (
   hasDeviceTools: boolean,
   hasBrowserTools: boolean,
   agentRules: AgentRulesSettings = DEFAULT_AGENT_RULES_SETTINGS,
+  nativeSubagents = true,
 ) => {
-  const orch = buildOrchestrationInstructions(agentRules);
+  const orch = buildOrchestrationInstructions(agentRules, nativeSubagents);
   const browser = hasBrowserTools ? buildBrowserToolInstructions(agentRules).trim() : "";
   const dev = hasDeviceTools ? buildDeviceToolInstructions("", agentRules).trim() : "";
   return [orch, browser ? `\n${browser}\n` : "", dev ? `\n${dev}\n` : ""].join("");
@@ -342,9 +344,7 @@ function prependT3OrchestrationInstructions(prompt: string, instructions: string
   return `<t3_code_orchestration_instructions>${sanitizeAcpRuleText(instructions.trim())}</t3_code_orchestration_instructions>\n\n<user_request>\n${prompt}\n</user_request>`;
 }
 
-/** For providers whose instructions ride on the prompt, so a compacted conversation loses them. */
-export function t3OrchestrationPrompt(input: {
-  readonly prompt: string;
+interface T3OrchestrationDelivery {
   readonly hasT3Mcp: boolean;
   readonly hasDeviceTools: boolean;
   /** Matches the advertised lean MCP catalog, which omits visual/browser tools. */
@@ -353,19 +353,25 @@ export function t3OrchestrationPrompt(input: {
   readonly orchestrationDelivered: boolean;
   readonly deviceInstructionsDelivered: boolean;
   readonly browserInstructionsDelivered?: boolean;
+  /** False sends every subagent through `delegate_task`, for providers whose own block the turn. */
+  readonly nativeSubagents?: boolean;
   /** Guidance for this provider's own tools, sent until `providerInstructionsDelivered`. */
   readonly providerInstructions?: string;
   readonly providerInstructionsDelivered?: boolean;
   readonly agentRules?: AgentRulesSettings | undefined;
-}): string {
-  if (!input.hasT3Mcp) return input.prompt;
+}
+
+/** The instructions a conversation still lacks; empty when it has them all or has no T3 tools. */
+export function t3PendingOrchestrationInstructions(input: T3OrchestrationDelivery): string {
+  if (!input.hasT3Mcp) return "";
   const rules = input.agentRules ?? DEFAULT_AGENT_RULES_SETTINGS;
   const hasBrowserTools = !input.leanTools && input.hasBrowserTools === true;
-  const instructions = [
+  const nativeSubagents = input.nativeSubagents ?? true;
+  return [
     !input.orchestrationDelivered
       ? input.leanTools
-        ? buildLeanOrchestrationInstructions(rules)
-        : orchestrationInstructions(input.hasDeviceTools, hasBrowserTools, rules)
+        ? buildLeanOrchestrationInstructions(rules, nativeSubagents)
+        : orchestrationInstructions(input.hasDeviceTools, hasBrowserTools, rules, nativeSubagents)
       : [
           hasBrowserTools && input.browserInstructionsDelivered !== true
             ? buildBrowserToolInstructions(rules).trim()
@@ -377,10 +383,19 @@ export function t3OrchestrationPrompt(input: {
           .filter((part): part is string => part !== undefined && part.trim().length > 0)
           .join("\n\n"),
     input.providerInstructionsDelivered === true ? undefined : input.providerInstructions,
-  ].flatMap((part) => (part === undefined || part.trim().length === 0 ? [] : [part.trim()]));
+  ]
+    .flatMap((part) => (part === undefined || part.trim().length === 0 ? [] : [part.trim()]))
+    .join("\n\n");
+}
+
+/** For providers whose instructions ride on the prompt, so a compacted conversation loses them. */
+export function t3OrchestrationPrompt(
+  input: T3OrchestrationDelivery & { readonly prompt: string },
+): string {
+  const instructions = t3PendingOrchestrationInstructions(input);
   return instructions.length === 0
     ? input.prompt
-    : prependT3OrchestrationInstructions(input.prompt, instructions.join("\n\n"));
+    : prependT3OrchestrationInstructions(input.prompt, instructions);
 }
 
 export function t3OrchestrationSystemPrompt(

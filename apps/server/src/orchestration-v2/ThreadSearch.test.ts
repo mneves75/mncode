@@ -412,6 +412,9 @@ it.layer(layerTest)("ThreadSearch", (it) => {
 
       const both = ThreadId.make("thread:both");
       const assistantOnly = ThreadId.make("thread:assistant");
+      const captain = ThreadId.make("thread:captain");
+      const captainCreated = thread(captain, project);
+      assert(captainCreated.type === "thread.created");
       const events: ReadonlyArray<OrchestrationV2DomainEvent> = [
         thread(both, project),
         message(both, "both-assistant", "assistant", "needle from the answer", { minute: 3 }),
@@ -427,6 +430,41 @@ it.layer(layerTest)("ThreadSearch", (it) => {
         message(ThreadId.make("thread:archived"), "archived", "user", "needle archived"),
         thread(ThreadId.make("thread:deleted"), project, { deletedAt: at(1) }),
         message(ThreadId.make("thread:deleted"), "deleted", "user", "needle deleted"),
+        // A captain's user sees only what it sent, so its other text stays out.
+        {
+          ...captainCreated,
+          payload: {
+            ...captainCreated.payload,
+            captain: { promotedAt: DateTime.formatIso(at(0)) },
+          },
+        },
+        message(captain, "captain-hidden", "assistant", "needle nobody saw", { minute: 4 }),
+        {
+          id: EventId.make("item:captain-sent"),
+          type: "turn-item.updated",
+          threadId: captain,
+          occurredAt: at(3),
+          payload: {
+            id: TurnItemId.make("captain-sent"),
+            threadId: captain,
+            runId: null,
+            nodeId: null,
+            providerThreadId: null,
+            providerTurnId: null,
+            nativeItemRef: null,
+            parentItemId: null,
+            ordinal: 1,
+            status: "completed",
+            title: null,
+            startedAt: at(3),
+            completedAt: at(3),
+            updatedAt: at(3),
+            type: "dynamic_tool",
+            toolName: "mcp__t3-code__message_user",
+            input: {},
+            output: { sentMessage: "needle for the user" },
+          },
+        },
         thread(ThreadId.make("thread:orphaned"), deletedProject),
         message(ThreadId.make("thread:orphaned"), "orphaned", "user", "needle orphaned"),
       ];
@@ -440,10 +478,113 @@ it.layer(layerTest)("ThreadSearch", (it) => {
         [
           [assistantOnly, "assistant", "needle in an answer", "assistant-only"],
           [both, "user", "newer needle question", "both-user-new"],
+          [captain, "assistant", "needle for the user", "captain-sent"],
         ],
       );
       assert.lengthOf((yield* search.search({ query: "needle", limit: 1 })).matches, 1);
       assert.deepEqual((yield* search.search({ query: "ne%le" })).matches, []);
+    }),
+  );
+
+  it.effect("filters captain message hits by settled and archived status", () =>
+    Effect.gen(function* () {
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const search = yield* ThreadSearch.ThreadSearch;
+      const project = ProjectId.make("project:search-captain-status");
+      yield* createProject(project);
+
+      const makeCaptainEvents = (
+        id: string,
+        text: string,
+        patch: Partial<
+          Extract<OrchestrationV2DomainEvent, { readonly type: "thread.created" }>["payload"]
+        >,
+      ): ReadonlyArray<OrchestrationV2DomainEvent> => {
+        const threadId = ThreadId.make(id);
+        const created = thread(threadId, project);
+        assert(created.type === "thread.created");
+        return [
+          {
+            ...created,
+            payload: {
+              ...created.payload,
+              captain: { promotedAt: DateTime.formatIso(at(0)) },
+              ...patch,
+            },
+          },
+          {
+            id: EventId.make(`item:${id}:sent`),
+            type: "turn-item.updated",
+            threadId,
+            occurredAt: at(3),
+            payload: {
+              id: TurnItemId.make(`${id}:sent`),
+              threadId,
+              runId: null,
+              nodeId: null,
+              providerThreadId: null,
+              providerTurnId: null,
+              nativeItemRef: null,
+              parentItemId: null,
+              ordinal: 1,
+              status: "completed",
+              title: null,
+              startedAt: at(3),
+              completedAt: at(3),
+              updatedAt: at(3),
+              type: "dynamic_tool",
+              toolName: "mcp__mncode__message_user",
+              input: {},
+              output: { sentMessage: text },
+            },
+          },
+        ];
+      };
+
+      const activeId = ThreadId.make("thread:captain-active");
+      const settledId = ThreadId.make("thread:captain-settled");
+      const archivedId = ThreadId.make("thread:captain-archived");
+      const events = [
+        ...makeCaptainEvents(activeId, "lighthouse active captain", {}),
+        ...makeCaptainEvents(settledId, "lighthouse settled captain", {
+          settledOverride: "settled",
+          settledAt: at(2),
+        }),
+        ...makeCaptainEvents(archivedId, "lighthouse archived captain", {
+          archivedAt: at(2),
+        }),
+      ];
+      yield* Effect.forEach(events, projections.apply, { discard: true });
+
+      const activeMatches = yield* search.searchThreads({
+        query: "lighthouse",
+        status: "active",
+        limit: 10,
+      });
+      assert.deepEqual(
+        activeMatches.matches.map((match) => match.threadId),
+        [activeId],
+      );
+
+      const settledMatches = yield* search.searchThreads({
+        query: "lighthouse",
+        status: "settled",
+        limit: 10,
+      });
+      assert.deepEqual(
+        settledMatches.matches.map((match) => match.threadId),
+        [settledId],
+      );
+
+      const archivedMatches = yield* search.searchThreads({
+        query: "lighthouse",
+        status: "archived",
+        limit: 10,
+      });
+      assert.deepEqual(
+        archivedMatches.matches.map((match) => match.threadId),
+        [archivedId],
+      );
     }),
   );
 

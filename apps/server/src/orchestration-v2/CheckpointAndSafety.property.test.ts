@@ -18,10 +18,11 @@ import {
   type ThreadGuestShare,
 } from "@t3tools/contracts/guestShare";
 import { InferenceServerId } from "@t3tools/contracts/inference";
-import type {
-  OrchestrationV2AppThread,
-  OrchestrationV2ProviderCapabilities,
-  OrchestrationV2ThreadProjection,
+import {
+  isNativeMaintenanceCommand,
+  type OrchestrationV2AppThread,
+  type OrchestrationV2ProviderCapabilities,
+  type OrchestrationV2ThreadProjection,
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { SecretProviderId } from "@t3tools/contracts/secretReference";
@@ -534,9 +535,7 @@ describe("OrchestrationV2 checkpoint safety, guest share, command policy & secre
           if (Result.isSuccess(sendRes)) {
             const sentText = sendRes.success.text;
             assert.isFalse(isSlashCommand({ text: sentText, attachments: [] }));
-            assert.isFalse(
-              CommandPolicy.isNativeMaintenanceCommand({ text: sentText, attachments: [] }),
-            );
+            assert.isFalse(isNativeMaintenanceCommand({ text: sentText, attachments: [] }));
             assert.isFalse(
               CommandPolicy.isProviderSignOutPrompt({ text: sentText, attachments: [] }),
             );
@@ -705,7 +704,7 @@ describe("OrchestrationV2 checkpoint safety, guest share, command policy & secre
           text: input.incomingText,
           attachments: incomingAttachments,
         });
-        const activeIsMaintenance = CommandPolicy.isNativeMaintenanceCommand({
+        const activeIsMaintenance = isNativeMaintenanceCommand({
           text: input.activeMsgText,
           attachments: [],
         });
