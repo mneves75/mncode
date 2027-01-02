@@ -184,6 +184,8 @@ const SearchRow = Schema.Struct({
 const CaptainMessagesRequest = Schema.Struct({
   projectIds: Schema.NullOr(TokenList),
   excludedThreadIds: TokenList,
+  archived: Schema.optionalKey(Schema.Boolean),
+  settled: Schema.optionalKey(Schema.Literals(["active", "settled"])),
 });
 const CaptainMessageRow = Schema.Struct({
   itemId: Schema.String,
@@ -1063,7 +1065,7 @@ const CAPTAIN_MESSAGE_LIMIT = 1000;
 /** What captains told the user. The item index passes over every other item without its payload. */
 const captainMessagesQuery = (
   sql: SqlClient.SqlClient,
-  { projectIds, excludedThreadIds }: typeof CaptainMessagesRequest.Encoded,
+  { projectIds, excludedThreadIds, archived, settled }: typeof CaptainMessagesRequest.Encoded,
 ) => sql`
   SELECT
     item.turn_item_id AS "itemId",
@@ -1078,7 +1080,14 @@ const captainMessagesQuery = (
     ON item.thread_id = threads.thread_id
   LEFT JOIN orchestration_v2_projection_runs AS runs
     ON runs.run_id = item.run_id
-  WHERE ${searchableThreadCondition(sql, "threads")}
+  WHERE ${archived === true ? searchableArchivedThreadCondition(sql, "threads") : searchableThreadCondition(sql, "threads")}
+    ${
+      archived === true || settled === undefined
+        ? sql``
+        : settled === "settled"
+          ? sql`AND (CASE WHEN json_valid(threads.payload_json) THEN json_extract(threads.payload_json, '$.settledOverride') END) = 'settled'`
+          : sql`AND COALESCE(CASE WHEN json_valid(threads.payload_json) THEN json_extract(threads.payload_json, '$.settledOverride') END, 'active') <> 'settled'`
+    }
     AND (
       json_type(threads.payload_json, '$.captain') = 'object'
       OR json_type(threads.payload_json, '$.captainEndedAt') = 'text'
@@ -1915,10 +1924,15 @@ export const make = Effect.gen(function* () {
     const own = yield* collectHits({ ...scope, excludedThreadIds, subagents: false });
     const best = new Map<ThreadId, MessageHit | CommandHit>(own.best);
     let { hasMore } = own;
-    if (!scope.archived && scope.settled !== "settled") {
+    {
       const captainBest = new Map<ThreadId, MessageHit>(own.best);
       const sent = yield* read(
-        captainMessages({ projectIds: input.projectIds, excludedThreadIds }),
+        captainMessages({
+          projectIds: input.projectIds,
+          excludedThreadIds,
+          archived: scope.archived,
+          ...(scope.settled === undefined ? {} : { settled: scope.settled }),
+        }),
       );
       const matchMessage = messageMatcher(input.query);
       for (const captainRow of sent) {
