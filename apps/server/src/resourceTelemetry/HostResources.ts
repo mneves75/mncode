@@ -6,8 +6,10 @@ import {
   type HostDiskSnapshot,
   type HostPressure,
   type HostPressureAgent,
+  type HostPressureCgroupMemory,
   type HostPressureLevel,
   type HostPressureSevereSince,
+  type HostPressureStalledProcess,
   type HostResourcesSnapshot,
   CALM_HOST_PRESSURE,
   HOST_PRESSURE_KINDS,
@@ -26,6 +28,7 @@ import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
 import * as Scope from "effect/Scope";
@@ -35,8 +38,12 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as Config from "../config.ts";
 import { fileSystemBlockSize } from "../fileSystemBlockSize.ts";
-import { macAgentUsage } from "./Model.ts";
+import { emptyTelemetryCounters, macAgentUsage, mergeProcesses } from "./Model.ts";
 import * as NativeTelemetryClient from "./NativeTelemetryClient.ts";
+import {
+  type StalledProcessTrackerState,
+  updateStalledProcessTracker,
+} from "./stalledProcesses.ts";
 import { readWindowsFixedDrivesNative, type WindowsFixedDrive } from "./windowsFixedDrives.ts";
 
 export class HostResources extends Context.Service<
@@ -359,6 +366,7 @@ const PRESSURE_INTERVAL = "5 seconds";
 const MAC_MEMORY_WARNING_BYTES = 8 * 1024 ** 3;
 // Sampling stops while nobody listens; after a longer gap a problem may have cleared and returned.
 const EPISODE_GAP_MS = 30_000;
+const CGROUP_THROTTLE_HOLD_MS = 30_000;
 const MAX_UNREAD_PRESSURE_SAMPLES = 6;
 const HEAVIEST_AGENT_COUNT = 3;
 const CPU_SAMPLE_MAX_AGE_MS = 30_000;
@@ -756,6 +764,11 @@ const make = Effect.fn("makeHostResources")(function* () {
     readonly at: number;
     readonly usage: ReadonlyMap<string, number>;
   } | null>(null);
+  const lastAgentHighEvents = yield* Ref.make<{
+    readonly count: number;
+    readonly throttlingUntilMs: number;
+  } | null>(null);
+  const stalledTracker = yield* Ref.make<StalledProcessTrackerState>(new Map());
 
   const readFile = (path: string) => fs.readFileString(path).pipe(Effect.orElseSucceed(() => ""));
 
@@ -1212,10 +1225,32 @@ const make = Effect.fn("makeHostResources")(function* () {
       io: sample.ioFull === null ? counts.io + 1 : 0,
       disk: disk === null ? counts.disk + 1 : 0,
     }));
+    const now = yield* Clock.currentTimeMillis;
+    const agentsSlicePath = agents === undefined ? null : `${root}${agents.slice}`;
+    const agentsMemoryEvents =
+      agentsSlicePath === null ? "" : yield* readFile(`${agentsSlicePath}/memory.events`);
+    const agentsHighCount = cgroupNumber(agentsMemoryEvents, /^high (\d+)$/m);
+    const cgroupThrottling =
+      agentsHighCount === null
+        ? false
+        : yield* Ref.modify(lastAgentHighEvents, (prev) => {
+            const throttlingUntilMs =
+              prev === null
+                ? 0
+                : agentsHighCount > prev.count
+                  ? now + CGROUP_THROTTLE_HOLD_MS
+                  : prev.throttlingUntilMs;
+            return [
+              now < throttlingUntilMs,
+              { count: agentsHighCount, throttlingUntilMs },
+            ] as const;
+          });
     const graded = nextPressureLevels(previous, sample);
     // Agents also stall on cache reclaim and huge-page compaction with plenty of memory left. Only
     // room under every limit rules out a shortage: an ancestor's cap can be tighter than the slice's.
+    // Active `memory.high` throttling in the slice must never be suppressed as room.
     const stalledWithRoom =
+      !cgroupThrottling &&
       graded.memory !== "none" &&
       agents !== undefined &&
       sample.agentsMemoryFull !== null &&
@@ -1223,16 +1258,16 @@ const make = Effect.fn("makeHostResources")(function* () {
       sample.memoryAvailableShare >= SHORT_MEMORY_SHARE &&
       ((yield* cgroupMemoryAvailableShare(`${root}${agents.slice}`, root)).availableShare ?? 0) >=
         SHORT_MEMORY_SHARE;
+    const baseMemory =
+      stalledWithRoom || unread.memory >= MAX_UNREAD_PRESSURE_SAMPLES ? "none" : graded.memory;
     // A dead sidecar or a vanished mount must not leave a warning up long after it ended.
     const next = {
-      memory:
-        stalledWithRoom || unread.memory >= MAX_UNREAD_PRESSURE_SAMPLES ? "none" : graded.memory,
+      memory: cgroupThrottling && baseMemory === "none" ? "elevated" : baseMemory,
       cpu: unread.cpu >= MAX_UNREAD_PRESSURE_SAMPLES ? "none" : graded.cpu,
       io: unread.io >= MAX_UNREAD_PRESSURE_SAMPLES ? "none" : graded.io,
       disk: unread.disk >= MAX_UNREAD_PRESSURE_SAMPLES ? "none" : graded.disk,
     } satisfies PressureLevels;
     yield* Ref.set(levels, next);
-    const now = yield* Clock.currentTimeMillis;
     const sampledBefore = yield* Ref.getAndSet(lastSampledAt, now);
     const unwatched = sampledBefore === null || now - sampledBefore > EPISODE_GAP_MS;
     const since = yield* Ref.updateAndGet(severeSince, (previous) =>
@@ -1318,6 +1353,96 @@ const make = Effect.fn("makeHostResources")(function* () {
               }),
             ),
           );
+    const agentCgroupMemory: HostPressureCgroupMemory | null =
+      agentsSlicePath !== null && (next.memory !== "none" || cgroupThrottling)
+        ? yield* Effect.all([
+            readFile(`${agentsSlicePath}/memory.current`),
+            readFile(`${agentsSlicePath}/memory.stat`),
+            readFile(`${agentsSlicePath}/memory.high`),
+            readFile(`${agentsSlicePath}/memory.max`),
+          ]).pipe(
+            Effect.map(([current, stat, high, max]) => {
+              const rawCurrent = cgroupNumber(current, /^(\d+)$/m);
+              const rawHigh = parseCgroupMemoryLimit(high);
+              const rawMax = parseCgroupMemoryLimit(max);
+              if (
+                rawCurrent === null &&
+                !Number.isFinite(rawHigh) &&
+                !Number.isFinite(rawMax) &&
+                !cgroupThrottling
+              ) {
+                return null;
+              }
+              return {
+                currentBytes: roundCoarsely(cgroupHeldMemory(current, stat)),
+                highBytes: Number.isFinite(rawHigh) ? roundCoarsely(rawHigh) : null,
+                maxBytes: Number.isFinite(rawMax) ? roundCoarsely(rawMax) : null,
+                throttling: cgroupThrottling,
+              };
+            }),
+          )
+        : null;
+    let stalledProcesses: ReadonlyArray<HostPressureStalledProcess> = [];
+    if (next.memory === "none" && !cgroupThrottling) {
+      yield* Ref.set(stalledTracker, new Map());
+    } else {
+      const nativeSample = yield* nativeTelemetry.sampleNow.pipe(Effect.orElseSucceed(() => null));
+      if (nativeSample !== null) {
+        const nativeHealth = yield* nativeTelemetry.health;
+        const pidToThreadId = new Map<number, ThreadId | null>();
+        if (agents !== undefined) {
+          const scopeProcs = yield* Effect.forEach(agents.scopes, (agentScopeEntry) =>
+            readFile(`${root}${agentScopeEntry.path}/cgroup.procs`).pipe(
+              Effect.map((text) => ({
+                threadId:
+                  agentScopeEntry.threadId === undefined
+                    ? null
+                    : ThreadId.make(agentScopeEntry.threadId),
+                text,
+              })),
+            ),
+          );
+          for (const entry of scopeProcs) {
+            for (const line of entry.text.split("\n")) {
+              const pid = Number(line.trim());
+              if (Number.isInteger(pid) && pid > 0) pidToThreadId.set(pid, entry.threadId);
+            }
+          }
+        }
+        const merged = mergeProcesses({
+          serverPid: process.pid,
+          sidecarPid: Option.map(nativeHealth.hello, (hello) => hello.sidecarPid),
+          fallbackSampledAtMs: now,
+          nativeSnapshot: Option.some(nativeSample.snapshot),
+          desktopSnapshot: Option.none(),
+          previous: new Map(),
+          counters: emptyTelemetryCounters(),
+          updatePrevious: false,
+          accumulateCounters: false,
+        });
+        const tracked = updateStalledProcessTracker({
+          previous: yield* Ref.get(stalledTracker),
+          samples: merged.processes.map((entry) => ({
+            pid: entry.identity.pid,
+            ppid: entry.ppid,
+            startTimeMs: entry.identity.startTimeMs,
+            depth: entry.depth,
+            name: entry.name,
+            command: entry.command,
+            residentBytes: entry.residentBytes,
+            cpuTimeMs: entry.cpuTimeMs,
+            runTimeMs: entry.runTimeMs,
+            category: entry.category,
+            threadId: pidToThreadId.get(entry.identity.pid) ?? null,
+          })),
+          nowMs: now,
+          serverPid: process.pid,
+          roundMemoryBytes: roundCoarsely,
+        });
+        yield* Ref.set(stalledTracker, tracked.next);
+        stalledProcesses = tracked.stalled;
+      }
+    }
     const pressure = {
       ...next,
       ...(macMemory
@@ -1333,6 +1458,8 @@ const make = Effect.fn("makeHostResources")(function* () {
               : null,
           }
         : {}),
+      ...(agentCgroupMemory === null ? {} : { cgroupMemory: agentCgroupMemory }),
+      ...(stalledProcesses.length === 0 ? {} : { stalledProcesses }),
       diskFreeBytes: next.disk === "none" || disk === null ? null : roundCoarsely(disk.free),
       severeSince: since,
     };

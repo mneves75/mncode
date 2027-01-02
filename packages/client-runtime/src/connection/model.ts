@@ -212,6 +212,8 @@ export interface SupervisorConnectionState {
    * probe, so it had delivered every earlier update. Missing until the first.
    */
   readonly confirmedResumes?: number;
+  /** Epoch milliseconds when the most recent live session ended. Missing until a session drops. */
+  readonly lastConnectedAt?: number | null | undefined;
 }
 
 export const NO_REFUSED_ROUTES: ReadonlyArray<string> = Object.freeze([]);

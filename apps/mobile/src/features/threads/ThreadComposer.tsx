@@ -1093,6 +1093,22 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
             {dictationError}
           </ComposerPopoverAnchor>
         ) : null}
+        {props.connectionState !== "connected" && props.activeThreadBusy ? (
+          <View className="flex-row items-center gap-1.5 px-3 py-1.5">
+            <SymbolView
+              name="exclamationmark.triangle"
+              size={13}
+              tintColorClassName="accent-warning-foreground"
+              type="monochrome"
+            />
+            <Text
+              accessibilityRole="alert"
+              className="min-w-0 flex-1 text-xs text-warning-foreground"
+            >
+              {gt`The previous turn may still be running on the host. Wait to reconnect before sending another request.`}
+            </Text>
+          </View>
+        ) : null}
         {modelUnavailable ? (
           <Button
             label={gt`Model unavailable. Open model settings.`}

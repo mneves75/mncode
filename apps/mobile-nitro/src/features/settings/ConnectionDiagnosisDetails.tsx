@@ -26,6 +26,26 @@ export function ConnectionDiagnosisDetails(props: {
   } as const;
   return (
     <View layout={{ gap: 12 }}>
+      {diagnosis.beforeDisconnectSummary !== null ? (
+        <View
+          layout={{
+            borderWidth: 1,
+            paddingLeft: 12,
+            paddingRight: 12,
+            paddingTop: 8,
+            paddingBottom: 8,
+          }}
+          style={{
+            background: theme.warningBackground,
+            borderColor: theme.warningBorder,
+            cornerRadius: 10,
+          }}
+        >
+          <Text fontSize={13} color={theme.warningForeground} numberOfLines={0}>
+            {diagnosis.beforeDisconnectSummary}
+          </Text>
+        </View>
+      ) : null}
       <View layout={{ gap: 2 }}>
         {diagnosis.hops.map((hop) => {
           const color = hop.result === "failed" ? theme.danger : theme.muted;

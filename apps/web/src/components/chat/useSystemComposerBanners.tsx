@@ -55,6 +55,7 @@ interface SystemComposerBannersInput {
   readonly activeEnvironmentUnavailable: boolean;
   readonly activeEnvironmentUnavailableState: EnvironmentUnavailableState | null;
   readonly activeThreadEnvironmentId: EnvironmentId | null;
+  readonly activeThreadRunning?: boolean;
   readonly serverConfig: EnvironmentPresentation["serverConfig"] | null;
   readonly hasMultipleRegisteredEnvironments: boolean;
   readonly automaticEnvironment: boolean;
@@ -71,6 +72,7 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
     activeEnvironmentUnavailable,
     activeEnvironmentUnavailableState,
     activeThreadEnvironmentId,
+    activeThreadRunning = false,
     serverConfig,
     hasMultipleRegisteredEnvironments,
     automaticEnvironment,
@@ -229,7 +231,14 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
         ) : signInMissing ? (
           gt`Reload to reconnect ${{ environment: activeEnvironmentUnavailableState.label }}.`
         ) : activeEnvironment ? (
-          <ConnectionDiagnosisHeadline environment={activeEnvironment} />
+          <>
+            <ConnectionDiagnosisHeadline environment={activeEnvironment} />
+            {activeThreadRunning ? (
+              <span className="block text-warning-foreground">
+                {gt`This thread's previous turn may still be running on ${{ environment: activeEnvironmentUnavailableState.label }}. Wait to reconnect before resending.`}
+              </span>
+            ) : null}
+          </>
         ) : undefined,
         // Actions are right-aligned, so the retry button stays last and stays mounted: Disconnect
         // appearing later or an attempt starting must never slide Disconnect under the cursor.

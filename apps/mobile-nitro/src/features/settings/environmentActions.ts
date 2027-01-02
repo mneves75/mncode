@@ -6,6 +6,7 @@ import {
   environmentMcpUrl,
   hasRelayRoute,
   hasSavedBearerRoute,
+  summarizeLastKnownHost,
 } from "@t3tools/client-runtime/connection";
 import {
   environmentIconLock,
@@ -26,6 +27,7 @@ import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ServerSettingsPatch } from "@t3tools/contracts/settings";
 import * as Option from "effect/Option";
+import * as Atom from "effect/reactivity/Atom";
 import { msg, type Msg } from "gt-i18n";
 import { useState } from "react";
 
@@ -35,10 +37,15 @@ import { relayEnvironmentDiscovery } from "../../state/cloud.ts";
 import { environmentCatalog, environmentPresentations } from "../../state/environments.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { environmentSession, serverEnvironment, useEnvironmentScope } from "../../state/server.ts";
+import { environmentThreadShells } from "../../state/threads.ts";
 import { showAlert } from "../../ui/uikit.ts";
 import { connectionDiagnosis, connectionState } from "./environmentStatus.ts";
 import { showReason } from "./ProblemRow.tsx";
 import { openAccount } from "./T3ConnectProfilePage.tsx";
+
+const NO_THREADS_ATOM = Atom.make<ReadonlyArray<never>>([]).pipe(
+  Atom.withLabel("nitro-connection-diagnosis:no-threads"),
+);
 
 /** apps/mobile's useRetryEnvironment: a retry does nothing while the environment is switched off. */
 export function reconnectEnvironment(environmentId: EnvironmentId): void {
@@ -228,7 +235,17 @@ export function useConnectionDiagnosis(presentation: EnvironmentPresentation) {
   const messages = useMessages();
   const { environmentId } = presentation.entry.target;
   const state = connectionState(useAtomValue(environmentCatalog.stateAtom(environmentId)));
-  return { state, diagnosis: connectionDiagnosis(presentation, state, messages) };
+  const phase = presentation.connection.phase;
+  const disconnected =
+    presentation.entry.enabled && phase !== "connected" && phase !== "unsupported";
+  const hostPressure = useAtomValue(serverEnvironment.configValueAtom(environmentId), (config) =>
+    disconnected ? (config?.hostPressure ?? null) : null,
+  );
+  const threads = useAtomValue(
+    disconnected ? environmentThreadShells.environmentThreadsAtom(environmentId) : NO_THREADS_ATOM,
+  );
+  const lastKnownHost = disconnected ? summarizeLastKnownHost({ hostPressure, threads }) : null;
+  return { state, diagnosis: connectionDiagnosis(presentation, state, messages, lastKnownHost) };
 }
 
 export function useEnvironmentMcpUrl({ entry }: EnvironmentPresentation, connected: boolean) {

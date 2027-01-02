@@ -9,7 +9,13 @@ import {
 } from "@t3tools/contracts/relay";
 import { describe, expect, it } from "@effect/vitest";
 
-import { presentConnectionDiagnosis } from "./diagnosis.ts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { CALM_HOST_PRESSURE } from "@t3tools/contracts/resourceTelemetry";
+import {
+  connectionDiagnosisText,
+  presentConnectionDiagnosis,
+  summarizeLastKnownHost,
+} from "./diagnosis.ts";
 import {
   mapManagedRelayError,
   mapRemoteDpopEnvironmentError,
@@ -277,5 +283,103 @@ describe("presentConnectionDiagnosis", () => {
     );
     expect(legacy?.headline).toBe("mncode on Mac mini did not accept this device");
     expect(legacy?.steps.join(" ")).toContain("expired or was revoked");
+  });
+
+  it("includes disconnect forensics for active runs and cgroup throttling before drop", () => {
+    const lastKnownHost = summarizeLastKnownHost({
+      hostPressure: {
+        ...CALM_HOST_PRESSURE,
+        memory: "elevated",
+        cgroupMemory: {
+          currentBytes: 1_536 * 1024 * 1024,
+          highBytes: 1_536 * 1024 * 1024,
+          maxBytes: 2_048 * 1024 * 1024,
+          throttling: true,
+        },
+        heaviestAgents: [
+          {
+            threadId: ThreadId.make("t-1"),
+            agent: "codex",
+            memoryBytes: 1_200 * 1024 * 1024,
+            cpuCores: 0,
+          },
+        ],
+        stalledProcesses: [
+          {
+            pid: 4812,
+            startTimeMs: 1_000,
+            threadId: ThreadId.make("t-1"),
+            command: "vitest",
+            rssBytes: 1_200 * 1024 * 1024,
+            stalledMinutes: 10,
+          },
+        ],
+      },
+      threads: [
+        {
+          latestRun: {
+            status: "running",
+            updatedAt: "2027-01-02T03:34:00.000Z",
+          },
+        },
+        {
+          latestRun: {
+            status: "completed",
+            updatedAt: "2027-01-02T03:35:00.000Z",
+          },
+        },
+      ],
+    });
+    expect(lastKnownHost?.activeRunCount).toBe(1);
+    expect(lastKnownHost?.lastRunActivityAt).toBe("2027-01-02T03:34:00.000Z");
+
+    const diagnosis = presentConnectionDiagnosis({
+      hostLabel: "OVH VPS",
+      state: {
+        ...backoff(unavailable("tunnel_down")),
+        lastConnectedAt: Date.UTC(2027, 0, 2, 3, 35, 0),
+      },
+      via: "relay",
+      lastKnownHost,
+    });
+    expect(diagnosis?.beforeDisconnectSummary).toContain("1 turn may still be running");
+    expect(diagnosis?.beforeDisconnectSummary).toContain("memory limit throttled");
+    expect(diagnosis?.beforeDisconnectSummary).toContain("vitest");
+    expect(diagnosis?.facts).toContainEqual(["Last connected", "2027-01-02T03:35:00.000Z"]);
+    expect(diagnosis?.facts).toContainEqual([
+      "Active runs before drop",
+      "1 (last activity 2027-01-02T03:34:00.000Z)",
+    ]);
+    expect(diagnosis?.facts.some(([label]) => label === "Pressure before drop")).toBe(true);
+    expect(diagnosis?.steps[0]).toContain("do not duplicate work");
+    expect(connectionDiagnosisText("OVH VPS", diagnosis!)).toContain(
+      diagnosis!.beforeDisconnectSummary!,
+    );
+    expect(
+      summarizeLastKnownHost({
+        hostPressure: CALM_HOST_PRESSURE,
+        threads: [{ latestRun: { status: "completed" } }],
+      }),
+    ).toBeNull();
+    expect(
+      summarizeLastKnownHost({
+        hostPressure: null,
+        threads: [
+          {
+            activeRunId: "run-42",
+            activityRunStatus: "running",
+            activityRunStartedAt: "2027-01-02T03:36:00.000Z",
+          },
+          {
+            activeRunId: "run-43",
+            activityRunStatus: "waiting",
+          },
+        ],
+      }),
+    ).toEqual({
+      activeRunCount: 1,
+      lastRunActivityAt: "2027-01-02T03:36:00.000Z",
+    });
+    expect(EnvironmentId.make("ovh")).toBe("ovh");
   });
 });

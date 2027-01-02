@@ -3,6 +3,7 @@ import { minuteTick } from "@t3tools/client-runtime/clock";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   canHideHostPressureUntilClear,
+  formatStalledProcessSummary,
   type HostPressureHide,
   hideHostPressure,
   hostPressureExplanation,
@@ -20,6 +21,7 @@ import {
   type HostPressure,
   type HostPressureAgent,
   type HostPressureKind,
+  type HostPressureStalledProcess,
 } from "@t3tools/contracts/resourceTelemetry";
 import { formatBytes } from "@t3tools/shared/formatBytes";
 import * as Atom from "effect/reactivity/Atom";
@@ -39,6 +41,7 @@ import {
   savePreferences,
 } from "../../state/preferences.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
+import { serverEnvironment } from "../../state/server.ts";
 import { environmentServerConfigsAtom } from "../../state/threadList.ts";
 import type { DetailRoutes } from "../../routes.ts";
 import { environmentThreadShells } from "../../state/threads.ts";
@@ -296,6 +299,7 @@ function SingleMachineDetails(props: {
         </View>
       ))}
       <AgentRows entry={props.entry} onOpenThread={props.onOpenThread} />
+      <StalledProcessRows environmentId={props.entry.environmentId} pressure={pressure} />
     </>
   );
 }
@@ -342,6 +346,7 @@ function MachinesDetails(props: {
             </Text>
           ) : null}
           <AgentRows entry={entry} onOpenThread={props.onOpenThread} />
+          <StalledProcessRows environmentId={entry.environmentId} pressure={entry.pressure} />
         </View>
       ))}
     </>
@@ -479,6 +484,121 @@ function HostPressureAgentRow(props: {
         >
           <Text fontSize={13} fontWeight="medium" color={theme.danger}>
             {stopping ? m(msg("Stopping...")) : m(msg("Force stop"))}
+          </Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+function StalledProcessRows(props: {
+  readonly environmentId: EnvironmentId;
+  readonly pressure: HostPressure;
+}) {
+  const theme = useTheme();
+  const m = useMessages();
+  const processes = props.pressure.stalledProcesses;
+  if (processes === undefined || processes.length === 0) return null;
+  return (
+    <View layout={{ gap: 6 }}>
+      <View layout={{ height: 1 }} style={{ background: theme.border }} />
+      <Text fontSize={12} fontWeight="medium" color={theme.muted}>
+        {m(msg("Stalled processes"))}
+      </Text>
+      {processes.map((proc) => (
+        <StalledProcessRow
+          key={`${proc.pid}:${proc.startTimeMs}`}
+          environmentId={props.environmentId}
+          process={proc}
+        />
+      ))}
+    </View>
+  );
+}
+
+function StalledProcessRow(props: {
+  readonly environmentId: EnvironmentId;
+  readonly process: HostPressureStalledProcess;
+}) {
+  const theme = useTheme();
+  const m = useMessages();
+  const permitted = useAtomValue(
+    serverEnvironment.signalProcess.permissionAtom(props.environmentId),
+  );
+  const [stopping, setStopping] = useState(false);
+
+  const stop = async () => {
+    setStopping(true);
+    const result = await runAtomCommand(
+      appAtomRegistry,
+      serverEnvironment.signalProcess,
+      {
+        environmentId: props.environmentId,
+        input: {
+          pid: props.process.pid,
+          startTimeMs: props.process.startTimeMs,
+          signal: "SIGINT",
+        },
+      },
+      { reportFailure: false },
+    );
+    setStopping(false);
+    if (result._tag === "Failure") {
+      if (!isAtomCommandInterrupted(result)) {
+        alert(mNow(msg("Could not stop process")), "");
+      }
+      return;
+    }
+    if (!result.value.signaled) {
+      alert(
+        mNow(msg("Could not stop process")),
+        result.value.message._tag === "Some" ? result.value.message.value : "",
+      );
+    }
+  };
+
+  return (
+    <View
+      layout={{
+        flexDirection: "row",
+        flexWrap: "wrap",
+        alignItems: "center",
+        justifyContent: "flex-end",
+        columnGap: 10,
+      }}
+    >
+      <Text
+        fontSize={13}
+        color={theme.foreground}
+        numberOfLines={1}
+        iosRenderer="label"
+        layout={{ flex: 1, minWidth: 72 }}
+      >
+        {props.process.command}
+      </Text>
+      <Text fontSize={13} color={theme.muted}>
+        {m(formatStalledProcessSummary(props.process, formatBytes))}
+      </Text>
+      {permitted ? (
+        <Pressable
+          onPress={() => {
+            if (stopping) return;
+            void confirm({
+              title: m(msg("Stop stalled process?")),
+              message: m(
+                msg`Send SIGINT to ${{ command: props.process.command }} (PID ${{ pid: props.process.pid }}).`,
+              ),
+              confirmText: m(msg("Stop process")),
+              destructive: true,
+            }).then((confirmed) => {
+              if (confirmed) void stop();
+            });
+          }}
+          layout={{ minHeight: 48, justifyContent: "center" }}
+          style={{ opacity: stopping ? 0.5 : 1 }}
+        >
+          <Text fontSize={13} fontWeight="medium" color={theme.danger}>
+            {stopping ? m(msg("Stopping...")) : m(msg("Stop process"))}
           </Text>
         </Pressable>
       ) : null}

@@ -3,6 +3,12 @@ import {
   type T3ConnectTroubleshootingSection,
 } from "@t3tools/contracts/environmentHttp";
 import type { RelayEnvironmentStatusResponse } from "@t3tools/contracts/relay";
+import {
+  type HostPressure,
+  hostPressureRanking,
+  severeHostPressureKinds,
+} from "@t3tools/contracts/resourceTelemetry";
+import { formatBytes } from "@t3tools/shared/formatBytes";
 import * as DateTime from "effect/DateTime";
 
 import type {
@@ -23,9 +29,41 @@ export interface ConnectionDiagnosisHop {
   readonly result: ConnectionHopResult;
 }
 
+export interface ConnectionDiagnosisLastKnownHost {
+  readonly hostPressure?: HostPressure | null | undefined;
+  readonly activeRunCount?: number | undefined;
+  readonly lastRunActivityAt?: string | null | undefined;
+}
+
+export interface ConnectionDiagnosisThreadSummary {
+  readonly latestRun?:
+    | {
+        readonly status: string;
+        readonly updatedAt?: string | null | undefined;
+        readonly startedAt?: string | null | undefined;
+        readonly requestedAt?: string | null | undefined;
+      }
+    | null
+    | undefined;
+  readonly activeRunId?: string | null | undefined;
+  readonly activityRunStatus?: "preparing" | "starting" | "running" | "waiting" | null | undefined;
+  readonly activityRunStartedAt?: DateTime.Utc | string | null | undefined;
+  readonly latestRunStartedAt?: DateTime.Utc | string | null | undefined;
+  readonly latestRunRequestedAt?: DateTime.Utc | string | null | undefined;
+  readonly updatedAt?: DateTime.Utc | string | null | undefined;
+}
+
+function toIsoString(value: DateTime.Utc | string | null | undefined): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "string") return value === "" ? null : value;
+  return DateTime.formatIso(value);
+}
+
 export interface ConnectionDiagnosis {
   /** Names the part that failed, e.g. "Mac mini's tunnel is offline". */
   readonly headline: string;
+  /** Compact summary of active runs and memory/cgroup pressure seen before the drop. */
+  readonly beforeDisconnectSummary: string | null;
   readonly retryAttempt: number | null;
   readonly hops: ReadonlyArray<ConnectionDiagnosisHop>;
   readonly steps: ReadonlyArray<string>;
@@ -47,6 +85,151 @@ export interface ConnectionDiagnosisInput {
   readonly clientVersion?: string | undefined;
   /** From the last connection; the host may have been updated since. */
   readonly serverVersion?: string | null | undefined;
+  /** Last known pressure and in-flight run counts captured before the disconnect. */
+  readonly lastKnownHost?: ConnectionDiagnosisLastKnownHost | null | undefined;
+}
+
+function hasRelevantPreDropPressure(pressure: HostPressure | null | undefined): boolean {
+  if (pressure === null || pressure === undefined) return false;
+  return (
+    severeHostPressureKinds(pressure).length > 0 ||
+    pressure.cgroupMemory?.throttling === true ||
+    (pressure.stalledProcesses?.length ?? 0) > 0
+  );
+}
+
+/**
+ * Summarizes the last known host pressure and running turns for disconnect forensics.
+ * Returns null when there is neither active pressure/throttling nor any running turn.
+ */
+export function summarizeLastKnownHost(input: {
+  readonly hostPressure: HostPressure | null | undefined;
+  readonly threads: ReadonlyArray<ConnectionDiagnosisThreadSummary>;
+}): ConnectionDiagnosisLastKnownHost | null {
+  let activeRunCount = 0;
+  let lastRunActivityAt: string | null = null;
+  let lastRunActivityMs = -Infinity;
+  for (const thread of input.threads) {
+    const run = thread.latestRun;
+    const isRunning =
+      run?.status === "running" ||
+      (run === undefined &&
+        (thread.activityRunStatus === "running" ||
+          (thread.activityRunStatus == null &&
+            thread.activeRunId !== null &&
+            thread.activeRunId !== undefined)));
+    if (!isRunning) continue;
+    activeRunCount += 1;
+    const candidate =
+      run !== undefined && run !== null
+        ? (run.updatedAt ?? run.startedAt ?? run.requestedAt ?? null)
+        : (toIsoString(thread.activityRunStartedAt) ??
+          toIsoString(thread.latestRunStartedAt) ??
+          toIsoString(thread.latestRunRequestedAt) ??
+          toIsoString(thread.updatedAt));
+    if (candidate !== null && candidate !== "") {
+      const parsed = Date.parse(candidate);
+      if (Number.isFinite(parsed) && parsed > lastRunActivityMs) {
+        lastRunActivityMs = parsed;
+        lastRunActivityAt = candidate;
+      } else if (lastRunActivityAt === null) {
+        lastRunActivityAt = candidate;
+      }
+    }
+  }
+  const hasPressure = hasRelevantPreDropPressure(input.hostPressure);
+  if (activeRunCount === 0 && !hasPressure) return null;
+  return {
+    ...(hasPressure ? { hostPressure: input.hostPressure } : {}),
+    ...(activeRunCount > 0 ? { activeRunCount } : {}),
+    ...(lastRunActivityAt !== null ? { lastRunActivityAt } : {}),
+  };
+}
+
+function formatPressureBeforeDrop(pressure: HostPressure): string | null {
+  const parts: string[] = [];
+  const severe = severeHostPressureKinds(pressure);
+  const cgroup = pressure.cgroupMemory;
+  if (cgroup?.throttling === true) {
+    const limit = cgroup.highBytes ?? cgroup.maxBytes;
+    parts.push(
+      limit !== null
+        ? `memory throttled (${formatBytes(cgroup.currentBytes)} / ${formatBytes(limit)})`
+        : `memory throttled (${formatBytes(cgroup.currentBytes)})`,
+    );
+  } else if (severe.length > 0) {
+    parts.push(`${severe.join(", ")} severe`);
+  }
+  const topAgent = pressure.heaviestAgents[0];
+  if (topAgent !== undefined) {
+    const rankedBy = hostPressureRanking(pressure);
+    const usage =
+      rankedBy === "memory" || topAgent.cpuCores === null
+        ? formatBytes(topAgent.memoryBytes)
+        : `${topAgent.cpuCores} cores`;
+    parts.push(`${topAgent.agent} ${usage}`);
+  }
+  const topStalled = pressure.stalledProcesses?.[0];
+  if (topStalled !== undefined) {
+    parts.push(
+      `stalled PID ${topStalled.pid} (${topStalled.command}, ${formatBytes(topStalled.rssBytes)}, ${topStalled.stalledMinutes}m)`,
+    );
+  }
+  return parts.length > 0 ? parts.join(" · ") : null;
+}
+
+function buildBeforeDisconnectSummary(
+  lastKnownHost: ConnectionDiagnosisLastKnownHost | null | undefined,
+  resolve: M,
+): string | null {
+  if (lastKnownHost === null || lastKnownHost === undefined) return null;
+  const activeRuns = lastKnownHost.activeRunCount ?? 0;
+  const pressure = lastKnownHost.hostPressure;
+  const hasMemoryStress =
+    pressure !== null &&
+    pressure !== undefined &&
+    (pressure.memory === "severe" || pressure.cgroupMemory?.throttling === true);
+  const topStalled = pressure?.stalledProcesses?.[0];
+  const segments: string[] = [];
+  if (activeRuns > 0) {
+    segments.push(
+      activeRuns === 1
+        ? resolve(msg("1 turn may still be running on the host"))
+        : resolve(msg`${{ count: activeRuns }} turns may still be running on the host`),
+    );
+  }
+  if (hasMemoryStress && pressure !== null && pressure !== undefined) {
+    const cgroup = pressure.cgroupMemory;
+    if (cgroup?.throttling === true && topStalled !== undefined) {
+      segments.push(
+        resolve(
+          msg`Before drop: memory limit throttled (${{ usage: formatBytes(topStalled.rssBytes) }} idle ${{ command: topStalled.command }})`,
+        ),
+      );
+    } else if (cgroup?.throttling === true) {
+      segments.push(
+        resolve(
+          msg`Before drop: agent memory limit was throttling (${{ usage: formatBytes(cgroup.currentBytes) }})`,
+        ),
+      );
+    } else {
+      const topAgent = pressure.heaviestAgents[0];
+      segments.push(
+        topAgent !== undefined
+          ? resolve(
+              msg`Before drop: low memory (${{ agent: topAgent.agent }} ${{ usage: formatBytes(topAgent.memoryBytes) }})`,
+            )
+          : resolve(msg("Before drop: host was low on memory")),
+      );
+    }
+  } else if (topStalled !== undefined) {
+    segments.push(
+      resolve(
+        msg`Before drop: stalled ${{ command: topStalled.command }} (${{ usage: formatBytes(topStalled.rssBytes) }})`,
+      ),
+    );
+  }
+  return segments.length > 0 ? segments.join(" · ") : null;
 }
 
 interface Located {
@@ -509,17 +692,58 @@ export function presentConnectionDiagnosis(
     resolve(msg({ context: "diagnostics field label" })`Route`),
     relayPath ? "OpenConnect" : resolve(msg({ context: "connection route" })`Direct`),
   );
+  const lastKnownHost = input.lastKnownHost;
+  const activeRunCount = lastKnownHost?.activeRunCount ?? 0;
+  const preDropPressure = lastKnownHost?.hostPressure ?? null;
+  const pressureSummary =
+    preDropPressure !== null ? formatPressureBeforeDrop(preDropPressure) : null;
+  const hasMemoryStress =
+    preDropPressure !== null &&
+    (preDropPressure.memory === "severe" || preDropPressure.cgroupMemory?.throttling === true);
+
+  add(
+    resolve(msg("Last connected")),
+    input.state.lastConnectedAt === null || input.state.lastConnectedAt === undefined
+      ? null
+      : DateTime.formatIso(DateTime.makeUnsafe(input.state.lastConnectedAt)),
+  );
+  add(
+    resolve(msg("Active runs before drop")),
+    activeRunCount > 0
+      ? lastKnownHost?.lastRunActivityAt
+        ? `${activeRunCount} (last activity ${lastKnownHost.lastRunActivityAt})`
+        : String(activeRunCount)
+      : null,
+  );
+  add(resolve(msg("Pressure before drop")), pressureSummary);
   add(resolve(msg("App version")), input.clientVersion);
   add(resolve(msg("Last known host version")), input.serverVersion);
   add(resolve(msg({ context: "diagnostics field label" })`Error`), failure?.detail);
   add(resolve(msg("Trace ID")), failure?.traceId);
 
+  const nextSteps = steps(host, located, failure, relayPath, resolve);
+  if (hasMemoryStress) {
+    nextSteps.unshift(
+      resolve(
+        msg`Memory pressure or throttling preceded the drop. After reconnecting to ${{ host }}, stop any stalled process or the largest agent before starting new work.`,
+      ),
+    );
+  }
+  if (activeRunCount > 0) {
+    nextSteps.unshift(
+      resolve(
+        msg`Wait to reconnect before starting another run on ${{ host }} so you do not duplicate work that may still be running.`,
+      ),
+    );
+  }
+
   return {
     headline: headline(host, located, failure, resolve),
+    beforeDisconnectSummary: buildBeforeDisconnectSummary(lastKnownHost, resolve),
     retryAttempt:
       presentConnectionState(input.state).phase === "reconnecting" ? input.state.attempt : null,
     hops,
-    steps: steps(host, located, failure, relayPath, resolve),
+    steps: nextSteps,
     facts,
     moreInfoUrl:
       relayPath || located.cause === "session_pending" || located.cause === "sign_in_missing"
@@ -534,6 +758,7 @@ const HOP_MARK = { ok: "ok", failed: "FAILED", unchecked: "not checked" } as con
 export function connectionDiagnosisText(hostLabel: string, diagnosis: ConnectionDiagnosis): string {
   return [
     `mncode connection to ${hostLabel}: ${diagnosis.headline}`,
+    ...(diagnosis.beforeDisconnectSummary ? [diagnosis.beforeDisconnectSummary] : []),
     "",
     ...diagnosis.hops.map((hop) => `${hop.label}: ${HOP_MARK[hop.result]}`),
     "",
