@@ -837,7 +837,7 @@ const make = Effect.gen(function* () {
               SELECT DISTINCT thread_id
               FROM orchestration_v2_projection_turn_items
                 -- The planner otherwise scans every item's index entry for this list.
-                INDEXED BY orchestration_v2_projection_turn_items_active_run_idx
+                INDEXED BY orchestration_v2_projection_turn_items_active_ordinal_idx
               WHERE type = 'secret_request'
                 AND status IN ('pending', 'running', 'waiting')
             `.pipe(Effect.mapError(mapSqlError("loadPendingSecrets")));

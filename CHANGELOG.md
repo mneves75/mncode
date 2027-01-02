@@ -14,9 +14,10 @@ Includes everything T3 Code changed up to `3730b85e12ff` (487 upstream commits).
 - **Git and worktrees:** checkpoint refs resolve faster without spawning Git for loose SHA-1 refs, switching branches or pulling keeps ignored local files intact, and storage cleanup removes detached worktrees whose commit is on no branch.
 - **Grok Build (Cursor) and Antigravity:** Grok Build agents can ask structured questions, accept image/file attachments when steering, and stay warm for 8 minutes; usage views hide untouched Claude and GPT limits under Antigravity.
 - **Server updates:** updates can download compact patches when only part of the server bundle changed.
+- **Hot-path performance:** adds partial indexes for attention queries (`Mncode021_AttentionHotIndexes`), pools SQLite worker `SharedArrayBuffer` slots, preserves `SpliceRelayDO` hibernation state with zero-copy `edgeMux`, keeps Git `core.fsmonitor`/EOIE refreshed indexes intact, and cuts client projection cache rebuilds.
 - **mncode 2.6.9 for iPhone and iPad:** carries the same sync, theme and PR review guide fixes, faster launch links, and updated mobile interactions.
 
-This version includes database migration `193_FewerTurnItemIndexes` (from upstream `3730b85e12ff`); rolling back to `.123` requires a database backup taken before upgrading.
+This version includes database migrations `193_FewerTurnItemIndexes` (from upstream `3730b85e12ff`) and `Mncode021_AttentionHotIndexes` (`mncode_migrations` ID `21`); rolling back to `.123` requires a database backup taken before upgrading.
 
 ## [0.1.18-pr.16076.123] - 2027-01-01
 

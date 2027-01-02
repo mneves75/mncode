@@ -2411,7 +2411,12 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
       ]);
       // A captain has its own short list whatever its client defers, and calls nothing else.
       const captain = yield* session(captainToken, "deferred-proxy");
-      expect(yield* captain.listed).toEqual(["delegate_task", "schedule_task"]);
+      expect(yield* captain.listed).toEqual([
+        "delegate_task",
+        "mn_project_list",
+        "schedule_task",
+        "t3_project_list",
+      ]);
       expect((yield* captain.call("schedule_task", {})).result?.structuredContent).toEqual({
         ok: true,
       });

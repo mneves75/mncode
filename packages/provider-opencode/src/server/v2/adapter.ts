@@ -7502,9 +7502,11 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (
       // Together: OpenCode can hold back every removal in a directory, and an unload is cut short.
       const [, stranded] = yield* Effect.all(
         [
-          state.mcp === undefined ? Effect.void : removeMcp(state.mcp),
+          state.mcp !== undefined && releaseMcp(state, state.mcp)
+            ? removeMcp(state.mcp)
+            : Effect.void,
           Effect.filter(
-            state.userMcp,
+            state.userMcp.filter((mcp) => releaseMcp(state, mcp)),
             (mcp) => removeMcp(mcp).pipe(Effect.map((removed) => !removed)),
             { concurrency: 8 },
           ),

@@ -2407,9 +2407,11 @@ const make = Effect.gen(function* () {
     return sessions.filter((session) => session.runtime === "server");
   };
 
-  /** No page is connected; one may be loading. Ask when using the answer, since it changes during awaits. */
-  const isUnloaded = (session: PreviewSessionSnapshot) =>
-    !tabs.has(tabKey(session.threadId, session.tabId));
+  /** No page is connected and none is opening or reopening. Ask when using the answer, since it changes during awaits. */
+  const isUnloaded = (session: PreviewSessionSnapshot) => {
+    const key = tabKey(session.threadId, session.tabId);
+    return !tabs.has(key) && !pendingTabs.has(key) && !crashedPages.has(key);
+  };
 
   /**
    * The tab a request without one means: the caller's own, loaded or not, before anyone else's.

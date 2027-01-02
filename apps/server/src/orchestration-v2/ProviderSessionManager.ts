@@ -1174,11 +1174,17 @@ export const layerWithOptions = (
                 thread.lineage.relationshipToParent === "subagent"
                   ? thread.lineage.parentThreadId
                   : null;
+              const parent =
+                parentId === null
+                  ? null
+                  : yield* projectionStore.getThread(parentId).pipe(
+                      Effect.catchTags({
+                        ProjectionStoreThreadNotFoundError: () => Effect.succeed(null),
+                      }),
+                    );
               // A captain's threads see their work through, as threads of the user do.
               const subagent =
-                (parentId !== null &&
-                  (yield* projectionStore.getThread(parentId)).captain == null) ||
-                thread.delegatedFrom != null;
+                (parentId !== null && parent?.captain == null) || thread.delegatedFrom != null;
               const captain = thread.captain != null;
               const initiator =
                 thread.workflowRun != null || thread.lineage.workflowStep === true
