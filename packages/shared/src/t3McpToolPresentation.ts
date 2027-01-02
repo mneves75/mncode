@@ -96,6 +96,7 @@ export type T3McpToolSummaryAction =
   | "html-preview"
   | "html-render"
   | "send-to-user"
+  | "status-update"
   | "feedback"
   | "tool-search";
 
@@ -427,6 +428,11 @@ const T3_MCP_TOOL_DEFINITIONS = {
   mn_thread_search: tool(["Search", "Searching", "Searched", "thread content"], "thread-search"),
   mn_thread_transfers: tool(["Read", "Reading", "Read", "thread transfers"], "thread-transfers"),
   mn_thread_organize: tool(["Organize", "Organizing", "Organized", "a thread"], "thread-organize"),
+  mn_captain_thread: tool(["Take over", "Taking over", "Took over", "a thread"], "thread-organize"),
+  mn_captain_thread_give_back: tool(
+    ["Give back", "Giving back", "Gave back", "a thread"],
+    "thread-organize",
+  ),
   mn_thread_group: tool(["Organize", "Organizing", "Organized", "a thread"], "thread-organize"),
   mn_thread_update: tool(
     ["Update", "Updating", "Updated", "mncode thread metadata"],
@@ -477,6 +483,14 @@ const T3_MCP_TOOL_DEFINITIONS = {
     ["Import", "Importing", "Imported", "a thread from another environment"],
     "thread-create",
   ),
+  mn_thread_delegation_claims: tool(
+    ["Update", "Updating", "Updated", "mncode thread metadata"],
+    "thread-update",
+  ),
+  mn_thread_captain_claim: tool(
+    ["Update", "Updating", "Updated", "mncode thread metadata"],
+    "thread-update",
+  ),
   mn_project_list: tool(["List", "Listing", "Listed", "projects"], "project-list"),
   mn_project_read: tool(["Read", "Reading", "Read", "a project"], "project-read"),
   mn_project_create: tool(["Register", "Registering", "Registered", "a project"], "project-create"),
@@ -495,7 +509,9 @@ const T3_MCP_TOOL_DEFINITIONS = {
   html_preview: tool(["Preview", "Previewing", "Previewed", "an HTML page"], "html-preview"),
   html_render: tool(["Render", "Rendering", "Rendered", "an HTML page"], "html-render"),
   send_to_user: tool(["Send", "Sending", "Sent", "a message"], "send-to-user"),
-  mn_feedback: tool(["Write", "Writing", "Wrote", "T3 feedback"], "feedback"),
+  message_user: tool(["Send", "Sending", "Sent", "a message"], "send-to-user"),
+  user_status_update: tool(["Update", "Updating", "Updated", "its status"], "status-update"),
+  mn_feedback: tool(["Write", "Writing", "Wrote", "mncode feedback"], "feedback"),
   tool_search: tool(["Search", "Searching", "Searched", "mncode tools"], "tool-search"),
   mn_tree_usage: tool(["Read", "Reading", "Read", "token budget usage"], "environment-read"),
   mn_agent_profiles: tool(["List", "Listing", "Listed", "agent profiles"], "capabilities"),
@@ -609,7 +625,7 @@ const toolNameCache = new Map<string, string | null>();
 const TOOL_NAME_CACHE_LIMIT = 10_000;
 const TOOL_NAME_CACHE_MAX_KEY_LENGTH = 256;
 
-function canonicalizeMcpToolName(name: string): string {
+export function canonicalizeMcpToolName(name: string): string {
   if (Object.hasOwn(T3_MCP_TOOLS, name)) return name;
   if (name.startsWith("t3_")) {
     const mnName = `mn_${name.slice(3)}`;
@@ -692,6 +708,7 @@ const asSummaryInput = (input: unknown): SummaryInput | undefined =>
 /** Action tools present each call as the single-purpose tool its action replaced. */
 const ACTION_TOOLS: Readonly<Record<string, (action: string) => string | undefined>> = {
   preview_act: (action) => `preview_${action}`,
+  mn_captain_thread: (action) => `mn_captain_thread_${action}`,
   mn_queue: (action) => `mn_queue_${action}`,
   mn_pending_request: (action) => `mn_pending_request_${action}`,
   mn_thread_transfer: (action) =>

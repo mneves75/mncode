@@ -26,10 +26,12 @@ import {
 import { removeCloudEnvironments } from "./cloud-drafts";
 import { clearConnectOnboardingRequest, requestConnectOnboarding } from "./connectOnboarding";
 import type { OpenConnectAuthClient } from "./openConnectAuthStore";
+import { relaySessionRestore } from "./relaySessionRestore";
 
 export type CloudAuthSource = Pick<OpenConnectAuthClient, "addListener" | "getToken">;
 
 export function deactivateCloudRelayAccount(): void {
+  relaySessionRestore.forget();
   setAgentAwarenessRelayTokenProvider(null);
   setManagedRelaySession(appAtomRegistry, null);
 }
@@ -42,7 +44,7 @@ export function activateCloudRelayAccount(
   setAgentAwarenessRelayTokenProvider(tokenProvider, accountId);
   setManagedRelaySession(appAtomRegistry, {
     accountId,
-    readClerkToken: tokenProvider,
+    readClerkToken: relaySessionRestore.remember(accountId, tokenProvider),
     ...(readSignIn ? { readSignIn } : {}),
   });
 }
@@ -90,10 +92,17 @@ export const cloudAccountService = createCloudAccountService<CloudAuthSource>({
     releaseAgentAwarenessRelayTokenProvider();
     setManagedRelaySession(appAtomRegistry, null);
   },
+  // Restoring drafts must not hold up machines whose token expired while the app was closed.
+  onAccountObserved: (accountId, source) =>
+    relaySessionRestore.observe(accountId, {
+      readClerkToken: openConnectTokenReader(source),
+    }),
   // A not-yet-presented onboarding request belongs to the account that left.
   onSignOutTransition: clearConnectOnboardingRequest,
   cleanUp: ({ source, accountId, wasActive }) => cleanUpCloudAccount(source, accountId, wasActive),
   prepare: async ({ source, accountId, isCurrent }) => {
+    // Neither waits for the launch to end: the list would show another account's threads, and a
+    // quick exit would leave the Live Activity to the background, where iOS creates none.
     const storedAccount = await getComposerCloudAccountId();
     if (storedAccount !== null && storedAccount !== accountId) {
       await cleanUpCloudAccount(source, storedAccount, false);

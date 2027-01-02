@@ -99,7 +99,7 @@ const OrchestratorCapabilitiesTool = Tool.make("orchestrator_capabilities", {
 
 const DelegateTaskTool = Tool.make("delegate_task", {
   description:
-    "One child, only `task`. No secrets or parent history. Separate checkout/PR: `isolation:'worktree'`. `target.environmentId`: 'auto' balances (omit projectId), own ID stays local. Omission may offload under pressure if enabled. Keep `taskId` for `task_status` and `task_cancel`.",
+    "Start one child with only `task`. No parent history or secrets in `task`. Separate checkout/PR: `isolation:'worktree'`. Another project: `target.projectId` (`mn_project_list`). `target.environmentId`: 'auto' balances (omit projectId), own ID stays local, omission may offload under pressure. Keep `taskId` for `task_status` and `task_cancel`.",
   parameters: OrchestratorMcpDelegateTaskInput,
   success: OrchestratorMcpDelegateTaskResult,
   failure: OrchestratorMcpFailure,
@@ -273,7 +273,8 @@ const ThreadReadTool = Tool.make("mn_thread_read", {
 })
   .annotate(Tool.Title, "Read a mncode thread")
   .annotate(Tool.Strict, true)
-  .annotate(Tool.Readonly, false)
+  // Its one write notes on the caller's own thread that it has now seen a child's result.
+  .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true);
 

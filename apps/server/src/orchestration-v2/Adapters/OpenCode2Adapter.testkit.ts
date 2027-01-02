@@ -245,6 +245,7 @@ export const replayServer = (
     readonly onPrompt?: (input: unknown) => void;
     readonly replayGate?: ProviderReplayGate;
     readonly borrowers?: { current: number };
+    readonly beforeLend?: Effect.Effect<void>;
   },
 ) =>
   Effect.gen(function* () {
@@ -282,7 +283,11 @@ export const replayServer = (
       };
     };
     const server = OpenCode2Server.OpenCode2Server.of({
-      withConnection: (use) => Effect.suspend(() => use(lend())),
+      withConnection: (use) =>
+        Effect.andThen(
+          options?.beforeLend ?? Effect.void,
+          Effect.suspend(() => use(lend())),
+        ),
       forget: Effect.void,
       closeIdle: Effect.void,
       isRunning: Effect.succeed(true),
@@ -320,6 +325,7 @@ const makeReplayAdapter = (
     readonly borrowers?: { current: number };
     /** Counts the Full access server apart; without it both modes borrow one server. */
     readonly fullAccessBorrowers?: { current: number };
+    readonly beforeLend?: Effect.Effect<void>;
   },
 ) =>
   Effect.gen(function* () {
@@ -387,6 +393,7 @@ export const openCode2ReplayAdapter = (
     readonly borrowers?: { current: number };
     readonly fullAccessBorrowers?: { current: number };
     readonly runtimeMode?: RuntimeMode;
+    readonly beforeLend?: Effect.Effect<void>;
     readonly replayGate?: ProviderReplayGate;
     readonly attachmentsDir?: string;
     readonly resolveExtractedTextPath?: (path: string) => Effect.Effect<string | undefined>;

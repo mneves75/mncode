@@ -1,3 +1,4 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { RelayEnvironmentStatusResponse } from "@t3tools/contracts/relay";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -138,7 +139,7 @@ const adoptDiscoveredEnvironments = Effect.fn("connection.adoptDiscoveredEnviron
             // The first state replays what discovery holds. Discovery lists only on request, and
             // nothing else asks before a settings page opens, so ask once this subscription is live.
             asked = true;
-            yield* discovery.refresh.pipe(Effect.forkIn(scope));
+            yield* discovery.relist.pipe(Effect.forkIn(scope));
             return;
           }
           const generation = current.relayGeneration;
@@ -183,14 +184,32 @@ const adoptDiscoveredEnvironments = Effect.fn("connection.adoptDiscoveredEnviron
 export type ConnectionLayerOptions = RpcSession.RpcSessionOptions &
   RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorizationOptions & {
     readonly routeOrder?: ConnectionDriver.RouteOrder;
+    /**
+     * Leaves machines that are connected out of the OpenConnect status checks at launch, on a
+     * return to the app and after an outage. A page that shows the tunnel of a machine reached
+     * directly asks about it with `RelayEnvironmentDiscovery.check`.
+     */
+    readonly skipConnectedStatusChecks?: boolean;
   };
+
+// Then a machine that is still connecting is checked beside its attempt.
+const CONNECT_SETTLE_TIMEOUT = "3 seconds";
 
 export function layerWithOptions(options: ConnectionLayerOptions) {
   let readRelayGeneration: Effect.Effect<number> = Effect.succeed(0);
+  let checkIsConnected: ((environmentId: EnvironmentId) => Effect.Effect<boolean>) | undefined;
   const layerDiscovery = Layer.effect(
     RelayEnvironmentDiscovery.RelayEnvironmentDiscovery,
     RelayEnvironmentDiscovery.make({
       readRelayGeneration: Effect.suspend(() => readRelayGeneration),
+      ...(options.skipConnectedStatusChecks === true
+        ? {
+            isConnected: (environmentId: EnvironmentId) =>
+              checkIsConnected === undefined
+                ? Effect.succeed(false)
+                : checkIsConnected(environmentId),
+          }
+        : {}),
     }),
   );
   const layerResolver = ConnectionResolver.layer.pipe(Layer.provide(layerDiscovery));
@@ -215,6 +234,22 @@ export function layerWithOptions(options: ConnectionLayerOptions) {
     Effect.gen(function* () {
       const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
       readRelayGeneration = registry.relayGeneration;
+      if (options.skipConnectedStatusChecks === true) {
+        checkIsConnected = Effect.fnUntraced(function* (environmentId: EnvironmentId) {
+          const saved = (yield* SubscriptionRef.get(registry.entries)).get(environmentId);
+          // The account's list still offers one that is only paired directly.
+          if (saved?.enabled !== true || !hasRelayRoute(saved)) return false;
+          return yield* registry.stateChanges(environmentId).pipe(
+            Stream.filter((state) => state.phase !== "connecting"),
+            Stream.runHead,
+            Effect.timeoutOption(CONNECT_SETTLE_TIMEOUT),
+            Effect.map((state) =>
+              Option.exists(Option.flatten(state), ({ phase }) => phase === "connected"),
+            ),
+            Effect.orElseSucceed(() => false),
+          );
+        });
+      }
       const platformSource = yield* PlatformConnectionSource.PlatformConnectionSource;
       yield* watchDiscoveredCompatibility().pipe(Effect.forkScoped);
       yield* registry.start;

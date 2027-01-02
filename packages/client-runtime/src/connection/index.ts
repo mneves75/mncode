@@ -6,6 +6,7 @@ export * as CredentialStore from "./credentialStore.ts";
 export { type ConnectionDriverProgress, type EnvironmentConnectionLease } from "./driver.ts";
 export * from "./errors.ts";
 export * from "./pullRequestRoutingPermissions.ts";
+export { HeaderAddressStore } from "./headerAddressStore.ts";
 export * from "./hostFreeze.ts";
 export * as LnaDirectProbe from "./lnaDirectProbe.ts";
 export * as Connection from "./layer.ts";

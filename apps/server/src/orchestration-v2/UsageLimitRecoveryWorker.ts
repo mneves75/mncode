@@ -1,8 +1,10 @@
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
+import { resolveServerBackgroundActivitySettings } from "@t3tools/shared/backgroundActivitySettings";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ProviderQuotaPoolService from "../quotaPool/ProviderQuotaPoolService.ts";
 import * as DueHint from "../scheduling/DueHint.ts";
@@ -22,6 +24,7 @@ import {
   LIMIT_FAILOVER_WINDOW_MS,
   limitFailoverCommand,
   limitRecoveryCommand,
+  makeRefillTracker,
   usageLimitFailoverChainState,
 } from "./usageLimitRecovery.ts";
 
@@ -33,6 +36,16 @@ const affectsLimitRecovery = (event: OrchestrationV2DomainEvent) =>
   event.type === "runtime-request.updated" ||
   event.type.startsWith("provider-session.") ||
   (event.type === "turn-item.updated" && event.payload.type === "error");
+
+// Followed from here on: a window can be used up and refill before the next sweep.
+const startsLimitWait = (event: OrchestrationV2DomainEvent) =>
+  (event.type === "turn-item.updated" &&
+    event.payload.type === "error" &&
+    event.payload.failure.class === "usage_limit") ||
+  (event.type === "thread.metadata-updated" && event.payload.limitRecovery?.autoResume === true);
+
+// A reading can clear before the provider accepts work again, but must not start a retry loop.
+const MAX_EARLY_TRIES = 3;
 
 function failoverProviderSignature(
   providers: ReadonlyArray<ServerProvider>,
@@ -106,6 +119,14 @@ const makeSweep = Effect.gen(function* () {
   const settings = yield* ServerSettings.ServerSettingsService;
   const quotaPool = yield* Effect.serviceOption(ProviderQuotaPoolService.ProviderQuotaPoolService);
   const providerRegistry = yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry);
+  const scope = yield* Effect.scope;
+  // Null while no thread waits for a reset, so provider updates cost nothing then.
+  let refills: ReturnType<typeof makeRefillTracker> | null = null;
+  // Early tries per thread, read only while its latest one stands refused ahead of the same reset.
+  const earlyTries = new Map<ThreadId, number>();
+  let refillsSeen = 0;
+  // The refill each thread last tried to resume on. One held back, as by a snooze, tries later.
+  const refillsTried = new Map<ThreadId, number>();
   const due = DueHint.make();
   const suppressedFailovers = new Map<string, string>();
   const permanentlySettledFailovers = new Set<string>();
@@ -121,6 +142,15 @@ const makeSweep = Effect.gen(function* () {
   const failoverAttempts = new Map<string, number>();
   const waitingDelegatedFailovers = new Map<ThreadId, RunId>();
   let settingsRevision = 0;
+  const followRefills = Effect.gen(function* () {
+    if (refills !== null || Option.isNone(providerRegistry)) return;
+    const tracker = makeRefillTracker();
+    refills = tracker;
+    tracker.observe(
+      yield* providerRegistry.value.getProviders,
+      DateTime.toEpochMillis(yield* DateTime.now),
+    );
+  });
 
   yield* forkParked(
     Stream.runForEach(orchestrator.streamReactorEvents("withTurnItems"), (event) => {
@@ -135,7 +165,7 @@ const makeSweep = Effect.gen(function* () {
           if (key.startsWith(prefix)) suppressedFailovers.delete(key);
         }
       }
-      return due.invalidate;
+      return Effect.andThen(due.invalidate, startsLimitWait(event) ? followRefills : Effect.void);
     }),
   );
   yield* forkParked(
@@ -146,23 +176,64 @@ const makeSweep = Effect.gen(function* () {
       }).pipe(Effect.andThen(due.invalidate)),
     ),
   );
+  // Idle accounts report no usage, so the worker asks while threads wait on them.
+  const rereads = new Map<ProviderInstanceId, { atMs: number; running: boolean }>();
+  // The latest failure per instance whose threads could still resume early.
+  let waitingSince = new Map<ProviderInstanceId, number>();
+  let minIntervalMs = 0;
+  let nextAt = Infinity;
+  const rereadAt = (instanceId: ProviderInstanceId, sinceMs: number, nowMs: number) => {
+    const attempt = rereads.get(instanceId);
+    return attempt?.running || refills === null
+      ? Infinity
+      : refills.rereadAt(instanceId, sinceMs, attempt?.atMs ?? -Infinity, minIntervalMs, nowMs);
+  };
+  const observe = Effect.fnUntraced(function* (providers: ReadonlyArray<ServerProvider>) {
+    const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+    if (refills?.observe(providers, nowMs)) {
+      refillsSeen++;
+      yield* due.invalidate;
+    } else if (
+      waitingSince.entries().some(([id, sinceMs]) => rereadAt(id, sinceMs, nowMs) < nextAt)
+    )
+      yield* due.invalidate;
+  });
   if (Option.isSome(providerRegistry)) {
     yield* forkParked(
-      Stream.runForEach(providerRegistry.value.streamChanges, () => due.invalidate),
+      Stream.runForEach(providerRegistry.value.streamChanges, (providers) =>
+        observe(providers).pipe(Effect.andThen(due.invalidate)),
+      ),
     );
   }
-
+  const reread = Effect.fnUntraced(function* (instanceId: ProviderInstanceId, atMs: number) {
+    if (Option.isNone(providerRegistry)) return;
+    const attempt = { atMs, running: true };
+    rereads.set(instanceId, attempt);
+    yield* providerRegistry.value.refreshUsageLimits(instanceId).pipe(
+      Effect.ignoreCause({ log: true }),
+      Effect.andThen(Effect.flatMap(providerRegistry.value.getProviders, observe)),
+      Effect.ensuring(
+        Effect.suspend(() => {
+          attempt.running = false;
+          return due.invalidate;
+        }),
+      ),
+      Effect.forkIn(scope),
+    );
+  });
   return Effect.fn("UsageLimitRecoveryWorker.sweep", { attributes: routineSpan })(function* () {
     const now = yield* DateTime.now;
     const nowMs = DateTime.toEpochMillis(now);
     if (yield* due.isIdle(nowMs)) return;
     const readVersion = yield* due.version;
+    const refill = refillsSeen;
     const preferences = yield* settings.getSettings;
     const failoverEnabled =
       preferences.accountRotation.enabled && preferences.accountRotation.autoSwitchOnUsageLimit;
     const failoverFailedSinceMs = nowMs - LIMIT_FAILOVER_WINDOW_MS;
     const candidates = yield* projections.getLimitRecoveryCandidates({
       now,
+      includePendingResumes: true,
       autoResume: preferences.autoResumeLimitedThreads,
       snooze: preferences.snoozeLimitedThreads,
       ...(failoverEnabled
@@ -233,6 +304,7 @@ const makeSweep = Effect.gen(function* () {
         nextFailoverWakeMs = candidateMs;
       }
     };
+    const waiting = new Map<ProviderInstanceId, number>();
 
     for (const thread of candidates) {
       if (failoverEnabled && thread.latestRunId !== null && providers.length > 0) {
@@ -389,14 +461,49 @@ const makeSweep = Effect.gen(function* () {
         }
       }
 
-      const command = limitRecoveryCommand(
-        thread,
-        preferences.autoResumeLimitedThreads,
-        nowMs,
-        preferences.snoozeLimitedThreads,
+      const tries =
+        thread.refusedContinuationOfRunId === undefined ? 0 : (earlyTries.get(thread.id) ?? 0);
+      // Another refusal without a reset would lose the one this thread still waits for.
+      const mayResumeEarly = !thread.refusedWithoutReset && tries < MAX_EARLY_TRIES;
+      const commandFor = (refilled: boolean, candidate = thread) =>
+        limitRecoveryCommand(
+          candidate,
+          preferences.autoResumeLimitedThreads,
+          nowMs,
+          preferences.snoozeLimitedThreads,
+          refilled,
+        );
+      const command = commandFor(
+        refill > (refillsTried.get(thread.id) ?? 0) &&
+          mayResumeEarly &&
+          refills?.hasRefilled(thread, nowMs) === true,
       );
-      if (command === null) continue;
-      acted = true;
+      if (command === null) {
+        const { providerInstanceId, latestRunCompletedAt, snoozedUntil } = thread;
+        // Reads go on through a snooze that ends before the reset, so its refill is not missed.
+        const wakesEarly =
+          snoozedUntil != null &&
+          DateTime.toEpochMillis(snoozedUntil) < Date.parse(thread.usageLimitResetAt ?? "");
+        if (
+          mayResumeEarly &&
+          latestRunCompletedAt != null &&
+          commandFor(true, wakesEarly ? { ...thread, snoozedUntil: null } : thread)?.type ===
+            "message.dispatch"
+        )
+          waiting.set(
+            providerInstanceId,
+            Math.max(
+              waiting.get(providerInstanceId) ?? -Infinity,
+              DateTime.toEpochMillis(latestRunCompletedAt),
+            ),
+          );
+        continue;
+      }
+      // A failed early send waits for the reset or another refill instead of repeating every tick.
+      const early =
+        command.type === "message.dispatch" && Date.parse(thread.usageLimitResetAt ?? "") > nowMs;
+      acted ||= !early;
+      if (early) refillsTried.set(thread.id, refill);
       yield* Effect.gen(function* () {
         if (command.type === "thread.metadata.update" && command.limitRecovery != null) {
           yield* orchestrator.autoArmLimitRecovery({
@@ -406,6 +513,7 @@ const makeSweep = Effect.gen(function* () {
           });
         } else {
           yield* threads.dispatch(command);
+          if (early) earlyTries.set(thread.id, tries + 1);
         }
       }).pipe(
         Effect.catchCause((cause) =>
@@ -416,11 +524,27 @@ const makeSweep = Effect.gen(function* () {
         ),
       );
     }
+    waitingSince = waiting;
+    minIntervalMs = Duration.toMillis(
+      resolveServerBackgroundActivitySettings(preferences).providerHealthRefreshInterval,
+    );
+    if (waiting.size > 0) yield* followRefills;
+    let rereadDueAt = Infinity;
+    for (const [instanceId, attempt] of rereads)
+      if (!attempt.running && !waiting.has(instanceId)) rereads.delete(instanceId);
+    for (const [instanceId, sinceMs] of waiting) {
+      const at = rereadAt(instanceId, sinceMs, nowMs);
+      if (at <= nowMs) yield* reread(instanceId, nowMs);
+      else rereadDueAt = Math.min(rereadDueAt, at);
+    }
     // A sweep that acted, or failed to, re-checks on the next tick.
     if (acted) return;
     const wakeAt = yield* projections.getLimitRecoveryWakeAt(now);
-    const combinedWakeAt = Math.min(wakeAt ?? Infinity, nextFailoverWakeMs ?? Infinity);
-    yield* due.record(readVersion, combinedWakeAt, nowMs);
+    if (wakeAt !== null) yield* followRefills;
+    // A thread that began waiting during this sweep keeps its readings.
+    else if ((yield* due.version) === readVersion) refills = null;
+    nextAt = Math.min(wakeAt ?? Infinity, nextFailoverWakeMs ?? Infinity, rereadDueAt);
+    yield* due.record(readVersion, nextAt, nowMs);
   });
 });
 

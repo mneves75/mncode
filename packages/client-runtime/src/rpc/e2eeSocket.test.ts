@@ -565,6 +565,8 @@ describe("createOpenConnectE2eeWebSocketConstructor", () => {
               Layer.succeed(RelayEnvironmentDiscovery.RelayEnvironmentDiscovery, {
                 state: discoveryState,
                 refresh: Effect.void,
+                relist: Effect.void,
+                check: () => Effect.void,
               }),
               Layer.succeed(ManagedRelay.ManagedRelayDpopSigner, {
                 thumbprint: Effect.succeed("jkt-resolver"),
