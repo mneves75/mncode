@@ -5643,6 +5643,143 @@ describe("OpenConnect Cloudflare Relay (End-to-End)", () => {
     expect(typeof SpliceRelayDO).toBe("function");
   });
 
+  it("recovers paired sockets and pending allocations across DO hibernation in SpliceRelayCore", async () => {
+    const sql = new MemorySqliteStorage();
+    const socketsByTag = new Map<string, Array<FakeWebSocket>>();
+    const state = {
+      storage: { sql },
+      acceptWebSocket(ws: WebSocket, tags: string[] = []) {
+        for (const tag of tags) {
+          const list = socketsByTag.get(tag) ?? [];
+          list.push(ws as unknown as FakeWebSocket);
+          socketsByTag.set(tag, list);
+        }
+      },
+      getWebSockets(tag?: string) {
+        if (!tag) return [...new Set([...socketsByTag.values()].flat())] as unknown as WebSocket[];
+        return (socketsByTag.get(tag) ?? []).filter((w) => !w.closed) as unknown as WebSocket[];
+      },
+    };
+
+    const hostToken = "host-hib-token";
+    const clientToken = "client-hib-token";
+    const beforeHib = new SpliceRelayCore(state);
+    beforeHib.allocate({
+      spliceId: "splice-hib-1",
+      hostTokenHash: await sha256Hex(hostToken),
+      clientTokenHash: await sha256Hex(clientToken),
+      nowMs: TEST_NOW_MS,
+    });
+    const hostWs = new FakeWebSocket();
+    expect(
+      (
+        await beforeHib.verifyAndAttach({
+          spliceId: "splice-hib-1",
+          role: "host",
+          token: hostToken,
+          serverWs: hostWs as unknown as WebSocket,
+          nowMs: TEST_NOW_MS,
+        })
+      ).ok,
+    ).toBe(true);
+
+    // Hibernation #1: fresh DO instance before client connects must recover pending allocation + host socket.
+    const midHib = new SpliceRelayCore(state);
+    const clientWs = new FakeWebSocket();
+    expect(
+      (
+        await midHib.verifyAndAttach({
+          spliceId: "splice-hib-1",
+          role: "client",
+          token: clientToken,
+          serverWs: clientWs as unknown as WebSocket,
+          nowMs: TEST_NOW_MS,
+        })
+      ).ok,
+    ).toBe(true);
+
+    // Hibernation #2: fresh DO instance after pairing must relay frames via serialized attachments.
+    const afterHib = new SpliceRelayCore(state);
+    const payload = new Uint8Array([9, 8, 7, 6]).buffer;
+    expect(afterHib.handleMessage(clientWs as unknown as WebSocket, payload)).toBe(true);
+    expect(hostWs.sent).toHaveLength(1);
+    expect(afterHib.handleMessage(hostWs as unknown as WebSocket, payload)).toBe(true);
+    expect(clientWs.sent).toHaveLength(1);
+
+    // Hibernation #3: fresh DO instance where the VERY FIRST event is handleClose (socket already closed).
+    const closeAfterHib = new SpliceRelayCore(state);
+    hostWs.close(1000);
+    closeAfterHib.handleClose(hostWs as unknown as WebSocket);
+    expect(clientWs.closed).toBe(true);
+  });
+
+  it("ignores delayed stale client close after hibernation and uplink replacement in EnvironmentEdgeCore", () => {
+    const sql = new MemorySqliteStorage();
+    const socketsByTag = new Map<string, Array<FakeWebSocket>>();
+    const state: EdgeStateLike = {
+      storage: {
+        sql,
+        getAlarm: async () => null,
+        setAlarm: async () => {},
+        deleteAlarm: async () => {},
+      },
+      acceptWebSocket(ws, tags = []) {
+        for (const tag of tags) {
+          const list = socketsByTag.get(tag) ?? [];
+          list.push(ws as unknown as FakeWebSocket);
+          socketsByTag.set(tag, list);
+        }
+      },
+      getWebSockets(tag?: string) {
+        if (!tag) return [...new Set([...socketsByTag.values()].flat())] as unknown as WebSocket[];
+        return (socketsByTag.get(tag) ?? []).filter((w) => !w.closed) as unknown as WebSocket[];
+      },
+    };
+
+    const beforeHib = new EnvironmentEdgeCore(state);
+    const oldUplink = new FakeWebSocket();
+    beforeHib.attachUplink(oldUplink as unknown as WebSocket);
+    const oldClient = new FakeWebSocket();
+    const oldCh = beforeHib.attachClientSocket({
+      serverWs: oldClient as unknown as WebSocket,
+      role: "client_rpc",
+      protocolVersion: "v2",
+      initialPathWithSearch: "/ws",
+      headers: {},
+    });
+    expect(oldCh).toBe(1);
+
+    // Simulate hibernation + uplink replacement (nextChannelId resets to 1).
+    const afterHib = new EnvironmentEdgeCore(state);
+    const newUplink = new FakeWebSocket();
+    afterHib.attachUplink(newUplink as unknown as WebSocket);
+    const newClient = new FakeWebSocket();
+    const newCh = afterHib.attachClientSocket({
+      serverWs: newClient as unknown as WebSocket,
+      role: "client_rpc",
+      protocolVersion: "v2",
+      initialPathWithSearch: "/ws",
+      headers: {},
+    });
+    expect(newCh).toBe(1);
+    newUplink.sent.length = 0;
+
+    // Delayed message and close of oldClient (same channelId=1, prior generation) must NOT touch newClient's channel.
+    afterHib.handleWebSocketMessage(
+      oldClient as unknown as WebSocket,
+      encodeEdgeMuxFrame({
+        version: EDGE_MUX_VERSION,
+        type: EdgeMuxFrameType.RPC_DATA,
+        flags: EdgeMuxFlags.ENCRYPTED_E2EE_V1,
+        channelId: 1,
+        seq: 1,
+        payload: new Uint8Array([1, 2, 3]),
+      }).buffer as ArrayBuffer,
+    );
+    afterHib.handleWebSocketClose(oldClient as unknown as WebSocket);
+    expect(newUplink.sent).toHaveLength(0);
+  });
+
   it("delivers content-free wake frames via ConnectorHostCore", () => {
     const core = new ConnectorHostCore({});
     const ws = new FakeWebSocket();

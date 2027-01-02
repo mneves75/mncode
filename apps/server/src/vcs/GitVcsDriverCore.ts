@@ -1,6 +1,7 @@
 // oxlint-disable effecttsgo/node-builtin-import -- index swaps hold Git's lock, review copies need ctime, and checkout defaults read host CPU parallelism
 import { graphemePrefix } from "@t3tools/shared/graphemes";
 import * as NodeBuffer from "node:buffer";
+import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 
@@ -5100,12 +5101,90 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
   // Refresh a private copy so status reads can save stale stat data without holding index.lock
   // while Git re-hashes files. Hard links and byte-identical swaps can both wake the index watcher.
   let indexRefreshCopies = 0;
+  // Reads the extension signatures listed by Git's EOIE trailer (SHA-1 20B or SHA-256 32B checksum),
+  // validating index header, extension boundaries, and EOIE's cryptographic header digest.
+  // Returns undefined when EOIE is absent or malformed so callers fall back to exact-size equality.
+  const readEoieExtensionTags = (bytes: Uint8Array): ReadonlySet<string> | undefined => {
+    if (bytes.byteLength < 12) return undefined;
+    // Git index header: "DIRC" + 4B version (2, 3, or 4) + 4B entry count.
+    if (bytes[0] !== 0x44 || bytes[1] !== 0x49 || bytes[2] !== 0x52 || bytes[3] !== 0x43) {
+      return undefined;
+    }
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const version = view.getUint32(4, false);
+    if (version < 2 || version > 4) return undefined;
+    for (const hashLen of [20, 32] as const) {
+      // EOIE extension: 4B "EOIE" + 4B size (4 + hashLen) + 4B offset + hashLen hash.
+      const eoieSize = 4 + hashLen;
+      const eoieStart = bytes.byteLength - hashLen - (8 + eoieSize);
+      if (eoieStart < 12) continue;
+      if (
+        bytes[eoieStart] !== 0x45 ||
+        bytes[eoieStart + 1] !== 0x4f ||
+        bytes[eoieStart + 2] !== 0x49 ||
+        bytes[eoieStart + 3] !== 0x45 ||
+        view.getUint32(eoieStart + 4, false) !== eoieSize
+      ) {
+        continue;
+      }
+      let offset = view.getUint32(eoieStart + 8, false);
+      if (offset < 12 || offset > eoieStart) continue;
+      const hash = NodeCrypto.createHash(hashLen === 20 ? "sha1" : "sha256");
+      const tags = new Set<string>();
+      let valid = true;
+      while (offset < eoieStart) {
+        if (offset + 8 > eoieStart) {
+          valid = false;
+          break;
+        }
+        const b0 = bytes[offset]!;
+        const b1 = bytes[offset + 1]!;
+        const b2 = bytes[offset + 2]!;
+        const b3 = bytes[offset + 3]!;
+        const isAsciiLetter = (b: number) => (b >= 0x41 && b <= 0x5a) || (b >= 0x61 && b <= 0x7a);
+        if (!isAsciiLetter(b0) || !isAsciiLetter(b1) || !isAsciiLetter(b2) || !isAsciiLetter(b3)) {
+          valid = false;
+          break;
+        }
+        const size = view.getUint32(offset + 4, false);
+        if (offset + 8 + size > eoieStart) {
+          valid = false;
+          break;
+        }
+        hash.update(bytes.subarray(offset, offset + 8));
+        tags.add(String.fromCharCode(b0, b1, b2, b3));
+        offset += 8 + size;
+      }
+      if (!valid || offset !== eoieStart) continue;
+      const digest = hash.digest();
+      const expected = bytes.subarray(eoieStart + 12, eoieStart + 12 + hashLen);
+      if (NodeBuffer.Buffer.compare(digest, expected) !== 0) continue;
+      tags.add("EOIE");
+      return tags;
+    }
+    return undefined;
+  };
+
+  const preservedAllIndexExtensions = (
+    originalBytes: Uint8Array,
+    refreshedBytes: Uint8Array,
+  ): boolean => {
+    const originalTags = readEoieExtensionTags(originalBytes);
+    const refreshedTags = readEoieExtensionTags(refreshedBytes);
+    if (originalTags === undefined || refreshedTags === undefined) return false;
+    for (const tag of originalTags) {
+      if (!refreshedTags.has(tag)) return false;
+    }
+    return true;
+  };
+
   const saveIndexRefresh = Effect.fn("GitVcsDriver.statusDetails.saveIndexRefresh")(function* (
     cwd: string,
     indexPath: string,
     env: NodeJS.ProcessEnv | undefined,
     mayReuse: boolean,
     timeoutMs?: number,
+    useFsmonitor = false,
   ) {
     const now = yield* Clock.currentTimeMillis;
     const nowSec = Math.floor(now / 1000);
@@ -5158,9 +5237,10 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
             "GitVcsDriver.statusDetails.refreshIndex",
             cwd,
             [
-              // Keep fsmonitor off for index writes and leave the untracked cache alone.
+              // Use Git's built-in monitor only when verified safe (boolean `true` on Git >= 2.37)
+              // so we preserve the FSMN extension instead of stripping and discarding every refresh.
               "-c",
-              "core.fsmonitor=false",
+              useFsmonitor ? "core.fsmonitor=true" : "core.fsmonitor=false",
               "-c",
               "core.untrackedCache=keep",
               // The real index keeps its shared index until the swap, which may not happen.
@@ -5183,12 +5263,19 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
             recordRefreshedIndexKey(indexPath, original.key, recordedAtSec);
             return;
           }
-          // A size change can mean Git dropped an extension.
-          if (refreshed.size !== original.size) return;
           const [refreshedBytes, currentBytes] = yield* Effect.all(
             [fileSystem.readFile(copyPath), fileSystem.readFile(indexPath)],
             { concurrency: 2 },
           );
+          // A size change can mean Git dropped an extension. Allow it only when EOIE proves every
+          // extension signature in the original index (e.g. FSMN, UNTR, TREE) survived intact.
+          // Do not record the original key when discarding, so callers know the refresh did not stick.
+          if (
+            refreshed.size !== original.size &&
+            !preservedAllIndexExtensions(currentBytes, refreshedBytes)
+          ) {
+            return;
+          }
           if (Buffer.from(refreshedBytes).equals(currentBytes)) {
             recordRefreshedIndexKey(indexPath, original.key, recordedAtSec);
             return;
@@ -5438,7 +5525,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
             "config",
             "--null",
             "--get-regexp",
-            "^(status\\.showuntrackedfiles|core\\.(trustctime|checkstat|fsmonitor|untrackedcache))$",
+            "^(status\\.showuntrackedfiles|core\\.(trustctime|checkstat|fsmonitor|untrackedcache)|filter\\..+\\.(clean|process))$",
           ],
           { allowNonZeroExit: true, env: configEnv },
         ).pipe(Effect.orElseSucceed(() => null)),
@@ -5524,34 +5611,52 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         return yield* lockError;
       }
     }
+    const monitorEnabled = /^true$/i.test(configValues.get("core.fsmonitor") ?? "");
+    const untrackedEnabled = /^true$/i.test(configValues.get("core.untrackedcache") ?? "");
+    const hasCleanFilter =
+      !configLookupOk || Array.from(configValues.keys()).some((key) => key.startsWith("filter."));
     const hardenedStatusConfig: { readonly args: readonly string[]; readonly stamp?: string } = {
       args: WORKSPACE_GIT_HARDENED_CONFIG_ARGS,
     };
-    // Recheck the executable on each eligible read. Before Git 2.37, "true" can run as a
-    // hook and hide edits. Pin the boolean so a config change cannot substitute a command.
+    const resolvedGitVersion =
+      indexRefreshReusable && (monitorEnabled || untrackedEnabled)
+        ? yield* executeGit("GitVcsDriver.version", cwd, ["version"]).pipe(
+            Effect.map((result) => result.stdout),
+            Effect.orElseSucceed(() => undefined),
+          )
+        : undefined;
+    const safeBuiltInFsmonitor =
+      monitorEnabled &&
+      resolvedGitVersion !== undefined &&
+      gitVersionAtLeast(resolvedGitVersion, 37);
+    // Built-in fsmonitor and untracked cache only become safe on Git 2.37+. Before 2.37, "true" can
+    // run as a hook and hide edits. Pin the boolean so a config change cannot substitute a command.
     const readStatusConfig = Effect.gen(function* () {
-      const monitor = /^true$/i.test(configValues.get("core.fsmonitor") ?? "");
-      const untracked = /^true$/i.test(configValues.get("core.untrackedcache") ?? "");
       if (
         includeDivergence ||
         !indexRefreshReusable ||
-        (!monitor && !untracked) ||
+        (!monitorEnabled && !untrackedEnabled) ||
         index === undefined ||
-        root === undefined
+        root === undefined ||
+        resolvedGitVersion === undefined
       ) {
         return hardenedStatusConfig;
       }
-      const version = yield* executeGit("GitVcsDriver.version", cwd, ["version"]);
-      if (!gitVersionAtLeast(version.stdout, 37)) return hardenedStatusConfig;
+      if (!gitVersionAtLeast(resolvedGitVersion, 37)) return hardenedStatusConfig;
       // Git 2.38 added --format, avoiding paths and hashes in the bounded listing.
-      const modesOnly = gitVersionAtLeast(version.stdout, 38);
+      const modesOnly = gitVersionAtLeast(resolvedGitVersion, 38);
       const stamp = yield* readIndexStamp(cwd, index);
       const eligible = yield* Cache.get(indexWithoutGitlinks, { root, stamp, modesOnly });
       if (!eligible || (yield* readIndexStamp(cwd, index)) !== stamp) {
         return hardenedStatusConfig;
       }
       return {
-        args: ["-c", `core.fsmonitor=${monitor}`, "-c", `core.untrackedCache=${untracked}`],
+        args: [
+          "-c",
+          `core.fsmonitor=${monitorEnabled}`,
+          "-c",
+          `core.untrackedCache=${untrackedEnabled}`,
+        ],
         stamp,
       };
     }).pipe(Effect.orElseSucceed(() => hardenedStatusConfig));
@@ -5628,15 +5733,16 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       );
     // git-lfs's clean filter copies each file into <lfs.storage>/tmp while hashing it and strands
     // that copy when killed. Give the scan storage that is removed with it; tmp_objdir- lets gc
-    // collect it if the server dies first.
-    const privateLfs = repositoryPaths
-      ? fileSystem
-          .makeTempDirectory({
-            directory: path.join(repositoryPaths.gitCommonDir, "objects"),
-            prefix: "tmp_objdir-t3-status-",
-          })
-          .pipe(Effect.orElseSucceed(() => undefined))
-      : Effect.undefined;
+    // collect it if the server dies first. Skip directory churn when no clean/process filter exists.
+    const privateLfs =
+      repositoryPaths && hasCleanFilter
+        ? fileSystem
+            .makeTempDirectory({
+              directory: path.join(repositoryPaths.gitCommonDir, "objects"),
+              prefix: "tmp_objdir-t3-status-",
+            })
+            .pipe(Effect.orElseSucceed(() => undefined))
+        : Effect.undefined;
     const withPrivateLfs = <A, E, R>(
       use: (env: NodeJS.ProcessEnv | undefined) => Effect.Effect<A, E, R>,
     ) =>
@@ -5709,7 +5815,14 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         Effect.all(
           [
             (resolvedIndexPath && !onWindowsDrive
-              ? saveIndexRefresh(cwd, resolvedIndexPath, env, indexRefreshReusable)
+              ? saveIndexRefresh(
+                  cwd,
+                  resolvedIndexPath,
+                  env,
+                  indexRefreshReusable,
+                  undefined,
+                  safeBuiltInFsmonitor,
+                )
               : Effect.succeed(onWindowsDrive)
             ).pipe(
               Effect.flatMap((skippedRefresh) =>

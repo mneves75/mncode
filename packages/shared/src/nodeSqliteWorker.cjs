@@ -96,16 +96,21 @@ const reportSetting = (entry, sql) => {
 };
 
 const statements = new Map();
+let lastSql;
+let lastEntry;
 // Why the open transaction's BEGIN failed. Its other statements may already be queued behind that
 // failure, and running them would commit each one on its own.
 let refused;
 const prepare = (sql, cached) => {
   if (!cached) return { statement: db.prepare(sql) };
+  if (sql === lastSql && lastEntry !== undefined) return lastEntry;
   const entry = statements.get(sql) ?? { statement: db.prepare(sql) };
   statements.delete(sql);
   if (statements.size >= workerData.prepareCacheSize)
     statements.delete(statements.keys().next().value);
   statements.set(sql, entry);
+  lastSql = sql;
+  lastEntry = entry;
   return entry;
 };
 
@@ -154,13 +159,15 @@ parentPort.on("message", (request) => {
       parentPort.postMessage({ id, rows: [] });
       return;
     }
-    for (const savepoint of savepoints) db.exec(savepoint);
-    const canceled = () => workerData.readOnly && Atomics.load(received, 1);
+    for (let i = 0; i < savepoints.length; i++) db.exec(savepoints[i]);
+    const isReadOnly = workerData.readOnly;
     let rows = [];
     let bytes = 0;
     let pendingBatch = false;
     const counts = batch ? [] : undefined;
-    for (const query of batch ?? [request]) {
+    const queryCount = batch ? batch.length : 1;
+    for (let queryIndex = 0; queryIndex < queryCount; queryIndex++) {
+      const query = batch ? batch[queryIndex] : request;
       sql = query.sql;
       operation = "prepare";
       const entry = prepare(sql, query.cached);
@@ -169,7 +176,11 @@ parentPort.on("message", (request) => {
       entry.hasRows ??= statement.columns().length > 0 || incrementalVacuum.test(sql);
       if (!entry.hasRows) {
         // A discarded result is read as BigInt: see the same line in the in-process client.
-        statement.setReadBigInts(!raw || safeIntegers);
+        const wantBigInts = !raw || safeIntegers;
+        if (entry.readBigInts !== wantBigInts) {
+          statement.setReadBigInts(wantBigInts);
+          entry.readBigInts = wantBigInts;
+        }
         const result = statement.run(...query.params);
         reportSetting(entry, sql);
         if (raw) rows = result;
@@ -177,11 +188,18 @@ parentPort.on("message", (request) => {
         continue;
       }
       // A sort or aggregate can scan the entire table before yielding its first row.
-      if (canceled()) break;
-      statement.setReadBigInts(safeIntegers);
+      if (isReadOnly && Atomics.load(received, 1)) break;
+      if (entry.readBigInts !== safeIntegers) {
+        statement.setReadBigInts(safeIntegers);
+        entry.readBigInts = safeIntegers;
+      }
       let count = 0;
       // Node 23.11 returns objects and has no array mode. Atomic batches use objects.
-      if (values || statement.setReturnArrays) statement.setReturnArrays(values ?? false);
+      const wantArrays = values ?? false;
+      if (entry.returnArrays !== wantArrays) {
+        if (values || statement.setReturnArrays) statement.setReturnArrays(wantArrays);
+        entry.returnArrays = wantArrays;
+      }
       iterator = statement.iterate(...query.params);
       for (const row of iterator) {
         let rowBytes = 0;
@@ -197,7 +215,7 @@ parentPort.on("message", (request) => {
         if (rows.length > 0 && (rows.length >= 16384 || bytes + rowBytes > 8 * 1024 * 1024)) {
           // Build the next batch during receipt, but allow only one unacknowledged message.
           if (pendingBatch) Atomics.wait(received, 0, 0);
-          if (canceled()) break;
+          if (isReadOnly && Atomics.load(received, 1)) break;
           Atomics.store(received, 0, 0);
           parentPort.postMessage({ id, rows, more: true });
           rows = [];
@@ -217,7 +235,7 @@ parentPort.on("message", (request) => {
       atomic = false;
     }
     if (counts) parentPort.postMessage({ id, rows, counts });
-    else parentPort.postMessage({ id, rows: canceled() ? [] : rows });
+    else parentPort.postMessage({ id, rows: isReadOnly && Atomics.load(received, 1) ? [] : rows });
   } catch (error) {
     // A step that throws leaves its statement active; an active write blocks every later COMMIT.
     try {
@@ -240,6 +258,10 @@ parentPort.on("message", (request) => {
     }
     // A failed iterator can report its previous SQLite error when the statement is reused.
     statements.delete(sql);
+    if (sql === lastSql) {
+      lastSql = undefined;
+      lastEntry = undefined;
+    }
     parentPort.postMessage({
       id,
       error: { operation, ...describe(error) },

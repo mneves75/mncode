@@ -49,27 +49,88 @@ export interface EdgeMuxFrame {
 }
 
 const HEADER_BYTES = 13; // [1B ver][1B type][1B flags][2B channelId][8B seq]
+const MAX_SAFE_SEQ_HI = 0x1fffff; // Math.floor(Number.MAX_SAFE_INTEGER / 2^32)
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
+const C2S_INFO = textEncoder.encode("c2s");
+const S2C_INFO = textEncoder.encode("s2c");
 
-function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
-  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+function toBufferSource(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  if (bytes.buffer instanceof ArrayBuffer) {
+    return bytes as Uint8Array<ArrayBuffer>;
+  }
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy;
+}
+
+function unsignedDigitCount(value: number): number {
+  let n = value;
+  let digits = 1;
+  while (n >= 10) {
+    n = Math.floor(n / 10);
+    digits += 1;
+  }
+  return digits;
+}
+
+function writeUnsignedAscii(out: Uint8Array, endOffset: number, value: number): void {
+  let n = value;
+  let pos = endOffset;
+  do {
+    pos -= 1;
+    out[pos] = 0x30 + (n % 10);
+    n = Math.floor(n / 10);
+  } while (n > 0);
+}
+
+function buildFrameAad(
+  prefix: Uint8Array,
+  channelId: number,
+  seq: number,
+): Uint8Array<ArrayBuffer> {
+  const chDigits = unsignedDigitCount(channelId);
+  const seqDigits = unsignedDigitCount(seq);
+  const out = new Uint8Array(prefix.byteLength + chDigits + 1 + seqDigits);
+  out.set(prefix, 0);
+  const chEnd = prefix.byteLength + chDigits;
+  writeUnsignedAscii(out, chEnd, channelId);
+  out[chEnd] = 0x3a; // ':'
+  writeUnsignedAscii(out, out.byteLength, seq);
+  return out;
+}
+
+function assertValidChannelId(channelId: number): void {
+  if (!Number.isSafeInteger(channelId) || channelId < 0 || channelId > 0xffff) {
+    throw new RangeError(`Invalid mux channelId: ${channelId}`);
+  }
 }
 
 export function encodeEdgeMuxFrame(frame: EdgeMuxFrame): Uint8Array {
-  if (frame.channelId < 0 || frame.channelId > 0xffff) {
-    throw new RangeError(`Invalid mux channelId: ${frame.channelId}`);
+  assertValidChannelId(frame.channelId);
+  if (!Number.isSafeInteger(frame.seq) || frame.seq < 0) {
+    throw new RangeError(`Invalid mux seq: ${frame.seq}`);
   }
   if (frame.payload.byteLength > EDGE_MUX_MAX_CHUNK_BYTES * 4) {
     throw new RangeError(`Mux frame payload exceeds hard limit: ${frame.payload.byteLength}`);
   }
   const out = new Uint8Array(HEADER_BYTES + frame.payload.byteLength);
-  const view = new DataView(out.buffer, out.byteOffset, out.byteLength);
-  view.setUint8(0, frame.version);
-  view.setUint8(1, frame.type);
-  view.setUint8(2, frame.flags);
-  view.setUint16(3, frame.channelId, false);
-  view.setBigUint64(5, BigInt(frame.seq), false);
+  out[0] = frame.version & 0xff;
+  out[1] = frame.type & 0xff;
+  out[2] = frame.flags & 0xff;
+  out[3] = (frame.channelId >>> 8) & 0xff;
+  out[4] = frame.channelId & 0xff;
+  const seq = frame.seq;
+  const hi = Math.floor(seq / 0x100000000);
+  const lo = seq >>> 0;
+  out[5] = (hi >>> 24) & 0xff;
+  out[6] = (hi >>> 16) & 0xff;
+  out[7] = (hi >>> 8) & 0xff;
+  out[8] = hi & 0xff;
+  out[9] = (lo >>> 24) & 0xff;
+  out[10] = (lo >>> 16) & 0xff;
+  out[11] = (lo >>> 8) & 0xff;
+  out[12] = lo & 0xff;
   out.set(frame.payload, HEADER_BYTES);
   return out;
 }
@@ -78,19 +139,19 @@ export function decodeEdgeMuxFrame(raw: Uint8Array): EdgeMuxFrame {
   if (raw.byteLength < HEADER_BYTES) {
     throw new Error(`Truncated mux frame (${raw.byteLength} bytes).`);
   }
-  const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
-  const version = view.getUint8(0);
+  const version = raw[0]!;
   if (version !== EDGE_MUX_VERSION) {
     throw new Error(`Unsupported mux protocol version: ${version}`);
   }
-  const type = view.getUint8(1) as EdgeMuxFrameType;
-  const flags = view.getUint8(2);
-  const channelId = view.getUint16(3, false);
-  const seqBig = view.getBigUint64(5, false);
-  const seq = Number(seqBig);
-  if (!Number.isSafeInteger(seq)) {
+  const type = raw[1]! as EdgeMuxFrameType;
+  const flags = raw[2]!;
+  const channelId = (raw[3]! << 8) | raw[4]!;
+  const hi = ((raw[5]! << 24) >>> 0) + (raw[6]! << 16) + (raw[7]! << 8) + raw[8]!;
+  if (hi > MAX_SAFE_SEQ_HI) {
     throw new Error("Mux frame sequence number out of safe range.");
   }
+  const lo = ((raw[9]! << 24) >>> 0) + (raw[10]! << 16) + (raw[11]! << 8) + raw[12]!;
+  const seq = hi * 0x100000000 + lo;
   return {
     version,
     type,
@@ -104,30 +165,38 @@ export function decodeEdgeMuxFrame(raw: Uint8Array): EdgeMuxFrame {
 /** Length-prefixed batch packing ([4B len][bytes]...) for 16ms frame coalescing. */
 export function packBatchPayloads(items: ReadonlyArray<Uint8Array>): Uint8Array {
   let total = 0;
-  for (const item of items) total += 4 + item.byteLength;
+  for (let i = 0; i < items.length; i++) total += 4 + items[i]!.byteLength;
   const out = new Uint8Array(total);
-  const view = new DataView(out.buffer);
   let offset = 0;
-  for (const item of items) {
-    view.setUint32(offset, item.byteLength, false);
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i]!;
+    const len = item.byteLength;
+    out[offset] = (len >>> 24) & 0xff;
+    out[offset + 1] = (len >>> 16) & 0xff;
+    out[offset + 2] = (len >>> 8) & 0xff;
+    out[offset + 3] = len & 0xff;
     offset += 4;
     out.set(item, offset);
-    offset += item.byteLength;
+    offset += len;
   }
   return out;
 }
 
 export function unpackBatchPayloads(packed: Uint8Array): ReadonlyArray<Uint8Array> {
   const result: Array<Uint8Array> = [];
-  const view = new DataView(packed.buffer, packed.byteOffset, packed.byteLength);
+  const total = packed.byteLength;
   let offset = 0;
-  while (offset < packed.byteLength) {
-    if (offset + 4 > packed.byteLength) {
+  while (offset < total) {
+    if (offset + 4 > total) {
       throw new Error("Corrupt batched mux payload: truncated length prefix.");
     }
-    const len = view.getUint32(offset, false);
+    const len =
+      ((packed[offset]! << 24) >>> 0) +
+      (packed[offset + 1]! << 16) +
+      (packed[offset + 2]! << 8) +
+      packed[offset + 3]!;
     offset += 4;
-    if (offset + len > packed.byteLength) {
+    if (offset + len > total) {
       throw new Error("Corrupt batched mux payload: truncated item.");
     }
     result.push(packed.subarray(offset, offset + len));
@@ -200,11 +269,12 @@ export function hasEdgeE2eeCryptoSupport(): boolean {
 export async function maybeCompressPayload(
   payload: Uint8Array,
   thresholdBytes = EDGE_MUX_COMPRESS_THRESHOLD_BYTES,
+  cryptoProvider?: EdgeE2eeCryptoProvider | null,
 ): Promise<{ readonly bytes: Uint8Array; readonly compressed: boolean }> {
   if (payload.byteLength < thresholdBytes) {
     return { bytes: payload, compressed: false };
   }
-  const provider = customCryptoProvider;
+  const provider = cryptoProvider ?? customCryptoProvider;
   if (provider !== null) {
     const compressed = await provider.deflateRaw(payload);
     if (compressed.byteLength >= payload.byteLength) {
@@ -217,7 +287,7 @@ export async function maybeCompressPayload(
   }
   const stream = new CompressionStream("deflate-raw");
   const writer = stream.writable.getWriter();
-  const writePromise = writer.write(toArrayBuffer(payload)).then(() => writer.close());
+  const writePromise = writer.write(toBufferSource(payload)).then(() => writer.close());
   const readPromise = new Response(stream.readable).arrayBuffer();
   const [, compressedBuf] = await Promise.all([writePromise, readPromise]);
   const compressed = new Uint8Array(compressedBuf);
@@ -230,8 +300,9 @@ export async function maybeCompressPayload(
 export async function decompressPayload(
   payload: Uint8Array,
   maxOutputBytes = EDGE_MUX_MAX_AGGREGATE_BUFFER_BYTES,
+  cryptoProvider?: EdgeE2eeCryptoProvider | null,
 ): Promise<Uint8Array> {
-  const provider = customCryptoProvider;
+  const provider = cryptoProvider ?? customCryptoProvider;
   if (provider !== null) {
     return provider.inflateRaw(payload, maxOutputBytes);
   }
@@ -241,7 +312,7 @@ export async function decompressPayload(
   const stream = new DecompressionStream("deflate-raw");
   const writer = stream.writable.getWriter();
   void writer
-    .write(toArrayBuffer(payload))
+    .write(toBufferSource(payload))
     .then(() => writer.close())
     .catch(() => {});
   const reader = stream.readable.getReader();
@@ -376,7 +447,7 @@ type WebCryptoKey = Awaited<ReturnType<typeof globalThis.crypto.subtle.importKey
 async function importEd25519PrivateKey(pkcs8Pem: string): Promise<WebCryptoKey> {
   return globalThis.crypto.subtle.importKey(
     "pkcs8",
-    toArrayBuffer(normalizePemToDer(pkcs8Pem)),
+    toBufferSource(normalizePemToDer(pkcs8Pem)),
     { name: "Ed25519" },
     false,
     ["sign"],
@@ -386,7 +457,7 @@ async function importEd25519PrivateKey(pkcs8Pem: string): Promise<WebCryptoKey> 
 async function importEd25519PublicKey(spkiPem: string): Promise<WebCryptoKey> {
   return globalThis.crypto.subtle.importKey(
     "spki",
-    toArrayBuffer(normalizePemToDer(spkiPem)),
+    toBufferSource(normalizePemToDer(spkiPem)),
     { name: "Ed25519" },
     false,
     ["verify"],
@@ -401,7 +472,7 @@ async function deriveSessionKeys(input: {
 }): Promise<{ readonly sendKey: WebCryptoKey; readonly recvKey: WebCryptoKey }> {
   const peerKey = await globalThis.crypto.subtle.importKey(
     "raw",
-    toArrayBuffer(input.peerPublicRaw),
+    toBufferSource(input.peerPublicRaw),
     { name: "ECDH", namedCurve: "P-256" },
     false,
     [],
@@ -414,17 +485,17 @@ async function deriveSessionKeys(input: {
   const hkdfKey = await globalThis.crypto.subtle.importKey("raw", sharedBits, "HKDF", false, [
     "deriveKey",
   ]);
-  const salt = await globalThis.crypto.subtle.digest("SHA-256", toArrayBuffer(input.transcript));
+  const salt = await globalThis.crypto.subtle.digest("SHA-256", toBufferSource(input.transcript));
 
   const c2sKey = await globalThis.crypto.subtle.deriveKey(
-    { name: "HKDF", hash: "SHA-256", salt, info: toArrayBuffer(textEncoder.encode("c2s")) },
+    { name: "HKDF", hash: "SHA-256", salt, info: toBufferSource(C2S_INFO) },
     hkdfKey,
     { name: "AES-GCM", length: 256 },
     false,
     input.role === "client" ? ["encrypt"] : ["decrypt"],
   );
   const s2cKey = await globalThis.crypto.subtle.deriveKey(
-    { name: "HKDF", hash: "SHA-256", salt, info: toArrayBuffer(textEncoder.encode("s2c")) },
+    { name: "HKDF", hash: "SHA-256", salt, info: toBufferSource(S2C_INFO) },
     hkdfKey,
     { name: "AES-GCM", length: 256 },
     false,
@@ -435,11 +506,19 @@ async function deriveSessionKeys(input: {
     : { sendKey: s2cKey, recvKey: c2sKey };
 }
 
-function makeCounterNonce(directionByte: number, seq: number): Uint8Array {
+function makeCounterNonce(directionByte: number, seq: number): Uint8Array<ArrayBuffer> {
   const nonce = new Uint8Array(12);
-  const view = new DataView(nonce.buffer);
-  view.setUint32(0, directionByte, false);
-  view.setBigUint64(4, BigInt(seq), false);
+  nonce[3] = directionByte & 0xff;
+  const hi = Math.floor(seq / 0x100000000);
+  const lo = seq >>> 0;
+  nonce[4] = (hi >>> 24) & 0xff;
+  nonce[5] = (hi >>> 16) & 0xff;
+  nonce[6] = (hi >>> 8) & 0xff;
+  nonce[7] = hi & 0xff;
+  nonce[8] = (lo >>> 24) & 0xff;
+  nonce[9] = (lo >>> 16) & 0xff;
+  nonce[10] = (lo >>> 8) & 0xff;
+  nonce[11] = lo & 0xff;
   return nonce;
 }
 
@@ -468,9 +547,9 @@ export async function computeEnvironmentSasCode(
   const digest =
     provider !== null
       ? await provider.sha256(input)
-      : new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", toArrayBuffer(input)));
-  const view = new DataView(digest.buffer, digest.byteOffset, digest.byteLength);
-  const value = view.getUint32(0, false) % 1_000_000;
+      : new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", toBufferSource(input)));
+  const value =
+    (((digest[0]! << 24) >>> 0) + (digest[1]! << 16) + (digest[2]! << 8) + digest[3]!) % 1_000_000;
   return String(value).padStart(6, "0");
 }
 
@@ -484,6 +563,7 @@ export class EdgeE2eeSession {
   private readonly sendDir: number;
   private readonly recvDir: number;
   private readonly cipher: SessionCipher;
+  private readonly aadPrefix: Uint8Array;
   readonly environmentId: string;
 
   private constructor(options: {
@@ -492,6 +572,7 @@ export class EdgeE2eeSession {
     readonly cipher: SessionCipher;
   }) {
     this.environmentId = options.environmentId;
+    this.aadPrefix = textEncoder.encode(`${options.environmentId}:`);
     this.cipher = options.cipher;
     this.sendDir = options.role === "client" ? 1 : 2;
     this.recvDir = options.role === "client" ? 2 : 1;
@@ -500,6 +581,7 @@ export class EdgeE2eeSession {
   static async createClientHandshake(input: {
     readonly environmentId: string;
     readonly clientDpopThumbprint?: string;
+    readonly cryptoProvider?: EdgeE2eeCryptoProvider | null;
   }): Promise<{
     readonly init: EdgeE2eeInitMessage;
     readonly complete: (input: {
@@ -507,7 +589,7 @@ export class EdgeE2eeSession {
       readonly expectedEnvironmentPublicKeyPem: string;
     }) => Promise<EdgeE2eeSession>;
   }> {
-    const provider = customCryptoProvider;
+    const provider = input.cryptoProvider ?? customCryptoProvider;
     if (provider !== null) {
       const ephemeral = await provider.generateP256KeyPair();
       const clientNonceBytes = provider.randomBytes(16);
@@ -547,8 +629,8 @@ export class EdgeE2eeSession {
           }
           const sharedBits = await provider.p256Ecdh(ephemeral.privateKeyRaw, serverPubRaw.success);
           const salt = await provider.sha256(transcript);
-          const c2sKey = await provider.hkdfSha256(sharedBits, salt, textEncoder.encode("c2s"), 32);
-          const s2cKey = await provider.hkdfSha256(sharedBits, salt, textEncoder.encode("s2c"), 32);
+          const c2sKey = await provider.hkdfSha256(sharedBits, salt, C2S_INFO, 32);
+          const s2cKey = await provider.hkdfSha256(sharedBits, salt, S2C_INFO, 32);
           return new EdgeE2eeSession({
             environmentId: input.environmentId,
             role: "client",
@@ -597,8 +679,8 @@ export class EdgeE2eeSession {
         const verified = await globalThis.crypto.subtle.verify(
           { name: "Ed25519" },
           hostKey,
-          toArrayBuffer(sigBytes.success),
-          toArrayBuffer(transcript),
+          toBufferSource(sigBytes.success),
+          toBufferSource(transcript),
         );
         if (!verified) {
           throw new Error("E2EE host Ed25519 identity signature verification failed.");
@@ -626,6 +708,7 @@ export class EdgeE2eeSession {
     readonly init: EdgeE2eeInitMessage;
     readonly environmentId: string;
     readonly environmentPrivateKeyPem: string;
+    readonly cryptoProvider?: EdgeE2eeCryptoProvider | null;
   }): Promise<{ readonly ack: EdgeE2eeAckMessage; readonly session: EdgeE2eeSession }> {
     if (
       input.init.suite !== EDGE_E2EE_SUITE_V1 ||
@@ -637,6 +720,47 @@ export class EdgeE2eeSession {
     if (clientPubRaw._tag !== "Success" || clientPubRaw.success.byteLength !== 65) {
       throw new Error("Invalid client ephemeral public key.");
     }
+
+    const provider = input.cryptoProvider ?? null;
+    if (provider !== null) {
+      const ephemeral = await provider.generateP256KeyPair();
+      const serverNonce = Base64Url.encode(provider.randomBytes(16));
+      const serverEphemeralPubRaw = Base64Url.encode(ephemeral.publicKeyRaw);
+      const transcript = buildHandshakeTranscript({
+        suite: EDGE_E2EE_SUITE_V1,
+        environmentId: input.environmentId,
+        clientEphemeralPubRaw: input.init.clientEphemeralPubRaw,
+        serverEphemeralPubRaw,
+        clientNonce: input.init.clientNonce,
+        serverNonce,
+      });
+      const signingKey = await importEd25519PrivateKey(input.environmentPrivateKeyPem);
+      const sigBuf = await globalThis.crypto.subtle.sign(
+        { name: "Ed25519" },
+        signingKey,
+        toBufferSource(transcript),
+      );
+      const ack: EdgeE2eeAckMessage = {
+        suite: EDGE_E2EE_SUITE_V1,
+        environmentId: input.environmentId,
+        serverEphemeralPubRaw,
+        serverNonce,
+        hostSignature: Base64Url.encode(new Uint8Array(sigBuf)),
+      };
+      const sharedBits = await provider.p256Ecdh(ephemeral.privateKeyRaw, clientPubRaw.success);
+      const salt = await provider.sha256(transcript);
+      const c2sKey = await provider.hkdfSha256(sharedBits, salt, C2S_INFO, 32);
+      const s2cKey = await provider.hkdfSha256(sharedBits, salt, S2C_INFO, 32);
+      return {
+        ack,
+        session: new EdgeE2eeSession({
+          environmentId: input.environmentId,
+          role: "server",
+          cipher: { kind: "provider", provider, sendKey: s2cKey, recvKey: c2sKey },
+        }),
+      };
+    }
+
     const ephemeral = await globalThis.crypto.subtle.generateKey(
       { name: "ECDH", namedCurve: "P-256" },
       true,
@@ -660,7 +784,7 @@ export class EdgeE2eeSession {
     const sigBuf = await globalThis.crypto.subtle.sign(
       { name: "Ed25519" },
       signingKey,
-      toArrayBuffer(transcript),
+      toBufferSource(transcript),
     );
     const ack: EdgeE2eeAckMessage = {
       suite: EDGE_E2EE_SUITE_V1,
@@ -690,17 +814,18 @@ export class EdgeE2eeSession {
     plaintext: Uint8Array,
     additionalFlags: number = EdgeMuxFlags.NONE,
   ): Promise<EdgeMuxFrame> {
+    assertValidChannelId(channelId);
     const seq = this.sendSeq++;
     const nonce = makeCounterNonce(this.sendDir, seq);
-    const aad = textEncoder.encode(`${this.environmentId}:${channelId}:${seq}`);
+    const aad = buildFrameAad(this.aadPrefix, channelId, seq);
     const ciphertext =
       this.cipher.kind === "provider"
         ? await this.cipher.provider.aes256GcmEncrypt(this.cipher.sendKey, nonce, aad, plaintext)
         : new Uint8Array(
             await globalThis.crypto.subtle.encrypt(
-              { name: "AES-GCM", iv: toArrayBuffer(nonce), additionalData: toArrayBuffer(aad) },
+              { name: "AES-GCM", iv: nonce, additionalData: aad },
               this.cipher.sendKey,
-              toArrayBuffer(plaintext),
+              toBufferSource(plaintext),
             ),
           );
     return {
@@ -717,13 +842,17 @@ export class EdgeE2eeSession {
     if ((frame.flags & EdgeMuxFlags.ENCRYPTED_E2EE_V1) === 0) {
       throw new Error("Expected encrypted E2EE frame.");
     }
+    assertValidChannelId(frame.channelId);
+    if (!Number.isSafeInteger(frame.seq) || frame.seq < 0) {
+      throw new RangeError(`Invalid mux seq: ${frame.seq}`);
+    }
     if (frame.seq <= this.lastRecvSeq) {
       throw new Error(
         `Replayed or out-of-order E2EE frame seq ${frame.seq} <= ${this.lastRecvSeq}.`,
       );
     }
     const nonce = makeCounterNonce(this.recvDir, frame.seq);
-    const aad = textEncoder.encode(`${this.environmentId}:${frame.channelId}:${frame.seq}`);
+    const aad = buildFrameAad(this.aadPrefix, frame.channelId, frame.seq);
     const plaintext =
       this.cipher.kind === "provider"
         ? await this.cipher.provider.aes256GcmDecrypt(
@@ -734,9 +863,9 @@ export class EdgeE2eeSession {
           )
         : new Uint8Array(
             await globalThis.crypto.subtle.decrypt(
-              { name: "AES-GCM", iv: toArrayBuffer(nonce), additionalData: toArrayBuffer(aad) },
+              { name: "AES-GCM", iv: nonce, additionalData: aad },
               this.cipher.recvKey,
-              toArrayBuffer(frame.payload),
+              toBufferSource(frame.payload),
             ),
           );
     this.lastRecvSeq = frame.seq;

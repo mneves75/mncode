@@ -191,20 +191,25 @@ function applyHeaders(
   });
 }
 
+function resolveAllowedAppOrigins(env: OpenConnectEnv): ReadonlyArray<string> {
+  const issuer = env.OPENCONNECT_RELAY_ORIGIN.replace(/\/+$/u, "");
+  const configured = (env.OPENCONNECT_APP_ORIGINS ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return [issuer, ...configured];
+}
+
 export function createOpenConnectFetchHandler(options?: {
   readonly webAuthn?: WebAuthnVerifier;
   readonly fetchImpl?: typeof fetch;
 }) {
-  return async function handleFetch(request: Request, env: OpenConnectEnv): Promise<Response> {
+  return async function handleFetch(
+    request: Request,
+    env: OpenConnectEnv,
+    ctx?: ExecutionContext,
+  ): Promise<Response> {
     const url = new URL(request.url);
-    const isHttps = url.protocol === "https:";
-    const auth = new AuthCore(env, options);
-    const cors = { ...buildCorsHeaders(request, auth.allowedAppOrigins) };
-    const withHeaders = (res: Response, extra: Record<string, string> = cors, https = isHttps) =>
-      applyHeaders(res, extra, https);
-    const wrap = (res: Response, extra: Record<string, string> = cors) =>
-      applyHeaders(res, extra, isHttps);
-    const hint = resolveDoLocationHint(request.cf);
 
     // 1. Per-Environment Wildcard Subdomain Origin (`https://<endpointKey>.<envDomain>/*`)
     // Preserves root paths for `/ws`, `/mcp`, `/.well-known/*`, `/guest`, `/api/guest/*`, `/api/assets/*`, `/api/preview/tunnel`.
@@ -229,7 +234,10 @@ export function createOpenConnectFetchHandler(options?: {
       // allow only the environment's own origin or configured app origins; native clients omit `Origin`.
       if (request.headers.get("upgrade")?.toLowerCase() === "websocket") {
         const reqOrigin = request.headers.get("origin");
-        if (reqOrigin && !isAllowedOrigin(reqOrigin, [url.origin, ...auth.allowedAppOrigins])) {
+        if (
+          reqOrigin &&
+          !isAllowedOrigin(reqOrigin, [url.origin, ...resolveAllowedAppOrigins(env)])
+        ) {
           return new Response("Forbidden origin", { status: 403 });
         }
       }
@@ -242,7 +250,7 @@ export function createOpenConnectFetchHandler(options?: {
       if (!row) {
         return Response.json({ error: "environment_not_found" }, { status: 404 });
       }
-      const edgeStub = getEnvEdgeStub(env, row.environment_id, hint);
+      const edgeStub = getEnvEdgeStub(env, row.environment_id, resolveDoLocationHint(request.cf));
       let forwardedRequest = request;
       if (request.headers.has(INTERNAL_HEADER)) {
         const cleanHeaders = new Headers(request.headers);
@@ -251,6 +259,15 @@ export function createOpenConnectFetchHandler(options?: {
       }
       return edgeStub.fetch(forwardedRequest);
     }
+
+    const isHttps = url.protocol === "https:";
+    const auth = new AuthCore(env, options);
+    const cors = buildCorsHeaders(request, auth.allowedAppOrigins);
+    const withHeaders = (res: Response, extra: Record<string, string> = cors, https = isHttps) =>
+      applyHeaders(res, extra, https);
+    const wrap = (res: Response, extra: Record<string, string> = cors) =>
+      applyHeaders(res, extra, isHttps);
+    const hint = resolveDoLocationHint(request.cf);
 
     // 2. Control & Identity Origin (`https://relay.<domain>/*`)
     if (request.method === "OPTIONS") {
@@ -581,6 +598,8 @@ export function createOpenConnectFetchHandler(options?: {
       };
       if (url.searchParams.get("includeStatus") === "1") {
         const nowIso = new Date().toISOString();
+        const primaryDb = indexDbPrimary(env);
+        const presenceCacheWrites: Array<D1PreparedStatement> = [];
         const enriched = await Promise.all(
           environments.map(async (envRec) => {
             const endpoint = envRec.endpoint as { readonly providerKind?: string } | undefined;
@@ -616,28 +635,29 @@ export function createOpenConnectFetchHandler(options?: {
                   }, PRESENCE_READ_TIMEOUT_MS);
                 }),
               ]);
-              await indexDbPrimary(env)
-                .prepare(
-                  `INSERT INTO environment_presence_cache (
-                    environment_id, status, checked_at, e2ee_supported, lan_hints_json, updated_at
-                  ) VALUES (?, ?, ?, ?, ?, ?)
-                  ON CONFLICT(environment_id) DO UPDATE SET
-                    status = excluded.status,
-                    checked_at = excluded.checked_at,
-                    e2ee_supported = excluded.e2ee_supported,
-                    lan_hints_json = excluded.lan_hints_json,
-                    updated_at = excluded.updated_at`,
-                )
-                .bind(
-                  environmentId,
-                  presence.status,
-                  presence.checkedAt,
-                  presence.e2eeSupported ? 1 : 0,
-                  JSON.stringify(presence.lanHints ?? []),
-                  nowIso,
-                )
-                .run()
-                .catch(() => undefined);
+              presenceCacheWrites.push(
+                primaryDb
+                  .prepare(
+                    `INSERT INTO environment_presence_cache (
+                      environment_id, status, checked_at, e2ee_supported, lan_hints_json, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(environment_id) DO UPDATE SET
+                      status = excluded.status,
+                      checked_at = excluded.checked_at,
+                      e2ee_supported = excluded.e2ee_supported,
+                      lan_hints_json = excluded.lan_hints_json,
+                      updated_at = excluded.updated_at
+                    WHERE excluded.checked_at >= environment_presence_cache.checked_at`,
+                  )
+                  .bind(
+                    environmentId,
+                    presence.status,
+                    presence.checkedAt,
+                    presence.e2eeSupported ? 1 : 0,
+                    JSON.stringify(presence.lanHints ?? []),
+                    nowIso,
+                  ),
+              );
               return {
                 ...envRec,
                 e2eeSupported: Boolean(envRec.e2eeSupported) || presence.e2eeSupported === true,
@@ -690,6 +710,14 @@ export function createOpenConnectFetchHandler(options?: {
             }
           }),
         );
+        if (presenceCacheWrites.length > 0) {
+          const writePromise = primaryDb.batch(presenceCacheWrites).catch(() => undefined);
+          if (ctx && typeof ctx.waitUntil === "function") {
+            ctx.waitUntil(writePromise);
+          } else {
+            await writePromise;
+          }
+        }
         return withHeaders(Response.json({ environments: enriched }), cors);
       }
       return withHeaders(Response.json({ environments }), cors);

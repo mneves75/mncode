@@ -278,15 +278,20 @@ const reportSetting = (entry, sql) => {
   parentPort.postMessage({ type: "setting", name: entry.setting, sql: applied });
 };
 const statements = new Map();
+let lastSql;
+let lastEntry;
 // Why the open transaction's BEGIN failed. Its other statements may already be queued behind that
 // failure, and running them would commit each one on its own.
 let refused;
 const prepare = (sql, cached) => {
   if (!cached) return { statement: db.prepare(sql) };
+  if (sql === lastSql && lastEntry !== undefined) return lastEntry;
   const entry = statements.get(sql) ?? { statement: db.prepare(sql) };
   statements.delete(sql);
   if (statements.size >= workerData.prepareCacheSize) statements.delete(statements.keys().next().value);
   statements.set(sql, entry);
+  lastSql = sql;
+  lastEntry = entry;
   return entry;
 };
 parentPort.on("message", (request) => {
@@ -332,13 +337,15 @@ parentPort.on("message", (request) => {
       parentPort.postMessage({ id, rows: [] });
       return;
     }
-    for (const savepoint of savepoints) db.exec(savepoint);
-    const canceled = () => workerData.readOnly && Atomics.load(received, 1);
+    for (let i = 0; i < savepoints.length; i++) db.exec(savepoints[i]);
+    const isReadOnly = workerData.readOnly;
     let rows = [];
     let bytes = 0;
     let pendingBatch = false;
     const counts = batch ? [] : undefined;
-    for (const query of batch ?? [request]) {
+    const queryCount = batch ? batch.length : 1;
+    for (let queryIndex = 0; queryIndex < queryCount; queryIndex++) {
+      const query = batch ? batch[queryIndex] : request;
       sql = query.sql;
       operation = "prepare";
       const entry = prepare(sql, query.cached);
@@ -347,7 +354,11 @@ parentPort.on("message", (request) => {
       entry.hasRows ??= statement.columns().length > 0 || ${incrementalVacuum}.test(sql);
       if (!entry.hasRows) {
         // A discarded result is read as BigInt: see the same line in the in-process client.
-        statement.setReadBigInts(!raw || safeIntegers);
+        const wantBigInts = !raw || safeIntegers;
+        if (entry.readBigInts !== wantBigInts) {
+          statement.setReadBigInts(wantBigInts);
+          entry.readBigInts = wantBigInts;
+        }
         const result = statement.run(...query.params);
         reportSetting(entry, sql);
         if (raw) rows = result;
@@ -355,11 +366,18 @@ parentPort.on("message", (request) => {
         continue;
       }
       // A sort or aggregate can scan the entire table before yielding its first row.
-      if (canceled()) break;
-      statement.setReadBigInts(safeIntegers);
+      if (isReadOnly && Atomics.load(received, 1)) break;
+      if (entry.readBigInts !== safeIntegers) {
+        statement.setReadBigInts(safeIntegers);
+        entry.readBigInts = safeIntegers;
+      }
       let count = 0;
       // Atomic batches use objects.
-      statement.setReturnArrays(values ?? false);
+      const wantArrays = values ?? false;
+      if (entry.returnArrays !== wantArrays) {
+        statement.setReturnArrays(wantArrays);
+        entry.returnArrays = wantArrays;
+      }
       iterator = statement.iterate(...query.params);
       for (const row of iterator) {
         let rowBytes = 0;
@@ -371,7 +389,7 @@ parentPort.on("message", (request) => {
         if (rows.length > 0 && (rows.length >= 16384 || bytes + rowBytes > 8 * 1024 * 1024)) {
           // Build the next batch during receipt, but allow only one unacknowledged message.
           if (pendingBatch) Atomics.wait(received, 0, 0);
-          if (canceled()) break;
+          if (isReadOnly && Atomics.load(received, 1)) break;
           Atomics.store(received, 0, 0);
           parentPort.postMessage({ id, rows, more: true });
           rows = [];
@@ -391,7 +409,7 @@ parentPort.on("message", (request) => {
       atomic = false;
     }
     if (counts) parentPort.postMessage({ id, rows, counts });
-    else parentPort.postMessage({ id, rows: canceled() ? [] : rows });
+    else parentPort.postMessage({ id, rows: isReadOnly && Atomics.load(received, 1) ? [] : rows });
   } catch (error) {
     // A step that throws leaves its statement active; an active write blocks every later COMMIT.
     try {
@@ -412,6 +430,10 @@ parentPort.on("message", (request) => {
     }
     // A failed iterator can report its previous SQLite error when the statement is reused.
     statements.delete(sql);
+    if (sql === lastSql) {
+      lastSql = undefined;
+      lastEntry = undefined;
+    }
     parentPort.postMessage({
       id,
       error: { operation, ...describe(error) },
@@ -691,12 +713,27 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
       announce = resolve;
     });
     let stoppedMessage: string | undefined;
+    const EMPTY_SAVEPOINTS: ReadonlyArray<string> = Object.freeze([]);
+    const MAX_RECEIVED_POOL = 64;
+    const receivedPool: Array<Int32Array> = [];
+    const acquireReceived = (): Int32Array => {
+      const pooled = receivedPool.pop();
+      if (pooled !== undefined) return pooled;
+      return new Int32Array(new SharedArrayBuffer(2 * Int32Array.BYTES_PER_ELEMENT));
+    };
+    const releaseReceived = (received: Int32Array): void => {
+      if (receivedPool.length >= MAX_RECEIVED_POOL) return;
+      Atomics.store(received, 0, 0);
+      Atomics.store(received, 1, 0);
+      receivedPool.push(received);
+    };
     const pending = new Map<
       number,
       {
         readonly endsTransaction: boolean;
         readonly received: Int32Array;
         readonly rows: Array<unknown>;
+        readonly release: () => void;
         readonly resume: (reply: WorkerReply) => void;
       }
     >();
@@ -704,6 +741,7 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
       stoppedMessage = message;
       announce({ type: "unavailable", message });
       if (current?.worker === worker) current = undefined;
+      receivedPool.length = 0;
       for (const [id, request] of pending) {
         request.resume(
           request.endsTransaction
@@ -737,6 +775,8 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
         return;
       }
       pending.delete(reply.id);
+      // The worker only sends a final reply after it is completely done touching `received`.
+      request.release();
       if (pending.size === 0) worker.unref();
       if ("error" in reply) transactionIntact = false;
       options.onReply?.();
@@ -765,11 +805,17 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
         const reply = Effect.callback<ReadonlyArray<any>, SqlError.SqlError>((resume) => {
           const id = nextRequestId++;
           // A late batch acknowledgment in slot 0 must not clear the cancellation flag in slot 1.
-          const received = new Int32Array(new SharedArrayBuffer(2 * Int32Array.BYTES_PER_ELEMENT));
+          const received = acquireReceived();
+          let settled = false;
           pending.set(id, {
             endsTransaction,
             received,
             rows: [],
+            release: () => {
+              if (settled) return;
+              settled = true;
+              releaseReceived(received);
+            },
             resume: (reply) => {
               if ("error" in reply) {
                 const error = failedWith(reply.error, reply.error.operation);
@@ -798,13 +844,15 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
             cached,
             received,
             begin: pendingBegin,
-            savepoints: [...pendingSavepoints],
+            savepoints: pendingSavepoints.length === 0 ? EMPTY_SAVEPOINTS : [...pendingSavepoints],
           };
           try {
             // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Node workers do not accept a target origin.
             worker.postMessage(message);
           } catch (error) {
             pending.delete(id);
+            settled = true;
+            releaseReceived(received);
             if (pending.size === 0) worker.unref();
             throw error;
           }
@@ -814,7 +862,7 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
           pendingSavepoints.length = 0;
           if (options.role === "writer") return;
           return Effect.sync(() => {
-            Atomics.store(received, 1, 1);
+            if (!settled) Atomics.store(received, 1, 1);
           });
         });
         // A posted write runs to the end, as it did on the event loop; the caller and its lock

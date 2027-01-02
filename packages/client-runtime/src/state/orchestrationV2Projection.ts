@@ -145,41 +145,74 @@ function replaceById<T extends Identified>(
   return next;
 }
 
-function findEntity<T extends Identified>(items: ReadonlyArray<T>, id: unknown): T | undefined {
-  const index = findEntityIndex(items, id);
-  return index === -1 ? undefined : items[index];
-}
-
 function upsertEntity<T extends Identified>(items: ReadonlyArray<T>, item: T): ReadonlyArray<T> {
   const index = findEntityIndex(items, item.id);
   if (index === -1) return appendById(items, item);
   return replaceById(items, index, item);
 }
 
-const runsByIdCache = new WeakMap<
-  OrchestrationV2ThreadProjection["runs"],
-  ReadonlyMap<OrchestrationV2Run["id"], OrchestrationV2Run>
->();
-
 function getRunById(
   runs: OrchestrationV2ThreadProjection["runs"],
   runId: OrchestrationV2Run["id"],
 ): OrchestrationV2Run | undefined {
-  let index = runsByIdCache.get(runs);
-  if (index === undefined) {
-    const built = new Map<OrchestrationV2Run["id"], OrchestrationV2Run>();
-    for (const run of runs) {
-      built.set(run.id, run);
-    }
-    runsByIdCache.set(runs, built);
-    index = built;
-  }
-  return index.get(runId);
+  const index = findLastIdIndex(runs, runId);
+  return index === -1 ? undefined : runs[index];
 }
 
 // Tracks visibleTurnItems arrays whose local rows are already in non-decreasing
 // (ordinal, id) order and whose row.position === index for every entry.
 const orderedVisibleRowsCache = new WeakSet<OrchestrationV2ThreadProjection["visibleTurnItems"]>();
+const visibleRowIdPrefixes = new WeakMap<
+  OrchestrationV2ThreadProjection["visibleTurnItems"],
+  IdPrefix
+>();
+
+function visibleRowPrefix(
+  rows: OrchestrationV2ThreadProjection["visibleTurnItems"],
+): IdPrefix | undefined {
+  if (rows.length < MIN_INDEXED_LENGTH) return undefined;
+  const cached = visibleRowIdPrefixes.get(rows);
+  if (cached !== undefined && rows.length - cached.length <= MAX_UNINDEXED_SUFFIX) return cached;
+  const indexes = new Map<unknown, number>();
+  for (let index = 0; index < rows.length; index += 1) {
+    indexes.set(rows[index]!.sourceItemId, index);
+  }
+  const prefix = { indexes, length: rows.length };
+  visibleRowIdPrefixes.set(rows, prefix);
+  return prefix;
+}
+
+function findVisibleRowIndex(
+  rows: OrchestrationV2ThreadProjection["visibleTurnItems"],
+  sourceItemId: OrchestrationV2TurnItem["id"],
+): number {
+  let index = rows.length - 1;
+  const tailEnd = Math.max(0, rows.length - STREAMED_TAIL);
+  for (; index >= tailEnd; index -= 1) {
+    if (rows[index]!.sourceItemId === sourceItemId) return index;
+  }
+  const prefix = visibleRowPrefix(rows);
+  const end = prefix?.length ?? 0;
+  for (; index >= end; index -= 1) {
+    if (rows[index]!.sourceItemId === sourceItemId) return index;
+  }
+  return prefix?.indexes.get(sourceItemId) ?? -1;
+}
+
+function shareVisibleRowPrefix(
+  previous: OrchestrationV2ThreadProjection["visibleTurnItems"],
+  next: OrchestrationV2ThreadProjection["visibleTurnItems"],
+): void {
+  const prefix = visibleRowIdPrefixes.get(previous);
+  if (prefix !== undefined) visibleRowIdPrefixes.set(next, prefix);
+}
+
+function runVisibilityState(run: OrchestrationV2Run | undefined): 0 | 1 | 2 | 3 {
+  if (run === undefined) return 0;
+  if (run.status === "rolled_back") return 1;
+  if (run.status === "queued" || (run.status === "cancelled" && run.startedAt == null)) return 2;
+  return 3;
+}
 
 function isLocalRowBeforeOrEqual(
   left: OrchestrationV2TurnItem,
@@ -219,10 +252,18 @@ function reasoningPreviewMatches(preview: string, text: string): boolean {
 // A deduped item repeats a record the stream just sent, so search newest first.
 function latestBodies(projection: OrchestrationV2ThreadProjection): DedupedBodySource {
   return {
-    messageText: (id) => projection.messages.findLast((message) => message.id === id)?.text,
-    checkpointFiles: (id) =>
-      projection.checkpoints.findLast((checkpoint) => checkpoint.id === id)?.files,
-    subagent: (id) => projection.subagents.findLast((subagent) => subagent.id === id),
+    messageText: (id) => {
+      const index = findLastIdIndex(projection.messages, id);
+      return index === -1 ? undefined : projection.messages[index]!.text;
+    },
+    checkpointFiles: (id) => {
+      const index = findLastIdIndex(projection.checkpoints, id);
+      return index === -1 ? undefined : projection.checkpoints[index]!.files;
+    },
+    subagent: (id) => {
+      const index = findLastIdIndex(projection.subagents, id);
+      return index === -1 ? undefined : projection.subagents[index];
+    },
   };
 }
 
@@ -230,7 +271,7 @@ function removeVisibleItem(
   rows: OrchestrationV2ThreadProjection["visibleTurnItems"],
   sourceItemId: OrchestrationV2TurnItem["id"],
 ): OrchestrationV2ThreadProjection["visibleTurnItems"] {
-  const index = rows.findIndex((row) => row.sourceItemId === sourceItemId);
+  const index = findVisibleRowIndex(rows, sourceItemId);
   if (index === -1) return rows;
   const wasOrdered = orderedVisibleRowsCache.has(rows);
   const next = renumberVisibleItems([...rows.slice(0, index), ...rows.slice(index + 1)]);
@@ -319,6 +360,9 @@ function activeVisibleTurnItems(
     next?.push(row);
   }
   let visibleTurnItems = next === null ? rows : renumberVisibleItems(next);
+  if (next !== null && orderedVisibleRowsCache.has(rows)) {
+    orderedVisibleRowsCache.add(visibleTurnItems);
+  }
   if (queued) {
     for (const item of queued.values()) {
       visibleTurnItems = upsertVisibleTurnItem(
@@ -366,7 +410,7 @@ function shouldDropMissingPartialTurnItem(
   if (run !== undefined && UNFINISHED_RUN_STATUSES.has(run.status)) {
     return false;
   }
-  if (projection.visibleTurnItems.some((row) => row.sourceItemId === item.id)) {
+  if (findVisibleRowIndex(projection.visibleTurnItems, item.id) !== -1) {
     return false;
   }
   if (item.runId === null) {
@@ -408,23 +452,6 @@ function upsertVisibleTurnItem(
   latestLocalTurnOrdinal: number | null | undefined,
 ): OrchestrationV2ThreadProjection["visibleTurnItems"] {
   const rows = projection.visibleTurnItems;
-  // Streamed updates land on the newest rows. Item ids are unique, so the
-  // search can start there.
-  let index = rows.length - 1;
-  // The same scan checks whether a new item can append without the ordering
-  // pass: it is later than every local row and no position needs renumbering.
-  let canAppend = true;
-  while (index >= 0) {
-    const row = rows[index]!;
-    if (row.sourceItemId === item.id) break;
-    if (
-      row.position !== index ||
-      (row.visibility === "local" && row.item.ordinal >= item.ordinal)
-    ) {
-      canAppend = false;
-    }
-    index -= 1;
-  }
   const next = {
     position: 0,
     visibility: "local" as const,
@@ -432,6 +459,42 @@ function upsertVisibleTurnItem(
     sourceItemId: item.id,
     item,
   };
+  let index: number;
+  let canAppend: boolean;
+  if (orderedVisibleRowsCache.has(rows)) {
+    index = findVisibleRowIndex(rows, item.id);
+    if (index === -1) {
+      let lastLocal: OrchestrationV2TurnItem | undefined;
+      for (let i = rows.length - 1; i >= 0; i -= 1) {
+        const row = rows[i]!;
+        if (row.visibility === "local") {
+          lastLocal = row.item;
+          break;
+        }
+      }
+      canAppend = lastLocal === undefined || lastLocal.ordinal < item.ordinal;
+    } else {
+      canAppend = false;
+    }
+  } else {
+    // Streamed updates land on the newest rows. Item ids are unique, so the
+    // search can start there.
+    index = rows.length - 1;
+    // The same scan checks whether a new item can append without the ordering
+    // pass: it is later than every local row and no position needs renumbering.
+    canAppend = true;
+    while (index >= 0) {
+      const row = rows[index]!;
+      if (row.sourceItemId === item.id) break;
+      if (
+        row.position !== index ||
+        (row.visibility === "local" && row.item.ordinal >= item.ordinal)
+      ) {
+        canAppend = false;
+      }
+      index -= 1;
+    }
+  }
   const previous = index === -1 ? undefined : rows[index]!;
   if (
     previous !== undefined &&
@@ -445,6 +508,7 @@ function upsertVisibleTurnItem(
         position: previous.position,
       });
       if (orderedVisibleRowsCache.has(rows)) orderedVisibleRowsCache.add(replaced);
+      shareVisibleRowPrefix(rows, replaced);
       return replaced;
     }
   }
@@ -458,6 +522,7 @@ function upsertVisibleTurnItem(
   if (index === -1 && canAppend) {
     const appended = [...rows, { ...next, position: rows.length }];
     if (isOrderedVisibleRows(rows)) orderedVisibleRowsCache.add(appended);
+    shareVisibleRowPrefix(rows, appended);
     return appended;
   }
   // The item goes before the first later local row, as if its old row were
@@ -558,12 +623,19 @@ export function applyOrchestrationV2ProjectionEvent(
     case "run.updated": {
       // Lifecycle updates carry the run as it was when the turn started. What the run returned
       // is written by its own event, and an update without it must not take it away.
-      const known = findEntity(base.runs, event.payload.id);
+      const knownIndex = findEntityIndex(base.runs, event.payload.id);
+      const known = knownIndex === -1 ? undefined : base.runs[knownIndex];
       const run =
         event.payload.output === undefined && known?.output !== undefined
           ? { ...event.payload, output: known.output }
           : event.payload;
-      const next = { ...base, runs: upsertEntity(base.runs, run) };
+      const runs =
+        knownIndex === -1 ? appendById(base.runs, run) : replaceById(base.runs, knownIndex, run);
+      const next = { ...base, runs };
+      const prevVis = runVisibilityState(known);
+      const nextVis = runVisibilityState(run);
+      const visibilityChanged = known === undefined ? nextVis !== 3 : prevVis !== nextVis;
+      if (!visibilityChanged) return next;
       const leftQueue = known?.status === "queued" && run.status !== "queued";
       return {
         ...next,
@@ -591,19 +663,38 @@ export function applyOrchestrationV2ProjectionEvent(
       };
     case "run-attempt.created":
     case "run-attempt.updated": {
-      const next = { ...base, attempts: upsertEntity(base.attempts, event.payload) };
+      const knownIndex = findEntityIndex(base.attempts, event.payload.id);
+      const known = knownIndex === -1 ? undefined : base.attempts[knownIndex];
+      const attempts =
+        knownIndex === -1
+          ? appendById(base.attempts, event.payload)
+          : replaceById(base.attempts, knownIndex, event.payload);
+      const next = { ...base, attempts };
+      const wasSuperseded = known?.status === "superseded";
+      const isSuperseded = event.payload.status === "superseded";
+      const affectsVisibility =
+        wasSuperseded !== isSuperseded ||
+        (isSuperseded &&
+          (known?.runId !== event.payload.runId || known?.rootNodeId !== event.payload.rootNodeId));
+      if (!affectsVisibility) return next;
       return { ...next, visibleTurnItems: activeVisibleTurnItems(next) };
     }
     case "node.updated":
       return { ...base, nodes: upsertEntity(base.nodes, event.payload) };
-    case "subagent.updated":
+    case "subagent.updated": {
+      const knownIndex = findEntityIndex(base.subagents, event.payload.id);
+      const restored = restoreSubagentBodies(
+        event.payload,
+        knownIndex === -1 ? undefined : base.subagents[knownIndex],
+      );
       return {
         ...base,
-        subagents: upsertEntity(
-          base.subagents,
-          restoreSubagentBodies(event.payload, findEntity(base.subagents, event.payload.id)),
-        ),
+        subagents:
+          knownIndex === -1
+            ? appendById(base.subagents, restored)
+            : replaceById(base.subagents, knownIndex, restored),
       };
+    }
     // Session lifecycle is not activity, as on the server.
     case "provider-session.attached":
     case "provider-session.updated":
@@ -783,23 +874,24 @@ function applyTurnItemTextDelta(
   const turnItems = replaceById(projection.turnItems, itemIndex, nextItem);
   const next = { ...projection, updatedAt: input.occurredAt, turnItems };
   const rows = projection.visibleTurnItems;
-  for (let visibleIndex = rows.length - 1; visibleIndex >= 0; visibleIndex -= 1) {
+  const visibleIndex = findVisibleRowIndex(rows, nextItem.id);
+  if (visibleIndex !== -1) {
     const row = rows[visibleIndex]!;
-    if (row.sourceItemId === nextItem.id) {
-      if (
-        row.visibility === "local" &&
-        row.sourceThreadId === nextItem.threadId &&
-        row.item.ordinal === nextItem.ordinal
-      ) {
-        return {
-          ...next,
-          visibleTurnItems: replaceProjectionArrayItem(rows, visibleIndex, {
-            ...row,
-            item: nextItem,
-          }),
-        };
-      }
-      break;
+    if (
+      row.visibility === "local" &&
+      row.sourceThreadId === nextItem.threadId &&
+      row.item.ordinal === nextItem.ordinal
+    ) {
+      const replaced = replaceProjectionArrayItem(rows, visibleIndex, {
+        ...row,
+        item: nextItem,
+      });
+      if (orderedVisibleRowsCache.has(rows)) orderedVisibleRowsCache.add(replaced);
+      shareVisibleRowPrefix(rows, replaced);
+      return {
+        ...next,
+        visibleTurnItems: replaced,
+      };
     }
   }
   return {

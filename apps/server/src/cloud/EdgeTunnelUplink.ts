@@ -1,7 +1,9 @@
 // oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-date, effecttsgo/global-random -- Outbound edge uplink bridges Node HTTP/TCP/WebSocket loopback transports outside Effect.
+import * as NodeCrypto from "node:crypto";
 import * as NodeHttp from "node:http";
 import * as NodeHttps from "node:https";
 import * as NodeNet from "node:net";
+import * as NodeZlib from "node:zlib";
 
 import type { ExecutionEnvironmentDescriptor } from "@t3tools/contracts/environment";
 import type { EdgeUplinkHelloPayload } from "@t3tools/contracts/openconnect";
@@ -13,6 +15,7 @@ import {
   EDGE_MUX_DEFAULT_COALESCE_MS,
   EDGE_MUX_MAX_CHUNK_BYTES,
   EDGE_MUX_VERSION,
+  type EdgeE2eeCryptoProvider,
   EdgeE2eeSession,
   type EdgeE2eeInitMessage,
   EdgeFrameCoalescer,
@@ -117,8 +120,163 @@ export interface EdgeTunnelUplinkOptions {
   readonly onRejected?: (code: number, reason: string) => void;
 }
 
-function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
-  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+const SYNC_ZLIB_THRESHOLD_BYTES = 32_768;
+
+function toUint8View(buf: Buffer): Uint8Array {
+  return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+}
+
+/**
+ * Node-native AES-256-GCM + deflate-raw provider for the server uplink hot path.
+ * Passed explicitly per session so global `customCryptoProvider` stays untouched.
+ */
+const nodeEdgeE2eeCryptoProvider: EdgeE2eeCryptoProvider = {
+  randomBytes(length: number): Uint8Array {
+    return toUint8View(NodeCrypto.randomBytes(length));
+  },
+  sha256(data: Uint8Array): Promise<Uint8Array> {
+    return Promise.resolve(toUint8View(NodeCrypto.createHash("sha256").update(data).digest()));
+  },
+  generateP256KeyPair(): Promise<{
+    readonly privateKeyRaw: Uint8Array;
+    readonly publicKeyRaw: Uint8Array;
+  }> {
+    const ecdh = NodeCrypto.createECDH("prime256v1");
+    ecdh.generateKeys();
+    return Promise.resolve({
+      privateKeyRaw: toUint8View(ecdh.getPrivateKey()),
+      publicKeyRaw: toUint8View(ecdh.getPublicKey()),
+    });
+  },
+  p256Ecdh(privateKeyRaw: Uint8Array, peerPublicRaw: Uint8Array): Promise<Uint8Array> {
+    try {
+      const ecdh = NodeCrypto.createECDH("prime256v1");
+      ecdh.setPrivateKey(privateKeyRaw);
+      return Promise.resolve(toUint8View(ecdh.computeSecret(peerPublicRaw)));
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  },
+  hkdfSha256(
+    ikm: Uint8Array,
+    salt: Uint8Array,
+    info: Uint8Array,
+    length: number,
+  ): Promise<Uint8Array> {
+    try {
+      return Promise.resolve(
+        new Uint8Array(NodeCrypto.hkdfSync("sha256", ikm, salt, info, length)),
+      );
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  },
+  aes256GcmEncrypt(
+    key: Uint8Array,
+    nonce: Uint8Array,
+    aad: Uint8Array,
+    plaintext: Uint8Array,
+  ): Promise<Uint8Array> {
+    try {
+      const cipher = NodeCrypto.createCipheriv("aes-256-gcm", key, nonce);
+      cipher.setAAD(aad);
+      const enc = cipher.update(plaintext);
+      const fin = cipher.final();
+      const tag = cipher.getAuthTag();
+      const total = enc.byteLength + fin.byteLength + 16;
+      const out = Buffer.allocUnsafe(total);
+      enc.copy(out, 0);
+      if (fin.byteLength > 0) fin.copy(out, enc.byteLength);
+      tag.copy(out, enc.byteLength + fin.byteLength);
+      return Promise.resolve(toUint8View(out));
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  },
+  aes256GcmDecrypt(
+    key: Uint8Array,
+    nonce: Uint8Array,
+    aad: Uint8Array,
+    ciphertextWithTag: Uint8Array,
+  ): Promise<Uint8Array> {
+    try {
+      if (ciphertextWithTag.byteLength < 16) {
+        return Promise.reject(new Error("Invalid AES-GCM ciphertext: shorter than 16-byte tag."));
+      }
+      const ctEnd = ciphertextWithTag.byteLength - 16;
+      const decipher = NodeCrypto.createDecipheriv("aes-256-gcm", key, nonce);
+      decipher.setAAD(aad);
+      decipher.setAuthTag(ciphertextWithTag.subarray(ctEnd));
+      const dec = decipher.update(ciphertextWithTag.subarray(0, ctEnd));
+      const fin = decipher.final();
+      if (fin.byteLength === 0) {
+        return Promise.resolve(toUint8View(dec));
+      }
+      const out = new Uint8Array(dec.byteLength + fin.byteLength);
+      out.set(dec, 0);
+      out.set(fin, dec.byteLength);
+      return Promise.resolve(out);
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  },
+  verifyEd25519Spki(
+    spkiDer: Uint8Array,
+    signature: Uint8Array,
+    message: Uint8Array,
+  ): Promise<boolean> {
+    try {
+      const key = NodeCrypto.createPublicKey({
+        key: Buffer.from(spkiDer),
+        format: "der",
+        type: "spki",
+      });
+      return Promise.resolve(NodeCrypto.verify(null, message, key, signature));
+    } catch {
+      return Promise.resolve(false);
+    }
+  },
+  deflateRaw(data: Uint8Array): Promise<Uint8Array> {
+    if (data.byteLength <= SYNC_ZLIB_THRESHOLD_BYTES) {
+      try {
+        return Promise.resolve(toUint8View(NodeZlib.deflateRawSync(data)));
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    }
+    return new Promise((resolve, reject) => {
+      NodeZlib.deflateRaw(data, (err, result) => {
+        if (err) reject(err);
+        else resolve(toUint8View(result));
+      });
+    });
+  },
+  inflateRaw(data: Uint8Array, maxOutputBytes: number): Promise<Uint8Array> {
+    if (data.byteLength <= SYNC_ZLIB_THRESHOLD_BYTES) {
+      try {
+        return Promise.resolve(
+          toUint8View(NodeZlib.inflateRawSync(data, { maxOutputLength: maxOutputBytes })),
+        );
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    }
+    return new Promise((resolve, reject) => {
+      NodeZlib.inflateRaw(data, { maxOutputLength: maxOutputBytes }, (err, result) => {
+        if (err) reject(err);
+        else resolve(toUint8View(result));
+      });
+    });
+  },
+};
+
+function toBufferSource(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  if (bytes.buffer instanceof ArrayBuffer) {
+    return bytes as Uint8Array<ArrayBuffer>;
+  }
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy;
 }
 
 function normalizePemToDer(pem: string): Uint8Array {
@@ -221,7 +379,7 @@ async function signEdgeUplinkHello(input: {
   const issuedAt = input.issuedAt ?? new Date().toISOString();
   const key = await globalThis.crypto.subtle.importKey(
     "pkcs8",
-    toArrayBuffer(normalizePemToDer(input.environmentPrivateKeyPem)),
+    toBufferSource(normalizePemToDer(input.environmentPrivateKeyPem)),
     { name: "Ed25519" },
     false,
     ["sign"],
@@ -231,7 +389,11 @@ async function signEdgeUplinkHello(input: {
     descriptor: input.descriptor,
     issuedAt,
   });
-  const sig = await globalThis.crypto.subtle.sign({ name: "Ed25519" }, key, toArrayBuffer(message));
+  const sig = await globalThis.crypto.subtle.sign(
+    { name: "Ed25519" },
+    key,
+    toBufferSource(message),
+  );
   return {
     environmentId: input.environmentId as EdgeUplinkHelloPayload["environmentId"],
     environmentPublicKey: input.environmentPublicKeyPem.trim(),
@@ -250,7 +412,7 @@ export async function verifyEdgeUplinkHelloSignature(
   if (sigDecoded._tag !== "Success") return false;
   const key = await globalThis.crypto.subtle.importKey(
     "spki",
-    toArrayBuffer(normalizePemToDer(hello.environmentPublicKey)),
+    toBufferSource(normalizePemToDer(hello.environmentPublicKey)),
     { name: "Ed25519" },
     false,
     ["verify"],
@@ -263,8 +425,8 @@ export async function verifyEdgeUplinkHelloSignature(
   return globalThis.crypto.subtle.verify(
     { name: "Ed25519" },
     key,
-    toArrayBuffer(sigDecoded.success),
-    toArrayBuffer(message),
+    toBufferSource(sigDecoded.success),
+    toBufferSource(message),
   );
 }
 
@@ -1049,7 +1211,11 @@ export class EdgeTunnelUplink {
         if (channel.closed || !this.activeWs || this.activeWs.readyState !== 1) return;
         let payload = items.length === 1 ? items[0]! : packBatchPayloads(items);
         let flags = items.length === 1 ? EdgeMuxFlags.NONE : EdgeMuxFlags.BATCHED_FRAMES;
-        const compressed = await maybeCompressPayload(payload);
+        const compressed = await maybeCompressPayload(
+          payload,
+          undefined,
+          nodeEdgeE2eeCryptoProvider,
+        );
         if (compressed.compressed) {
           payload = compressed.bytes;
           flags |= EdgeMuxFlags.COMPRESSED_DEFLATE_RAW;
@@ -1112,6 +1278,7 @@ export class EdgeTunnelUplink {
           init,
           environmentId: this.options.environmentId,
           environmentPrivateKeyPem: this.options.environmentPrivateKeyPem,
+          cryptoProvider: nodeEdgeE2eeCryptoProvider,
         });
         if (channel.closed) return;
         channel.e2eeSession = session;
@@ -1161,7 +1328,7 @@ export class EdgeTunnelUplink {
         }
 
         if ((frame.flags & EdgeMuxFlags.COMPRESSED_DEFLATE_RAW) !== 0) {
-          payload = await decompressPayload(payload);
+          payload = await decompressPayload(payload, undefined, nodeEdgeE2eeCryptoProvider);
         }
 
         const items =

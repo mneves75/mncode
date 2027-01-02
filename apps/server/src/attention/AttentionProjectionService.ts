@@ -153,202 +153,210 @@ const make = Effect.gen(function* () {
     const limit = clampLimit(options?.limit);
     if (limit === 0) return [] as ReadonlyArray<AttentionItem>;
 
-    const pendingRequests = yield* sql<RuntimeRequestRow>`
-        SELECT
-          rr.runtime_request_id AS runtime_request_id,
-          rr.thread_id AS thread_id,
-          COALESCE(
-            CASE
-              WHEN t.payload_json IS NOT NULL AND json_valid(t.payload_json)
-                THEN json_extract(t.payload_json, '$.lineage.rootThreadId')
-              ELSE NULL
-            END,
-            rr.thread_id
-          ) AS root_thread_id,
-          rr.node_id AS node_id,
-          rr.kind AS request_kind,
-          rr.created_at AS created_at,
-          t.title AS thread_title
-        FROM orchestration_v2_projection_runtime_requests AS rr
-        LEFT JOIN orchestration_v2_projection_threads AS t
-          ON t.thread_id = rr.thread_id
-        WHERE rr.status = 'pending'
-          AND (t.thread_id IS NULL OR (t.archived_at IS NULL AND t.deleted_at IS NULL))
-        ORDER BY rr.created_at DESC, rr.runtime_request_id ASC
-        LIMIT ${limit}
-      `.pipe(
-      Effect.mapError(
-        (cause) =>
-          new AttentionProjectionError({
-            operation: "listPendingRuntimeRequests",
-            cause,
-          }),
-      ),
-    );
-
     const now = DateTime.formatIso(yield* DateTime.now);
-    const pendingApprovals = yield* sql<McpApprovalRow>`
-        SELECT
-          a.approval_id AS approval_id,
-          a.thread_id AS thread_id,
-          CASE
-            WHEN a.thread_id IS NULL THEN NULL
-            ELSE COALESCE(
+    const [
+      pendingRequests,
+      pendingApprovals,
+      pausedStretches,
+      failedSubagents,
+      autoDisabledSchedules,
+    ] = yield* Effect.all(
+      [
+        sql<RuntimeRequestRow>`
+          SELECT
+            rr.runtime_request_id AS runtime_request_id,
+            rr.thread_id AS thread_id,
+            COALESCE(
               CASE
                 WHEN t.payload_json IS NOT NULL AND json_valid(t.payload_json)
                   THEN json_extract(t.payload_json, '$.lineage.rootThreadId')
                 ELSE NULL
               END,
-              a.thread_id
+              rr.thread_id
+            ) AS root_thread_id,
+            rr.node_id AS node_id,
+            rr.kind AS request_kind,
+            rr.created_at AS created_at,
+            t.title AS thread_title
+          FROM orchestration_v2_projection_runtime_requests AS rr
+          LEFT JOIN orchestration_v2_projection_threads AS t
+            ON t.thread_id = rr.thread_id
+          WHERE rr.status = 'pending'
+            AND (t.thread_id IS NULL OR (t.archived_at IS NULL AND t.deleted_at IS NULL))
+          ORDER BY rr.created_at DESC, rr.runtime_request_id ASC
+          LIMIT ${limit}
+        `.pipe(
+          Effect.mapError(
+            (cause) =>
+              new AttentionProjectionError({
+                operation: "listPendingRuntimeRequests",
+                cause,
+              }),
+          ),
+        ),
+        sql<McpApprovalRow>`
+          SELECT
+            a.approval_id AS approval_id,
+            a.thread_id AS thread_id,
+            CASE
+              WHEN a.thread_id IS NULL THEN NULL
+              ELSE COALESCE(
+                CASE
+                  WHEN t.payload_json IS NOT NULL AND json_valid(t.payload_json)
+                    THEN json_extract(t.payload_json, '$.lineage.rootThreadId')
+                  ELSE NULL
+                END,
+                a.thread_id
+              )
+            END AS root_thread_id,
+            a.tool_name AS tool_name,
+            a.scope_key AS scope_key,
+            a.why AS why,
+            a.counter_argument AS counter_argument,
+            a.created_at AS created_at,
+            a.expires_at AS expires_at
+          FROM mcp_approvals AS a
+          LEFT JOIN orchestration_v2_projection_threads AS t
+            ON t.thread_id = a.thread_id
+          WHERE a.status = 'pending'
+            AND a.expires_at > ${now}
+          ORDER BY a.created_at DESC, a.approval_id ASC
+          LIMIT ${limit}
+        `.pipe(
+          Effect.mapError(
+            (cause) =>
+              new AttentionProjectionError({
+                operation: "listPendingMcpApprovals",
+                cause,
+              }),
+          ),
+        ),
+        sql<StretchPausedRow>`
+          SELECT
+            stretch_id AS stretch_id,
+            root_thread_id AS root_thread_id,
+            initiator AS initiator,
+            paused_at AS paused_at,
+            pause_reason AS pause_reason,
+            pause_token AS pause_token
+          FROM orchestration_v2_stretch_budgets
+          WHERE paused_at IS NOT NULL
+            AND pause_token IS NOT NULL
+          ORDER BY paused_at DESC, stretch_id ASC
+          LIMIT ${limit}
+        `.pipe(
+          Effect.mapError(
+            (cause) =>
+              new AttentionProjectionError({
+                operation: "listPausedStretchBudgets",
+                cause,
+              }),
+          ),
+        ),
+        // Drive from failed runs partial index in output order so active non-subagent threads are never scanned.
+        sql<FailedSubagentRow>`
+          SELECT
+            r.run_id AS run_id,
+            t.thread_id AS thread_id,
+            COALESCE(
+              json_extract(t.payload_json, '$.lineage.rootThreadId'),
+              json_extract(t.payload_json, '$.lineage.parentThreadId'),
+              t.thread_id
+            ) AS root_thread_id,
+            t.title AS thread_title,
+            COALESCE(r.completed_at, r.requested_at) AS created_at,
+            CASE
+              WHEN err.payload_json IS NOT NULL AND json_valid(err.payload_json)
+                THEN json_extract(err.payload_json, '$.failure.class')
+              ELSE NULL
+            END AS failure_class,
+            CASE
+              WHEN err.payload_json IS NOT NULL AND json_valid(err.payload_json)
+                THEN json_extract(err.payload_json, '$.failure.code')
+              ELSE NULL
+            END AS failure_code,
+            CASE
+              WHEN err.payload_json IS NOT NULL AND json_valid(err.payload_json)
+                THEN json_extract(err.payload_json, '$.failure.message')
+              ELSE NULL
+            END AS failure_message
+          FROM orchestration_v2_projection_runs AS r
+          INNER JOIN orchestration_v2_projection_threads AS t
+            ON t.thread_id = r.thread_id
+          LEFT JOIN orchestration_v2_projection_turn_items AS err
+            ON err.turn_item_id = (
+              SELECT item.turn_item_id
+              FROM orchestration_v2_projection_turn_items AS item
+              WHERE item.thread_id = t.thread_id
+                AND item.run_id = r.run_id
+                AND item.type = 'error'
+              ORDER BY item.ordinal DESC, item.updated_at DESC, item.turn_item_id DESC
+              LIMIT 1
             )
-          END AS root_thread_id,
-          a.tool_name AS tool_name,
-          a.scope_key AS scope_key,
-          a.why AS why,
-          a.counter_argument AS counter_argument,
-          a.created_at AS created_at,
-          a.expires_at AS expires_at
-        FROM mcp_approvals AS a
-        LEFT JOIN orchestration_v2_projection_threads AS t
-          ON t.thread_id = a.thread_id
-        WHERE a.status = 'pending'
-          AND a.expires_at > ${now}
-        ORDER BY a.created_at DESC, a.approval_id ASC
-        LIMIT ${limit}
-      `.pipe(
-      Effect.mapError(
-        (cause) =>
-          new AttentionProjectionError({
-            operation: "listPendingMcpApprovals",
-            cause,
-          }),
-      ),
-    );
-
-    const pausedStretches = yield* sql<StretchPausedRow>`
-        SELECT
-          stretch_id AS stretch_id,
-          root_thread_id AS root_thread_id,
-          initiator AS initiator,
-          paused_at AS paused_at,
-          pause_reason AS pause_reason,
-          pause_token AS pause_token
-        FROM orchestration_v2_stretch_budgets
-        WHERE paused_at IS NOT NULL
-          AND pause_token IS NOT NULL
-        ORDER BY paused_at DESC, stretch_id ASC
-        LIMIT ${limit}
-      `.pipe(
-      Effect.mapError(
-        (cause) =>
-          new AttentionProjectionError({
-            operation: "listPausedStretchBudgets",
-            cause,
-          }),
-      ),
-    );
-
-    // Query SQLite directly so idle/finished leaf subagents dropped from ShellStream still surface.
-    const failedSubagents = yield* sql<FailedSubagentRow>`
-        SELECT
-          r.run_id AS run_id,
-          t.thread_id AS thread_id,
-          COALESCE(
-            json_extract(t.payload_json, '$.lineage.rootThreadId'),
-            json_extract(t.payload_json, '$.lineage.parentThreadId'),
-            t.thread_id
-          ) AS root_thread_id,
-          t.title AS thread_title,
-          COALESCE(r.completed_at, r.requested_at) AS created_at,
-          CASE
-            WHEN err.payload_json IS NOT NULL AND json_valid(err.payload_json)
-              THEN json_extract(err.payload_json, '$.failure.class')
-            ELSE NULL
-          END AS failure_class,
-          CASE
-            WHEN err.payload_json IS NOT NULL AND json_valid(err.payload_json)
-              THEN json_extract(err.payload_json, '$.failure.code')
-            ELSE NULL
-          END AS failure_code,
-          CASE
-            WHEN err.payload_json IS NOT NULL AND json_valid(err.payload_json)
-              THEN json_extract(err.payload_json, '$.failure.message')
-            ELSE NULL
-          END AS failure_message
-        FROM orchestration_v2_projection_threads AS t
-        INNER JOIN orchestration_v2_projection_runs AS r
-          ON r.run_id = (
-            SELECT latest.run_id
-            FROM orchestration_v2_projection_runs AS latest
-            WHERE latest.thread_id = t.thread_id
-            ORDER BY latest.ordinal DESC, latest.run_id DESC
-            LIMIT 1
-          )
-        LEFT JOIN orchestration_v2_projection_turn_items AS err
-          ON err.turn_item_id = (
-            SELECT item.turn_item_id
-            FROM orchestration_v2_projection_turn_items AS item
-            WHERE item.thread_id = t.thread_id
-              AND item.run_id = r.run_id
-              AND item.type = 'error'
-            ORDER BY item.ordinal DESC, item.updated_at DESC, item.turn_item_id DESC
-            LIMIT 1
-          )
-        WHERE t.archived_at IS NULL
-          AND t.deleted_at IS NULL
-          AND json_valid(t.payload_json)
-          AND json_extract(t.payload_json, '$.lineage.relationshipToParent') = 'subagent'
-          AND r.status = 'failed'
-        ORDER BY COALESCE(r.completed_at, r.requested_at) DESC, r.run_id ASC
-        LIMIT ${limit}
-      `.pipe(
-      Effect.mapError(
-        (cause) =>
-          new AttentionProjectionError({
-            operation: "listFailedSubagents",
-            cause,
-          }),
-      ),
-    );
-
-    const autoDisabledSchedules = yield* sql<AutoDisabledScheduleRow>`
-        SELECT
-          st.task_id AS task_id,
-          st.title AS title,
-          st.thread_id AS thread_id,
-          CASE
-            WHEN st.thread_id IS NULL THEN NULL
-            ELSE COALESCE(
-              CASE
-                WHEN t.payload_json IS NOT NULL AND json_valid(t.payload_json)
-                  THEN json_extract(t.payload_json, '$.lineage.rootThreadId')
-                ELSE NULL
-              END,
-              st.thread_id
+          WHERE r.status = 'failed'
+            AND t.archived_at IS NULL
+            AND t.deleted_at IS NULL
+            AND json_valid(t.payload_json)
+            AND json_extract(t.payload_json, '$.lineage.relationshipToParent') = 'subagent'
+            AND NOT EXISTS (
+              SELECT 1
+              FROM orchestration_v2_projection_runs AS newer
+              WHERE newer.thread_id = r.thread_id
+                AND newer.ordinal >= r.ordinal
+                AND (newer.ordinal > r.ordinal OR newer.run_id > r.run_id)
             )
-          END AS root_thread_id,
-          COALESCE(st.last_run_at, st.updated_at) AS created_at,
-          st.last_run_status AS last_run_status,
-          st.last_run_error AS last_run_error
-        FROM scheduled_tasks AS st
-        LEFT JOIN orchestration_v2_projection_threads AS t
-          ON t.thread_id = st.thread_id
-        WHERE st.enabled = 0
-          AND st.last_run_error IS NOT NULL
-          AND (
-            st.last_run_error LIKE '[auto-disabled]%'
-            OR st.last_run_error LIKE 'Paused after % consecutive failures%'
-          )
-        ORDER BY COALESCE(st.last_run_at, st.updated_at) DESC, st.task_id ASC
-        LIMIT ${limit}
-      `.pipe(
-      Effect.mapError(
-        (cause) =>
-          new AttentionProjectionError({
-            operation: "listAutoDisabledSchedules",
-            cause,
-          }),
-      ),
+          ORDER BY COALESCE(r.completed_at, r.requested_at) DESC, r.run_id ASC
+          LIMIT ${limit}
+        `.pipe(
+          Effect.mapError(
+            (cause) =>
+              new AttentionProjectionError({
+                operation: "listFailedSubagents",
+                cause,
+              }),
+          ),
+        ),
+        sql<AutoDisabledScheduleRow>`
+          SELECT
+            st.task_id AS task_id,
+            st.title AS title,
+            st.thread_id AS thread_id,
+            CASE
+              WHEN st.thread_id IS NULL THEN NULL
+              ELSE COALESCE(
+                CASE
+                  WHEN t.payload_json IS NOT NULL AND json_valid(t.payload_json)
+                    THEN json_extract(t.payload_json, '$.lineage.rootThreadId')
+                  ELSE NULL
+                END,
+                st.thread_id
+              )
+            END AS root_thread_id,
+            COALESCE(st.last_run_at, st.updated_at) AS created_at,
+            st.last_run_status AS last_run_status,
+            st.last_run_error AS last_run_error
+          FROM scheduled_tasks AS st
+          LEFT JOIN orchestration_v2_projection_threads AS t
+            ON t.thread_id = st.thread_id
+          WHERE st.enabled = 0
+            AND st.last_run_error IS NOT NULL
+            AND (
+              st.last_run_error LIKE '[auto-disabled]%'
+              OR st.last_run_error LIKE 'Paused after % consecutive failures%'
+            )
+          ORDER BY COALESCE(st.last_run_at, st.updated_at) DESC, st.task_id ASC
+          LIMIT ${limit}
+        `.pipe(
+          Effect.mapError(
+            (cause) =>
+              new AttentionProjectionError({
+                operation: "listAutoDisabledSchedules",
+                cause,
+              }),
+          ),
+        ),
+      ],
+      { concurrency: "unbounded" },
     );
 
     const items: Array<AttentionItem> = [];

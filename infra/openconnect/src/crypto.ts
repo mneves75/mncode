@@ -1,9 +1,25 @@
 import * as Base64Url from "effect/encoding/Base64Url";
 
 const textEncoder = new TextEncoder();
+const HEX_LUT: ReadonlyArray<string> = Array.from({ length: 256 }, (_, i) =>
+  i.toString(16).padStart(2, "0"),
+);
 
-function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
-  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+function toBufferSource(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  if (bytes.buffer instanceof ArrayBuffer) {
+    return bytes as Uint8Array<ArrayBuffer>;
+  }
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy;
+}
+
+function bytesToHex(bytes: Uint8Array): string {
+  let out = "";
+  for (let i = 0; i < bytes.byteLength; i++) {
+    out += HEX_LUT[bytes[i]!]!;
+  }
+  return out;
 }
 
 function pemToDer(pem: string): Uint8Array {
@@ -24,7 +40,7 @@ export function randomBase64Url(bytes = 32): string {
 
 function randomHex(bytes = 16): string {
   const buf = globalThis.crypto.getRandomValues(new Uint8Array(bytes));
-  return Array.from(buf, (b) => b.toString(16).padStart(2, "0")).join("");
+  return bytesToHex(buf);
 }
 
 export function randomUserCode(): string {
@@ -49,14 +65,14 @@ export function generateRecoveryCodes(count = 8): ReadonlyArray<string> {
 
 export async function sha256Hex(value: string): Promise<string> {
   const digest = new Uint8Array(
-    await globalThis.crypto.subtle.digest("SHA-256", toArrayBuffer(textEncoder.encode(value))),
+    await globalThis.crypto.subtle.digest("SHA-256", toBufferSource(textEncoder.encode(value))),
   );
-  return Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
+  return bytesToHex(digest);
 }
 
 export async function sha256Base64Url(value: string): Promise<string> {
   const digest = new Uint8Array(
-    await globalThis.crypto.subtle.digest("SHA-256", toArrayBuffer(textEncoder.encode(value))),
+    await globalThis.crypto.subtle.digest("SHA-256", toBufferSource(textEncoder.encode(value))),
   );
   return Base64Url.encode(digest);
 }
@@ -84,8 +100,10 @@ export async function verifyPkceS256(
 const MAX_IMPORTED_KEY_CACHE = 256;
 const importedPrivateKeyCache = new Map<string, CryptoKey>();
 const importedPublicKeyCache = new Map<string, CryptoKey>();
+const importedEs256PrivateKeyCache = new Map<string, CryptoKey>();
+const importedJwksKeyCache = new Map<string, CryptoKey>();
 
-function setBoundedCache(cache: Map<string, CryptoKey>, key: string, value: CryptoKey): void {
+function setBoundedCache<T>(cache: Map<string, T>, key: string, value: T): void {
   if (cache.size >= MAX_IMPORTED_KEY_CACHE) {
     const oldest = cache.keys().next().value;
     if (oldest !== undefined) cache.delete(oldest);
@@ -98,7 +116,7 @@ async function importEd25519Private(pem: string): Promise<CryptoKey> {
   if (cached) return cached;
   const key = await globalThis.crypto.subtle.importKey(
     "pkcs8",
-    toArrayBuffer(pemToDer(pem)),
+    toBufferSource(pemToDer(pem)),
     { name: "Ed25519" },
     false,
     ["sign"],
@@ -112,12 +130,50 @@ async function importEd25519Public(pem: string): Promise<CryptoKey> {
   if (cached) return cached;
   const key = await globalThis.crypto.subtle.importKey(
     "spki",
-    toArrayBuffer(pemToDer(pem)),
+    toBufferSource(pemToDer(pem)),
     { name: "Ed25519" },
     true,
     ["verify"],
   );
   setBoundedCache(importedPublicKeyCache, pem, key);
+  return key;
+}
+
+async function importEs256Private(pem: string): Promise<CryptoKey> {
+  const cached = importedEs256PrivateKeyCache.get(pem);
+  if (cached) return cached;
+  const key = await globalThis.crypto.subtle.importKey(
+    "pkcs8",
+    toBufferSource(pemToDer(pem)),
+    { name: "ECDSA", namedCurve: "P-256" },
+    false,
+    ["sign"],
+  );
+  setBoundedCache(importedEs256PrivateKeyCache, pem, key);
+  return key;
+}
+
+async function importJwksVerifyKey(alg: "RS256" | "ES256", jwk: JsonWebKey): Promise<CryptoKey> {
+  const cacheKey = `${alg}\0${JSON.stringify(jwk)}`;
+  const cached = importedJwksKeyCache.get(cacheKey);
+  if (cached) return cached;
+  const key =
+    alg === "RS256"
+      ? await globalThis.crypto.subtle.importKey(
+          "jwk",
+          jwk,
+          { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+          false,
+          ["verify"],
+        )
+      : await globalThis.crypto.subtle.importKey(
+          "jwk",
+          jwk,
+          { name: "ECDSA", namedCurve: "P-256" },
+          false,
+          ["verify"],
+        );
+  setBoundedCache(importedJwksKeyCache, cacheKey, key);
   return key;
 }
 
@@ -143,7 +199,7 @@ export async function signEd25519Jwt(input: {
     await globalThis.crypto.subtle.sign(
       { name: "Ed25519" },
       key,
-      toArrayBuffer(textEncoder.encode(signingInput)),
+      toBufferSource(textEncoder.encode(signingInput)),
     ),
   );
   return `${signingInput}.${Base64Url.encode(sig)}`;
@@ -182,8 +238,8 @@ export async function verifyEd25519Jwt<T extends Record<string, unknown>>(input:
     const ok = await globalThis.crypto.subtle.verify(
       { name: "Ed25519" },
       key,
-      toArrayBuffer(sigDecoded.success),
-      toArrayBuffer(textEncoder.encode(`${parts[0]}.${parts[1]}`)),
+      toBufferSource(sigDecoded.success),
+      toBufferSource(textEncoder.encode(`${parts[0]}.${parts[1]}`)),
     );
     if (!ok) return null;
 
@@ -227,7 +283,7 @@ export async function exportEd25519Jwks(publicKeyPem: string, kid = "openconnect
       },
     ],
   };
-  jwksCache.set(cacheKey, doc);
+  setBoundedCache(jwksCache, cacheKey, doc);
   return doc;
 }
 
@@ -313,18 +369,12 @@ export async function signEs256Jwt(input: {
   );
   const body = Base64Url.encode(textEncoder.encode(JSON.stringify(input.payload)));
   const signingInput = `${header}.${body}`;
-  const key = await globalThis.crypto.subtle.importKey(
-    "pkcs8",
-    toArrayBuffer(pemToDer(input.privateKeyPem)),
-    { name: "ECDSA", namedCurve: "P-256" },
-    false,
-    ["sign"],
-  );
+  const key = await importEs256Private(input.privateKeyPem);
   const sig = new Uint8Array(
     await globalThis.crypto.subtle.sign(
       { name: "ECDSA", hash: "SHA-256" },
       key,
-      toArrayBuffer(textEncoder.encode(signingInput)),
+      toBufferSource(textEncoder.encode(signingInput)),
     ),
   );
   return `${signingInput}.${Base64Url.encode(sig)}`;
@@ -363,37 +413,26 @@ export async function verifyJwksJwt<T extends Record<string, unknown>>(input: {
       typeof header.kid === "string"
         ? input.jwks.keys.filter((k) => k.kid === header.kid)
         : input.jwks.keys;
-    const signingInput = toArrayBuffer(textEncoder.encode(`${parts[0]}.${parts[1]}`));
+    const signingInput = toBufferSource(textEncoder.encode(`${parts[0]}.${parts[1]}`));
+    const sigSource = toBufferSource(sigDecoded.success);
     let verified = false;
     for (const jwk of candidates) {
       if (alg === "RS256" && jwk.kty === "RSA") {
-        const key = await globalThis.crypto.subtle.importKey(
-          "jwk",
-          jwk,
-          { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
-          false,
-          ["verify"],
-        );
+        const key = await importJwksVerifyKey("RS256", jwk);
         verified = await globalThis.crypto.subtle.verify(
           { name: "RSASSA-PKCS1-v1_5" },
           key,
-          toArrayBuffer(sigDecoded.success),
+          sigSource,
           signingInput,
         );
       } else if (alg === "ES256" && jwk.kty === "EC" && jwk.crv === "P-256") {
         // RFC 7518 §3.4 fixes ES256 at 64 raw bytes. The first byte can be a DER tag by chance.
         if (sigDecoded.success.byteLength !== 64) return null;
-        const key = await globalThis.crypto.subtle.importKey(
-          "jwk",
-          jwk,
-          { name: "ECDSA", namedCurve: "P-256" },
-          false,
-          ["verify"],
-        );
+        const key = await importJwksVerifyKey("ES256", jwk);
         verified = await globalThis.crypto.subtle.verify(
           { name: "ECDSA", hash: "SHA-256" },
           key,
-          toArrayBuffer(sigDecoded.success),
+          sigSource,
           signingInput,
         );
       }

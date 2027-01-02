@@ -34,7 +34,8 @@ interface PendingHttpStream {
   }) => void;
   rejectHead: (error: Error) => void;
   controller: ReadableStreamDefaultController<Uint8Array> | null;
-  readonly queuedChunks: Array<Uint8Array>;
+  readonly queuedChunks: Array<Uint8Array | undefined>;
+  queueHead: number;
   bufferedBytes: number;
   pullPending: boolean;
   eof: boolean;
@@ -91,6 +92,8 @@ export class EnvironmentEdgeCore {
   private cachedPresence: CachedPresenceState | null = null;
   private cachedUplinkSocket: WebSocket | null = null;
   private cachedWebhookHoldAny: boolean | null = null;
+  private clientSocketsHydrated = false;
+  private readonly clientSocketsByChannel = new Map<number, WebSocket>();
   private readonly webhookHoldByEndpoint = new Map<string, boolean>();
   private readonly attachmentCache = new WeakMap<WebSocket, EdgeSocketAttachment>();
   private readonly pendingHttp = new Map<number, PendingHttpStream>();
@@ -270,8 +273,32 @@ export class EnvironmentEdgeCore {
     return active;
   }
 
+  private hydrateClientSocketsIfNeeded(): void {
+    if (this.clientSocketsHydrated) return;
+    this.clientSocketsHydrated = true;
+    const currentGen = this.getCurrentUplinkGeneration();
+    for (const ws of this.state.getWebSockets("client")) {
+      if (ws.readyState === 2 || ws.readyState === 3) continue;
+      const att = this.readAttachment(ws);
+      if (
+        att &&
+        att.role !== "uplink" &&
+        (att.uplinkGeneration === undefined || att.uplinkGeneration === currentGen)
+      ) {
+        this.clientSocketsByChannel.set(att.channelId, ws);
+      }
+    }
+  }
+
   private findClientSocketByChannel(channelId: number): WebSocket | null {
-    return this.state.getWebSockets(`ch:${channelId}`)[0] ?? null;
+    this.hydrateClientSocketsIfNeeded();
+    const ws = this.clientSocketsByChannel.get(channelId);
+    if (!ws) return null;
+    if (ws.readyState === 2 || ws.readyState === 3) {
+      this.clientSocketsByChannel.delete(channelId);
+      return null;
+    }
+    return ws;
   }
 
   private readAttachment(ws: WebSocket): EdgeSocketAttachment | null {
@@ -572,6 +599,8 @@ export class EnvironmentEdgeCore {
       this.cleanupHttpStream(chId, new Error("uplink_replaced"));
     }
     this.v1ChannelChains.clear();
+    this.clientSocketsByChannel.clear();
+    this.clientSocketsHydrated = true;
     for (const clientWs of this.state.getWebSockets("client")) {
       try {
         clientWs.close(1012, "uplink_replaced");
@@ -610,6 +639,7 @@ export class EnvironmentEdgeCore {
       throw new Error("environment_offline");
     }
     const channelId = this.allocateChannelId();
+    const currentGen = this.getCurrentUplinkGeneration();
     this.state.acceptWebSocket(input.serverWs, ["client", `ch:${channelId}`]);
     this.writeAttachment(input.serverWs, {
       role: input.role,
@@ -617,7 +647,9 @@ export class EnvironmentEdgeCore {
       sessionId: `s:${channelId}`,
       protocolVersion: input.protocolVersion,
       authenticated: input.protocolVersion === "v1",
+      uplinkGeneration: currentGen,
     });
+    this.clientSocketsByChannel.set(channelId, input.serverWs);
 
     uplink.send(
       encodeEdgeMuxFrame({
@@ -710,6 +742,7 @@ export class EnvironmentEdgeCore {
       rejectHead,
       controller: null,
       queuedChunks: [],
+      queueHead: 0,
       bufferedBytes: 0,
       pullPending: false,
       eof: false,
@@ -727,15 +760,27 @@ export class EnvironmentEdgeCore {
         },
         pull: (controller) => {
           if (pending.closed) return;
-          if (pending.queuedChunks.length > 0) {
-            const next = pending.queuedChunks.shift()!;
+          if (pending.queueHead < pending.queuedChunks.length) {
+            const next = pending.queuedChunks[pending.queueHead]!;
+            pending.queuedChunks[pending.queueHead] = undefined;
+            pending.queueHead += 1;
+            if (pending.queueHead >= pending.queuedChunks.length) {
+              pending.queuedChunks.length = 0;
+              pending.queueHead = 0;
+            } else if (
+              pending.queueHead >= 64 &&
+              pending.queueHead * 2 >= pending.queuedChunks.length
+            ) {
+              pending.queuedChunks.splice(0, pending.queueHead);
+              pending.queueHead = 0;
+            }
             pending.bufferedBytes = Math.max(0, pending.bufferedBytes - next.byteLength);
             this.aggregateBufferedBytes = Math.max(
               0,
               this.aggregateBufferedBytes - next.byteLength,
             );
             controller.enqueue(next);
-            if (pending.queuedChunks.length === 0 && pending.eof) {
+            if (pending.queueHead >= pending.queuedChunks.length && pending.eof) {
               this.cleanupHttpStream(channelId);
             }
             return;
@@ -863,6 +908,7 @@ export class EnvironmentEdgeCore {
     if (!stream) return;
     this.pendingHttp.delete(channelId);
     stream.queuedChunks.length = 0;
+    stream.queueHead = 0;
     this.aggregateBufferedBytes = Math.max(0, this.aggregateBufferedBytes - stream.bufferedBytes);
     stream.bufferedBytes = 0;
     stream.closed = true;
@@ -1038,23 +1084,20 @@ export class EnvironmentEdgeCore {
       if (frame.type === EdgeMuxFrameType.HTTP_RES_CHUNK) {
         const stream = this.pendingHttp.get(frame.channelId);
         if (!stream) return;
-        if (
-          this.aggregateBufferedBytes + frame.payload.byteLength >
-          EDGE_MUX_MAX_AGGREGATE_BUFFER_BYTES
-        ) {
+        const chunk = frame.payload;
+        if (this.aggregateBufferedBytes + chunk.byteLength > EDGE_MUX_MAX_AGGREGATE_BUFFER_BYTES) {
           this.cleanupHttpStream(frame.channelId, new Error("aggregate_buffer_limit_exceeded"));
           return;
         }
-        const copy = new Uint8Array(frame.payload);
-        stream.bufferedBytes += copy.byteLength;
-        this.aggregateBufferedBytes += copy.byteLength;
+        stream.bufferedBytes += chunk.byteLength;
+        this.aggregateBufferedBytes += chunk.byteLength;
         if (stream.pullPending && stream.controller) {
           stream.pullPending = false;
-          stream.bufferedBytes = Math.max(0, stream.bufferedBytes - copy.byteLength);
-          this.aggregateBufferedBytes = Math.max(0, this.aggregateBufferedBytes - copy.byteLength);
-          stream.controller.enqueue(copy);
+          stream.bufferedBytes = Math.max(0, stream.bufferedBytes - chunk.byteLength);
+          this.aggregateBufferedBytes = Math.max(0, this.aggregateBufferedBytes - chunk.byteLength);
+          stream.controller.enqueue(chunk);
         } else {
-          stream.queuedChunks.push(copy);
+          stream.queuedChunks.push(chunk);
         }
         return;
       }
@@ -1063,7 +1106,7 @@ export class EnvironmentEdgeCore {
         const stream = this.pendingHttp.get(frame.channelId);
         if (!stream) return;
         stream.eof = true;
-        if (stream.queuedChunks.length === 0) {
+        if (stream.queueHead >= stream.queuedChunks.length) {
           this.cleanupHttpStream(frame.channelId);
         }
         return;
@@ -1118,6 +1161,16 @@ export class EnvironmentEdgeCore {
     }
 
     // Client -> Uplink routing (opaque passthrough; DO never decrypts RPC_DATA)
+    if (
+      att.uplinkGeneration !== undefined &&
+      att.uplinkGeneration !== this.getCurrentUplinkGeneration()
+    ) {
+      return;
+    }
+    const active = this.findClientSocketByChannel(att.channelId);
+    if (active !== null && active !== ws) {
+      return;
+    }
     const uplink = this.getUplinkSocket();
     if (!uplink) {
       try {
@@ -1175,7 +1228,8 @@ export class EnvironmentEdgeCore {
       return;
     }
     // Rewrite channelId authoritatively in-place so a client can NEVER spoof another client's channel.
-    new DataView(raw.buffer, raw.byteOffset, raw.byteLength).setUint16(3, att.channelId, false);
+    raw[3] = (att.channelId >>> 8) & 0xff;
+    raw[4] = att.channelId & 0xff;
     uplink.send(raw);
   }
 
@@ -1197,12 +1251,27 @@ export class EnvironmentEdgeCore {
         this.cleanupHttpStream(chId, new Error("uplink_disconnected"));
       }
       this.v1ChannelChains.clear();
+      this.clientSocketsByChannel.clear();
+      this.clientSocketsHydrated = true;
       for (const clientWs of this.state.getWebSockets("client")) {
         try {
           clientWs.close(1012, "uplink_disconnected");
         } catch {}
       }
       return;
+    }
+    if (
+      att.uplinkGeneration !== undefined &&
+      att.uplinkGeneration !== this.getCurrentUplinkGeneration()
+    ) {
+      return;
+    }
+    const active = this.findClientSocketByChannel(att.channelId);
+    if (active !== null && active !== ws) {
+      return;
+    }
+    if (this.clientSocketsByChannel.get(att.channelId) === ws) {
+      this.clientSocketsByChannel.delete(att.channelId);
     }
     this.v1ChannelChains.delete(att.channelId);
     const uplink = this.getUplinkSocket();

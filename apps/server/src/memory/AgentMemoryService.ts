@@ -5,6 +5,7 @@ import {
   AgentMemoryTrust,
   AgentProfileId,
 } from "@t3tools/contracts/controlPlane";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
@@ -450,7 +451,7 @@ const make = Effect.fn("AgentMemoryService.make")(function* (options?: AgentMemo
       ),
     );
     return rows.map(rowToEntry);
-  });
+  }, NodeSqliteClient.readOnly);
 
   const writeEntry = Effect.fn("AgentMemoryService.writeEntry")(function* (
     input: WriteAgentMemoryEntryInput,
@@ -733,7 +734,7 @@ const make = Effect.fn("AgentMemoryService.make")(function* (options?: AgentMemo
     );
 
     return rows.map(rowToEntry);
-  });
+  }, NodeSqliteClient.readOnly);
 
   const buildTurnBrief = Effect.fn("AgentMemoryService.buildTurnBrief")(function* (
     input: BuildTurnBriefInput,
@@ -744,30 +745,35 @@ const make = Effect.fn("AgentMemoryService.make")(function* (options?: AgentMemo
         : Math.max(0, Math.trunc(input.maxChars));
     if (maxChars === 0) return "";
 
-    const ownerEntries = yield* queryScopedRows({
-      ...(input.agentProfileId !== undefined ? { agentProfileId: input.agentProfileId } : {}),
-      ...(input.projectId !== undefined ? { projectId: input.projectId } : {}),
-      trust: "owner",
-      limit: 50,
-      operation: "buildTurnBrief.ownerEntries",
-    });
-
-    const ftsMatches =
-      input.query !== undefined && input.query.trim().length > 0
-        ? yield* searchEntries({
-            query: input.query,
-            ...(input.agentProfileId !== undefined ? { agentProfileId: input.agentProfileId } : {}),
-            ...(input.projectId !== undefined ? { projectId: input.projectId } : {}),
-            limit: 30,
-          })
-        : [];
-
-    const newestEntries = yield* queryScopedRows({
-      ...(input.agentProfileId !== undefined ? { agentProfileId: input.agentProfileId } : {}),
-      ...(input.projectId !== undefined ? { projectId: input.projectId } : {}),
-      limit: 30,
-      operation: "buildTurnBrief.newestEntries",
-    });
+    const hasQuery = input.query !== undefined && input.query.trim().length > 0;
+    const [ownerEntries, ftsMatches, newestEntries] = yield* Effect.all(
+      [
+        queryScopedRows({
+          ...(input.agentProfileId !== undefined ? { agentProfileId: input.agentProfileId } : {}),
+          ...(input.projectId !== undefined ? { projectId: input.projectId } : {}),
+          trust: "owner",
+          limit: 50,
+          operation: "buildTurnBrief.ownerEntries",
+        }),
+        hasQuery
+          ? searchEntries({
+              query: input.query!,
+              ...(input.agentProfileId !== undefined
+                ? { agentProfileId: input.agentProfileId }
+                : {}),
+              ...(input.projectId !== undefined ? { projectId: input.projectId } : {}),
+              limit: 30,
+            })
+          : Effect.succeed([] as ReadonlyArray<AgentMemoryEntry>),
+        queryScopedRows({
+          ...(input.agentProfileId !== undefined ? { agentProfileId: input.agentProfileId } : {}),
+          ...(input.projectId !== undefined ? { projectId: input.projectId } : {}),
+          limit: 30,
+          operation: "buildTurnBrief.newestEntries",
+        }),
+      ],
+      { concurrency: "unbounded" },
+    );
 
     // Deterministic priority: FTS-matched owner -> remaining owner -> FTS matches -> newest.
     const ordered: Array<AgentMemoryEntry> = [];
@@ -792,7 +798,7 @@ const make = Effect.fn("AgentMemoryService.make")(function* (options?: AgentMemo
     }
 
     return assembleTurnBrief(ordered, maxChars);
-  });
+  }, NodeSqliteClient.readOnly);
 
   const enforceScopeGuard = (
     existing: MemoryEntryRow,

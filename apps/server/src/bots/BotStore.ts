@@ -17,6 +17,7 @@ import {
   type BotSlug,
   type BotThreadKind,
 } from "@t3tools/contracts/bots";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -199,6 +200,7 @@ const make = Effect.gen(function* () {
   const pubsub = yield* PubSub.sliding<void>(64);
   const MAX_THREAD_LINK_CACHE = 2_048;
   const threadLinkCache = new Map<ThreadId, BotManagedThreadLink | null>();
+  let threadLinkCacheGeneration = 0;
 
   const cacheThreadLink = (threadId: ThreadId, link: BotManagedThreadLink | null): void => {
     if (!threadLinkCache.has(threadId) && threadLinkCache.size >= MAX_THREAD_LINK_CACHE) {
@@ -220,23 +222,23 @@ const make = Effect.gen(function* () {
       for (const botId of participants) handoffRevisions.set(botId, revision);
     }).pipe(Effect.andThen(notifyChanged));
 
-  const listBots: BotStore["Service"]["listBots"] = Effect.fn("BotStore.listBots")(
-    function* (options) {
-      const includeArchived = options?.includeArchived === true;
-      const rows = yield* (
-        includeArchived
-          ? sql<{ readonly payload_json: string }>`
+  const listBots: BotStore["Service"]["listBots"] = Effect.fn("BotStore.listBots")(function* (
+    options,
+  ) {
+    const includeArchived = options?.includeArchived === true;
+    const rows = yield* (
+      includeArchived
+        ? sql<{ readonly payload_json: string }>`
             SELECT payload_json FROM bots ORDER BY updated_at DESC, id ASC
           `
-          : sql<{ readonly payload_json: string }>`
+        : sql<{ readonly payload_json: string }>`
             SELECT payload_json FROM bots WHERE archived_at IS NULL ORDER BY updated_at DESC, id ASC
           `
-      ).pipe(Effect.mapError(storeError("listBots")));
-      return yield* Effect.forEach(rows, (row) => decodeBotRecord(row.payload_json)).pipe(
-        Effect.mapError(storeError("listBots.decode")),
-      );
-    },
-  );
+    ).pipe(Effect.mapError(storeError("listBots")));
+    return yield* Effect.forEach(rows, (row) => decodeBotRecord(row.payload_json)).pipe(
+      Effect.mapError(storeError("listBots.decode")),
+    );
+  }, NodeSqliteClient.readOnly);
 
   const getBot: BotStore["Service"]["getBot"] = Effect.fn("BotStore.getBot")(function* (botId) {
     const rows = yield* sql<{ readonly payload_json: string }>`
@@ -247,7 +249,7 @@ const make = Effect.gen(function* () {
     return yield* decodeBotRecord(row.payload_json).pipe(
       Effect.mapError(storeError("getBot.decode")),
     );
-  });
+  }, NodeSqliteClient.readOnly);
 
   const getBotByHandle: BotStore["Service"]["getBotByHandle"] = Effect.fn(
     "BotStore.getBotByHandle",
@@ -261,7 +263,7 @@ const make = Effect.gen(function* () {
     return yield* decodeBotRecord(row.payload_json).pipe(
       Effect.mapError(storeError("getBotByHandle.decode")),
     );
-  });
+  }, NodeSqliteClient.readOnly);
 
   const upsertBot: BotStore["Service"]["upsertBot"] = Effect.fn("BotStore.upsertBot")(
     function* (bot) {
@@ -300,6 +302,7 @@ const make = Effect.gen(function* () {
         }),
       )
       .pipe(Effect.mapError(storeError("deleteBot")));
+    threadLinkCacheGeneration += 1;
     threadLinkCache.clear();
     handoffRevisions.delete(botId);
     yield* notifyHandoffChanged(peers.map(({ peer }) => peer));
@@ -336,6 +339,7 @@ const make = Effect.gen(function* () {
       if (threadLinkCache.has(threadId)) {
         return threadLinkCache.get(threadId) ?? null;
       }
+      const generation = threadLinkCacheGeneration;
       const rows = yield* sql<{
         readonly thread_id: ThreadId;
         readonly bot_id: BotId;
@@ -347,11 +351,13 @@ const make = Effect.gen(function* () {
         FROM bot_thread_links
         WHERE thread_id = ${threadId}
       `.pipe(Effect.mapError(storeError("getThreadLink")));
-      // A link or unlink that finished during this read is newer than what it read.
+      // A link, unlink, or bot delete that finished during this read is newer than what it read.
       if (threadLinkCache.has(threadId)) return threadLinkCache.get(threadId) ?? null;
       const row = rows[0];
       if (row === undefined) {
-        cacheThreadLink(threadId, null);
+        if (generation === threadLinkCacheGeneration) {
+          cacheThreadLink(threadId, null);
+        }
         return null;
       }
       const link: BotManagedThreadLink = {
@@ -361,9 +367,12 @@ const make = Effect.gen(function* () {
         parentThreadId: row.parent_thread_id,
         createdAt: row.created_at,
       };
-      cacheThreadLink(threadId, link);
+      if (generation === threadLinkCacheGeneration) {
+        cacheThreadLink(threadId, link);
+      }
       return link;
     },
+    NodeSqliteClient.readOnly,
   );
 
   const listBotThreads: BotStore["Service"]["listBotThreads"] = Effect.fn(
@@ -390,7 +399,7 @@ const make = Effect.gen(function* () {
       parentThreadId: row.parent_thread_id,
       createdAt: row.created_at,
     }));
-  });
+  }, NodeSqliteClient.readOnly);
 
   const linkSchedule: BotStore["Service"]["linkSchedule"] = Effect.fn("BotStore.linkSchedule")(
     function* (link) {
@@ -428,7 +437,7 @@ const make = Effect.gen(function* () {
       playbookSlug: row.playbook_slug,
       updatedAt: row.updated_at,
     };
-  });
+  }, NodeSqliteClient.readOnly);
 
   const unlinkSchedule: BotStore["Service"]["unlinkSchedule"] = Effect.fn(
     "BotStore.unlinkSchedule",
@@ -463,18 +472,19 @@ const make = Effect.gen(function* () {
       playbookSlug: row.playbook_slug,
       updatedAt: row.updated_at,
     }));
-  });
+  }, NodeSqliteClient.readOnly);
 
   const listBotLiveStats: BotStore["Service"]["listBotLiveStats"] = Effect.fn(
     "BotStore.listBotLiveStats",
   )(function* () {
-    const [inboxRows, latestRunRows, workingHandoffRows, threadRows] = yield* Effect.all([
-      sql<{
-        readonly bot_id: BotId;
-        readonly pending_approvals: number | bigint;
-        readonly pending_questions: number | bigint;
-        readonly unread_count: number | bigint;
-      }>`
+    const [inboxRows, latestRunRows, workingHandoffRows, threadRows] = yield* Effect.all(
+      [
+        sql<{
+          readonly bot_id: BotId;
+          readonly pending_approvals: number | bigint;
+          readonly pending_questions: number | bigint;
+          readonly unread_count: number | bigint;
+        }>`
         SELECT
           bot_id,
           SUM(CASE WHEN kind = 'permission_approval' THEN 1 ELSE 0 END) AS pending_approvals,
@@ -484,11 +494,11 @@ const make = Effect.gen(function* () {
         WHERE status = 'pending'
         GROUP BY bot_id
       `.pipe(Effect.mapError(storeError("listBotLiveStats.inbox"))),
-      sql<{
-        readonly bot_id: BotId;
-        readonly kind: string;
-        readonly status: string;
-      }>`
+        sql<{
+          readonly bot_id: BotId;
+          readonly kind: string;
+          readonly status: string;
+        }>`
         SELECT i.bot_id, i.kind, i.status
         FROM bot_inbox_items i
         WHERE i.id IN (
@@ -503,20 +513,22 @@ const make = Effect.gen(function* () {
           FROM bots b
         )
       `.pipe(Effect.mapError(storeError("listBotLiveStats.latestRun"))),
-      sql<{ readonly bot_id: BotId }>`
+        sql<{ readonly bot_id: BotId }>`
         SELECT DISTINCT to_bot_id AS bot_id
         FROM bot_handoffs
         WHERE status = 'working'
       `.pipe(Effect.mapError(storeError("listBotLiveStats.handoffs"))),
-      sql<{
-        readonly bot_id: BotId;
-        readonly thread_count: number | bigint;
-      }>`
+        sql<{
+          readonly bot_id: BotId;
+          readonly thread_count: number | bigint;
+        }>`
         SELECT bot_id, COUNT(*) AS thread_count
         FROM bot_thread_links
         GROUP BY bot_id
       `.pipe(Effect.mapError(storeError("listBotLiveStats.threads"))),
-    ]);
+      ],
+      { concurrency: "unbounded" },
+    );
 
     const result = new Map<BotId, BotLiveStatsRow>();
     const ensure = (botId: BotId) => {
@@ -566,7 +578,7 @@ const make = Effect.gen(function* () {
       });
     }
     return result;
-  });
+  }, NodeSqliteClient.readOnly);
 
   const findInboxByRuntimeRequest: BotStore["Service"]["findInboxByRuntimeRequest"] = Effect.fn(
     "BotStore.findInboxByRuntimeRequest",
@@ -583,7 +595,7 @@ const make = Effect.gen(function* () {
     return yield* decodeBotInboxItem(row.payload_json).pipe(
       Effect.mapError(storeError("findInboxByRuntimeRequest.decode")),
     );
-  });
+  }, NodeSqliteClient.readOnly);
 
   const upsertInboxItem: BotStore["Service"]["upsertInboxItem"] = Effect.fn(
     "BotStore.upsertInboxItem",
@@ -639,6 +651,7 @@ const make = Effect.gen(function* () {
         Effect.mapError(storeError("getInboxItem.decode")),
       );
     },
+    NodeSqliteClient.readOnly,
   );
 
   const listInboxItems: BotStore["Service"]["listInboxItems"] = Effect.fn(
@@ -672,7 +685,7 @@ const make = Effect.gen(function* () {
     return yield* Effect.forEach(rows, (row) => decodeBotInboxItem(row.payload_json)).pipe(
       Effect.mapError(storeError("listInboxItems.decode")),
     );
-  });
+  }, NodeSqliteClient.readOnly);
 
   const listPendingUserQuestionInboxItems: BotStore["Service"]["listPendingUserQuestionInboxItems"] =
     Effect.fn("BotStore.listPendingUserQuestionInboxItems")(function* (input) {
@@ -695,7 +708,7 @@ const make = Effect.gen(function* () {
       return yield* Effect.forEach(rows, (row) => decodeBotInboxItem(row.payload_json)).pipe(
         Effect.mapError(storeError("listPendingUserQuestionInboxItems.decode")),
       );
-    });
+    }, NodeSqliteClient.readOnly);
 
   const upsertHandoff: BotStore["Service"]["upsertHandoff"] = Effect.fn("BotStore.upsertHandoff")(
     function* (handoff) {
@@ -747,18 +760,18 @@ const make = Effect.gen(function* () {
     Effect.uninterruptible,
   );
 
-  const getHandoff: BotStore["Service"]["getHandoff"] = Effect.fn("BotStore.getHandoff")(
-    function* (handoffId) {
-      const rows = yield* sql<{ readonly payload_json: string }>`
+  const getHandoff: BotStore["Service"]["getHandoff"] = Effect.fn("BotStore.getHandoff")(function* (
+    handoffId,
+  ) {
+    const rows = yield* sql<{ readonly payload_json: string }>`
       SELECT payload_json FROM bot_handoffs WHERE id = ${handoffId}
     `.pipe(Effect.mapError(storeError("getHandoff")));
-      const row = rows[0];
-      if (row === undefined) return null;
-      return yield* decodeBotHandoff(row.payload_json).pipe(
-        Effect.mapError(storeError("getHandoff.decode")),
-      );
-    },
-  );
+    const row = rows[0];
+    if (row === undefined) return null;
+    return yield* decodeBotHandoff(row.payload_json).pipe(
+      Effect.mapError(storeError("getHandoff.decode")),
+    );
+  }, NodeSqliteClient.readOnly);
 
   const listHandoffs: BotStore["Service"]["listHandoffs"] = Effect.fn("BotStore.listHandoffs")(
     function* (input) {
@@ -794,6 +807,7 @@ const make = Effect.gen(function* () {
         Effect.mapError(storeError("listHandoffs.decode")),
       );
     },
+    NodeSqliteClient.readOnly,
   );
 
   const listAllActiveHandoffs: BotStore["Service"]["listAllActiveHandoffs"] = Effect.fn(
@@ -807,7 +821,7 @@ const make = Effect.gen(function* () {
     return yield* Effect.forEach(rows, (row) => decodeBotHandoff(row.payload_json)).pipe(
       Effect.mapError(storeError("listAllActiveHandoffs.decode")),
     );
-  });
+  }, NodeSqliteClient.readOnly);
 
   const findActiveHandoffByTargetThread: BotStore["Service"]["findActiveHandoffByTargetThread"] =
     Effect.fn("BotStore.findActiveHandoffByTargetThread")(function* (targetThreadId) {
@@ -823,7 +837,7 @@ const make = Effect.gen(function* () {
       return yield* decodeBotHandoff(row.payload_json).pipe(
         Effect.mapError(storeError("findActiveHandoffByTargetThread.decode")),
       );
-    });
+    }, NodeSqliteClient.readOnly);
 
   const findUnansweredHandoffByTargetThread: BotStore["Service"]["findUnansweredHandoffByTargetThread"] =
     Effect.fn("BotStore.findUnansweredHandoffByTargetThread")(function* (targetThreadId) {
@@ -840,7 +854,7 @@ const make = Effect.gen(function* () {
       return yield* decodeBotHandoff(row.payload_json).pipe(
         Effect.mapError(storeError("findUnansweredHandoffByTargetThread.decode")),
       );
-    });
+    }, NodeSqliteClient.readOnly);
 
   const listUnansweredHandoffsFromThread: BotStore["Service"]["listUnansweredHandoffsFromThread"] =
     Effect.fn("BotStore.listUnansweredHandoffsFromThread")(function* (sourceThreadId) {
@@ -853,7 +867,7 @@ const make = Effect.gen(function* () {
       return yield* Effect.forEach(rows, (row) => decodeBotHandoff(row.payload_json)).pipe(
         Effect.mapError(storeError("listUnansweredHandoffsFromThread.decode")),
       );
-    });
+    }, NodeSqliteClient.readOnly);
 
   const countOpenHandoffsForRoot: BotStore["Service"]["countOpenHandoffsForRoot"] = Effect.fn(
     "BotStore.countOpenHandoffsForRoot",
@@ -864,7 +878,7 @@ const make = Effect.gen(function* () {
         AND status IN ('pending', 'working')
     `.pipe(Effect.mapError(storeError("countOpenHandoffsForRoot")));
     return Number(rows[0]?.count ?? 0);
-  });
+  }, NodeSqliteClient.readOnly);
 
   const recordFactoryCreation: BotStore["Service"]["recordFactoryCreation"] = Effect.fn(
     "BotStore.recordFactoryCreation",
@@ -882,13 +896,13 @@ const make = Effect.gen(function* () {
       SELECT last_sequence FROM bot_router_cursor WHERE key = ${key}
     `.pipe(Effect.mapError(storeError("findRouterCursor")));
     return rows[0]?.last_sequence ?? null;
-  });
+  }, NodeSqliteClient.readOnly);
 
   const getRouterCursor: BotStore["Service"]["getRouterCursor"] = Effect.fn(
     "BotStore.getRouterCursor",
   )(function* (key) {
     return (yield* findRouterCursor(key)) ?? 0;
-  });
+  }, NodeSqliteClient.readOnly);
 
   const latestOrchestrationEventSequence: BotStore["Service"]["latestOrchestrationEventSequence"] =
     Effect.fn("BotStore.latestOrchestrationEventSequence")(function* () {
@@ -902,7 +916,7 @@ const make = Effect.gen(function* () {
         WHERE application_event_version = 2 AND aggregate_kind = 'thread'
       `.pipe(Effect.mapError(storeError("latestOrchestrationEventSequence")));
       return rows[0]?.sequence ?? 0;
-    });
+    }, NodeSqliteClient.readOnly);
 
   const setRouterCursor: BotStore["Service"]["setRouterCursor"] = Effect.fn(
     "BotStore.setRouterCursor",
@@ -924,7 +938,7 @@ const make = Effect.gen(function* () {
       SELECT value_json FROM bot_settings WHERE key = ${key}
     `.pipe(Effect.mapError(storeError("getSettingJson")));
     return rows[0]?.value_json ?? null;
-  });
+  }, NodeSqliteClient.readOnly);
 
   const setSettingJson: BotStore["Service"]["setSettingJson"] = Effect.fn(
     "BotStore.setSettingJson",
@@ -946,7 +960,7 @@ const make = Effect.gen(function* () {
     const raw = yield* getSettingJson("global");
     if (raw === null) return DEFAULT_SETTINGS;
     return yield* decodeBotSettings(raw).pipe(Effect.orElseSucceed(() => DEFAULT_SETTINGS));
-  });
+  }, NodeSqliteClient.readOnly);
 
   const setGlobalSettings: BotStore["Service"]["setGlobalSettings"] = Effect.fn(
     "BotStore.setGlobalSettings",
@@ -975,7 +989,7 @@ const make = Effect.gen(function* () {
       WHERE bot_id = ${input.botId} AND created_at >= ${input.sinceIso}
     `.pipe(Effect.mapError(storeError("countAutonomousRunsSince")));
     return Number(rows[0]?.count ?? 0);
-  });
+  }, NodeSqliteClient.readOnly);
 
   return BotStore.of({
     subscribeChanges: PubSub.subscribe(pubsub).pipe(Effect.map(Stream.fromSubscription)),
