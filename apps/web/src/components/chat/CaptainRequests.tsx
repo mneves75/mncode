@@ -27,8 +27,14 @@ import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { UserInputAttachments } from "@t3tools/contracts/providerPolicy";
 import { msg, T, useGT, useMessages } from "gt-react";
-import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react";
-import { use, useState, type FormEvent, type ReactNode } from "react";
+import {
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CircleAlertIcon,
+  XIcon,
+} from "lucide-react";
+import { lazy, Suspense, use, useState, type FormEvent, type ReactNode } from "react";
 
 import { useComposerDraftStore } from "~/composerDraftStore";
 import {
@@ -52,14 +58,42 @@ import { textDirection } from "~/textDirection";
 
 import ChatMarkdown from "../ChatMarkdown";
 import { CircleHelpFilledIcon } from "../Icons";
+import { RenderErrorBoundary } from "../RenderErrorBoundary";
 import { Button, InlineButton } from "../ui/button";
 import { Input } from "../ui/input";
 import { BackgroundThreadContext } from "./backgroundThread";
 import { ChildApprovalBody } from "./ChildThreadApprovals";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
-import { LinkRequestCard } from "./LinkRequestCard";
-import { SecretRequestCard } from "./SecretRequestCard";
+import { WorkLogRow } from "./WorkLog";
 import { pickedModel } from "./usePendingThreadRequests";
+
+const SecretRequestCard = lazy(() =>
+  import("./SecretRequestCard").then((module) => ({ default: module.SecretRequestCard })),
+);
+const LinkRequestCard = lazy(() =>
+  import("./LinkRequestCard").then((module) => ({ default: module.LinkRequestCard })),
+);
+
+function LazyCaptainRequestCard({ children }: { readonly children: ReactNode }) {
+  const gt = useGT();
+  return (
+    <RenderErrorBoundary
+      fallback={
+        <WorkLogRow
+          icon={<CircleAlertIcon className="size-3.5 text-icon-muted" aria-hidden />}
+          label={gt`Something went wrong.`}
+          trailing={
+            <Button size="xs" variant="ghost" onClick={() => window.location.reload()}>
+              <T>Reload app</T>
+            </Button>
+          }
+        />
+      }
+    >
+      <Suspense fallback={null}>{children}</Suspense>
+    </RenderErrorBoundary>
+  );
+}
 
 // The card's own header has the dismiss button.
 const NO_DISMISS = () => {};
@@ -336,21 +370,25 @@ function RequestBody(props: {
     case "secret":
       return (
         <div className="px-4 pb-3">
-          <SecretRequestCard
-            environmentId={thread.environmentId}
-            item={request.item}
-            visibility="local"
-          />
+          <LazyCaptainRequestCard>
+            <SecretRequestCard
+              environmentId={thread.environmentId}
+              item={request.item}
+              visibility="local"
+            />
+          </LazyCaptainRequestCard>
         </div>
       );
     case "link":
       return (
         <div className="px-4 pb-3">
-          <LinkRequestCard
-            environmentId={thread.environmentId}
-            item={request.item}
-            visibility="local"
-          />
+          <LazyCaptainRequestCard>
+            <LinkRequestCard
+              environmentId={thread.environmentId}
+              item={request.item}
+              visibility="local"
+            />
+          </LazyCaptainRequestCard>
         </div>
       );
     case "action":
