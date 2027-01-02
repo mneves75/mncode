@@ -700,15 +700,19 @@ export const make = Effect.gen(function* () {
         // Symlinks and glob characters still need per-child checks.
         const canCheckFolder =
           directoryGitPath !== "" && !throughSymlink && !/[*?[\\]/.test(directoryGitPath);
-        const listIfFolderIgnored = checkIgnore([target.relativePath]).pipe(
-          Effect.map((result) =>
-            result?.exitCode === 0
-              ? { entries: entries.map((entry) => ({ ...entry, ignored: true })), truncated: false }
-              : undefined,
-          ),
-        );
+        const listIfFolderIgnored = () =>
+          checkIgnore([target.relativePath]).pipe(
+            Effect.map((result) =>
+              result?.exitCode === 0
+                ? {
+                    entries: entries.map((entry) => ({ ...entry, ignored: true })),
+                    truncated: false,
+                  }
+                : undefined,
+            ),
+          );
         if (canCheckFolder && entries.length > IGNORE_CHECK_CHUNK_SIZE) {
-          const ignoredList = yield* listIfFolderIgnored;
+          const ignoredList = yield* listIfFolderIgnored();
           if (ignoredList) return ignoredList;
         }
         // check-ignore reads each path as a glob pathspec when it looks for tracked files, so
@@ -783,7 +787,7 @@ export const make = Effect.gen(function* () {
           entries.length <= IGNORE_CHECK_CHUNK_SIZE &&
           plainPaths.length >= MIN_ENTRIES_FOR_IGNORED_DIR_CHECK
         ) {
-          const ignoredList = yield* listIfFolderIgnored;
+          const ignoredList = yield* listIfFolderIgnored();
           if (ignoredList) return ignoredList;
         }
         const checkSize = splitCheck

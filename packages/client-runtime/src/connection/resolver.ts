@@ -188,19 +188,19 @@ const makeRelayBroker = Effect.fn("clientRuntime.connection.broker.makeRelay")(f
       const authorized = yield* remote.authorizeDpop({
         expectedEnvironmentId: target.environmentId,
       });
-      let discoveryState = Option.isSome(discovery)
+      const discoveryState = Option.isSome(discovery)
         ? yield* SubscriptionRef.get(discovery.value.state)
         : undefined;
+      let discovered = discoveryState?.environments.get(target.environmentId)?.environment;
       if (
+        discovered === undefined &&
         Option.isSome(discovery) &&
         discoveryState !== undefined &&
         !discoveryState.listed &&
-        !discoveryState.environments.has(target.environmentId)
+        discovery.value.lookupEnvironment !== undefined
       ) {
-        yield* discovery.value.refresh;
-        discoveryState = yield* SubscriptionRef.get(discovery.value.state);
+        discovered = yield* discovery.value.lookupEnvironment(target.environmentId);
       }
-      const discovered = discoveryState?.environments.get(target.environmentId)?.environment;
       const environmentPublicKey = discovered?.environmentPublicKey?.trim();
       const thumbprint =
         discovered?.e2eeSupported === true &&

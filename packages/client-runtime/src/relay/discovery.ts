@@ -57,6 +57,10 @@ export class RelayEnvironmentDiscovery extends Context.Service<
     readonly relist: Effect.Effect<void>;
     /** Asks about the tunnel of one listed machine, also while it is connected another way. */
     readonly check: (environmentId: EnvironmentId) => Effect.Effect<void>;
+    /** Looks up a single machine record without running status checks or mutating discovery state. */
+    readonly lookupEnvironment?: (
+      environmentId: EnvironmentId,
+    ) => Effect.Effect<RelayClientEnvironmentRecord | undefined>;
   }
 >()("@t3tools/client-runtime/relay/discovery/RelayEnvironmentDiscovery") {}
 
@@ -165,6 +169,7 @@ export const make = Effect.fn("RelayEnvironmentDiscovery.make")(function* (
   const wakeups = yield* ConnectionWakeups.ConnectionWakeups;
   const state = yield* SubscriptionRef.make(EMPTY_RELAY_ENVIRONMENT_DISCOVERY_STATE);
   const refreshLock = yield* Semaphore.make(1);
+  const lookupLock = yield* Semaphore.make(1);
   const foregroundCheckLock = yield* Semaphore.make(1);
   const registrationCheckRequested = yield* Ref.make(false);
   const focusCheckRequested = yield* Ref.make(false);
@@ -172,6 +177,13 @@ export const make = Effect.fn("RelayEnvironmentDiscovery.make")(function* (
   const focusCheckScheduled = yield* Ref.make(false);
   const hasRefreshed = yield* Ref.make(false);
   const accountGeneration = yield* Ref.make(0);
+  const lookupCache = yield* Ref.make<
+    | {
+        readonly generation: number;
+        readonly environments: ReadonlyMap<string, RelayClientEnvironmentRecord>;
+      }
+    | undefined
+  >(undefined);
   const activeAccountId = yield* Ref.make<Option.Option<string>>(Option.none());
   /** The account the last refresh began with. */
   const refreshedIdentity = yield* Ref.make(Option.none<ClientCapabilities.CloudSessionIdentity>());
@@ -377,6 +389,7 @@ export const make = Effect.fn("RelayEnvironmentDiscovery.make")(function* (
       const previousAccountId = yield* Ref.get(activeAccountId);
       if (Option.isSome(previousAccountId) && previousAccountId.value !== accountId.value) {
         generation = yield* Ref.updateAndGet(accountGeneration, (current) => current + 1);
+        yield* Ref.set(lookupCache, undefined);
         yield* Ref.set(refreshGeneration, generation);
       }
       yield* Ref.set(activeAccountId, accountId);
@@ -602,6 +615,7 @@ export const make = Effect.fn("RelayEnvironmentDiscovery.make")(function* (
               return;
             }
             yield* Ref.update(accountGeneration, (current) => current + 1);
+            yield* Ref.set(lookupCache, undefined);
             yield* Ref.set(activeAccountId, Option.none());
             yield* Ref.set(offlineReportFingerprints, new Map());
             yield* SubscriptionRef.set(state, EMPTY_RELAY_ENVIRONMENT_DISCOVERY_STATE);
@@ -617,5 +631,34 @@ export const make = Effect.fn("RelayEnvironmentDiscovery.make")(function* (
     Effect.forkScoped,
   );
 
-  return RelayEnvironmentDiscovery.of({ state, refresh, relist, check });
+  const lookupEnvironment = Effect.fn("RelayEnvironmentDiscovery.lookupEnvironment")(function* (
+    environmentId: EnvironmentId,
+  ): Effect.fn.Return<RelayClientEnvironmentRecord | undefined> {
+    const known = (yield* SubscriptionRef.get(state)).environments.get(environmentId)?.environment;
+    if (known !== undefined) return known;
+    return yield* lookupLock.withPermits(1)(
+      Effect.gen(function* () {
+        const currentKnown = (yield* SubscriptionRef.get(state)).environments.get(
+          environmentId,
+        )?.environment;
+        if (currentKnown !== undefined) return currentKnown;
+        const generation = yield* Ref.get(accountGeneration);
+        const cached = yield* Ref.get(lookupCache);
+        if (cached?.generation === generation) {
+          return cached.environments.get(environmentId);
+        }
+        if ((yield* connectivity.status) === "offline") return undefined;
+        if (Option.isNone(yield* session.identity)) return undefined;
+        const clerkToken = yield* session.clerkToken;
+        const environments = yield* relay.listEnvironments({ clerkToken });
+        const map = new Map(environments.map((env) => [env.environmentId, env] as const));
+        if ((yield* Ref.get(accountGeneration)) === generation) {
+          yield* Ref.set(lookupCache, { generation, environments: map });
+        }
+        return map.get(environmentId);
+      }).pipe(Effect.catch(() => Effect.undefined)),
+    );
+  });
+
+  return RelayEnvironmentDiscovery.of({ state, refresh, relist, check, lookupEnvironment });
 });

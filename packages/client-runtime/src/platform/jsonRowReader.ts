@@ -5,6 +5,7 @@ import {
   PositiveInt,
   TrimmedNonEmptyString,
 } from "@t3tools/contracts/baseSchemas";
+import { InferenceServerId } from "@t3tools/contracts/inference";
 import { OrchestrationV2DynamicToolInput } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, isProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
@@ -46,12 +47,16 @@ const readDriver: Read = (value) => {
   return value;
 };
 
+const isInferenceServerId = Schema.is(InferenceServerId);
+const readInferenceServerId: Read = (value) => (isInferenceServerId(value) ? value : undefined);
+
 // The leaves whose check or transformation the AST alone does not describe.
 const leaves: ReadonlyArray<readonly [Schema.Top, Read]> = [
   // A brand keeps its schema's AST, so this also reads every entity id.
   [TrimmedNonEmptyString, readTrimmed],
   [NonBlankString, readTrimmed],
   [GitRefName, readTrimmed],
+  [InferenceServerId, readInferenceServerId],
   [ProviderDriverKind, readDriver],
   [
     Schema.NonEmptyString,
@@ -67,9 +72,13 @@ const leaves: ReadonlyArray<readonly [Schema.Top, Read]> = [
 // `optionalKey` returns the same copy of an AST each time. These transform only a value that is
 // there, so a missing key stays missing.
 const optionalLeaves = new Map<SchemaAST.AST, SchemaAST.AST>(
-  [TrimmedNonEmptyString, NonBlankString, GitRefName, Schema.DateTimeUtcFromString].map(
-    (schema) => [Schema.optionalKey(schema).ast, schema.ast] as const,
-  ),
+  [
+    TrimmedNonEmptyString,
+    NonBlankString,
+    GitRefName,
+    InferenceServerId,
+    Schema.DateTimeUtcFromString,
+  ].map((schema) => [Schema.optionalKey(schema).ast, schema.ast] as const),
 );
 
 const readers = new Map<SchemaAST.AST, Read | undefined>(

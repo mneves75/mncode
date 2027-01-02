@@ -3596,6 +3596,7 @@ export const CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = [
   "list_scheduled_tasks",
   "mn_background_wait",
   "mn_thread_list",
+  "mn_thread_read",
   "mn_thread_inspect",
   "mn_thread_diff",
   "mn_thread_wait",
@@ -18049,6 +18050,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 environmentKey: ProviderAdapter.runtimePolicyEnvironmentKey(live.runtimePolicy),
               },
               live.runtimePolicy.workspace,
+              governance,
             ) === openedQueryPolicyKey;
           const holdsBackgroundWork = Effect.fnUntraced(function* (live: ClaudeLiveQueryContext) {
             return (
